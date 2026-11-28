@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { COUNTRY_PRESETS, saveOrgConfig } from './lib/orgConfig';
 import { useNavigate } from 'react-router-dom';
+import { useLang } from '../context/LanguageContext';
 import { supabase } from './lib/supabase';
 import {
   Store, User, Mail, Phone, MapPin, Lock, CheckCircle,
@@ -404,9 +405,8 @@ const BLANK_FORM = {
 export default function CreateShopPage() {
   const navigate = useNavigate();
 
-  const currentDir = document.documentElement.dir || 'rtl';
-  const isRtl      = currentDir === 'rtl';
-  const lang       = isRtl ? 'ar' : 'en';
+  // اللغة من سياق التطبيق (وليس من document.dir الذي لا يضبطه أحد فيبقى عربيًا دائمًا)
+  const { lang, isRTL: isRtl } = useLang();
 
   const t = (key: keyof typeof TRANSLATIONS.ar): string =>
     (TRANSLATIONS[lang] as any)[key] || key;
@@ -624,7 +624,9 @@ export default function CreateShopPage() {
         raw.includes('EMAIL_ALREADY_REGISTERED') ||
         raw.includes('البريد الإلكتروني مسجل مسبقاً')
       ) {
-        msg = 'البريد الإلكتروني مسجل مسبقاً — يرجى استخدام بريد إلكتروني مختلف';
+        msg = isRtl
+          ? 'البريد الإلكتروني مسجل مسبقاً — يرجى استخدام بريد إلكتروني مختلف'
+          : 'This email is already registered — please use a different email';
       }
 
       setSubmitError(msg);

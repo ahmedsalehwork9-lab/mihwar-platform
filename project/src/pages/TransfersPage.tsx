@@ -1,6 +1,10 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { supabase } from './lib/supabase';
 import { smartMatch } from './lib/smartSearch';
+import { useLang, tNow, isArNow } from '../context/LanguageContext';
+
+// ترجمة فورية على مستوى الملف (تتبع لغة التطبيق الحالية) — تعمل داخل الدوال المساعدة ومكوّنات الصفحة الفرعية
+const L = tNow;
 import {
   ArrowLeftRight,
   Clock,
@@ -98,13 +102,13 @@ type FetchState = 'idle' | 'loading' | 'success' | 'error';
 // ══════════════════════════════════════════════════════════════════════
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ar-SA', {
+  return new Date(iso).toLocaleDateString(isArNow() ? 'ar-SA' : 'en-GB', {
     year: 'numeric', month: '2-digit', day: '2-digit',
   });
 }
 
 function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('ar-SA', {
+  return new Date(iso).toLocaleTimeString(isArNow() ? 'ar-SA' : 'en-GB', {
     hour: '2-digit', minute: '2-digit', hour12: true,
   });
 }
@@ -118,10 +122,10 @@ type StatusConfig = { label: string; dot: string; cls: string };
 // ISSUE FIXED: statusConfig now includes 'approved' status
 function statusConfig(status: TransferStatus): StatusConfig {
   const map: Record<TransferStatus, StatusConfig> = {
-    pending:   { label: 'معلق',    dot: 'bg-amber-400',  cls: 'bg-amber-500/10  text-amber-400  border-amber-500/20'  },
-    approved:  { label: 'معتمد',   dot: 'bg-blue-400',   cls: 'bg-blue-500/10   text-blue-400   border-blue-500/20'   },
-    completed: { label: 'مكتمل',   dot: 'bg-emerald-400',cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'},
-    cancelled: { label: 'ملغي',    dot: 'bg-red-400',    cls: 'bg-red-500/10    text-red-400    border-red-500/20'    },
+    pending:   { label: L('Pending', 'معلق'),    dot: 'bg-amber-400',  cls: 'bg-amber-500/10  text-amber-400  border-amber-500/20'  },
+    approved:  { label: L('Approved', 'معتمد'),   dot: 'bg-blue-400',   cls: 'bg-blue-500/10   text-blue-400   border-blue-500/20'   },
+    completed: { label: L('Completed', 'مكتمل'),   dot: 'bg-emerald-400',cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'},
+    cancelled: { label: L('Cancelled', 'ملغي'),    dot: 'bg-red-400',    cls: 'bg-red-500/10    text-red-400    border-red-500/20'    },
   };
   return map[status];
 }
@@ -243,10 +247,10 @@ function buildTransferInvoiceHTML(t: Transfer): string {
     TransferStatus,
     { bg: string; text: string; border: string; label: string }
   > = {
-    pending:   { bg: '#fffbeb', text: '#b45309', border: '#fde68a', label: 'معلق'  },
-    approved:  { bg: '#eff6ff', text: '#1d4ed8', border: '#bfdbfe', label: 'معتمد' },
-    completed: { bg: '#ecfdf5', text: '#047857', border: '#a7f3d0', label: 'مكتمل' },
-    cancelled: { bg: '#fef2f2', text: '#b91c1c', border: '#fecaca', label: 'ملغي'  },
+    pending:   { bg: '#fffbeb', text: '#b45309', border: '#fde68a', label: L('Pending', 'معلق')  },
+    approved:  { bg: '#eff6ff', text: '#1d4ed8', border: '#bfdbfe', label: L('Approved', 'معتمد') },
+    completed: { bg: '#ecfdf5', text: '#047857', border: '#a7f3d0', label: L('Completed', 'مكتمل') },
+    cancelled: { bg: '#fef2f2', text: '#b91c1c', border: '#fecaca', label: L('Cancelled', 'ملغي')  },
   };
   const sc = statusColors[t.status];
 
@@ -268,9 +272,9 @@ function buildTransferInvoiceHTML(t: Transfer): string {
   const orgRow1 =
     ORG_INFO.crNumber || ORG_INFO.vatNumber
       ? `<div class="co-row">${
-          ORG_INFO.crNumber ? `السجل التجاري <span class="mono">${escapeHtml(ORG_INFO.crNumber)}</span>` : ''
+          ORG_INFO.crNumber ? `${L('Commercial Reg.', 'السجل التجاري')} <span class="mono">${escapeHtml(ORG_INFO.crNumber)}</span>` : ''
         }${ORG_INFO.crNumber && ORG_INFO.vatNumber ? ' · ' : ''}${
-          ORG_INFO.vatNumber ? `الرقم الضريبي <span class="mono">${escapeHtml(ORG_INFO.vatNumber)}</span>` : ''
+          ORG_INFO.vatNumber ? `${L('VAT No.', 'الرقم الضريبي')} <span class="mono">${escapeHtml(ORG_INFO.vatNumber)}</span>` : ''
         }</div>`
       : '';
   const orgRow2 =
@@ -281,11 +285,11 @@ function buildTransferInvoiceHTML(t: Transfer): string {
       : '';
 
   return `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="${isArNow() ? 'ar' : 'en'}" dir="${isArNow() ? 'rtl' : 'ltr'}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>سند تحويل ${num}</title>
+<title>${L('Transfer voucher', 'سند تحويل')} ${num}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -325,7 +329,7 @@ function buildTransferInvoiceHTML(t: Transfer): string {
   .brand-sub{ font-size:9px; font-weight:400; letter-spacing:1.8px; color:var(--faint); }
   .co-row{ font-size:10.5px; color:var(--soft); line-height:1.9; }
   .co-row b{ color:var(--ink); font-weight:600; }
-  .dt{ text-align:left; }
+  .dt{ text-align:end; }
   .dt .t{ font-size:18px; font-weight:700; color:var(--accent); }
   .dt .en{ font-size:8.5px; letter-spacing:2px; color:var(--faint); margin-bottom:7px; }
   .pill{ display:inline-block; font-size:11px; font-weight:700; padding:4px 14px; border-radius:999px;
@@ -333,8 +337,8 @@ function buildTransferInvoiceHTML(t: Transfer): string {
 
   /* شريط المعلومات */
   .band{ display:flex; background:var(--fill); margin-top:16px; border:1px solid var(--line-soft); }
-  .band .cell{ flex:1; padding:10px 12px; border-left:1px solid var(--line-soft); }
-  .band .cell:last-child{ border-left:0; }
+  .band .cell{ flex:1; padding:10px 12px; border-inline-start:1px solid var(--line-soft); }
+  .band .cell:last-child{ border-inline-start:0; }
   .band .k{ font-size:9.5px; color:var(--faint); margin-bottom:3px; }
   .band .v{ font-size:12px; font-weight:600; }
 
@@ -347,7 +351,7 @@ function buildTransferInvoiceHTML(t: Transfer): string {
 
   /* جدول الأصناف */
   table.grid{ width:100%; border-collapse:collapse; margin-top:16px; }
-  table.grid th, table.grid td{ border:1px solid var(--line); padding:9px 11px; text-align:right; vertical-align:middle; }
+  table.grid th, table.grid td{ border:1px solid var(--line); padding:9px 11px; text-align:start; vertical-align:middle; }
   table.grid thead th{ background:var(--accent); color:#fff; font-weight:500; font-size:11px; letter-spacing:.2px; }
   table.grid td.c, table.grid th.c{ text-align:center; }
   table.grid td{ font-size:12px; }
@@ -391,46 +395,46 @@ function buildTransferInvoiceHTML(t: Transfer): string {
 </head>
 <body>
   <div class="toolbar">
-    <span>معاينة سند التحويل — اختر «طباعة» ثم «حفظ كـPDF» من نافذة الطباعة</span>
-    <button onclick="window.print()">🖨 طباعة / حفظ PDF</button>
+    <span>${L('Voucher preview — choose “Print” then “Save as PDF” from the print dialog', 'معاينة سند التحويل — اختر «طباعة» ثم «حفظ كـPDF» من نافذة الطباعة')}</span>
+    <button onclick="window.print()">${L('🖨 Print / Save PDF', '🖨 طباعة / حفظ PDF')}</button>
   </div>
 
   <div class="page">
     <div class="head">
       <div class="co">
-        <div class="brand">محور <span class="brand-sub">MIHWAR B2B</span></div>
+        <div class="brand">${L('MIHWAR', 'محور')} <span class="brand-sub">MIHWAR B2B</span></div>
         <div class="co-row"><b>${escapeHtml(ORG_INFO.name)}</b></div>
         ${orgRow1}
         ${orgRow2}
       </div>
       <div class="dt">
-        <div class="t">سند تحويل مخزون</div>
+        <div class="t">${L('Stock Transfer Voucher', 'سند تحويل مخزون')}</div>
         <div class="en">STOCK TRANSFER ORDER</div>
         <div class="pill">${sc.label}</div>
       </div>
     </div>
 
     <div class="band">
-      <div class="cell"><div class="k">رقم السند</div><div class="v mono">${num}</div></div>
-      <div class="cell"><div class="k">تاريخ الإنشاء</div><div class="v">${formatDate(t.created_at)}</div></div>
-      <div class="cell"><div class="k">نوع الحركة</div><div class="v">تحويل بين فروع</div></div>
-      <div class="cell"><div class="k">عدد الأصناف</div><div class="v mono">1</div></div>
-      <div class="cell"><div class="k">الحالة</div><div class="v" style="color:${sc.text}">${sc.label}</div></div>
+      <div class="cell"><div class="k">${L('Voucher No.', 'رقم السند')}</div><div class="v mono">${num}</div></div>
+      <div class="cell"><div class="k">${L('Created on', 'تاريخ الإنشاء')}</div><div class="v">${formatDate(t.created_at)}</div></div>
+      <div class="cell"><div class="k">${L('Movement type', 'نوع الحركة')}</div><div class="v">${L('Inter-branch transfer', 'تحويل بين فروع')}</div></div>
+      <div class="cell"><div class="k">${L('Items', 'عدد الأصناف')}</div><div class="v mono">1</div></div>
+      <div class="cell"><div class="k">${L('Status', 'الحالة')}</div><div class="v" style="color:${sc.text}">${sc.label}</div></div>
     </div>
 
     <div class="parties">
-      <div class="p"><div class="cap">من الفرع (المُرسِل)</div><div class="nm">${fromShop}</div></div>
-      <div class="p"><div class="cap">إلى الفرع (المُستقبِل)</div><div class="nm">${toShop}</div></div>
+      <div class="p"><div class="cap">${L('From branch (sender)', 'من الفرع (المُرسِل)')}</div><div class="nm">${fromShop}</div></div>
+      <div class="p"><div class="cap">${L('To branch (receiver)', 'إلى الفرع (المُستقبِل)')}</div><div class="nm">${toShop}</div></div>
     </div>
 
     <table class="grid">
       <thead>
         <tr>
-          <th class="c" style="width:42px">م</th>
-          <th style="width:180px">كود الصنف</th>
-          <th>وصف الصنف</th>
-          <th class="c" style="width:72px">الوحدة</th>
-          <th class="c" style="width:90px">الكمية</th>
+          <th class="c" style="width:42px">${L('#', 'م')}</th>
+          <th style="width:180px">${L('Item code', 'كود الصنف')}</th>
+          <th>${L('Description', 'وصف الصنف')}</th>
+          <th class="c" style="width:72px">${L('Unit', 'الوحدة')}</th>
+          <th class="c" style="width:90px">${L('Qty', 'الكمية')}</th>
         </tr>
       </thead>
       <tbody>
@@ -438,7 +442,7 @@ function buildTransferInvoiceHTML(t: Transfer): string {
           <td class="c mono">1</td>
           <td class="mono">${productNumber}</td>
           <td style="font-weight:600">${productName}</td>
-          <td class="c">حبة</td>
+          <td class="c">${L('pcs', 'حبة')}</td>
           <td class="c mono" style="font-weight:700">${t.quantity}</td>
         </tr>
       </tbody>
@@ -446,31 +450,31 @@ function buildTransferInvoiceHTML(t: Transfer): string {
 
     <div class="midrow">
       <div class="notes">
-        <div class="k">ملاحظات</div>
-        <div class="v">${notes ? notes : 'تحويل داخلي بين فروع نفس المنشأة — يُستلم بعد مطابقة الكمية المذكورة.'}</div>
+        <div class="k">${L('Notes', 'ملاحظات')}</div>
+        <div class="v">${notes ? notes : L('Internal transfer between branches of the same establishment — received after verifying the stated quantity.', 'تحويل داخلي بين فروع نفس المنشأة — يُستلم بعد مطابقة الكمية المذكورة.')}</div>
       </div>
       <div class="qtybox">
-        <div class="qk">إجمالي الكمية</div>
+        <div class="qk">${L('Total quantity', 'إجمالي الكمية')}</div>
         <div class="qv mono">${t.quantity}</div>
       </div>
     </div>
 
     <div class="timeline">
-      <div class="tl"><div class="k">تاريخ الإنشاء</div><div class="v">${created}</div></div>
-      <div class="tl"><div class="k">تاريخ الاعتماد</div><div class="v">${approved}</div></div>
-      <div class="tl"><div class="k">تاريخ الإتمام</div><div class="v">${completed}</div></div>
+      <div class="tl"><div class="k">${L('Created on', 'تاريخ الإنشاء')}</div><div class="v">${created}</div></div>
+      <div class="tl"><div class="k">${L('Approved on', 'تاريخ الاعتماد')}</div><div class="v">${approved}</div></div>
+      <div class="tl"><div class="k">${L('Completed on', 'تاريخ الإتمام')}</div><div class="v">${completed}</div></div>
     </div>
 
     <div class="signs">
-      <div class="sign"><div class="line"></div><div class="role">أمين المستودع المُرسِل</div></div>
-      <div class="sign"><div class="line"></div><div class="role">أمين المستودع المُستقبِل</div></div>
-      <div class="sign"><div class="line"></div><div class="role">المسؤول المُعتمِد</div></div>
+      <div class="sign"><div class="line"></div><div class="role">${L('Sender warehouse keeper', 'أمين المستودع المُرسِل')}</div></div>
+      <div class="sign"><div class="line"></div><div class="role">${L('Receiver warehouse keeper', 'أمين المستودع المُستقبِل')}</div></div>
+      <div class="sign"><div class="line"></div><div class="role">${L('Approving manager', 'المسؤول المُعتمِد')}</div></div>
     </div>
 
     <div class="sysfoot">
       <div class="meta">
-        أُنشئ إلكترونيًا بواسطة <b>MIHWAR ERP</b> — لا يتطلب توقيعًا يدويًا للصلاحية.<br>
-        تاريخ الطباعة: ${generated} · صفحة 1 / 1
+        ${L('Generated electronically by', 'أُنشئ إلكترونيًا بواسطة')} <b>MIHWAR ERP</b> — ${L('no handwritten signature required for validity.', 'لا يتطلب توقيعًا يدويًا للصلاحية.')}<br>
+        ${L('Printed on', 'تاريخ الطباعة')}: ${generated} · ${L('Page', 'صفحة')} 1 / 1
       </div>
       <div class="bc">${barcode}</div>
     </div>
@@ -524,7 +528,7 @@ function ProductSelect({ value, onChange, products, disabled = false }: ProductS
           </div>
         ) : (
           <span className="text-slate-500">
-            {disabled ? 'جاري التحميل...' : 'اختر المنتج...'}
+            {disabled ? L('Loading...', 'جاري التحميل...') : L('Select product...', 'اختر المنتج...')}
           </span>
         )}
         <div className="flex items-center gap-1 shrink-0">
@@ -552,7 +556,7 @@ function ProductSelect({ value, onChange, products, disabled = false }: ProductS
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="ابحث..."
+                  placeholder={L('Search...', 'ابحث...')}
                   autoFocus
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl pr-8 pl-3 h-9 text-white text-xs focus:outline-none focus:border-blue-500/50 transition-all"
                 />
@@ -560,14 +564,14 @@ function ProductSelect({ value, onChange, products, disabled = false }: ProductS
             </div>
             <div className="max-h-52 overflow-y-auto">
               {filteredProducts.length === 0 ? (
-                <div className="py-6 text-center text-slate-500 text-xs">لا توجد نتائج</div>
+                <div className="py-6 text-center text-slate-500 text-xs">{L('No results', 'لا توجد نتائج')}</div>
               ) : (
                 filteredProducts.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => { onChange(p.id); setOpen(false); setQuery(''); }}
-                    className={`w-full flex items-center gap-3 px-4 py-3 text-right hover:bg-slate-800 transition-colors border-b border-slate-800/50 last:border-0 ${
+                    className={`w-full flex items-center gap-3 px-4 py-3 text-start hover:bg-slate-800 transition-colors border-b border-slate-800/50 last:border-0 ${
                       value === p.id ? 'bg-blue-600/10' : ''
                     }`}
                   >
@@ -627,21 +631,21 @@ function ActionButtons({ transfer: t, processingId, onApprove, onComplete, onCan
           <button
             onClick={() => onApprove(t)}
             disabled={busy}
-            title="اعتماد"
+            title={L('Approve', 'اعتماد')}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 text-blue-400 text-[11px] font-bold transition-all disabled:opacity-50 active:scale-95 whitespace-nowrap"
           >
             {busy ? <RefreshCw size={11} className="animate-spin" /> : <ShieldCheck size={11} />}
-            اعتماد
+            {L('Approve', 'اعتماد')}
           </button>
           {/* Cancel */}
           <button
             onClick={() => onCancel(t)}
             disabled={busy}
-            title="إلغاء"
+            title={L('Cancel', 'إلغاء')}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 text-[11px] font-bold transition-all disabled:opacity-50 active:scale-95 whitespace-nowrap"
           >
             {busy ? <RefreshCw size={11} className="animate-spin" /> : <XCircle size={11} />}
-            إلغاء
+            {L('Cancel', 'إلغاء')}
           </button>
         </>
       )}
@@ -652,21 +656,21 @@ function ActionButtons({ transfer: t, processingId, onApprove, onComplete, onCan
           <button
             onClick={() => onComplete(t)}
             disabled={busy}
-            title="إتمام"
+            title={L('Complete', 'إتمام')}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-400 text-[11px] font-bold transition-all disabled:opacity-50 active:scale-95 whitespace-nowrap"
           >
             {busy ? <RefreshCw size={11} className="animate-spin" /> : <CheckCheck size={11} />}
-            إتمام
+            {L('Complete', 'إتمام')}
           </button>
           {/* Cancel */}
           <button
             onClick={() => onCancel(t)}
             disabled={busy}
-            title="إلغاء"
+            title={L('Cancel', 'إلغاء')}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 text-[11px] font-bold transition-all disabled:opacity-50 active:scale-95 whitespace-nowrap"
           >
             {busy ? <RefreshCw size={11} className="animate-spin" /> : <XCircle size={11} />}
-            إلغاء
+            {L('Cancel', 'إلغاء')}
           </button>
         </>
       )}
@@ -674,11 +678,11 @@ function ActionButtons({ transfer: t, processingId, onApprove, onComplete, onCan
       {/* Print / PDF — available for every status */}
       <button
         onClick={() => onPrint(t)}
-        title="طباعة السند / حفظ PDF"
+        title={L('Print voucher / Save as PDF', 'طباعة السند / حفظ PDF')}
         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-500/10 hover:bg-slate-500/20 border border-slate-600/40 text-slate-300 text-[11px] font-bold transition-all active:scale-95 whitespace-nowrap"
       >
         <Printer size={11} />
-        طباعة
+        {L('Print', 'طباعة')}
       </button>
     </div>
   );
@@ -721,6 +725,8 @@ function Toast({ message, type, onDismiss }: ToastProps) {
 // ══════════════════════════════════════════════════════════════════════
 
 export default function TransfersPage() {
+  // يشترك في تغيّر اللغة فيُعاد رسم الصفحة وكل مكوّناتها الفرعية
+  const { isRTL } = useLang();
 
   // ── Data state ──────────────────────────────────────────────────────
   const [shops, setShops]           = useState<ShopOption[]>([]);
@@ -884,7 +890,7 @@ export default function TransfersPage() {
       await Promise.all([fetchShops(), fetchProducts(null), fetchTransfers()]);
       setFetchState('success');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'فشل تحميل البيانات';
+      const msg = err instanceof Error ? err.message : L('Failed to load data', 'فشل تحميل البيانات');
       setFetchError(msg);
       setFetchState('error');
       console.error('[TransfersPage] loadAll error:', err);
@@ -943,7 +949,7 @@ export default function TransfersPage() {
 
       setToast({ message: successMsg, type: 'success' });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'فشلت العملية';
+      const msg = err instanceof Error ? err.message : L('Operation failed', 'فشلت العملية');
       setToast({ message: msg, type: 'error' });
       // Re-fetch to ensure consistency on error
       await fetchTransfers().catch(console.error);
@@ -961,7 +967,7 @@ export default function TransfersPage() {
 
     const { data: { user }, error: authErr } = await supabase.auth.getUser();
     if (authErr || !user) {
-      setToast({ message: 'يرجى تسجيل الدخول أولاً', type: 'error' });
+      setToast({ message: L('Please sign in first', 'يرجى تسجيل الدخول أولاً'), type: 'error' });
       return;
     }
 
@@ -972,7 +978,7 @@ export default function TransfersPage() {
         approved_by: user.id,
         approved_at: new Date().toISOString(),
       },
-      'تم اعتماد التحويل بنجاح',
+      L('Transfer approved successfully', 'تم اعتماد التحويل بنجاح'),
     );
   }, [applyStatusUpdate]);
 
@@ -989,7 +995,7 @@ export default function TransfersPage() {
         status:       'completed',
         completed_at: new Date().toISOString(),
       },
-      'تم إتمام التحويل بنجاح',
+      L('Transfer completed successfully', 'تم إتمام التحويل بنجاح'),
     );
   }, [applyStatusUpdate]);
 
@@ -1000,14 +1006,14 @@ export default function TransfersPage() {
     if (t.status === 'completed' || t.status === 'cancelled') return;
 
     const confirmed = window.confirm(
-      `هل تريد إلغاء التحويل ${t.transfer_number}؟`,
+      L(`Cancel transfer ${t.transfer_number}?`, `هل تريد إلغاء التحويل ${t.transfer_number}؟`),
     );
     if (!confirmed) return;
 
     await applyStatusUpdate(
       t.id,
       { status: 'cancelled' },
-      'تم إلغاء التحويل',
+      L('Transfer cancelled', 'تم إلغاء التحويل'),
     );
   }, [applyStatusUpdate]);
 
@@ -1019,7 +1025,7 @@ export default function TransfersPage() {
     const html = buildTransferInvoiceHTML(t);
     const w = window.open('', '_blank', 'width=900,height=1000');
     if (!w) {
-      setToast({ message: 'يرجى السماح بالنوافذ المنبثقة لعرض السند', type: 'error' });
+      setToast({ message: L('Please allow pop-ups to view the voucher', 'يرجى السماح بالنوافذ المنبثقة لعرض السند'), type: 'error' });
       return;
     }
     w.document.open();
@@ -1037,23 +1043,23 @@ export default function TransfersPage() {
   const handleSubmit = async () => {
     setFormError('');
 
-    if (!fromShop)            { setFormError('يرجى اختيار المتجر المُرسِل');    return; }
-    if (!toShop)              { setFormError('يرجى اختيار المتجر المُستقبِل');  return; }
-    if (fromShop === toShop)  { setFormError('لا يمكن التحويل إلى نفس المتجر'); return; }
-    if (!productId)           { setFormError('يرجى اختيار المنتج');              return; }
+    if (!fromShop)            { setFormError(L('Please select the sending branch', 'يرجى اختيار المتجر المُرسِل'));    return; }
+    if (!toShop)              { setFormError(L('Please select the receiving branch', 'يرجى اختيار المتجر المُستقبِل'));  return; }
+    if (fromShop === toShop)  { setFormError(L('Cannot transfer to the same branch', 'لا يمكن التحويل إلى نفس المتجر')); return; }
+    if (!productId)           { setFormError(L('Please select a product', 'يرجى اختيار المنتج'));              return; }
     const qty = Number(quantity);
-    if (!quantity || qty < 1) { setFormError('يرجى إدخال كمية صحيحة');          return; }
+    if (!quantity || qty < 1) { setFormError(L('Please enter a valid quantity', 'يرجى إدخال كمية صحيحة'));          return; }
 
     // Cross-organization validation
     const fromOrgId = shops.find((s) => s.id === fromShop)?.organization_id ?? null;
     const toOrgId   = shops.find((s) => s.id === toShop)?.organization_id   ?? null;
 
     if (fromOrgId === null || toOrgId === null) {
-      setFormError('أحد المتجرين غير مرتبط بمجموعة');
+      setFormError(L('One of the branches is not linked to a group', 'أحد المتجرين غير مرتبط بمجموعة'));
       return;
     }
     if (fromOrgId !== toOrgId) {
-      setFormError('لا يمكن التحويل بين مجموعتين مختلفتين');
+      setFormError(L('Cannot transfer between two different groups', 'لا يمكن التحويل بين مجموعتين مختلفتين'));
       return;
     }
 
@@ -1061,7 +1067,7 @@ export default function TransfersPage() {
     const selectedProduct = products.find((p) => p.id === productId);
     if (selectedProduct?.organization_id !== null &&
         selectedProduct?.organization_id !== fromOrgId) {
-      setFormError('المنتج لا ينتمي إلى نفس المجموعة');
+      setFormError(L('The product does not belong to the same group', 'المنتج لا ينتمي إلى نفس المجموعة'));
       return;
     }
 
@@ -1069,7 +1075,7 @@ export default function TransfersPage() {
       setSubmitting(true);
 
       const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError || !user) throw new Error('يرجى تسجيل الدخول أولاً');
+      if (authError || !user) throw new Error(L('Please sign in first', 'يرجى تسجيل الدخول أولاً'));
 
       const { error: insertError } = await supabase
         .from('inventory_transfers')
@@ -1096,9 +1102,9 @@ export default function TransfersPage() {
 
       // Reload list
       await fetchTransfers();
-      setToast({ message: 'تم إنشاء طلب التحويل بنجاح!', type: 'success' });
+      setToast({ message: L('Transfer request created successfully!', 'تم إنشاء طلب التحويل بنجاح!'), type: 'success' });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'فشل إنشاء التحويل';
+      const msg = err instanceof Error ? err.message : L('Failed to create transfer', 'فشل إنشاء التحويل');
       setFormError(msg);
       setToast({ message: msg, type: 'error' });
     } finally {
@@ -1128,19 +1134,19 @@ export default function TransfersPage() {
   // RENDER
   // ══════════════════════════════════════════════════════════════════════
   return (
-    <div className="min-h-screen bg-slate-950 p-4 lg:p-8 text-right" dir="rtl">
+    <div className="min-h-screen bg-slate-950 p-4 lg:p-8 text-start" dir={isRTL ? 'rtl' : 'ltr'}>
 
       {/* ── SECTION 1: HEADER ──────────────────────────────────────── */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 mb-10">
         <div>
           <h1 className="text-4xl font-black text-white tracking-tight flex items-center gap-4 flex-wrap">
-            تحويلات المخزون
+            {L('Stock Transfers', 'تحويلات المخزون')}
             <span className="text-sm font-medium bg-blue-500/10 text-blue-500 px-3 py-1 rounded-full border border-blue-500/20">
-              {totalCount} تحويل
+              {totalCount} {L('transfers', 'تحويل')}
             </span>
           </h1>
           <p className="text-slate-400 mt-2 text-lg">
-            إدارة عمليات نقل المخزون بين المتاجر والفروع.
+            {L('Manage stock movements between branches and stores.', 'إدارة عمليات نقل المخزون بين المتاجر والفروع.')}
           </p>
         </div>
 
@@ -1155,10 +1161,10 @@ export default function TransfersPage() {
           <div className="flex items-center gap-4 bg-slate-900 border border-slate-800/60 rounded-2xl px-5 py-3 shadow-xl">
             <div className="flex items-center gap-2">
               <CalendarDays size={16} className="text-blue-400 shrink-0" />
-              <div className="text-right">
-                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest leading-none mb-0.5">اليوم</p>
+              <div className="text-start">
+                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest leading-none mb-0.5">{L('Today', 'اليوم')}</p>
                 <p className="text-white font-black text-sm leading-none">
-                  {new Date().toLocaleDateString('ar-SA', { year: 'numeric', month: '2-digit', day: '2-digit' })}
+                  {new Date().toLocaleDateString(isArNow() ? 'ar-SA' : 'en-GB', { year: 'numeric', month: '2-digit', day: '2-digit' })}
                 </p>
               </div>
             </div>
@@ -1166,7 +1172,7 @@ export default function TransfersPage() {
             <div className="flex items-center gap-2">
               <Clock size={16} className="text-emerald-400 shrink-0" />
               <p className="text-white font-black text-sm tabular-nums">
-                {new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                {new Date().toLocaleTimeString(isArNow() ? 'ar-SA' : 'en-GB', { hour: '2-digit', minute: '2-digit', hour12: true })}
               </p>
             </div>
           </div>
@@ -1178,11 +1184,11 @@ export default function TransfersPage() {
         <div className="mb-8 flex items-center gap-3 bg-red-500/10 border border-red-500/20 rounded-2xl px-5 py-4">
           <AlertCircle size={18} className="text-red-400 shrink-0" />
           <div className="flex-1 min-w-0">
-            <p className="text-red-400 font-bold text-sm">فشل تحميل البيانات</p>
+            <p className="text-red-400 font-bold text-sm">{L('Failed to load data', 'فشل تحميل البيانات')}</p>
             <p className="text-red-400/70 text-xs font-mono mt-0.5 truncate">{fetchError}</p>
           </div>
           <button onClick={loadAll} className="flex items-center gap-1.5 text-red-400 hover:text-red-300 text-xs font-bold transition-colors shrink-0">
-            <RefreshCw size={13} /> إعادة المحاولة
+            <RefreshCw size={13} /> {L('Retry', 'إعادة المحاولة')}
           </button>
         </div>
       )}
@@ -1190,10 +1196,10 @@ export default function TransfersPage() {
       {/* ── SECTION 2: KPI CARDS — now 4 cards ────────────────────── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
         {[
-          { label: 'معلقة',  value: pendingCount,   icon: Clock,        color: 'text-amber-500',   bg: 'bg-amber-500/5',   dot: 'bg-amber-500',   pulse: true  },
-          { label: 'معتمدة', value: approvedCount,  icon: ShieldCheck,  color: 'text-blue-500',    bg: 'bg-blue-500/5',    dot: 'bg-blue-500',    pulse: true  },
-          { label: 'مكتملة', value: completedCount, icon: CheckCircle2, color: 'text-emerald-500', bg: 'bg-emerald-500/5', dot: 'bg-emerald-500', pulse: false },
-          { label: 'الإجمالي',value: totalCount,    icon: TrendingUp,   color: 'text-slate-400',   bg: 'bg-slate-500/5',   dot: 'bg-slate-500',   pulse: false },
+          { label: L('Pending', 'معلقة'),  value: pendingCount,   icon: Clock,        color: 'text-amber-500',   bg: 'bg-amber-500/5',   dot: 'bg-amber-500',   pulse: true  },
+          { label: L('Approved', 'معتمدة'), value: approvedCount,  icon: ShieldCheck,  color: 'text-blue-500',    bg: 'bg-blue-500/5',    dot: 'bg-blue-500',    pulse: true  },
+          { label: L('Completed', 'مكتملة'), value: completedCount, icon: CheckCircle2, color: 'text-emerald-500', bg: 'bg-emerald-500/5', dot: 'bg-emerald-500', pulse: false },
+          { label: L('Total', 'الإجمالي'),value: totalCount,    icon: TrendingUp,   color: 'text-slate-400',   bg: 'bg-slate-500/5',   dot: 'bg-slate-500',   pulse: false },
         ].map((card, i) => (
           <div key={i} className="bg-slate-900 border border-slate-800/60 p-5 lg:p-6 rounded-3xl hover:border-slate-700 transition-all hover:scale-[1.02] duration-300 shadow-xl">
             <div className="flex justify-between items-start mb-3">
@@ -1217,8 +1223,8 @@ export default function TransfersPage() {
             <Plus size={18} className="text-blue-400" />
           </div>
           <div>
-            <h2 className="text-white font-black text-xl leading-none">إنشاء تحويل جديد</h2>
-            <p className="text-slate-500 text-sm mt-0.5">نقل مخزون بين متجرين مرتبطَين بنفس المجموعة</p>
+            <h2 className="text-white font-black text-xl leading-none">{L('New Transfer', 'إنشاء تحويل جديد')}</h2>
+            <p className="text-slate-500 text-sm mt-0.5">{L('Move stock between two branches in the same group', 'نقل مخزون بين متجرين مرتبطَين بنفس المجموعة')}</p>
           </div>
         </div>
 
@@ -1228,7 +1234,7 @@ export default function TransfersPage() {
           <div className="space-y-1.5">
             <label className="text-xs text-slate-400 font-bold uppercase tracking-wide flex items-center gap-1.5">
               <Store size={12} className="text-blue-400" />
-              من: المتجر المُرسِل
+              {L('From: sending branch', 'من: المتجر المُرسِل')}
             </label>
             <div className="relative">
               <select
@@ -1238,7 +1244,7 @@ export default function TransfersPage() {
                 className="w-full h-12 bg-slate-950 border border-slate-700 rounded-2xl px-4 text-sm text-white focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all appearance-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <option value="" disabled>
-                  {isLoadingData ? 'جاري التحميل...' : `اختر المُرسِل... (${shops.length})`}
+                  {isLoadingData ? L('Loading...', 'جاري التحميل...') : L(`Select sender... (${shops.length})`, `اختر المُرسِل... (${shops.length})`)}
                 </option>
                 {shops.map((s) => (
                   <option key={s.id} value={s.id} disabled={s.id === toShop}>
@@ -1254,7 +1260,7 @@ export default function TransfersPage() {
           <div className="space-y-1.5">
             <label className="text-xs text-slate-400 font-bold uppercase tracking-wide flex items-center gap-1.5">
               <ArrowRight size={12} className="text-emerald-400" />
-              إلى: المتجر المُستقبِل
+              {L('To: receiving branch', 'إلى: المتجر المُستقبِل')}
             </label>
             <div className="relative">
               <select
@@ -1264,7 +1270,7 @@ export default function TransfersPage() {
                 className="w-full h-12 bg-slate-950 border border-slate-700 rounded-2xl px-4 text-sm text-white focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all appearance-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <option value="" disabled>
-                  {isLoadingData ? 'جاري التحميل...' : `اختر المُستقبِل... (${shops.length})`}
+                  {isLoadingData ? L('Loading...', 'جاري التحميل...') : L(`Select receiver... (${shops.length})`, `اختر المُستقبِل... (${shops.length})`)}
                 </option>
                 {shops.map((s) => (
                   <option key={s.id} value={s.id} disabled={s.id === fromShop}>
@@ -1282,7 +1288,7 @@ export default function TransfersPage() {
               <div className="h-px flex-1 bg-slate-800" />
               <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-800/60 border border-slate-700/50 rounded-full shrink-0">
                 <ArrowLeftRight size={14} className="text-blue-400" />
-                <span className="text-xs font-bold text-slate-400">اتجاه التحويل</span>
+                <span className="text-xs font-bold text-slate-400">{L('Transfer direction', 'اتجاه التحويل')}</span>
               </div>
               <div className="h-px flex-1 bg-slate-800" />
             </div>
@@ -1292,10 +1298,10 @@ export default function TransfersPage() {
           <div className="space-y-1.5">
             <label className="text-xs text-slate-400 font-bold uppercase tracking-wide flex items-center gap-1.5">
               <Package size={12} className="text-amber-400" />
-              المنتج
+              {L('Product', 'المنتج')}
               {fromShop && !isLoadingData && (
                 <span className="text-slate-600 normal-case font-normal">
-                  ({products.length} منتج متاح)
+                  ({products.length} {L('products available', 'منتج متاح')})
                 </span>
               )}
             </label>
@@ -1311,14 +1317,14 @@ export default function TransfersPage() {
           <div className="space-y-1.5">
             <label className="text-xs text-slate-400 font-bold uppercase tracking-wide flex items-center gap-1.5">
               <Hash size={12} className="text-purple-400" />
-              الكمية
+              {L('Quantity', 'الكمية')}
             </label>
             <input
               type="number"
               min={1}
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
-              placeholder="أدخل الكمية..."
+              placeholder={L('Enter quantity...', 'أدخل الكمية...')}
               disabled={submitting}
               className="w-full h-12 bg-slate-950 border border-slate-700 rounded-2xl px-4 text-white text-sm font-bold tabular-nums focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:opacity-50"
               dir="ltr"
@@ -1329,14 +1335,14 @@ export default function TransfersPage() {
           <div className="space-y-1.5 md:col-span-2">
             <label className="text-xs text-slate-400 font-bold uppercase tracking-wide flex items-center gap-1.5">
               <FileText size={12} className="text-slate-500" />
-              ملاحظات
-              <span className="text-slate-600 normal-case font-normal">(اختياري)</span>
+              {L('Notes', 'ملاحظات')}
+              <span className="text-slate-600 normal-case font-normal">{L('(optional)', '(اختياري)')}</span>
             </label>
             <textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="أي تفاصيل إضافية عن التحويل..."
+              placeholder={L('Any additional details about the transfer...', 'أي تفاصيل إضافية عن التحويل...')}
               disabled={submitting}
               className="w-full bg-slate-950 border border-slate-700 rounded-2xl px-4 py-3 text-white text-sm resize-none focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all disabled:opacity-50"
             />
@@ -1357,9 +1363,9 @@ export default function TransfersPage() {
             className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed text-white font-black rounded-2xl px-8 py-3.5 shadow-lg shadow-blue-900/30 transition-all"
           >
             {submitting ? (
-              <><RefreshCw size={17} className="animate-spin" /> جاري الإنشاء...</>
+              <><RefreshCw size={17} className="animate-spin" /> {L('Creating...', 'جاري الإنشاء...')}</>
             ) : (
-              <><ArrowLeftRight size={17} /> إنشاء تحويل</>
+              <><ArrowLeftRight size={17} /> {L('Create transfer', 'إنشاء تحويل')}</>
             )}
           </button>
         </div>
@@ -1372,9 +1378,9 @@ export default function TransfersPage() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-6 lg:px-8 py-5 border-b border-slate-800">
           <div className="flex items-center gap-3">
             <BarChart3 size={18} className="text-blue-400" />
-            <h2 className="text-white font-black text-lg">آخر التحويلات</h2>
+            <h2 className="text-white font-black text-lg">{L('Latest Transfers', 'آخر التحويلات')}</h2>
             <span className="text-xs font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2.5 py-0.5 rounded-full">
-              {filtered.length} تحويل
+              {filtered.length} {L('transfers', 'تحويل')}
             </span>
           </div>
 
@@ -1385,7 +1391,7 @@ export default function TransfersPage() {
                 type="text"
                 value={tableSearch}
                 onChange={(e) => setTableSearch(e.target.value)}
-                placeholder="بحث..."
+                placeholder={L('Search...', 'بحث...')}
                 className="w-full h-10 bg-slate-950 border border-slate-800 rounded-2xl pr-10 pl-3 text-white text-sm focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all"
               />
             </div>
@@ -1393,11 +1399,11 @@ export default function TransfersPage() {
             <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 gap-0.5 flex-wrap">
               {(
                 [
-                  { key: 'all',       label: 'الكل'   },
-                  { key: 'pending',   label: 'معلق'   },
-                  { key: 'approved',  label: 'معتمد'  },
-                  { key: 'completed', label: 'مكتمل'  },
-                  { key: 'cancelled', label: 'ملغي'   },
+                  { key: 'all',       label: L('All', 'الكل')   },
+                  { key: 'pending',   label: L('Pending', 'معلق')   },
+                  { key: 'approved',  label: L('Approved', 'معتمد')  },
+                  { key: 'completed', label: L('Completed', 'مكتمل')  },
+                  { key: 'cancelled', label: L('Cancelled', 'ملغي')   },
                 ] as const
               ).map(({ key, label }) => (
                 <button
@@ -1420,7 +1426,7 @@ export default function TransfersPage() {
         {isLoadingData && (
           <div className="flex flex-col items-center justify-center py-20 gap-4">
             <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
-            <p className="text-slate-500 font-bold text-sm">جاري تحميل التحويلات...</p>
+            <p className="text-slate-500 font-bold text-sm">{L('Loading transfers...', 'جاري تحميل التحويلات...')}</p>
           </div>
         )}
 
@@ -1429,7 +1435,7 @@ export default function TransfersPage() {
           <div className="flex flex-col items-center justify-center py-24 gap-4 opacity-50">
             <Filter size={44} className="text-slate-500" />
             <p className="text-slate-400 font-bold">
-              {transfers.length === 0 ? 'لا توجد تحويلات بعد' : 'لا توجد تحويلات مطابقة'}
+              {transfers.length === 0 ? L('No transfers yet', 'لا توجد تحويلات بعد') : L('No matching transfers', 'لا توجد تحويلات مطابقة')}
             </p>
           </div>
         )}
@@ -1437,17 +1443,17 @@ export default function TransfersPage() {
         {/* ── Desktop Table ── */}
         {!isLoadingData && filtered.length > 0 && (
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-right" style={{ minWidth: '900px' }}>
+            <table className="w-full text-start" style={{ minWidth: '900px' }}>
               <thead>
                 <tr className="bg-slate-950/50 text-slate-500 text-xs font-black uppercase tracking-widest border-b border-slate-800">
-                  <th className="px-6 py-5">رقم التحويل</th>
-                  <th className="px-6 py-5">من</th>
-                  <th className="px-6 py-5">إلى</th>
-                  <th className="px-6 py-5">المنتج</th>
-                  <th className="px-6 py-5 text-center">الكمية</th>
-                  <th className="px-6 py-5 text-center">الحالة</th>
-                  <th className="px-6 py-5">التاريخ</th>
-                  <th className="px-6 py-5">الإجراءات</th>
+                  <th className="px-6 py-5">{L('Transfer No.', 'رقم التحويل')}</th>
+                  <th className="px-6 py-5">{L('From', 'من')}</th>
+                  <th className="px-6 py-5">{L('To', 'إلى')}</th>
+                  <th className="px-6 py-5">{L('Product', 'المنتج')}</th>
+                  <th className="px-6 py-5 text-center">{L('Quantity', 'الكمية')}</th>
+                  <th className="px-6 py-5 text-center">{L('Status', 'الحالة')}</th>
+                  <th className="px-6 py-5">{L('Date', 'التاريخ')}</th>
+                  <th className="px-6 py-5">{L('Actions', 'الإجراءات')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/40">
@@ -1461,7 +1467,7 @@ export default function TransfersPage() {
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 text-xs font-black shrink-0">
-                          {t.from_shop.charAt(0)}
+                          {(t.from_shop || '?').charAt(0)}
                         </div>
                         <span className="text-slate-300 text-sm font-medium truncate max-w-[110px]">{t.from_shop}</span>
                       </div>
@@ -1470,7 +1476,7 @@ export default function TransfersPage() {
                       <div className="flex items-center gap-2">
                         <ArrowRight size={12} className="text-slate-600 shrink-0" />
                         <div className="w-7 h-7 rounded-xl bg-blue-600/10 border border-blue-500/20 flex items-center justify-center text-blue-400 text-xs font-black shrink-0">
-                          {t.to_shop.charAt(0)}
+                          {(t.to_shop || '?').charAt(0)}
                         </div>
                         <span className="text-slate-300 text-sm font-medium truncate max-w-[110px]">{t.to_shop}</span>
                       </div>
@@ -1526,13 +1532,13 @@ export default function TransfersPage() {
                 {/* From → To */}
                 <div className="flex items-center gap-2 mb-3 bg-slate-950/50 border border-slate-800/50 rounded-2xl px-3 py-2.5">
                   <div className="w-7 h-7 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 text-xs font-black shrink-0">
-                    {t.from_shop.charAt(0)}
+                    {(t.from_shop || '?').charAt(0)}
                   </div>
                   <span className="text-slate-400 text-xs font-medium truncate flex-1">{t.from_shop}</span>
                   <ArrowLeftRight size={12} className="text-slate-600 shrink-0" />
                   <span className="text-slate-400 text-xs font-medium truncate flex-1 text-left">{t.to_shop}</span>
                   <div className="w-7 h-7 rounded-xl bg-blue-600/10 border border-blue-500/20 flex items-center justify-center text-blue-400 text-xs font-black shrink-0">
-                    {t.to_shop.charAt(0)}
+                    {(t.to_shop || '?').charAt(0)}
                   </div>
                 </div>
 
@@ -1584,8 +1590,8 @@ export default function TransfersPage() {
         {!isLoadingData && filtered.length > 0 && (
           <div className="px-8 py-4 border-t border-slate-800/40 flex items-center justify-between flex-wrap gap-2">
             <p className="text-slate-500 text-xs font-medium">
-              عرض <span className="text-white font-bold">{filtered.length}</span> من أصل{' '}
-              <span className="text-white font-bold">{transfers.length}</span> تحويل
+              {L('Showing', 'عرض')} <span className="text-white font-bold">{filtered.length}</span> {L('of', 'من أصل')}{' '}
+              <span className="text-white font-bold">{transfers.length}</span> {L('transfers', 'تحويل')}
             </p>
             <div className="flex items-center gap-1.5">
               <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />

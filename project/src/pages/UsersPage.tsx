@@ -119,7 +119,7 @@ export default function UsersPage() {
       return;
     }
 
-    if (email === editingUser.email.trim().toLowerCase()) {
+    if (email === (editingUser.email || '').trim().toLowerCase()) {
       setEditingUser(null);
       setNewEmail('');
       return;
@@ -306,7 +306,7 @@ export default function UsersPage() {
                         <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl shadow-inner ${
                           user.is_active ? 'bg-blue-600/10 text-blue-500' : 'bg-slate-800 text-slate-600'
                         }`}>
-                          {user.full_name?.charAt(0) || user.email.charAt(0).toUpperCase()}
+                          {(user.full_name || user.email || '?').charAt(0).toUpperCase()}
                         </div>
                         <div>
                           <p className="text-white font-bold text-base">{user.full_name || t('No name', 'بدون اسم')}</p>

@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useCallback, memo } from 'react';
 import { supabase } from './lib/supabase';
+import { useLang } from '../context/LanguageContext';
 import { smartMatch } from './lib/smartSearch';
 import {
   Store,
@@ -285,8 +286,11 @@ const TEXT = {
 } as const;
 
 // Active language. Change to 'en' to switch entire UI to English.
-const LANG: keyof typeof TEXT = 'ar';
-const t = TEXT[LANG];
+// اللغة الحالية تُضبط من سياق اللغة داخل ShopsPage؛ t يقرأ منها دائماً (يعمل أيضاً للمكوّنات الفرعية)
+let LANG: keyof typeof TEXT = 'ar';
+const t = new Proxy(TEXT.ar, {
+  get: (_target, key) => (TEXT[LANG] as Record<string, unknown>)[key as string],
+}) as typeof TEXT['ar'];
 
 // ══════════════════════════════════════════════════════════════════════
 // TYPES
@@ -410,15 +414,15 @@ function ToastContainer({ toasts }: { toasts: ToastItem[] }) {
 
 // Layer 1: inventory scope options
 const VISIBILITY_OPTIONS: { value: VisibilityMode; label: string; emoji: string; color: string }[] = [
-  { value: 'public',  label: t.visPublic,  emoji: '\uD83C\uDF0D', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
-  { value: 'group',   label: t.visGroup,   emoji: '\uD83D\uDC65', color: 'bg-amber-500/10 text-amber-400 border-amber-500/20'     },
-  { value: 'private', label: t.visPrivate, emoji: '\uD83D\uDD12', color: 'bg-slate-700/60 text-slate-400 border-slate-600/40'      },
+  { value: 'public',  get label() { return t.visPublic; },  emoji: '\uD83C\uDF0D', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
+  { value: 'group',   get label() { return t.visGroup; },   emoji: '\uD83D\uDC65', color: 'bg-amber-500/10 text-amber-400 border-amber-500/20'     },
+  { value: 'private', get label() { return t.visPrivate; }, emoji: '\uD83D\uDD12', color: 'bg-slate-700/60 text-slate-400 border-slate-600/40'      },
 ];
 
 // Layer 2: marketplace access options
 const MARKET_ACCESS_OPTIONS: { value: boolean; label: string; emoji: string; color: string }[] = [
-  { value: true,  label: t.accessEnabled,  emoji: '\u2705', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
-  { value: false, label: t.accessDisabled, emoji: '\u274C', color: 'bg-red-500/10 text-red-400 border-red-500/20'             },
+  { value: true,  get label() { return t.accessEnabled; },  emoji: '\u2705', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
+  { value: false, get label() { return t.accessDisabled; }, emoji: '\u274C', color: 'bg-red-500/10 text-red-400 border-red-500/20'             },
 ];
 
 // ── PHASE 2: Market access default safety ────────────────────────────
@@ -659,6 +663,8 @@ function LogoUploadWidget({ currentUrl, onUploaded, uploading, setUploading }: {
 // ══════════════════════════════════════════════════════════════════════
 
 export default function ShopsPage() {
+  const { lang: uiLang } = useLang();
+  LANG = uiLang;
   const [shops, setShops] = useState<Shop[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -953,7 +959,7 @@ export default function ShopsPage() {
       {/* TABLE */}
       <div className="bg-slate-900 border border-slate-800/60 rounded-[2.5rem] overflow-hidden shadow-2xl">
         <div className="overflow-x-auto">
-          <table className="w-full text-right" style={{ minWidth: '960px' }}>
+          <table className="w-full text-start" style={{ minWidth: '960px' }}>
             <thead>
               <tr className="bg-slate-950/50 text-slate-500 text-xs font-black uppercase tracking-widest border-b border-slate-800">
                 <th className="px-8 py-6">{t.colShopInfo}</th>

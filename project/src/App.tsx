@@ -10,6 +10,7 @@ import { OrgConfigProvider } from './context/OrgConfigContext';
 import { NotificationProvider } from './context/NotificationContext';
 
 import LoginPage from './pages/LoginPage';
+import { useLang, tNow } from './context/LanguageContext';
 import LandingPage from './pages/LandingPage';
 
 import Layout, { Page } from './components/Layout';
@@ -67,11 +68,12 @@ function PageLoader() {
 
 // ── Access denied ───────────────────────────────────────────────────────────
 function AccessDenied() {
+  const { t } = useLang();
   return (
     <div className="flex items-center justify-center h-[70vh]">
       <div className="bg-red-500/10 border border-red-500/20 rounded-3xl p-10 text-center max-w-md">
-        <h2 className="text-2xl font-bold text-red-400 mb-3">غير مصرح</h2>
-        <p className="text-slate-400">ليس لديك صلاحية الوصول إلى هذه المنطقة الإدارية</p>
+        <h2 className="text-2xl font-bold text-red-400 mb-3">{t('Not authorized', 'غير مصرح')}</h2>
+        <p className="text-slate-400">{t('You do not have permission to access this admin area', 'ليس لديك صلاحية الوصول إلى هذه المنطقة الإدارية')}</p>
       </div>
     </div>
   );
@@ -79,12 +81,13 @@ function AccessDenied() {
 
 // صفحة «قيد التطوير» للبنود الجديدة قبل بنائها
 function ComingSoon({ title }: { title: string }) {
+  const { t, isRTL } = useLang();
   return (
-    <div className="p-4 lg:p-6 min-h-screen" dir="rtl">
+    <div className="p-4 lg:p-6 min-h-screen" dir={isRTL ? 'rtl' : 'ltr'}>
       <div className="max-w-lg mx-auto mt-10 bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center">
         <div className="w-16 h-16 rounded-2xl bg-blue-500/10 text-blue-400 flex items-center justify-center mx-auto mb-4 text-3xl">🚧</div>
         <h2 className="text-white font-black text-xl mb-2">{title}</h2>
-        <p className="text-slate-500 text-sm">هذه الصفحة قيد التطوير — قريبًا بإذن الله.</p>
+        <p className="text-slate-500 text-sm">{t('This page is under development — coming soon.', 'هذه الصفحة قيد التطوير — قريبًا بإذن الله.')}</p>
       </div>
     </div>
   );
@@ -121,7 +124,7 @@ function AppContent() {
     <div className="flex items-center justify-center h-[70vh]">
       <div className="bg-blue-500/10 border border-blue-500/20 rounded-3xl p-10 text-center">
         <h2 className="text-2xl font-bold text-blue-400 mb-3">{title}</h2>
-        <p className="text-slate-400">هذه الصفحة تحت التطوير</p>
+        <p className="text-slate-400">{tNow('This page is under development', 'هذه الصفحة تحت التطوير')}</p>
       </div>
     </div>
   );
@@ -153,13 +156,13 @@ function AppContent() {
           {page === 'accounting' && <AccountingPage section={accSection} onSection={setAccSection} onNavigate={setPage} />}
 
           {/* صفحات قيد التطوير (مجموعات المبيعات/المشتريات) */}
-          {page === 'sales' && <ComingSoon title="المبيعات" />}
+          {page === 'sales' && <ComingSoon title={tNow('Sales', 'المبيعات')} />}
           {page === 'pos' && <POSPage />}
           {page === 'sales-invoice' && <SalesInvoicePage onNavigate={(p) => setPage(p as Page)} onSection={setAccSection} />}
           {page === 'quotation' && <QuotationPage />}
           {page === 'purchase-invoices' && <PurchaseInvoicesPage />}
-          {page === 'purchase-orders' && <ComingSoon title="أوامر الشراء" />}
-          {page === 'purchase-reconciliation' && <ComingSoon title="تسوية المشتريات" />}
+          {page === 'purchase-orders' && <ComingSoon title={tNow('Purchase Orders', 'أوامر الشراء')} />}
+          {page === 'purchase-reconciliation' && <ComingSoon title={tNow('Purchase Reconciliation', 'تسوية المشتريات')} />}
           {page === 'purchase-returns' && <PurchaseReturnsPage />}
           {page === 'supplier-payments' && <SupplierPaymentsPage />}
 

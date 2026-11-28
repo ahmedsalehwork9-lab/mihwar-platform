@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { useLang, tNow } from "../context/LanguageContext";
 import { supabase } from "../pages/lib/supabase";
 import {
   fetchSalesWithMigration, fetchPurchasesWithMigration,
@@ -16,7 +17,10 @@ import {
 import { curAr } from "../pages/lib/orgConfig";
 const VAT_RATE = 15;
 
-const BASE_CH: Record<string, string> = { cash: "نقدي", net: "شبكة", keeta: "كيتا", hunger: "هنقرستيشن", jahez: "جاهز", trans: "تحويل", refund: "مرتجع" };
+const chLabel = (id: string): string => ({
+  cash: tNow("Cash", "نقدي"), net: tNow("Card / network", "شبكة"), keeta: tNow("Keeta", "كيتا"), hunger: tNow("HungerStation", "هنقرستيشن"),
+  jahez: tNow("Jahez", "جاهز"), trans: tNow("Transfer", "تحويل"), refund: tNow("Refund", "مرتجع"),
+} as Record<string, string>)[id] || id;
 const fmt = (n: number) => (Math.round(n)).toLocaleString("en-US");
 const num = (v: any) => parseFloat(v) || 0;
 
@@ -64,6 +68,7 @@ function ItemsCard({ title, rows, accent, empty }: { title: string; rows: ItemAg
 
 export default function BranchDashboard() {
   const { ownedShopId } = (useAuth() as any) ?? {};
+  const { t: tr, isRTL } = useLang();
   const bid = ownedShopId ?? null;
   const today = new Date().toISOString().slice(0, 10);
   const ym = today.slice(0, 7);
@@ -99,7 +104,7 @@ export default function BranchDashboard() {
     const perCh: Record<string, number> = {};
     monthSalesRows.forEach((e) => Object.entries(e.perChannelActual || {}).forEach(([k, v]) => { perCh[k] = (perCh[k] || 0) + (v as number); }));
     const channels = Object.entries(perCh).filter(([, v]) => (v as number) > 0).sort((a, b) => (b[1] as number) - (a[1] as number)).slice(0, 4)
-      .map(([id, v]) => ({ name: BASE_CH[id] || id, val: v as number }));
+      .map(([id, v]) => ({ name: id, val: v as number }));
 
     const trend: { day: string; val: number }[] = [];
     for (let i = 6; i >= 0; i--) {
@@ -163,60 +168,60 @@ export default function BranchDashboard() {
   }, [bid]);
 
   return (
-    <div className="mb-6" dir="rtl">
+    <div className="mb-6" dir={isRTL ? "rtl" : "ltr"}>
       <div className="flex items-center gap-2 mb-3">
         <span className="w-1 h-5 rounded bg-emerald-500" />
-        <h2 className="text-lg font-black text-white">نظرة الفرع اللحظية</h2>
-        <span className="text-[11px] text-slate-500 mr-auto">هذا الشهر · {ym}</span>
+        <h2 className="text-lg font-black text-white">{tr("Branch live snapshot", "نظرة الفرع اللحظية")}</h2>
+        <span className="text-[11px] text-slate-500 ms-auto">{tr("This month", "هذا الشهر")} · {ym}</span>
       </div>
 
       {!d.hasData && (
         <div className="mb-3 text-xs text-slate-400 bg-slate-900 border border-slate-800 rounded-xl p-3">
-          لا توجد بيانات مبيعات بعد — ابدأ الإدخال من «تسوية المبيعات» وستظهر المؤشرات هنا تلقائيًا.
+          {tr("No sales data yet — start entering from “Sales Reconciliation” and the indicators will appear here automatically.", "لا توجد بيانات مبيعات بعد — ابدأ الإدخال من «تسوية المبيعات» وستظهر المؤشرات هنا تلقائيًا.")}
         </div>
       )}
 
       {/* بطاقات */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="text-[10px] text-slate-500 font-bold">مبيعات اليوم</div>
+          <div className="text-[10px] text-slate-500 font-bold">{tr("Today's sales", "مبيعات اليوم")}</div>
           <div className="text-2xl font-black font-mono mt-1 text-white [direction:ltr]">{fmt(d.todaySales)} <span className="text-xs text-slate-500">{curAr()}</span></div>
         </div>
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="text-[10px] text-slate-500 font-bold">مبيعات الشهر</div>
+          <div className="text-[10px] text-slate-500 font-bold">{tr("Month sales", "مبيعات الشهر")}</div>
           <div className="text-2xl font-black font-mono mt-1 text-blue-400 [direction:ltr]">{fmt(d.monthSales)} <span className="text-xs text-slate-500">{curAr()}</span></div>
         </div>
         <div className="bg-gradient-to-br from-emerald-600/15 to-slate-900 border border-emerald-500/20 rounded-2xl p-4">
-          <div className="text-[10px] text-slate-400 font-bold">صافي الربح التقديري (الشهر)</div>
+          <div className="text-[10px] text-slate-400 font-bold">{tr("Estimated net profit (month)", "صافي الربح التقديري (الشهر)")}</div>
           <div className={`text-2xl font-black font-mono mt-1 [direction:ltr] ${d.profit >= 0 ? "text-emerald-400" : "text-red-400"}`}>{fmt(d.profit)} <span className="text-xs text-slate-500">{curAr()}</span></div>
         </div>
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="text-[10px] text-slate-500 font-bold">مشتريات / مصروفات الشهر</div>
-          <div className="text-sm font-black font-mono mt-1 text-slate-200 [direction:ltr]">{fmt(d.monthPurch)} <span className="text-[10px] text-slate-500">مشتريات</span></div>
-          <div className="text-sm font-black font-mono text-slate-200 [direction:ltr]">{fmt(d.fixedMonthly)} <span className="text-[10px] text-slate-500">ثابتة</span></div>
+          <div className="text-[10px] text-slate-500 font-bold">{tr("Month purchases / expenses", "مشتريات / مصروفات الشهر")}</div>
+          <div className="text-sm font-black font-mono mt-1 text-slate-200 [direction:ltr]">{fmt(d.monthPurch)} <span className="text-[10px] text-slate-500">{tr("purchases", "مشتريات")}</span></div>
+          <div className="text-sm font-black font-mono text-slate-200 [direction:ltr]">{fmt(d.fixedMonthly)} <span className="text-[10px] text-slate-500">{tr("fixed", "ثابتة")}</span></div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         {/* التعادل */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="flex justify-between text-xs mb-2"><span className="text-slate-400 font-bold">التقدّم نحو نقطة التعادل</span><span className="font-mono text-amber-400 [direction:ltr]">{fmt(d.breakEven)} {curAr()}</span></div>
+          <div className="flex justify-between text-xs mb-2"><span className="text-slate-400 font-bold">{tr("Progress to break-even", "التقدّم نحو نقطة التعادل")}</span><span className="font-mono text-amber-400 [direction:ltr]">{fmt(d.breakEven)} {curAr()}</span></div>
           <div className="h-3 bg-slate-800 rounded-full overflow-hidden">
             <div className={`h-full rounded-full ${d.beAchievement >= 100 ? "bg-gradient-to-l from-emerald-500 to-blue-500" : "bg-gradient-to-l from-amber-500 to-red-500"}`} style={{ width: `${Math.min(100, d.beAchievement)}%` }} />
           </div>
           <div className="mt-2 text-xs font-bold">
-            {d.breakEven <= 0 ? <span className="text-slate-500">أدخل المصروفات الثابتة لحساب التعادل</span>
-              : d.netSales >= d.breakEven ? <span className="text-emerald-400">✅ تجاوزت التعادل ({d.beAchievement.toFixed(0)}%)</span>
-                : <span className="text-amber-400">تحت التعادل ({d.beAchievement.toFixed(0)}%) — باقي {fmt(Math.max(0, d.breakEven - d.netSales))} {curAr()}</span>}
+            {d.breakEven <= 0 ? <span className="text-slate-500">{tr("Enter fixed expenses to compute break-even", "أدخل المصروفات الثابتة لحساب التعادل")}</span>
+              : d.netSales >= d.breakEven ? <span className="text-emerald-400">✅ {tr("Break-even passed", "تجاوزت التعادل")} ({d.beAchievement.toFixed(0)}%)</span>
+                : <span className="text-amber-400">{tr("Below break-even", "تحت التعادل")} ({d.beAchievement.toFixed(0)}%) — {tr("remaining", "باقي")} {fmt(Math.max(0, d.breakEven - d.netSales))} {curAr()}</span>}
           </div>
         </div>
 
         {/* أعلى القنوات */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="text-xs text-slate-400 font-bold mb-2">أعلى القنوات (الشهر)</div>
-          {d.channels.length === 0 ? <div className="text-xs text-slate-600">لا يوجد</div> : d.channels.map((c) => (
+          <div className="text-xs text-slate-400 font-bold mb-2">{tr("Top channels (month)", "أعلى القنوات (الشهر)")}</div>
+          {d.channels.length === 0 ? <div className="text-xs text-slate-600">{tr("None", "لا يوجد")}</div> : d.channels.map((c) => (
             <div key={c.name} className="mb-1.5">
-              <div className="flex justify-between text-[11px] mb-0.5"><span className="text-slate-300">{c.name}</span><span className="font-mono text-slate-400 [direction:ltr]">{fmt(c.val)}</span></div>
+              <div className="flex justify-between text-[11px] mb-0.5"><span className="text-slate-300">{chLabel(c.name)}</span><span className="font-mono text-slate-400 [direction:ltr]">{fmt(c.val)}</span></div>
               <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden"><div className="h-full bg-gradient-to-l from-emerald-500 to-blue-500 rounded-full" style={{ width: `${(c.val / chTotal) * 100}%` }} /></div>
             </div>
           ))}
@@ -224,7 +229,7 @@ export default function BranchDashboard() {
 
         {/* اتجاه 7 أيام + تنبيه */}
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="text-xs text-slate-400 font-bold mb-2">مبيعات آخر 7 أيام</div>
+          <div className="text-xs text-slate-400 font-bold mb-2">{tr("Sales — last 7 days", "مبيعات آخر 7 أيام")}</div>
           <div className="flex items-end justify-between gap-1 h-16">
             {d.trend.map((t, i) => (
               <div key={i} className="flex-1 flex flex-col items-center justify-end h-full">
@@ -233,23 +238,23 @@ export default function BranchDashboard() {
               </div>
             ))}
           </div>
-          {d.discrepancies > 0 && <div className="mt-2 text-[11px] text-amber-400 font-bold">⚠️ {d.discrepancies} يوم فيه فروقات تتجاوز 5% هذا الشهر</div>}
+          {d.discrepancies > 0 && <div className="mt-2 text-[11px] text-amber-400 font-bold">⚠️ {d.discrepancies} {tr("day(s) with variances above 5% this month", "يوم فيه فروقات تتجاوز 5% هذا الشهر")}</div>}
         </div>
       </div>
 
       {/* أكثر الأصناف وارد / صادر (تحويلات الفروع) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mt-3">
         <ItemsCard
-          title="أكثر الأصناف طلبًا — وارد (تحويلات واردة · الشهر)"
+          title={tr("Most requested items — incoming (incoming transfers · month)", "أكثر الأصناف طلبًا — وارد (تحويلات واردة · الشهر)")}
           rows={inItems}
           accent="bg-gradient-to-l from-emerald-500 to-teal-500"
-          empty="لا توجد تحويلات واردة هذا الشهر"
+          empty={tr("No incoming transfers this month", "لا توجد تحويلات واردة هذا الشهر")}
         />
         <ItemsCard
-          title="أكثر الأصناف — صادر (تحويلات صادرة · الشهر)"
+          title={tr("Top items — outgoing (outgoing transfers · month)", "أكثر الأصناف — صادر (تحويلات صادرة · الشهر)")}
           rows={outItems}
           accent="bg-gradient-to-l from-amber-500 to-orange-500"
-          empty="لا توجد تحويلات صادرة هذا الشهر"
+          empty={tr("No outgoing transfers this month", "لا توجد تحويلات صادرة هذا الشهر")}
         />
       </div>
     </div>

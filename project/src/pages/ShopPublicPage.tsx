@@ -103,8 +103,8 @@ const CopyBtn = memo(({ text }: { text: string }) => {
 // CART ITEM ROW
 // ─────────────────────────────────────────────────────────────
 
-const CartRow = memo(({ item, onRemove, onQty }: {
-  item: CartItem; onRemove: () => void; onQty: (q: number) => void;
+const CartRow = memo(({ item, onRemove, onQty, cur }: {
+  item: CartItem; onRemove: () => void; onQty: (q: number) => void; cur: string;
 }) => (
   <div className="border-b border-slate-800/60 py-3 last:border-0">
     <div className="flex items-start justify-between gap-2 mb-2">
@@ -127,7 +127,7 @@ const CartRow = memo(({ item, onRemove, onQty }: {
         </button>
       </div>
       <p className="text-emerald-400 text-sm font-black tabular-nums">
-        {(item.displayPrice * item.cartQty).toLocaleString()} <span className="text-[10px] font-normal text-slate-500">ر.س</span>
+        {(item.displayPrice * item.cartQty).toLocaleString()} <span className="text-[10px] font-normal text-slate-500">{cur}</span>
       </p>
     </div>
   </div>
@@ -183,8 +183,8 @@ export default function ShopPublicPage() {
   // ── Fetch shop + products ─────────────────────────────────
 
   useEffect(() => {
-    if (!id && !slug) { setError('رابط المحل غير صحيح'); setLoading(false); return; }
-    if (id !== null && isNaN(id)) { setError('رابط المحل غير صحيح'); setLoading(false); return; }
+    if (!id && !slug) { setError('invalid-link'); setLoading(false); return; }
+    if (id !== null && isNaN(id)) { setError('invalid-link'); setLoading(false); return; }
 
     (async () => {
       try {
@@ -202,7 +202,7 @@ export default function ShopPublicPage() {
 
         const { data: shopData, error: shopErr } = await shopQuery.single();
 
-        if (shopErr || !shopData) throw new Error('المحل غير موجود أو غير نشط');
+        if (shopErr || !shopData) throw new Error('not-found');
         setShop(shopData as Shop);
 
         // تسجيل المسحة بعد التحقق من وجود المحل
@@ -220,7 +220,7 @@ export default function ShopPublicPage() {
         if (prodsErr) throw prodsErr;
         setProducts((prodsData as Product[]) || []);
       } catch (e: any) {
-        setError(e?.message ?? 'حدث خطأ في تحميل بيانات المحل');
+        setError(e?.message === 'not-found' ? 'not-found' : 'load-failed');
       } finally {
         setLoading(false);
       }
@@ -306,8 +306,12 @@ export default function ShopPublicPage() {
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
         <div className="text-center space-y-4 max-w-sm">
           <Store size={52} className="text-slate-600 mx-auto" />
-          <h2 className="text-xl font-black text-white">{error ?? 'المحل غير موجود'}</h2>
-          <p className="text-slate-500 text-sm">تحقق من الرابط أو تواصل مع صاحب المحل</p>
+          <h2 className="text-xl font-black text-white">{
+            error === 'invalid-link' ? t('Invalid shop link', 'رابط المحل غير صحيح')
+            : error === 'load-failed' ? t('Failed to load shop data', 'حدث خطأ في تحميل بيانات المحل')
+            : t('Shop not found or inactive', 'المحل غير موجود أو غير نشط')
+          }</h2>
+          <p className="text-slate-500 text-sm">{t('Check the link or contact the shop owner', 'تحقق من الرابط أو تواصل مع صاحب المحل')}</p>
         </div>
       </div>
     );
@@ -448,7 +452,7 @@ export default function ShopPublicPage() {
                     <div>
                       <span className="text-[10px] text-slate-500 block leading-none mb-1">{t('Unit Price', 'سعر الوحدة')}</span>
                       <span className="text-xl font-black text-white tabular-nums">
-                        {dp.toLocaleString()} <span className="text-[11px] font-medium text-slate-500">ر.س</span>
+                        {dp.toLocaleString()} <span className="text-[11px] font-medium text-slate-500">{t('SAR', 'ر.س')}</span>
                       </span>
                     </div>
 
@@ -503,7 +507,7 @@ export default function ShopPublicPage() {
             {cart.map(item => (
               <CartRow key={item.id} item={item}
                 onRemove={() => removeFromCart(item.id)}
-                onQty={qty => setQty(item.id, qty)}
+                onQty={qty => setQty(item.id, qty)} cur={t('SAR', 'ر.س')}
               />
             ))}
           </div>
@@ -575,7 +579,7 @@ export default function ShopPublicPage() {
               {cart.map(item => (
                 <CartRow key={item.id} item={item}
                   onRemove={() => removeFromCart(item.id)}
-                  onQty={qty => setQty(item.id, qty)}
+                  onQty={qty => setQty(item.id, qty)} cur={t('SAR', 'ر.س')}
                 />
               ))}
             </div>

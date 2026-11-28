@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useCallback, memo } from 'react';
 import { supabase } from './lib/supabase';
+import { useLang } from '../context/LanguageContext';
 import { smartMatch } from './lib/smartSearch';
 import {
   Store,
@@ -285,8 +286,11 @@ const TEXT = {
 } as const;
 
 // Active language. Change to 'en' to switch entire UI to English.
-const LANG: keyof typeof TEXT = 'ar';
-const t = TEXT[LANG];
+// اللغة الحالية تُضبط من سياق اللغة داخل ShopsPage؛ t يقرأ منها دائماً (يعمل أيضاً للمكوّنات الفرعية)
+let LANG: keyof typeof TEXT = 'ar';
+const t = new Proxy(TEXT.ar, {
+  get: (_target, key) => (TEXT[LANG] as Record<string, unknown>)[key as string],
+}) as typeof TEXT['ar'];
 
 // ══════════════════════════════════════════════════════════════════════
 // TYPES
@@ -659,6 +663,8 @@ function LogoUploadWidget({ currentUrl, onUploaded, uploading, setUploading }: {
 // ══════════════════════════════════════════════════════════════════════
 
 export default function ShopsPage() {
+  const { lang: uiLang } = useLang();
+  LANG = uiLang;
   const [shops, setShops] = useState<Shop[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');

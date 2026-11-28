@@ -388,12 +388,12 @@ function CommandPalette({ commands, onClose, lang }: { commands: Cmd[]; onClose:
       <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800">
           <Search size={16} className="text-slate-500 flex-shrink-0" />
-          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="ابحث عن صفحة أو قسم…" className="flex-1 bg-transparent text-white text-sm outline-none placeholder:text-slate-600" />
+          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder={lang === 'ar' ? 'ابحث عن صفحة أو قسم…' : 'Search for a page or section…'} className="flex-1 bg-transparent text-white text-sm outline-none placeholder:text-slate-600" />
           <kbd className="text-[10px] text-slate-500 border border-slate-700 rounded px-1.5 py-0.5 flex-shrink-0">Esc</kbd>
         </div>
         <div className="max-h-[52vh] overflow-y-auto py-1">
           {filtered.length === 0 ? (
-            <div className="px-4 py-6 text-center text-slate-500 text-sm">لا توجد نتائج</div>
+            <div className="px-4 py-6 text-center text-slate-500 text-sm">{lang === 'ar' ? 'لا توجد نتائج' : 'No results'}</div>
           ) : (
             filtered.map((c, i) => (
               <button
@@ -410,7 +410,7 @@ function CommandPalette({ commands, onClose, lang }: { commands: Cmd[]; onClose:
           )}
         </div>
         <div className="px-4 py-2 border-t border-slate-800 flex items-center gap-3 text-[10px] text-slate-500">
-          <span>↑↓ للتنقّل</span><span>↵ للفتح</span><span>Ctrl/⌘ + K</span>
+          <span>{lang === 'ar' ? '↑↓ للتنقّل' : '↑↓ Navigate'}</span><span>{lang === 'ar' ? '↵ للفتح' : '↵ Open'}</span><span>Ctrl/⌘ + K</span>
         </div>
       </div>
     </div>
@@ -483,23 +483,23 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
     const canP = (id: Page) => isAdmin || hasPerm(permissions, id);
     if (isAdmin) {
       navSections.filter((s) => s.adminOnly).forEach((s) => s.items.filter((i) => i.adminOnly).forEach((i) => {
-        out.push({ id: i.id, labelAr: i.labelAr, labelEn: i.label, group: 'الإدارة', run: () => { setPage(i.id); setSidebarOpen(false); } });
+        out.push({ id: i.id, labelAr: i.labelAr, labelEn: i.label, group: lang === 'ar' ? 'الإدارة' : 'Admin', run: () => { setPage(i.id); setSidebarOpen(false); } });
       }));
     } else {
       OPERATIONS.forEach((entry) => {
         if (entry.type === 'item') {
           if (!canP(entry.id)) return;
-          out.push({ id: entry.id, labelAr: entry.labelAr, labelEn: entry.labelEn, group: 'العمليات', run: () => { setPage(entry.id); setSidebarOpen(false); } });
+          out.push({ id: entry.id, labelAr: entry.labelAr, labelEn: entry.labelEn, group: lang === 'ar' ? 'العمليات' : 'Operations', run: () => { setPage(entry.id); setSidebarOpen(false); } });
         } else {
           const accOk = !permissions || permissions.includes('accounting');
           entry.children.forEach((c) => {
             if (c.section) {
               if (c.perm ? (permissions && !permissions.includes(c.perm)) : !accOk) return;
-              out.push({ id: `${entry.key}:${c.section}`, labelAr: c.labelAr, labelEn: c.labelEn, group: entry.labelAr, run: () => { setAccSection?.(c.section!); setPage('accounting'); setSidebarOpen(false); } });
+              out.push({ id: `${entry.key}:${c.section}`, labelAr: c.labelAr, labelEn: c.labelEn, group: lang === 'ar' ? entry.labelAr : entry.labelEn, run: () => { setAccSection?.(c.section!); setPage('accounting'); setSidebarOpen(false); } });
             } else {
               const ok = c.placeholder || hasPerm(permissions, c.page!);
               if (!ok) return;
-              out.push({ id: c.page!, labelAr: c.labelAr, labelEn: c.labelEn, group: entry.labelAr, run: () => { setPage(c.page!); setSidebarOpen(false); } });
+              out.push({ id: c.page!, labelAr: c.labelAr, labelEn: c.labelEn, group: lang === 'ar' ? entry.labelAr : entry.labelEn, run: () => { setPage(c.page!); setSidebarOpen(false); } });
             }
           });
         }
@@ -507,7 +507,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, permissions]);
+  }, [isAdmin, permissions, lang]);
 
   useEffect(() => {
     if (!ownedShopId) return;
@@ -644,7 +644,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
                               >
                                 <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${active ? 'bg-blue-400' : 'bg-slate-600'}`} />
                                 <span className="flex-1 text-right">{t(c.labelEn, c.labelAr)}</span>
-                                {c.placeholder && <span className="text-[8px] px-1.5 py-0.5 rounded-full bg-slate-700/50 text-slate-400 flex-shrink-0">قريبًا</span>}
+                                {c.placeholder && <span className="text-[8px] px-1.5 py-0.5 rounded-full bg-slate-700/50 text-slate-400 flex-shrink-0">{lang === 'ar' ? 'قريبًا' : 'Soon'}</span>}
                               </button>
                             );
                           })}
@@ -924,11 +924,11 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
             {/* بحث عام (Ctrl/⌘ + K) */}
             <button
               onClick={() => setCmdOpen(true)}
-              title="بحث سريع (Ctrl/⌘ + K)"
+              title={lang === 'ar' ? 'بحث سريع (Ctrl/⌘ + K)' : 'Quick search (Ctrl/⌘ + K)'}
               className="flex items-center gap-2 bg-slate-800 border border-slate-700 hover:border-slate-600 px-3 py-1.5 rounded-xl text-xs text-slate-400 hover:text-slate-200 transition-colors"
             >
               <Search size={15} />
-              <span className="hidden sm:inline">بحث</span>
+              <span className="hidden sm:inline">{lang === 'ar' ? 'بحث' : 'Search'}</span>
               <kbd className="hidden md:inline text-[10px] text-slate-500 border border-slate-700 rounded px-1 py-0.5">Ctrl K</kbd>
             </button>
             {/* Notification Bell */}

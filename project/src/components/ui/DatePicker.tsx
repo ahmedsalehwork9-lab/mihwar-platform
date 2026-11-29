@@ -271,6 +271,7 @@ export default function DatePicker(props: DatePickerProps) {
 
   // ───────────── typing ─────────────
   const commitTyped = () => {
+    if (!editing) return;
     const parsed = parseTyped(text);
     if (parsed === null || (parsed !== "" && !inRange(parsed, min, max)) || (parsed === "" && !clearable)) {
       setText(fmtShort(value));            // invalid → revert
@@ -286,7 +287,7 @@ export default function DatePicker(props: DatePickerProps) {
 
   const onKey = (e: ReactKeyboardEvent, fromInput: boolean) => {
     const k = e.key;
-    if (k === "Escape") { if (open) { e.preventDefault(); e.stopPropagation(); close(true); } return; }
+    if (k === "Escape") { if (open) { e.preventDefault(); e.stopPropagation(); close(true); } else if (editing) { setEditing(false); setText(fmtShort(value)); } return; }
     if (!open) {
       if (fromInput && k === "Enter" && editing) { e.preventDefault(); commitTyped(); return; }
       if (fromInput && (k === "ArrowDown" || (k === " " && !editing))) { e.preventDefault(); openPicker(); }
@@ -429,7 +430,6 @@ export default function DatePicker(props: DatePickerProps) {
         aria-haspopup="dialog"
         aria-expanded={open}
         data-testid={props["data-testid"]}
-        onFocus={() => { setEditing(true); setText(fmtShort(value)); }}
         onChange={(e) => { setEditing(true); setText(e.target.value); const p = parseTyped(e.target.value); if (p) { const pp = parseIso(p); if (pp && inRange(p, min, max)) { setDraft(p); setView({ y: pp.y, m: pp.m }); } } }}
         onBlur={() => { if (!open) commitTyped(); }}
         onClick={() => { if (!open) openPicker(); }}

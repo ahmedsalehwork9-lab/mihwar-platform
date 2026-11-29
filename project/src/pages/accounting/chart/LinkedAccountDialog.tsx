@@ -22,9 +22,9 @@ const BTN_SUCCESS = "inline-flex items-center justify-center gap-1.5 px-5 py-2.5
 
 const ICON: Record<LinkedKind, typeof Truck> = { supplier: Truck, customer: Users, cash: Wallet, bank: Landmark };
 
-type Props = { org: { id: number }; accounts: GLAccount[]; initialKind?: LinkedKind; onClose: () => void; onCreated: (accountId: number, parentId: number, converted: boolean) => void };
+type Props = { org: { id: number }; accounts: GLAccount[]; initialKind?: LinkedKind; initialParentId?: number; onClose: () => void; onCreated: (accountId: number, parentId: number, converted: boolean) => void };
 
-export default function LinkedAccountDialog({ org, accounts, initialKind = "supplier", onClose, onCreated }: Props) {
+export default function LinkedAccountDialog({ org, accounts, initialKind = "supplier", initialParentId, onClose, onCreated }: Props) {
   const { t, isRTL, lang } = useLang();
   const { branches, ownedShopId } = useAuth() as unknown as { branches: { id: number; name: string }[]; ownedShopId: number | null };
   const dir = isRTL ? "rtl" : "ltr";
@@ -34,8 +34,8 @@ export default function LinkedAccountDialog({ org, accounts, initialKind = "supp
 
   const [kind, setKind] = useState<LinkedKind>(initialKind);
   const [name, setName] = useState(""); const [nameEn, setNameEn] = useState("");
-  const [parentId, setParentId] = useState<number | null>(() => resolveParent(initialKind, accounts)?.id ?? null);
-  const [code, setCode] = useState(() => suggestCode(accounts, resolveParent(initialKind, accounts)));
+  const [parentId, setParentId] = useState<number | null>(() => (initialParentId != null && accounts.some((a) => a.id === initialParentId) ? initialParentId : resolveParent(initialKind, accounts)?.id ?? null));
+  const [code, setCode] = useState(() => suggestCode(accounts, initialParentId != null ? accounts.find((a) => a.id === initialParentId) ?? null : resolveParent(initialKind, accounts)));
   const [codeTouched, setCodeTouched] = useState(false);
   const [phone, setPhone] = useState(""); const [tax, setTax] = useState(""); const [credit, setCredit] = useState("");
   const [branchId, setBranchId] = useState<number | null>(isTreasuryKind(initialKind) ? defaultBranch() : null);

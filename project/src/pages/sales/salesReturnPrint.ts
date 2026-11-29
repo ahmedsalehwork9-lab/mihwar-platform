@@ -9,7 +9,7 @@ import type { PrintOrg } from "./salesInvoiceApi";
 import { browserStore, loadPrintPrefs, makeT, resolveDocLang, signatureHTML } from "../branchSettings/printPrefs";
 import { esc, printFooterHTML, printHeaderHTML } from "../print/brandPrint";
 import { documentHTML, itemsTableHTML, totalsTableHTML, type Col, type CellV } from "../print/printCore";
-import { amountInWords } from "../print/tafqeet";
+import { amountInWords, wordsCurrency } from "../print/tafqeet";
 
 const money = (n: number): string => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -33,7 +33,7 @@ export function buildSalesReturnHTML(r: GLSalesReturn, org: PrintOrg, currency: 
     { label: `${T("VAT", "الضريبة")} (${rate}%)`, value: money(tax) },
     { label: T("Total returned", "إجمالي المرتجع"), value: `${money(Number(r.total) || 0)} ${esc(currency)}`, grand: true },
   ], ar);
-  const words = amountInWords(Number(r.total) || 0, currency, ar ? "ar" : "en");
+  const words = amountInWords(Number(r.total) || 0, wordsCurrency(currency), ar ? "ar" : "en");
   const main = `
   <h2 class="doc-title">${esc(T("Credit Note — Sales Return", "إشعار دائن — مرتجع مبيعات"))}</h2>
   <div class="meta">

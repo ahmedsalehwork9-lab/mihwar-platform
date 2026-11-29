@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountInWords, integerToArabic, integerToEnglish, toMinor } from "./tafqeet";
+import { amountInWords, wordsCurrency, knownCurrency, integerToArabic, integerToEnglish, toMinor } from "./tafqeet";
 import { zatcaBase64, zatcaBytes, isSaudiVatNumber, zatcaQrHTML } from "./zatca";
 import { DEFAULT_VAT_RATE, effectiveRate, splitInclusive, vatOf } from "./vat";
 import { buildInvoiceHTML } from "../sales/salesInvoicePrint";
@@ -297,5 +297,32 @@ describe("local QR (no external service)", () => {
     expect(u.startsWith("data:image/svg+xml")).toBe(true);
     expect(u).not.toContain("qrserver");
     expect(qrDataUrl("x")).toContain("svg");
+  });
+});
+
+
+describe("amount in words follows the organization's currency (never defaults to Saudi)", () => {
+  const eg = { ...org, country: "EG" };
+  it("Egyptian invoice: pounds, even if the config code says SAR but the displayed symbol is EGP", () => {
+    const h = buildInvoiceHTML(mkInv(1), eg, { paymentLabel: "x", currency: "ج.م", currencyCode: "SAR" }, "ar");
+    expect(h).toContain("جنيه");
+    expect(h).not.toContain("سعودي");
+  });
+  it("Egyptian invoice in English", () => {
+    expect(buildInvoiceHTML(mkInv(1), eg, { paymentLabel: "x", currency: "EGP" }, "en")).toContain("Egyptian Pounds");
+  });
+  it("sales return, purchase invoice and docTemplates use their own currency", () => {
+    const r = { id: 1, organization_id: 1, branch_id: null, return_no: 1, return_year: 2026, date: "2026-11-29", original_invoice_id: 1, original_invoice_no: 1, original_invoice_year: 2026, party_id: null, customer_name: "c", subtotal: 100, tax_amount: 14, total: 114, items: [], refund_mode: "cash", refund_account_id: null, notes: null, entry_id: null, status: "posted" } as unknown as GLSalesReturn;
+    expect(buildSalesReturnHTML(r, eg, "ج.م", "ar")).toContain("جنيهاً مصرياً");
+    expect(buildSalesReturnHTML(r, eg, "ج.م", "ar")).toContain("(14%)");
+    expect(buildDocHTML(sampleDoc("receipt_voucher", true, "AED"), eg, "ar")).toContain("درهم");
+    expect(buildDocHTML(sampleDoc("receipt_voucher", true, "AED"), eg, "ar")).not.toContain("سعودي");
+  });
+  it("unknown/empty currency prints no words instead of assuming SAR", () => {
+    expect(amountInWords(10, "", "ar")).toBe("");
+    expect(wordsCurrency("", "")).toBe("");
+    expect(wordsCurrency("???", undefined)).toBe("");
+    expect(knownCurrency("ج.م")).toBe("EGP");
+    expect(wordsCurrency("غير معروف", "KWD")).toBe("KWD");
   });
 });

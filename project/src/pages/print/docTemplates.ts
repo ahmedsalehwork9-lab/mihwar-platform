@@ -7,7 +7,7 @@ import type { PrintOrg } from "../sales/salesInvoiceApi";
 import { loadPrintPrefs, browserStore, makeT, resolveDocLang, type PrintPrefs } from "../branchSettings/printPrefs";
 import { esc, money, printFooterHTML, printHeaderHTML } from "./brandPrint";
 import { documentHTML, itemsTableHTML, totalsTableHTML, type CellV, type Col } from "./printCore";
-import { amountInWords } from "./tafqeet";
+import { amountInWords, wordsCurrency } from "./tafqeet";
 import { qrAllowed, zatcaQrHTML } from "./zatca";
 
 export type DocKind = "quotation" | "sales_invoice" | "sales_return" | "receipt_voucher" | "purchase_order" | "purchase_invoice" | "purchase_return" | "payment_voucher" | "journal_voucher";
@@ -42,7 +42,7 @@ export function buildDocHTML(d: DocData, org: PrintOrg, ui: "ar" | "en", ppIn?: 
   const title = T(m.en, m.ar); const no = d.number ? esc(d.number) : esc(T("Preview — unposted", "معاينة — غير مرحّلة"));
   const meta = [`${esc(T(m.numberEn, m.numberAr))}: <b dir="ltr">${no}</b>`, `${esc(T("Date", "التاريخ"))}: <b dir="ltr">${esc(d.date)}</b>`, d.dueDate ? `${esc(T(d.kind === "quotation" ? "Valid until" : "Due date", d.kind === "quotation" ? "صالح حتى" : "تاريخ الاستحقاق"))}: <b dir="ltr">${esc(d.dueDate)}</b>` : "", ...(d.refs ?? []).map(([k, v]) => `${esc(k)}: <b>${esc(v)}</b>`)].filter(Boolean).join(" · ");
   const party = d.partyName ? `<div style="font-size:11pt;margin:2px 0 8px">${esc(T(m.partyEn, m.partyAr))}: <b>${esc(d.partyName)}</b>${d.partyTax ? ` · ${esc(T("VAT No", "الرقم الضريبي"))}: <span dir="ltr">${esc(d.partyTax)}</span>` : ""}${d.partyPhone ? ` · <span dir="ltr">${esc(d.partyPhone)}</span>` : ""}</div>` : "";
-  const wordsTxt = d.total > 0 && m.layout !== "journal" ? amountInWords(d.total, d.currency, ar ? "ar" : "en") : "";
+  const wordsTxt = d.total > 0 && m.layout !== "journal" ? amountInWords(d.total, wordsCurrency(d.currency), ar ? "ar" : "en") : "";
   const words = wordsTxt ? `<div class="words no-split"><b>${esc(T("Amount in words", "المبلغ كتابةً"))}:</b> ${esc(wordsTxt)}</div>` : "";
   let body = "";
   if (m.layout === "items") {

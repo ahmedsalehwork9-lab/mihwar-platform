@@ -22,7 +22,16 @@ const CURRENCIES: Record<string, Unit> = {
 const CODE_ALIASES: Record<string, string> = { "ر.س": "SAR", "﷼": "SAR", "SR": "SAR", "ج.م": "EGP", "جنيه": "EGP", "LE": "EGP", "E£": "EGP", "د.إ": "AED", "ر.ق": "QAR", "د.ك": "KWD", "د.ب": "BHD", "ر.ع": "OMR", "د.أ": "JOD", "درهم": "AED", "$": "USD", "دولار": "USD" };
 export function normalizeCurrency(c: string | null | undefined): string {
   const raw = (c ?? "").trim();
-  return CODE_ALIASES[raw] ?? CODE_ALIASES[raw.toUpperCase()] ?? (raw ? raw.toUpperCase() : "SAR");
+  return CODE_ALIASES[raw] ?? CODE_ALIASES[raw.toUpperCase()] ?? raw.toUpperCase(); // فارغ → فارغ (لا نفترض الريال السعودي)
+}
+/** رمز ISO إن كانت القيمة (رمزًا معروضًا أو رمز ISO) لعملة معروفة، وإلا null. */
+export function knownCurrency(c: string | null | undefined): string | null {
+  const code = normalizeCurrency(c);
+  return code && CURRENCIES[code] ? code : null;
+}
+/** عملة المبلغ كتابةً: ما يراه المستخدم على المستند (الرمز المعروض) أولًا، ثم رمز الإعدادات؛ لا افتراض سعودي. */
+export function wordsCurrency(displayed: string | null | undefined, configCode?: string | null): string {
+  return knownCurrency(displayed) ?? knownCurrency(configCode) ?? "";
 }
 
 const MASC = ["", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة", "عشرة"];

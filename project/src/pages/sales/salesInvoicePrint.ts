@@ -7,7 +7,7 @@ import type { PrintOrg } from "./salesInvoiceApi";
 import { browserStore, loadPrintPrefs, makeT, resolveDocLang, signatureHTML } from "../branchSettings/printPrefs";
 import { esc, printFooterHTML, printHeaderHTML } from "../print/brandPrint";
 import { documentHTML, itemsTableHTML, totalsTableHTML, type Col, type CellV } from "../print/printCore";
-import { amountInWords } from "../print/tafqeet";
+import { amountInWords, wordsCurrency } from "../print/tafqeet";
 import { effectiveRate } from "../print/vat";
 import { qrAllowed, zatcaQrHTML } from "../print/zatca";
 
@@ -56,7 +56,7 @@ export function buildInvoiceHTML(inv: GLSalesInvoice, org: PrintOrg, ex: PrintEx
   const qr = inv.invoice_no && qrAllowed(org)
     ? zatcaQrHTML({ seller: org.name ?? "", vatNumber: org.tax_number ?? "", timestamp: invoiceTimestamp(inv), total: Number(inv.total) || 0, vat: Number(inv.tax_amount) || 0 })
     : "";
-  const words = amountInWords(Number(inv.total) || 0, ex.currencyCode ?? ex.currency, ar ? "ar" : "en");
+  const words = amountInWords(Number(inv.total) || 0, wordsCurrency(ex.currency, ex.currencyCode), ar ? "ar" : "en");
   const main = `
   <h2 class="doc-title">${esc(T("Tax Invoice — Sales", "فاتورة ضريبية — مبيعات"))}</h2>
   <div class="meta">

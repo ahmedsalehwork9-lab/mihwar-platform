@@ -7,7 +7,7 @@ import type { PrintOrg } from "../../sales/salesInvoiceApi";
 import { browserStore, loadPrintPrefs, makeT, resolveDocLang, signatureHTML } from "../../branchSettings/printPrefs";
 import { esc, printFooterHTML, printHeaderHTML } from "../../print/brandPrint";
 import { documentHTML, itemsTableHTML, totalsTableHTML, type CellV, type Col } from "../../print/printCore";
-import { amountInWords } from "../../print/tafqeet";
+import { amountInWords, wordsCurrency } from "../../print/tafqeet";
 
 export type PurchasePrintItem = { description?: string; qty?: number; unit_cost?: number; line_total?: number };
 export type PurchasePrintInv = {
@@ -35,7 +35,7 @@ export function buildPurchaseInvoiceHTML(inv: PurchasePrintInv, org: PrintOrg, e
     { label: T("Paid", "المدفوع"), value: money(paid) },
     { label: T("Remaining", "المتبقي"), value: money(remaining) },
   ], ar);
-  const words = amountInWords(Number(inv.total) || 0, ex.currencyCode ?? ex.currency, ar ? "ar" : "en");
+  const words = amountInWords(Number(inv.total) || 0, wordsCurrency(ex.currency, ex.currencyCode), ar ? "ar" : "en");
   const main = `
   <h2 class="doc-title">${esc(T("Tax Invoice — Purchases", "فاتورة ضريبية — مشتريات"))}</h2>
   <div class="meta">

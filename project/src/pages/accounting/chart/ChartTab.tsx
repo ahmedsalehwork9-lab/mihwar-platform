@@ -10,7 +10,7 @@ import { Plus, Link2, Pencil, Trash2, Download, Printer, Upload, Save, X, Search
 import * as DB from "../../lib/accountingDb";
 import LinkedAccountDialog from "./LinkedAccountDialog";
 import { checkParent, makeGroup } from "./linkedAccountApi";
-import { blockedMessage } from "./linkedAccountLogic";
+import { blockedMessage, LINKED_KINDS, resolveParent, type LinkedKind } from "./linkedAccountLogic";
 import { fetchOrgConfig, curAr, curEn } from "../../lib/orgConfig";
 import { chartCountryInfo } from "../../lib/chartCountries";
 import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
@@ -70,6 +70,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
   const [balBusy, setBalBusy] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
   const [linkedOpen, setLinkedOpen] = useState(false);
+  const [linkedInit, setLinkedInit] = useState<{ kind?: LinkedKind; parentId?: number }>({});
   const [linkedOk, setLinkedOk] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -135,6 +136,12 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
   const openNew = (parentId: number | null) => {
     const p = parentId != null ? byId.get(parentId) : undefined;
     setEdit({ parent_id: parentId, type: p?.type ?? "asset", is_group: false, is_active: true, code: nextChildCode(accounts, parentId), name: "", name_en: "" });
+  };
+  // «+» على أي صف: حساب مورد/عميل/خزنة/بنك الرئيسي يفتح نافذة الربط (الأب محدد مسبقًا)، وغيره يفتح نموذج حساب جديد تحته.
+  // الحماية (أب عليه حركة يرفض / أب نظيف يتحوّل تجميعيًا) تتم في النافذة وفي saveAcc.
+  const addUnder = (a: GLAccount) => {
+    const k = LINKED_KINDS.find((x) => resolveParent(x, accounts)?.id === a.id);
+    if (k) { setLinkedInit({ kind: k, parentId: a.id }); setLinkedOpen(true); } else openNew(a.id);
   };
   const saveAcc = async () => {
     if (!edit) return;
@@ -325,7 +332,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
       {/* الأدوات */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <button onClick={() => openNew(null)} className={BTN_GHOST_EM} data-testid="new-account"><Plus size={14} /> {t("New account", "حساب جديد")}</button>
-        <button onClick={() => setLinkedOpen(true)} className={BTN_GHOST_EM} data-testid="add-linked"><Link2 size={14} /> {t("Add supplier / customer / cash box", "إضافة مورد / عميل / خزنة")}</button>
+        <button onClick={() => { setLinkedInit({}); setLinkedOpen(true); }} className={BTN_GHOST_EM} data-testid="add-linked"><Link2 size={14} /> {t("Add supplier / customer / cash box", "إضافة مورد / عميل / خزنة")}</button>
         <button data-testid="chart-seed" onClick={seed} disabled={busy || orgCountry == null} className={BTN_PRIMARY}><Network size={14} /> {busy ? "…" : accounts.length > 0 ? t("Add missing standard accounts & auto-link", "إضافة المفقود من الدليل القياسي + الربط التلقائي") : cInfo.supported ? t(`Initialize ${cName} standard chart`, `تهيئة دليل ${cName} القياسي`) : t("Initialize general chart", "تهيئة الدليل العام")}</button>
         <button onClick={downloadTemplate} className={BTN_SOFT}><Download size={14} /> {t("Excel template", "نموذج Excel")}</button>
         <button onClick={() => fileRef.current?.click()} disabled={busy} className={BTN_GHOST_BL}><Upload size={14} /> {t("Import chart", "رفع دليل حسابات")}</button>
@@ -422,7 +429,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
                   <span><span className={`text-[10px] px-2 py-0.5 rounded-full ${a.is_group ? "bg-blue-500/15 text-blue-300" : "bg-slate-700/40 text-slate-400"}`}>{a.is_group ? t("Group", "رئيسي") : t("Posting", "فرعي")}</span></span>
                   {showBal && <span className={`text-end font-mono text-xs ${bal != null && bal < 0 ? "text-red-400" : "text-slate-200"}`} dir="ltr" data-testid="row-balance">{bal == null ? "—" : money(bal)}</span>}
                   <span className="flex items-center gap-1 w-24 justify-end opacity-60 group-hover:opacity-100 transition-opacity">
-                    {a.is_group && <button onClick={(ev) => { ev.stopPropagation(); openNew(a.id); }} title={t("Add sub-account", "إضافة حساب فرعي")} data-testid="add-child" className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20"><Plus size={13} /></button>}
+                    <button onClick={(ev) => { ev.stopPropagation(); addUnder(a); }} title={t("Add sub-account", "إضافة حساب فرعي")} data-testid="add-child" className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20"><Plus size={13} /></button>
                     <button onClick={(ev) => { ev.stopPropagation(); setEdit({ ...a }); }} title={t("Edit", "تعديل")} data-testid="edit-row" className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20"><Pencil size={13} /></button>
                     <button onClick={(ev) => { ev.stopPropagation(); void del(a); }} title={t("Delete", "حذف")} data-testid="del-row" className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><Trash2 size={13} /></button>
                   </span>
@@ -435,7 +442,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
 
       {linkedOk && <div role="status" data-testid="linked-ok" className="fixed bottom-4 start-1/2 -translate-x-1/2 z-50 rounded-xl bg-emerald-500 text-emerald-950 font-bold text-sm px-4 py-2 shadow-xl">{linkedOk}</div>}
       {linkedOpen && (
-        <LinkedAccountDialog org={org} accounts={accounts} onClose={() => setLinkedOpen(false)}
+        <LinkedAccountDialog org={org} accounts={accounts} initialKind={linkedInit.kind} initialParentId={linkedInit.parentId} onClose={() => setLinkedOpen(false)}
           onCreated={(accId, parentId, converted) => {
             setLinkedOpen(false);
             const chain = new Set<number>([parentId]); let cur = byId.get(parentId);

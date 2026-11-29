@@ -92,6 +92,18 @@ html.light .bg-slate-800\/30, html.light .bg-slate-800\/40, html.light .bg-slate
 html.light .bg-slate-800\/60, html.light .bg-slate-800\/70 { background-color: var(--surface-secondary) !important; }
 html.light .bg-slate-950\/50, html.light .bg-slate-950\/60, html.light .bg-slate-950\/80,
 html.light .bg-slate-950\/90 { background-color: var(--app-background) !important; }
+/* Opaque-ish dark bars/cards that were missing here stayed navy in light mode while their text flipped to dark (invisible):
+   sticky page headers (supplier payments / purchase returns / public shop), journal toolbar, return-form cards. */
+html.light .bg-slate-950\/95, html.light .bg-slate-900\/95 { background-color: var(--surface-primary) !important; }
+html.light .bg-slate-950\/70, html.light .bg-slate-800\/80 { background-color: var(--surface-secondary) !important; }
+html.light .bg-slate-950\/45 { background-color: var(--app-background) !important; }
+/* Hard-coded navy surfaces (stock-count page: action buttons, step cards, summary bar, create/import modals) */
+html.light .bg-\[\#12223a\], html.light .bg-\[\#0b1930\], html.light .bg-\[\#07152a\] { background-color: var(--surface-secondary) !important; }
+html.light .bg-\[\#0b1325\] { background-color: var(--surface-primary) !important; }
+/* Dark tinted status panels (toasts / alerts) that kept their dark fill under light-mode text colours */
+html.light .bg-emerald-950, html.light .bg-emerald-950\/40, html.light .bg-emerald-900\/80 { background-color: #ECFDF5 !important; }
+html.light .bg-red-950, html.light .bg-red-950\/40, html.light .bg-red-900\/80 { background-color: #FEF2F2 !important; }
+html.light .bg-sky-950 { background-color: #F0F9FF !important; }
 
 /* ───────── 4. Forms ───────── */
 html.light input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),

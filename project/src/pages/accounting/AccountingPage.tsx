@@ -39,7 +39,7 @@ import DatePicker from '../../components/ui/DatePicker';
 import { buildSalesReturnHTML, salesReturnLabel } from "../sales/salesReturnPrint";
 import { fetchPrintOrg, type PrintOrg } from "../sales/salesInvoiceApi";
 import { buildInvoiceHTML, printHTML } from "../sales/salesInvoicePrint";
-import { curAr } from "../lib/orgConfig";
+import { ACTIVE, curAr } from "../lib/orgConfig";
 import { useOrgConfig } from "../../context/OrgConfigContext";
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -851,7 +851,7 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
   const previewRef = useRef<HTMLIFrameElement>(null);
   const openReturnDoc = async (r: DB.GLSalesReturn) => {
     const info = await fetchPrintOrg(org.id, r.branch_id ?? null);
-    setPreview({ no: salesReturnLabel(r), html: buildSalesReturnHTML(r, info, ren ? "SAR" : "ر.س", ren ? "en" : "ar") });
+    setPreview({ no: salesReturnLabel(r), html: buildSalesReturnHTML(r, info, ren ? ACTIVE.code : ACTIVE.symbol, ren ? "en" : "ar") });
   };
   const [invoiceId, setInvoiceId] = useState("");
   const [returnDate, setReturnDate] = useState(today());

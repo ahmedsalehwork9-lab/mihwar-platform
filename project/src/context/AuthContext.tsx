@@ -8,6 +8,8 @@ import {
 
 import { supabase } from "../pages/lib/supabase";
 import { canDo, sanitize, type Action, type ActionMap } from "../pages/lib/permModel";
+import { deviceCheckin } from "../pages/lib/deviceApi";
+import { HEARTBEAT_MS, setDeviceNotice } from "../pages/lib/deviceModel";
 
 import {
   Session,
@@ -44,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [permissions, setPermissions] = useState<string[] | null>(null);
   const [actionPermissions, setActionPermissions] = useState<ActionMap | null>(null);
   const [loading, setLoading] = useState(true);
+  const [deviceReady, setDeviceReady] = useState(false); // لا تُعرض الواجهة قبل أن يؤكد الخادم الجهاز
 
   useEffect(() => {
     getInitialSession();
@@ -70,6 +73,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       listener.subscription.unsubscribe();
     };
   }, []);
+
+  // تتبع الأجهزة: التحقق الفعلي في الخادم (device_checkin). عند الرفض/الإلغاء: إنهاء الجلسة محليًا وعرض الرسالة في شاشة الدخول.
+  const uid = user?.id ?? null;
+  useEffect(() => {
+    if (!uid) { setDeviceReady(false); return; }
+    let alive = true;
+    const run = async (first: boolean) => {
+      const r = await deviceCheckin();
+      if (!alive) return;
+      if (r.status === "ok") { if (first) setDeviceReady(true); return; }
+      setDeviceNotice(r.status);
+      try { await supabase.auth.signOut({ scope: "local" }); } catch (e) { console.error(e); }
+    };
+    void run(true);
+    const iv = window.setInterval(() => { void run(false); }, HEARTBEAT_MS);
+    const onVis = () => { if (document.visibilityState === "visible") void run(false); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { alive = false; window.clearInterval(iv); document.removeEventListener("visibilitychange", onVis); };
+  }, [uid]);
 
   const getInitialSession = async () => {
     try {
@@ -169,7 +191,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user, session, ownedShopId, branches, setActiveBranchId,
-        role, isAdmin, permissions, actionPermissions, loading, signOut,
+        role, isAdmin, permissions, actionPermissions, loading: loading || (!!user && !deviceReady), signOut,
         can: (page: string, action: Action) => canDo({ pages: permissions, actions: actionPermissions, isAdmin }, page, action),
       }}
     >

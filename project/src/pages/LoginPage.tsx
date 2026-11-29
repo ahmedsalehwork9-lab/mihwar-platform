@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { BrandLogo } from "../components/brand/BrandLogo";
 
 import { supabase } from "./lib/supabase";
 import { useLang } from "../context/LanguageContext";
+import { deviceMessage, peekDeviceNotice, takeDeviceNotice } from "./lib/deviceModel";
 
 export default function LoginPage() {
 
@@ -23,7 +24,12 @@ export default function LoginPage() {
     useState(false);
 
   const [error, setError] =
-    useState("");
+    useState(() => {
+      // رسالة الرفض بسبب حد الأجهزة/الإلغاء (تُحفظ قبل تسجيل الخروج التلقائي)
+      const n = peekDeviceNotice();
+      return n ? deviceMessage(n, lang) : "";
+    });
+  useEffect(() => { takeDeviceNotice(); }, []); // تُعرض مرة واحدة
 
   const [showPassword, setShowPassword] =
     useState(false);

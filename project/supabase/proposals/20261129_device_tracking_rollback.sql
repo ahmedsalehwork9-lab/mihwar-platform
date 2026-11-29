@@ -1,0 +1,28 @@
+-- تراجع عن نظام تتبع الأجهزة (يحذف جداول التتبع وسجلها فقط؛ لا يمس أي بيانات محاسبية).
+drop trigger if exists trg_guard_org_devices on public.organizations;
+drop function if exists public.guard_org_devices();
+drop function if exists public.owner_device_audit(bigint, integer);
+drop function if exists public.owner_set_user_limit(uuid, integer);
+drop function if exists public.owner_set_company_limit(bigint, integer, text);
+drop function if exists public.owner_reset_user_devices(uuid);
+drop function if exists public.owner_revoke_device(uuid, text);
+drop function if exists public.owner_company_devices(bigint);
+drop function if exists public.owner_devices_overview();
+drop function if exists public.remove_my_device(uuid);
+drop function if exists public.my_devices();
+drop function if exists public.device_checkin(uuid, text, text, text);
+drop function if exists public.device_require_admin();
+drop function if exists public.device_audit(uuid, text, uuid, bigint, uuid, jsonb);
+drop function if exists public.device_end_session(uuid);
+drop function if exists public.device_client_ip();
+drop function if exists public.device_effective_limit(uuid, bigint);
+drop function if exists public.device_user_org(uuid);
+drop function if exists public.device_default_max(text);
+drop table if exists public.device_attempts;
+drop table if exists public.device_audit_log;
+drop table if exists public.user_device_limits;
+drop table if exists public.user_devices;
+alter table public.organizations drop constraint if exists organizations_account_type_chk;
+alter table public.organizations drop constraint if exists organizations_max_devices_chk;
+alter table public.organizations drop column if exists max_devices_per_user;
+alter table public.organizations drop column if exists account_type;

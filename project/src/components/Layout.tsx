@@ -228,15 +228,6 @@ type OpEntry =
 
 const OPERATIONS: OpEntry[] = [
   { type: 'item', id: 'dashboard', icon: <LayoutDashboard size={17} />, labelEn: 'Dashboard', labelAr: 'الرئيسية' },
-  { type: 'item', id: 'search',    icon: <Search size={17} />,          labelEn: 'Store',     labelAr: 'المتجر' },
-  { type: 'group', key: 'inventory', icon: <Package size={17} />, labelEn: 'Inventory', labelAr: 'المخزون', homePage: 'inventory', children: [
-    { labelEn: 'Inventory',           labelAr: 'المخزون',          page: 'inventory' },
-    { labelEn: 'Stock Count',         labelAr: 'الجرد والتسويات',  page: 'stock-adjustments' },
-    { labelEn: 'Item Movement',       labelAr: 'حركة الصنف',       page: 'item-movement' },
-    { labelEn: 'Inventory Reports',   labelAr: 'تقارير المخزون',   page: 'inventory-analytics' },
-  ] },
-  { type: 'item', id: 'orders',    icon: <ShoppingCart size={17} />,    labelEn: 'Orders',    labelAr: 'الطلبات' },
-
   { type: 'group', key: 'sales', icon: <TrendingUp size={17} />, labelEn: 'Sales', labelAr: 'المبيعات', homePage: 'sales-invoice', children: [
     { labelEn: 'Sales',                labelAr: 'المبيعات',       page: 'sales-invoice' },
     { labelEn: 'POS',                  labelAr: 'نقاط البيع',     page: 'pos' },
@@ -246,7 +237,6 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Sales Returns',        labelAr: 'مرتجعات المبيعات', section: 'sales-returns', perm: 'sales-returns' },
     { labelEn: 'Sales by Items', labelAr: 'المبيعات بالأصناف', section: 'sales-items', perm: 'sales-items' },
   ] },
-
   { type: 'group', key: 'purchases', icon: <ShoppingBag size={17} />, labelEn: 'Purchases', labelAr: 'المشتريات', homePage: 'purchase-invoices', children: [
     { labelEn: 'Purchase Invoices',       labelAr: 'فواتير المشتريات', page: 'purchase-invoices' },
     { labelEn: 'Marketplace',             labelAr: 'سوق التوريد',      page: 'purchases' },
@@ -255,16 +245,14 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Purchase Returns',        labelAr: 'مرتجعات المشتريات', page: 'purchase-returns' },
     { labelEn: 'Supplier Payments',       labelAr: 'سداد الموردين',     page: 'supplier-payments' },
   ] },
-
-  { type: 'group', key: 'reports', icon: <FileBarChart size={17} />, labelEn: 'Reports', labelAr: 'التقارير', homePage: 'reports-center', children: [
-    { labelEn: 'Reports Center',   labelAr: 'مركز التقارير',  page: 'reports-center' },
-    { labelEn: 'Business Analytics', labelAr: 'تحليلات الأعمال', page: 'business-analytics' },
-    { labelEn: 'Monthly Financial', labelAr: 'التقرير المالي الشهري', page: 'monthly-financial' },
-    { labelEn: 'Report Builder', labelAr: 'مُنشئ التقارير', page: 'report-builder' },
-    { labelEn: 'Reports',          labelAr: 'التقارير',       page: 'reports' },
-    { labelEn: 'Financial Report (Ops)', labelAr: 'التقرير التشغيلي (التوصيل)', page: 'financial-report' },
+  { type: 'group', key: 'inventory', icon: <Package size={17} />, labelEn: 'Inventory', labelAr: 'المخزون', homePage: 'inventory', children: [
+    { labelEn: 'Inventory',           labelAr: 'المخزون',          page: 'inventory' },
+    { labelEn: 'Stock Count',         labelAr: 'الجرد والتسويات',  page: 'stock-adjustments' },
+    { labelEn: 'Item Movement',       labelAr: 'حركة الصنف',       page: 'item-movement' },
+    { labelEn: 'Inventory Reports',   labelAr: 'تقارير المخزون',   page: 'inventory-analytics' },
   ] },
-
+  { type: 'item', id: 'orders',    icon: <ShoppingCart size={17} />,    labelEn: 'Orders',    labelAr: 'الطلبات' },
+  { type: 'item', id: 'search',    icon: <Search size={17} />,          labelEn: 'Store',     labelAr: 'المتجر' },
   { type: 'group', key: 'accounting', icon: <Calculator size={17} />, labelEn: 'Accounting', labelAr: 'الحسابات', homePage: 'accounting', homeSection: 'dashboard', children: [
     { labelEn: 'Dashboard',      labelAr: 'لوحة التحكم',      section: 'dashboard' },
     { labelEn: 'Journal',        labelAr: 'القيود اليومية',   section: 'journal' },
@@ -278,7 +266,14 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Assets',         labelAr: 'الأصول',           section: 'assets' },
     { labelEn: 'Fixed Expenses', labelAr: 'المصروفات الثابتة', page: 'fixed-expenses' },
   ] },
-
+  { type: 'group', key: 'reports', icon: <FileBarChart size={17} />, labelEn: 'Reports', labelAr: 'التقارير', homePage: 'reports-center', children: [
+    { labelEn: 'Reports Center',   labelAr: 'مركز التقارير',  page: 'reports-center' },
+    { labelEn: 'Business Analytics', labelAr: 'تحليلات الأعمال', page: 'business-analytics' },
+    { labelEn: 'Monthly Financial', labelAr: 'التقرير المالي الشهري', page: 'monthly-financial' },
+    { labelEn: 'Report Builder', labelAr: 'مُنشئ التقارير', page: 'report-builder' },
+    { labelEn: 'Reports',          labelAr: 'التقارير',       page: 'reports' },
+    { labelEn: 'Financial Report (Ops)', labelAr: 'التقرير التشغيلي (التوصيل)', page: 'financial-report' },
+  ] },
   { type: 'item', id: 'alerts',        icon: <Bell size={17} />,   labelEn: 'Alerts',        labelAr: 'التنبيهات' },
   { type: 'item', id: 'shop-settings', icon: <QrCode size={17} />, labelEn: 'Company & Branch Settings', labelAr: 'إعدادات الشركة والفروع' },
 ];

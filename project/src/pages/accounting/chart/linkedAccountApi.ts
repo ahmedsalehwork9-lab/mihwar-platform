@@ -12,9 +12,10 @@ export async function existingNames(orgId: number, kind: LinkedInput["kind"]): P
   return { parties: (await DB.fetchParties(orgId, kind)).map((p) => p.name), treasuries: [] };
 }
 
-export type CreateResult = { ok: true; accountId: number; converted: boolean; convertFailed?: boolean } | { ok: false; error: string; rolledBack?: boolean; blocked?: { reason: "inactive" | "inUse"; usage: AccountUsage } };
+export type CreateResult = { ok: true; accountId: number; converted: boolean; convertFailed?: boolean; moved?: boolean; moveFailed?: string } | { ok: false; error: string; rolledBack?: boolean; blocked?: { reason: "inactive" | "inUse"; usage: AccountUsage } };
 
-export async function createLinkedAccount(i: LinkedInput, orgId: number): Promise<CreateResult> {
+/** moveOpening: نقل الرصيد الافتتاحي الصافي من الأب إلى الحساب الجديد بقيد افتتاحي بالفروقات (لا يُعدَّل قيد سابق). */
+export async function createLinkedAccount(i: LinkedInput, orgId: number, opt: { moveOpening?: boolean } = {}): Promise<CreateResult> {
   // إعادة فحص عند الحفظ: قد تتغير حالة الأب بعد فتح النافذة
   const chk = await checkParent(orgId, i.parent!);
   if ("error" in chk) return { ok: false, error: chk.error };
@@ -31,7 +32,20 @@ export async function createLinkedAccount(i: LinkedInput, orgId: number): Promis
   }
   let converted = false; let convertFailed = false;
   if (chk.decision.convert) { converted = await makeGroup(orgId, i.parent!.id); convertFailed = !converted; }
-  return { ok: true, accountId, converted, ...(convertFailed ? { convertFailed } : {}) };
+  let moved: boolean | undefined; let moveFailed: string | undefined;
+  const net = chk.usage.openingNet ?? 0;
+  if (opt.moveOpening && Math.abs(net) >= 0.005) {
+    // تاريخ آخر قيد افتتاحي، حتى يبقى النقل في نفس الفترة الافتتاحية
+    const d = await supabase.from("gl_journal_entries").select("date").eq("organization_id", orgId).eq("entry_type", "opening").order("date", { ascending: false }).limit(1);
+    const date = (d.data?.[0] as { date?: string } | undefined)?.date ?? new Date().toISOString().slice(0, 10);
+    const amt = Math.abs(net);
+    const lines = net > 0
+      ? [{ account_id: i.parent!.id, debit: 0, credit: amt }, { account_id: accountId, debit: amt, credit: 0 }]
+      : [{ account_id: i.parent!.id, debit: amt, credit: 0 }, { account_id: accountId, debit: 0, credit: amt }];
+    const r = await DB.createEntry(orgId, { date, description: `نقل رصيد افتتاحي إلى ${i.name.trim()}`, branch_id: null, entry_type: "opening", notes: null, status: "posted" }, lines);
+    moved = r.ok; if (!r.ok) moveFailed = r.error ?? "failed";
+  }
+  return { ok: true, accountId, converted, ...(convertFailed ? { convertFailed } : {}), ...(moved !== undefined ? { moved } : {}), ...(moveFailed ? { moveFailed } : {}) };
 }
 
 // ───────────── استخدام الحساب (قراءة فقط) وتحويله لتجميعي ─────────────
@@ -51,10 +65,18 @@ export async function fetchAccountUsage(orgId: number, accountId: number): Promi
     cnt(supabase.from("gl_pos_shift_expenses").select("id", H).eq("organization_id", orgId).eq("expense_account_id", accountId)),
     cnt(supabase.from("gl_accounts").select("id", H).eq("organization_id", orgId).eq("parent_id", accountId)),
   ]);
-  // منها كم سطر في قيود افتتاحية (للرسالة فقط) — أي فشل هنا لا يعطّل الفحص
-  let openingLines = 0;
-  try { openingLines = await cnt(supabase.from("gl_journal_lines").select("id, gl_journal_entries!inner(entry_type)", H).eq("account_id", accountId).eq("gl_journal_entries.entry_type", "opening")); } catch { openingLines = 0; }
-  return { lines, parties, treasuries, accountMap, assets, warehouses, posExpenses, children, openingLines };
+  // سطور القيود الافتتاحية المرحّلة غير المعكوسة على الحساب: عددها وصافيها (مدين − دائن). فشل القراءة = نعامل كأنها غير موجودة فيبقى المنع على الحركات الحقيقية فقط.
+  let openingLines = 0; let openingNet = 0;
+  try {
+    const r = await supabase.from("gl_journal_lines").select("debit, credit, gl_journal_entries!inner(entry_type, status, reversed_by, reversed_of)").eq("account_id", accountId).eq("gl_journal_entries.entry_type", "opening").limit(5000);
+    if (!r.error) for (const row of (r.data ?? []) as unknown as { debit: number | string; credit: number | string; gl_journal_entries: { status: string | null; reversed_by: number | null; reversed_of: number | null } | { status: string | null; reversed_by: number | null; reversed_of: number | null }[] }[]) {
+      const e = Array.isArray(row.gl_journal_entries) ? row.gl_journal_entries[0] : row.gl_journal_entries;
+      openingLines++;
+      if (e && e.status === "posted" && e.reversed_by == null && e.reversed_of == null) openingNet += (Number(row.debit) || 0) - (Number(row.credit) || 0);
+    }
+  } catch { openingLines = 0; openingNet = 0; }
+  openingNet = Math.round(openingNet * 100) / 100;
+  return { lines, parties, treasuries, accountMap, assets, warehouses, posExpenses, children, openingLines, openingNet };
 }
 
 /** يقرّر هل يقبل الحساب أبناء (يقرأ الاستخدام الحالي من القاعدة). */

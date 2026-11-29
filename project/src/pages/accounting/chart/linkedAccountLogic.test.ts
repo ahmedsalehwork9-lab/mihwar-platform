@@ -115,3 +115,19 @@ describe("decideParent — الأب يتحوّل تجميعيًا أو يرفض"
     expect(blockedMessage("inUse", u({ lines: 2 }), false)).toContain("2 journal lines");
   });
 });
+
+describe("القيود الافتتاحية لا تمنع الإضافة", () => {
+  const u = (o: Partial<typeof EMPTY_USAGE> = {}) => ({ ...EMPTY_USAGE, ...o });
+  it("كل السطور افتتاحية ← مسموح ويتحوّل تجميعيًا", () => {
+    expect(decideParent({ is_group: false }, u({ lines: 3, openingLines: 3, openingNet: 0 }))).toEqual({ ok: true, convert: true });
+    expect(usageTotal(u({ lines: 3, openingLines: 3 }))).toBe(0);
+  });
+  it("سطر حقيقي واحد مع الافتتاحي ← مرفوض ولا يعدّ الافتتاحي", () => {
+    const x = u({ lines: 4, openingLines: 3 });
+    expect(decideParent({ is_group: false }, x)).toEqual({ ok: false, reason: "inUse" });
+    expect(usageSummary(x, true)).toBe("1 سطر قيد");
+  });
+  it("ربط خزنة مع قيود افتتاحية ← مرفوض", () => {
+    expect(decideParent({ is_group: false }, u({ lines: 2, openingLines: 2, treasuries: 1 }))).toEqual({ ok: false, reason: "inUse" });
+  });
+});

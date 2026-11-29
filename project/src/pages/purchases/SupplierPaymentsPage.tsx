@@ -11,6 +11,7 @@ import { smartMatch } from "../lib/smartSearch";
 import { exportXlsx, printTable, type TableSpec } from "../accounting/journal/exportKit";
 import { fetchPrintOrg } from "../sales/salesInvoiceApi";
 import DatePicker from '../../components/ui/DatePicker';
+import SearchSelect from '../../components/ui/SearchSelect';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -185,20 +186,12 @@ export default function SupplierPaymentsPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <Field label={t("Date", "التاريخ")}><DatePicker value={pDate} onChange={(e) => setPDate(e.target.value)} className={inp} /></Field>
               <Field label={t("Supplier", "المورد")}>
-                <select value={pSupplier} onChange={(e) => setPSupplier(e.target.value ? Number(e.target.value) : "")} className={inp}>
-                  <option value="">{t("— Select a supplier —", "— اختر موردًا —")}</option>
-                  {supplierParent && (
-                    <optgroup label={`${supplierParent.code} · ${supplierParent.name}`}>
-                      {supplierAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
-                    </optgroup>
-                  )}
-                </select>
+                <SearchSelect<number> value={pSupplier} onChange={(v) => setPSupplier(v === "" ? "" : Number(v))} className={`${inp} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— Select a supplier —", "— اختر موردًا —")} testId="sp-supplier"
+                  options={supplierAccounts.map((a) => ({ value: a.id, label: a.name, hint: a.code, group: supplierParent ? `${supplierParent.code} · ${supplierParent.name}` : undefined }))} />
               </Field>
               <Field label={t("Cash/Bank", "الخزنة/البنك")}>
-                <select value={pTreasury} onChange={(e) => setPTreasury(e.target.value ? Number(e.target.value) : "")} className={inp}>
-                  <option value="">{t("— Select —", "— اختر —")}</option>
-                  {treasuryOptions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
+                <SearchSelect<number> value={pTreasury} onChange={(v) => setPTreasury(v === "" ? "" : Number(v))} className={`${inp} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— Select —", "— اختر —")} testId="sp-treasury"
+                  options={treasuryOptions.map((o) => ({ value: o.id, label: o.name }))} />
               </Field>
             </div>
           </Section>

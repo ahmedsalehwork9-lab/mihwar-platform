@@ -13,6 +13,7 @@ import type {
   PurchaseReturnItem, PurchaseKind,
 } from "../lib/accountingDb";
 import DatePicker from '../../components/ui/DatePicker';
+import SearchSelect from '../../components/ui/SearchSelect';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -255,10 +256,8 @@ export default function PurchaseReturnsPage() {
                   </div>
                   {refundMode === "cash" && (
                     <div className="mt-3"><label className="block"><span className="block text-xs text-slate-400 mb-1 flex items-center gap-1"><Wallet size={12} /> {t("Refund account", "خزنة الاسترداد")}</span>
-                      <select value={refundAcc} onChange={(e) => setRefundAcc(e.target.value ? Number(e.target.value) : "")} className={inp}>
-                        <option value="">{t("— Select —", "— اختر —")}</option>
-                        {[...cashTreasuries, ...bankTreasuries].map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                      </select>
+                      <SearchSelect<number> value={refundAcc} onChange={(v) => setRefundAcc(v === "" ? "" : Number(v))} className={`${inp} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— Select —", "— اختر —")} testId="pr-refund"
+                        options={[...cashTreasuries, ...bankTreasuries].map((o) => ({ value: o.id, label: o.name }))} />
                     </label></div>
                   )}
                 </Section>

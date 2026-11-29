@@ -25,6 +25,7 @@ import { curAr } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
 import { exportHtmlTablesXlsx } from "../accounting/journal/exportKit";
 import DatePicker from '../../components/ui/DatePicker';
+import SearchSelect from '../../components/ui/SearchSelect';
 import { legacyDocumentHTML, printInWindow } from "../print/printCore";
 type PItem = { id: number; name: string; category: string; qty: string; unit: string; price: string };
 type Purchase = {
@@ -632,11 +633,9 @@ export default function PurchasesPage() {
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-slate-500 font-bold">{t("Supplier", "المورّد")}</label>
-              <select value={supplier} onChange={(e) => { if(e.target.value === "__create_supplier__"){setSupplierEditorRow(null);setSupplierEditorOpen(true);return;} setSupplier(e.target.value); }} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm">
-                <option value="">{t("Select supplier", "اختر المورد")}</option>
-                {[...new Set([...glParties.filter(x=>x.is_active).map(x=>x.name),...supplierSuggest])].sort((a,b)=>a.localeCompare(b,"ar")).map((name) => <option key={name} value={name}>{name}</option>)}
-                {accountingOrg&&<option value="__create_supplier__">{t("+ Create new supplier", "+ إنشاء مورد جديد")}</option>}
-              </select>
+              <SearchSelect<string> value={supplier} onChange={(v) => setSupplier(String(v))} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm flex items-center justify-between gap-2 text-start w-full" emptyLabel={t("Select supplier", "اختر المورد")}
+                options={[...new Set([...glParties.filter(x=>x.is_active).map(x=>x.name),...supplierSuggest])].sort((a,b)=>a.localeCompare(b,"ar")).map((name) => ({ value: name, label: name, hint: glParties.find((x) => x.name === name)?.phone ?? undefined }))}
+                action={accountingOrg ? { label: t("Create new supplier", "إنشاء مورد جديد"), onClick: () => { setSupplierEditorRow(null); setSupplierEditorOpen(true); } } : undefined} />
               {accountingOrg&&<div className="mt-1 flex gap-2"><button type="button" onClick={()=>{setSupplierEditorRow(null);setSupplierEditorOpen(true);}} className="text-[11px] font-bold text-emerald-300">{t("+ Create supplier", "+ إنشاء مورد")}</button>{matchedSupplier&&<button type="button" onClick={()=>{setSupplierEditorRow(matchedSupplier);setSupplierEditorOpen(true);}} className="text-[11px] font-bold text-blue-300">{t("Edit selected supplier", "تحرير المورد المحدد")}</button>}{matchedSupplier&&<span className="text-[10px] text-slate-500">{t("Linked to account:", "مرتبط بحساب:")} {glAccounts.find(a=>a.id===matchedSupplier.account_id)?.code||t("Unspecified", "غير محدد")}</span>}</div>}
             </div>
             <div className="flex flex-col gap-1">

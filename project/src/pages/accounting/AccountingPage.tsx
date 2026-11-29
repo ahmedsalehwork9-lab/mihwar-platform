@@ -36,6 +36,8 @@ import { cashBankOptions } from "../lib/cashAccounts";
 import type { GLAccount, GLLine, EntryWithLines, AccType } from "../lib/accountingDb";
 import { smartMatch } from "../lib/smartSearch";
 import DatePicker from '../../components/ui/DatePicker';
+import { buildSalesReturnHTML, salesReturnLabel } from "../sales/salesReturnPrint";
+import { fetchPrintOrg } from "../sales/salesInvoiceApi";
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -911,6 +913,12 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
   const { lang: rl } = useLang(); const ren = rl === "en";
   const [rows, setRows] = useState<DB.GLSalesReturn[]>([]);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<{ no: string; html: string } | null>(null);
+  const previewRef = useRef<HTMLIFrameElement>(null);
+  const openReturnDoc = async (r: DB.GLSalesReturn) => {
+    const info = await fetchPrintOrg(org.id, r.branch_id ?? null);
+    setPreview({ no: salesReturnLabel(r), html: buildSalesReturnHTML(r, info, ren ? "SAR" : "ر.س", ren ? "en" : "ar") });
+  };
   const [invoiceId, setInvoiceId] = useState("");
   const [returnDate, setReturnDate] = useState(today());
   const [reason, setReason] = useState("");
@@ -1034,12 +1042,25 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
         <table className="w-full text-xs">
           <thead className="bg-slate-950 text-slate-300 font-bold"><tr>{retHeads.map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead>
           <tbody>{shownRows.map(r=><tr key={r.id} className="border-t border-slate-800 hover:bg-slate-800/40">
-            <td className="p-3 text-center font-mono font-bold text-emerald-400">{retNo(r)}</td>
+            <td className="p-3 text-center"><button type="button" onClick={() => void openReturnDoc(r)} data-testid="return-open" title={ren ? "Open the return document (ready to print)" : "فتح مستند المرتجع جاهزًا للطباعة"} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-mono font-bold text-emerald-400 underline-offset-2 hover:bg-emerald-500/10 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">{retNo(r)}<Printer size={12} aria-hidden /></button></td>
             <td className="p-3 text-center text-slate-200">{r.date}</td><td className="p-3 text-center text-slate-200">{r.original_invoice_no}/{r.original_invoice_year}</td>
             <td className="p-3 text-slate-200">{r.customer_name||"—"}</td><td className="p-3 text-center text-slate-200">{r.refund_mode==="cash"?(ren?"Cash refund":"رد نقدي"):(ren?"Credit note":"إشعار دائن")}</td>
             <td className="p-3 text-center font-mono font-bold text-emerald-400">{fmt(r.total)}</td><td className="p-3 text-center text-slate-300">{r.entry_id||"—"}</td>
           </tr>)}{!shownRows.length&&<tr><td colSpan={7} className="p-8 text-center text-slate-400">{busy?(ren?"Loading…":"جارٍ التحميل…"):rows.length?(ren?"No matching returns.":"لا توجد نتائج مطابقة."):(ren?"No returns recorded.":"لا توجد مرتجعات مسجلة.")}</td></tr>}</tbody>
         </table>
+      </div>
+    </div>}
+
+    {preview && <div className="fixed inset-0 z-[110] flex flex-col bg-black/70 p-3 md:p-6" dir={ren ? "ltr" : "rtl"} onKeyDown={(e) => { if (e.key === "Escape") setPreview(null); }}>
+      <div className="mx-auto flex h-full w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-700 bg-slate-950 px-4 py-3">
+          <div className="text-sm font-extrabold text-white">{ren ? "Credit note" : "إشعار دائن"} <span className="font-mono text-emerald-400" dir="ltr">{preview.no}</span></div>
+          <div className="flex items-center gap-2">
+            <button type="button" data-testid="return-print" autoFocus onClick={() => { try { previewRef.current?.contentWindow?.focus(); previewRef.current?.contentWindow?.print(); } catch { /* ignore */ } }} className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500"><Printer size={15} />{ren ? "Print / Save PDF" : "طباعة / حفظ PDF"}</button>
+            <button type="button" onClick={() => setPreview(null)} className="rounded-xl border border-slate-600 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-200 hover:bg-slate-700">{ren ? "Close" : "إغلاق"}</button>
+          </div>
+        </div>
+        <iframe ref={previewRef} title={preview.no} srcDoc={preview.html} className="w-full flex-1 bg-white" />
       </div>
     </div>}
 

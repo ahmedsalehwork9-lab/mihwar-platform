@@ -25,6 +25,7 @@ import { buildInvoiceHTML, printHTML } from "./salesInvoicePrint";
 import { curAr, curEn } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
 import DatePicker from '../../components/ui/DatePicker';
+import SearchSelect from '../../components/ui/SearchSelect';
 const today = (): string => new Date().toISOString().slice(0, 10);
 const monthStart = (): string => `${today().slice(0, 8)}01`;
 const fmt = (n: number): string => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -569,10 +570,8 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
             <div><label className={labelCls}>{t("Credit period (days)", "مدة الائتمان (يوم)")}</label><input className={inputCls} disabled dir="ltr" value={isCredit ? (customer ? String(creditDays) : "—") : "—"} /></div>
             <div>
               <label className={labelCls}>{payMode === "card" ? t("Bank / terminal", "البنك/الشبكة") : t("Treasury / bank", "الخزنة/البنك")} {saleType !== "credit" ? "*" : ""}</label>
-              <select className={inputCls} value={treasuryId} disabled={saleType === "credit"} onChange={(e) => setTreasuryId(e.target.value === "" ? "" : Number(e.target.value))} data-testid="treasury">
-                <option value="">{t("— choose —", "— اختر —")}</option>
-                {payOptions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-              </select>
+              <SearchSelect<number> value={treasuryId} onChange={(v) => setTreasuryId(v === "" ? "" : Number(v))} disabled={saleType === "credit"} className={`${inputCls} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— choose —", "— اختر —")} testId="treasury"
+                options={payOptions.map((o) => ({ value: o.id, label: o.name }))} />
               {payUnbacked && <div className="mt-1 text-[11px] text-amber-300" data-testid="pay-unbacked">{t("Not registered as a treasury for this branch — save it in Branch Settings → Accounting link.", "غير مسجَّل كخزنة لهذا الفرع — احفظه من إعدادات الفرع ← الربط المحاسبي.")}</div>}
             </div>
             {!warehouses.length && !whMissing && <div className="md:col-span-6 text-xs text-amber-300" data-testid="wh-link-hint">{t("No warehouse is linked to this branch. Open Company & Branch Settings → Warehouses and link one to this branch.", "لا يوجد مستودع مرتبط بهذا الفرع. افتح «إعدادات الشركة والفروع» ← «المخازن» واربط مستودعًا بهذا الفرع.")}</div>}

@@ -20,6 +20,7 @@ import {
   type DupInv, type EntryDraft, type FLine, type LineErr, type PickedProduct,
 } from "./entryLogic";
 import DatePicker from '../../../components/ui/DatePicker';
+import SearchSelect from '../../../components/ui/SearchSelect';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const LBL = "block text-xs font-semibold text-slate-400 mb-1";
@@ -252,9 +253,10 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
         <div className={`${CARD} p-4 grid gap-3 md:grid-cols-3 xl:grid-cols-6`}>
           <div><label className={LBL}>{t("Invoice date", "تاريخ الفاتورة")} *</label><DatePicker value={fDate} onChange={(e) => setFDate(e.target.value)} className={INP + " [color-scheme:dark]"} data-testid="pe-date" /></div>
           <div className="xl:col-span-2"><label className={LBL}>{supplierRequired ? t("Supplier (required for credit)", "المورد (مطلوب للآجل)") : t("Supplier", "المورد")} *</label>
-            <div className="flex gap-1.5"><select value={fSupplierAcc} onChange={(e) => setFSupplierAcc(e.target.value ? Number(e.target.value) : "")} className={`${INP} ${supplierRequired && !fSupplierAcc && showErrs ? "border-amber-500/60" : ""}`} data-testid="pe-supplier">
-              <option value="">{supplierRequired ? t("— choose supplier —", "— اختر موردًا —") : t("— cash supplier / none —", "— مورد نقدي / بدون —")}</option>
-              {defaultSupplierAcc && <optgroup label={`${defaultSupplierAcc.code} · ${defaultSupplierAcc.name}`}>{supplierAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</optgroup>}</select>
+            <div className="flex gap-1.5"><div className="flex-1 min-w-0"><SearchSelect<number> value={fSupplierAcc} onChange={(v) => setFSupplierAcc(v === "" ? "" : Number(v))} className={`${INP} flex items-center justify-between gap-2 text-start ${supplierRequired && !fSupplierAcc && showErrs ? "border-amber-500/60" : ""}`} testId="pe-supplier"
+              emptyLabel={supplierRequired ? t("— choose supplier —", "— اختر موردًا —") : t("— cash supplier / none —", "— مورد نقدي / بدون —")}
+              options={supplierAccounts.map((a) => ({ value: a.id, label: a.name, hint: a.code, keywords: a.name_en ?? "", group: defaultSupplierAcc ? `${defaultSupplierAcc.code} · ${defaultSupplierAcc.name}` : undefined }))}
+              action={{ label: t("Add supplier", "إضافة مورد"), onClick: () => setShowAddSup(true) }} /></div>
               <button type="button" onClick={() => setShowAddSup((v) => !v)} title={t("Add supplier", "إضافة مورد")} className="shrink-0 px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-blue-400" data-testid="pe-add-sup"><UserPlus size={16} /></button></div></div>
           <div><label className={LBL}>{t("Supplier invoice no.", "رقم فاتورة المورد")}</label><input value={fSupplierInvNo} onChange={(e) => setFSupplierInvNo(e.target.value)} placeholder={t("optional", "اختياري")} className={INP} dir="ltr" data-testid="pe-sinv" /></div>
           <div className="xl:col-span-2"><label className={LBL}>{t("Purchase type", "نوع الشراء")}</label><div className="flex gap-1.5">{(["inventory", "expense", "asset"] as PurchaseKind[]).map((k) => <button key={k} type="button" onClick={() => setFKind(k)} className={seg(fKind === k)} data-testid={`pe-kind-${k}`}>{KIND[k][l2]}</button>)}</div></div>

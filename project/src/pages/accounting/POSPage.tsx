@@ -10,6 +10,7 @@ import { fetchAccountMap } from "../sales/salesInvoiceApi";
 import type { MapRow } from "../sales/salesInvoiceApi";
 const PosReturnsDialog = lazy(() => import("./AccountingPage").then((m) => ({ default: m.PosReturnsDialog })));
 import type { GLAccount, GLParty, GLTreasury, POSProduct, SalesItem, ShopInfo } from "../lib/accountingDb";
+import SearchSelect, { type SearchSelectHandle } from "../../components/ui/SearchSelect";
 import { smartMatch } from "../lib/smartSearch";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -73,7 +74,7 @@ export default function POSPage() {
   const [summary, setSummary] = useState<DB.ShiftSummary | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
-  const custRef = useRef<HTMLSelectElement>(null);
+  const custRef = useRef<SearchSelectHandle>(null);
   const discRef = useRef<HTMLInputElement>(null);
 
   const branchName = useMemo(() => (branches || []).find((b: any) => b.id === ownedShopId)?.name || t("Branch", "الفرع"), [branches, ownedShopId, t]);
@@ -378,7 +379,7 @@ export default function POSPage() {
     const h = (e: KeyboardEvent) => {
       if (e.key === "F9") { e.preventDefault(); checkout(); }
       else if (e.key === "F2") { e.preventDefault(); searchRef.current?.focus(); }
-      else if (e.key === "F3") { e.preventDefault(); custRef.current?.focus(); }
+      else if (e.key === "F3") { e.preventDefault(); custRef.current?.open(); }
       else if (e.key === "F6") { e.preventDefault(); discRef.current?.focus(); discRef.current?.select(); }
       else if (e.key === "F8") { e.preventDefault(); holdCart(); }
       else if (e.key === "Escape") { if (showToday) setShowToday(false); else if (showHeld) setShowHeld(false); else if (rawSearch) setRawSearch(""); }
@@ -451,10 +452,8 @@ export default function POSPage() {
           ) : (
             <button onClick={() => setShiftModal("open")} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-[#fff] text-[11px] font-bold flex items-center gap-1"><PlayCircle size={13} /> {t("Open shift", "فتح وردية")}</button>
           )}
-          <select ref={custRef} value={custId} onChange={(e) => setCustId(e.target.value ? Number(e.target.value) : "")} className="ms-auto bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs outline-none focus:border-blue-500 max-w-[220px]">
-            <option value="">{t("Walk-in / cash customer (F3)", "عميل نقدي/عابر (F3)")}</option>
-            {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <div className="ms-auto w-[220px] max-w-[45vw]"><SearchSelect<number> ref={custRef} value={custId} onChange={(v) => setCustId(v === "" ? "" : Number(v))} className="w-full bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs outline-none focus:border-blue-500 flex items-center justify-between gap-2 text-start" emptyLabel={t("Walk-in / cash customer (F3)", "عميل نقدي/عابر (F3)")} testId="pos-customer"
+            options={parties.map((p) => ({ value: p.id, label: p.name, hint: p.phone ?? undefined, keywords: p.tax_number ?? "" }))} /></div>
         </div>
 
         {/* لوحة معلومات العميل (رصيد + مدة سداد + تاريخ استحقاق) */}

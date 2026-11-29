@@ -31,6 +31,8 @@ import { buildReportHTML, openPrint, type ReportCol } from "./shared/printReport
 import * as XLSX from "xlsx";
 import { useLang } from "../../context/LanguageContext";
 import JournalCenter from "./journal/JournalCenter";
+import { loadOpening, saveOpeningDelta } from "./openingApi";
+import { groupHolders, moveAmount, postableDescendants, toForm } from "./openingLogic";
 import AccountingDashboard from "./dash/AccountingDashboard";
 import { cashBankOptions } from "../lib/cashAccounts";
 import type { GLAccount, GLLine, EntryWithLines, AccType } from "../lib/accountingDb";
@@ -500,7 +502,7 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
   const [saving, setSaving] = useState(false);
   const [existing, setExisting] = useState(false);
 
-  const natureById = useMemo(() => new Map(accounts.map((a: GLAccount) => [a.id, DB.natureOf(a.type)] as const)), [accounts]);
+  const natureById = useMemo(() => new Map<number, "debit" | "credit">(accounts.map((a: GLAccount) => [a.id, DB.natureOf(a.type)] as [number, "debit" | "credit"])), [accounts]);
 
   // قيمة المخزون الفعلية من وحدة المخزون (الكمية × التكلفة) — صفحة المخزون لا تُنشئ قيودًا، فلا تظهر في الميزانية إلا عبر حساب المخزون.
   const { ownedShopId: ownShop } = (useAuth() as any) ?? {};
@@ -524,19 +526,14 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
     return () => { off = true; };
   }, [branches, ownShop]);
 
+  const [net, setNet] = useState<Map<number, number>>(new Map());
+  const natureRef = useRef(natureById); natureRef.current = natureById;
   const load = useCallback(async () => {
     setLoading(true);
-    const entries = await DB.fetchOpeningEntries(org.id);
-    const b: Record<number, string> = {}; let d = "";
-    entries.forEach((e: EntryWithLines) => {
-      if (!d) d = e.date;
-      (e.lines || []).forEach((l) => {
-        const amt = (Number(l.debit) || 0) > 0 ? Number(l.debit) : Number(l.credit) || 0;
-        if (amt) b[l.account_id] = String(amt);
-      });
-    });
-    setBalances(b); setExisting(entries.length > 0);
-    if (d) setDate(d);
+    // الرصيد الحالي = مجموع كل القيود الافتتاحية المرحّلة (لا آخر قيد فقط)
+    const st = await loadOpening(org.id);
+    setBalances(toForm(st.net, (id) => natureRef.current.get(id) ?? "debit")); setNet(st.net); setExisting(st.entries.length > 0);
+    if (st.firstDate) setDate(st.firstDate);
     setLoading(false);
   }, [org.id]);
   useEffect(() => { load(); }, [load]);
@@ -558,15 +555,18 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
   const save = async () => {
     if (totals.D === 0 && totals.C === 0) { alert(t("Enter at least one opening balance.", "أدخل رصيدًا افتتاحيًا واحدًا على الأقل.")); return; }
     if (Math.abs(totals.diff) > 0.009 && balAcc === "") { alert(t(`There is a difference of ${fmt(totals.diff)}. Choose a “Balancing account” to close it, or adjust the balances.`, `هناك فرق ${fmt(totals.diff)}. اختر «حساب الموازنة» ليُقفَل فيه الفرق، أو عدّل الأرصدة لتتوازن.`)); return; }
-    if (existing && !window.confirm(t("A previous opening entry exists — it will be fully replaced by these balances. Continue?", "يوجد قيد افتتاحي سابق — سيُستبدل بالكامل بهذه الأرصدة. متابعة؟"))) return;
+    if (existing && !window.confirm(t("Saving posts an adjustment entry for the differences only — previous opening entries stay untouched. Continue?", "سيُنشأ قيد تعديل بالفروقات فقط — القيود الافتتاحية السابقة تبقى كما هي. متابعة؟"))) return;
     setSaving(true);
-    const arr = postable.filter((a: GLAccount) => Number(balances[a.id])).map((a: GLAccount) => ({ accountId: a.id, amount: Number(balances[a.id]) }));
-    const res = await DB.saveOpeningBalances(org.id, { date, branch_id: fBranch ? Number(fBranch) : null, balancingAccountId: balAcc === "" ? 0 : Number(balAcc), natureById, balances: arr });
+    const res = await saveOpeningDelta(org.id, { date, branchId: fBranch ? Number(fBranch) : null, balances, natureOf: (id) => natureById.get(id) ?? "debit", balancingId: balAcc === "" ? null : Number(balAcc) });
     setSaving(false);
-    if (!res.ok) { alert(t("Could not save: ", "تعذّر الحفظ: ") + (res.error || "")); return; }
-    alert(t("Opening balances saved", "تم حفظ الأرصدة الافتتاحية") + (res.plug && Math.abs(res.plug) > 0.009 ? t(` — a difference of ${fmt(res.plug)} was closed to the balancing account`, ` — أُقفل فرق ${fmt(res.plug)} في حساب الموازنة`) : "") + ".");
+    if (!res.ok) { alert(t("Could not save: ", "تعذّر الحفظ: ") + res.error); return; }
+    alert(!res.changed ? t("No changes to save.", "لا توجد تغييرات للحفظ.") : t(`Opening balances saved (${res.lines} adjustment lines)`, `تم حفظ الأرصدة الافتتاحية (${res.lines} سطر تعديل)`) + (Math.abs(res.plug) > 0.009 ? t(` — a difference of ${fmt(res.plug)} was closed to the balancing account`, ` — أُقفل فرق ${fmt(res.plug)} في حساب الموازنة`) : ""));
     await load();
   };
+
+  // حسابات تجميعية عليها رصيد افتتاحي: تُنقل إلى حساب فرعي ثم يُحفظ التعديل (يبقى القيد الأصلي كما هو وتُنشأ فروقات)
+  const holders = useMemo(() => groupHolders<GLAccount>(accounts, net), [accounts, net]);
+  const [moveTo, setMoveTo] = useState<Record<number, string>>({});
 
   const bySide = (ty: AccType) => DB.natureOf(ty) === "debit" ? t("Debit", "مدين") : t("Credit", "دائن");
   const balanced = Math.abs(totals.diff) < 0.009;
@@ -596,8 +596,26 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
             </button>
           </div>
         )}
-        {existing && <p className="text-[11px] text-blue-300/80 mt-2">{t("A saved opening entry exists — values are pre-filled below. Editing and saving replaces it entirely (no duplication).", "يوجد قيد افتتاحي محفوظ — القيم معبّأة أدناه. التعديل والحفظ يستبدلانه بالكامل (لا ازدواج).")}</p>}
+        {existing && <p className="text-[11px] text-blue-300/80 mt-2">{t("A saved opening entry exists — values below are the current total of all opening entries. Saving posts an adjustment for the differences only; nothing is deleted.", "يوجد قيد افتتاحي محفوظ — القيم أدناه هي إجمالي كل القيود الافتتاحية الحالية. الحفظ يُنشئ قيد تعديل بالفروقات فقط ولا يُحذف شيء.")}</p>}
       </div>
+
+      {holders.length > 0 && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 mb-4" data-testid="open-group-holders">
+          <p className="text-xs font-bold text-amber-200 mb-2">{t("Opening balance sits on a group account — move it to a sub-account, then save.", "رصيد افتتاحي على حساب تجميعي — انقله إلى حساب فرعي ثم احفظ.")}</p>
+          {holders.map((g: GLAccount) => { const kids = postableDescendants<GLAccount>(accounts, g.id); const amt = Number(balances[g.id]) || 0; return (
+            <div key={g.id} className="flex flex-wrap items-center gap-2 py-1.5 border-t border-amber-500/20 first:border-t-0">
+              <span className="text-[10px] font-mono text-amber-300 [direction:ltr] w-16 shrink-0">{g.code}</span>
+              <span className="flex-1 min-w-[140px] text-xs text-amber-100 truncate">{g.name}</span>
+              <b className="text-xs text-amber-100 [direction:ltr]">{fmt(amt)}</b>
+              {amt !== 0 && kids.length > 0 ? (<>
+                <select value={moveTo[g.id] ?? ""} onChange={(e) => setMoveTo((p) => ({ ...p, [g.id]: e.target.value }))} className={SELECT} data-testid={`open-move-sel-${g.id}`}>
+                  <option value="">{t("— Move to… —", "— انقل إلى… —")}</option>
+                  {kids.map((k: GLAccount) => <option key={k.id} value={k.id}>{k.code} — {k.name}</option>)}
+                </select>
+                <button type="button" disabled={!moveTo[g.id]} onClick={() => { setBalances((p) => moveAmount(p, g.id, Number(moveTo[g.id]))); setMoveTo((p) => ({ ...p, [g.id]: "" })); }} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 border border-amber-500/40 text-amber-100 disabled:opacity-40" data-testid={`open-move-${g.id}`}>{t("Move", "نقل")}</button>
+              </>) : amt !== 0 ? <span className="text-[11px] text-amber-300">{t("No sub-accounts yet — add one in the chart of accounts first.", "لا توجد حسابات فرعية بعد — أضف حسابًا فرعيًا من دليل الحسابات أولًا.")}</span> : <span className="text-[11px] text-emerald-300">{t("Moved — press save.", "تم النقل — اضغط حفظ.")}</span>}
+            </div>); })}
+        </div>)}
 
       {TYPE_OPTS.map((ty) => {
         const list = postable.filter((a: GLAccount) => a.type === ty);

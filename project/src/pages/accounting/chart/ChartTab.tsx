@@ -2,12 +2,15 @@
 // src/pages/accounting/chart/ChartTab.tsx
 // دليل الحسابات — بحث متقدم + ثنائي اللغة (RTL/LTR) + تنقّل بلوحة المفاتيح.
 // يحافظ على كل وظائف الصفحة السابقة: إضافة/تعديل/حذف، التهيئة القياسية، استيراد/تصدير Excel.
-// لا يغيّر أي بنية في قاعدة البيانات ولا يُنشئ حسابات تلقائيًا.
+// لا يغيّر أي بنية في قاعدة البيانات. «إضافة مورد/عميل/خزنة» تُنشئ حسابًا فرعيًا وتربطه بطرف/خزنة بطلب المستخدم فقط.
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { Plus, Pencil, Trash2, Download, Printer, Upload, Save, X, Search, Layers, ChevronDown, ChevronRight, ChevronLeft, Network, Keyboard, RotateCcw, Scale, ListTree, List } from "lucide-react";
+import { Plus, Link2, Pencil, Trash2, Download, Printer, Upload, Save, X, Search, Layers, ChevronDown, ChevronRight, ChevronLeft, Network, Keyboard, RotateCcw, Scale, ListTree, List } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
+import LinkedAccountDialog from "./LinkedAccountDialog";
+import { checkParent, makeGroup } from "./linkedAccountApi";
+import { blockedMessage } from "./linkedAccountLogic";
 import { fetchOrgConfig, curAr, curEn } from "../../lib/orgConfig";
 import { chartCountryInfo } from "../../lib/chartCountries";
 import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
@@ -66,6 +69,8 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
   const [balances, setBalances] = useState<Map<number, number> | null>(null);
   const [balBusy, setBalBusy] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
+  const [linkedOpen, setLinkedOpen] = useState(false);
+  const [linkedOk, setLinkedOk] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -143,7 +148,17 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
     };
     if (edit.id) payload.id = edit.id;
     setBusy(true);
+    // حساب جديد تحت أب: الأب التجميعي مقبول، والأب النظيف يتحوّل تجميعيًا، والأب الذي عليه حركة يرفض الأبناء
+    let convertParent: number | null = null;
+    const par = !edit.id && edit.parent_id != null ? byId.get(edit.parent_id) : undefined;
+    if (par) {
+      const chk = await checkParent(org.id, par);
+      if ("error" in chk) { setBusy(false); alert(t("Could not check the parent account: ", "تعذّر فحص الحساب الأب: ") + chk.error); return; }
+      if (!chk.decision.ok) { setBusy(false); alert(blockedMessage(chk.decision.reason, chk.usage, lang !== "en")); return; }
+      if (chk.decision.convert) convertParent = par.id;
+    }
     const r = await DB.upsertAccount(payload);
+    if (r.ok && convertParent != null && !(await makeGroup(org.id, convertParent))) alert(t("The account was saved, but converting the parent to a group failed. Edit the parent and tick \"Group account\".", "تم حفظ الحساب لكن تعذّر تحويل الأب إلى تجميعي. عدّل الأب وفعّل «حساب تجميعي»."));
     setBusy(false);
     if (!r.ok) { alert(t("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
     setEdit(null);
@@ -310,6 +325,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
       {/* الأدوات */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <button onClick={() => openNew(null)} className={BTN_GHOST_EM} data-testid="new-account"><Plus size={14} /> {t("New account", "حساب جديد")}</button>
+        <button onClick={() => setLinkedOpen(true)} className={BTN_GHOST_EM} data-testid="add-linked"><Link2 size={14} /> {t("Add supplier / customer / cash box", "إضافة مورد / عميل / خزنة")}</button>
         <button data-testid="chart-seed" onClick={seed} disabled={busy || orgCountry == null} className={BTN_PRIMARY}><Network size={14} /> {busy ? "…" : accounts.length > 0 ? t("Add missing standard accounts & auto-link", "إضافة المفقود من الدليل القياسي + الربط التلقائي") : cInfo.supported ? t(`Initialize ${cName} standard chart`, `تهيئة دليل ${cName} القياسي`) : t("Initialize general chart", "تهيئة الدليل العام")}</button>
         <button onClick={downloadTemplate} className={BTN_SOFT}><Download size={14} /> {t("Excel template", "نموذج Excel")}</button>
         <button onClick={() => fileRef.current?.click()} disabled={busy} className={BTN_GHOST_BL}><Upload size={14} /> {t("Import chart", "رفع دليل حسابات")}</button>
@@ -416,6 +432,19 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
           </div>
         </div>
       )}
+
+      {linkedOk && <div role="status" data-testid="linked-ok" className="fixed bottom-4 start-1/2 -translate-x-1/2 z-50 rounded-xl bg-emerald-500 text-emerald-950 font-bold text-sm px-4 py-2 shadow-xl">{linkedOk}</div>}
+      {linkedOpen && (
+        <LinkedAccountDialog org={org} accounts={accounts} onClose={() => setLinkedOpen(false)}
+          onCreated={(accId, parentId, converted) => {
+            setLinkedOpen(false);
+            const chain = new Set<number>([parentId]); let cur = byId.get(parentId);
+            while (cur && cur.parent_id != null && !chain.has(cur.parent_id)) { chain.add(cur.parent_id); cur = byId.get(cur.parent_id); }
+            setCollapsed((prev) => { const n = new Set(prev); chain.forEach((x) => n.delete(x)); return n; });
+            setFilters(DEFAULT_FILTERS); setSel(accId);
+            setLinkedOk(converted ? t("Account created and linked ✓ — the parent is now a group account", "تم إنشاء الحساب وربطه ✓ — وأصبح الحساب الأب تجميعيًا") : t("Account created and linked ✓", "تم إنشاء الحساب وربطه ✓")); window.setTimeout(() => setLinkedOk(null), 4000);
+            void reload();
+          }} />)}
 
       {/* نموذج الحساب */}
       {edit && (

@@ -21,6 +21,7 @@ import {
   isCogsAccount, maxDepth, previousPeriod, sumByAccount, topShares, type CashActivity, type StmtEntry, type TreeRow,
 } from "./statementsLogic";
 import DatePicker from '../../../components/ui/DatePicker';
+import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -254,22 +255,23 @@ export default function StatementsTab({ org, accounts, branches, shop }: Props) 
     const ws = XLSX.utils.aoa_to_sheet([[orgName, `${viewTitle} — ${periodTxt}`], [], ...sheetRows()]); ws["!cols"] = [{ wch: 52 }, { wch: 16 }, { wch: 16 }, { wch: 12 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, view); XLSX.writeFile(wb, `${view}${view === "cash" ? `_${method}` : ""}_${view === "balance" ? to : `${from}_${to}`}.xlsx`);
   };
-  const esc = (s: string): string => s.replace(/[&<>]/g, (ch) => (ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : "&gt;"));
   const printIt = () => {
-    const rows = sheetRows(); const cols = view === "income" ? (showCmp ? 4 : 2) : 2;
-    const body = rows.map((r, i) => {
-      if (i === 0 && view === "income") return `<tr>${r.map((cc) => `<th style="background:#14304d;color:#fff;padding:6px 10px;font-size:11px;text-align:start">${esc(String(cc))}</th>`).join("")}</tr>`;
-      if (r.length >= 2 && r[1] === "" && typeof r[0] === "string") return `<tr><td colspan="${cols}" style="background:#e8eef5;padding:6px 10px;font-weight:800;font-size:12px">${esc(String(r[0]))}</td></tr>`;
-      const strong = typeof r[0] === "string" && /^(Total|إجمالي|Gross|مجمل|Net|صافي|Closing|رصيد النقدية)/.test(r[0].trim());
-      return `<tr>${r.map((cc, k) => `<td style="border:1px solid #e5e7eb;padding:5px 10px;${k === 0 ? "white-space:pre" : "text-align:end;direction:ltr;font-variant-numeric:tabular-nums;"}${strong ? "font-weight:800;background:#f8fafc" : ""}">${typeof cc === "number" ? fmt(cc) : esc(String(cc))}</td>`).join("")}</tr>`;
-    }).join("");
-    const logo = shop?.logo_url ? `<img src="${esc(shop.logo_url)}" style="height:54px;object-fit:contain"/>` : "";
-    const html = `<html dir="${dir}"><head><meta charset="UTF-8"><title>${esc(viewTitle)}</title></head><body style="font-family:'Segoe UI',Tahoma,sans-serif;padding:24px;color:#0f172a">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #14304d;padding-bottom:10px;margin-bottom:14px"><div><div style="font-size:19px;font-weight:800">${esc(orgName)}</div>${shop?.tax_number ? `<div>${esc(t("VAT no.", "الرقم الضريبي"))}: ${esc(shop.tax_number)}</div>` : ""}</div>${logo}</div>
-      <h2 style="font-size:15px;margin:0 0 4px">${esc(viewTitle)}</h2><div style="font-size:12px;color:#475569;margin-bottom:10px">${esc(periodTxt)}${drafts ? ` — ${esc(t("includes drafts", "تشمل المسودات"))}` : ""}</div>
-      <table style="border-collapse:collapse;width:100%;font-size:12px">${body}</table></body></html>`;
-    const w = window.open("", "_blank"); if (!w) { alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة.")); return; }
-    w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    const all = sheetRows();
+    const isInc = view === "income";
+    const head = isInc ? all[0].map((x) => String(x)) : [t("Account", "الحساب"), t("Amount", "المبلغ")];
+    const data = isInc ? all.slice(1) : all;
+    const sectionRows: number[] = []; const strongRows: number[] = [];
+    data.forEach((r, i) => {
+      if (r.length >= 2 && r[1] === "" && typeof r[0] === "string") sectionRows.push(i);
+      else if (typeof r[0] === "string" && /^(Total|إجمالي|Gross|مجمل|Net|صافي|Closing|رصيد النقدية)/.test(r[0].trim())) strongRows.push(i);
+    });
+    const html = buildReportHTML({
+      title: viewTitle, subtitle: `${periodTxt}${drafts ? ` — ${t("includes drafts", "تشمل المسودات")}` : ""}`, orgName, taxNumber: shop?.tax_number ?? null, logoUrl: shop?.logo_url ?? null, address: shop?.address ?? null,
+      dir: dir === "rtl" ? "rtl" : "ltr", lang: dir === "rtl" ? "ar" : "en",
+      cols: head.map((h, k) => ({ label: h, align: k === 0 ? "start" : "end", pre: k === 0 } as ReportCol)),
+      rows: data.map((r) => r.slice(0, head.length)), sectionRows, strongRows,
+    });
+    if (!openPrint(html)) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   useEffect(() => {

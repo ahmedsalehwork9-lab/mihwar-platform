@@ -27,7 +27,7 @@ import PartiesTab from "./parties/PartiesTab";
 import StatementsTab from "./statements/StatementsTab";
 import SalesItemsReport from "./salesItems/SalesItemsReport";
 import AssetsTab from "./assets/AssetsTab";
-import { buildReportHTML, openPrint } from "./shared/printReport";
+import { buildReportHTML, openPrint, type ReportCol } from "./shared/printReport";
 import * as XLSX from "xlsx";
 import { useLang } from "../../context/LanguageContext";
 import JournalCenter from "./journal/JournalCenter";
@@ -37,7 +37,10 @@ import type { GLAccount, GLLine, EntryWithLines, AccType } from "../lib/accounti
 import { smartMatch } from "../lib/smartSearch";
 import DatePicker from '../../components/ui/DatePicker';
 import { buildSalesReturnHTML, salesReturnLabel } from "../sales/salesReturnPrint";
-import { fetchPrintOrg } from "../sales/salesInvoiceApi";
+import { fetchPrintOrg, type PrintOrg } from "../sales/salesInvoiceApi";
+import { buildInvoiceHTML, printHTML } from "../sales/salesInvoicePrint";
+import { curAr } from "../lib/orgConfig";
+import { useOrgConfig } from "../../context/OrgConfigContext";
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -87,71 +90,26 @@ function SectionHead({ icon: Icon, title, extra }: { icon: any; title: string; e
 }
 
 // ── طباعة كشف الحساب بترويسة المؤسسة (اسم/رقم ضريبي/سجل تجاري/شعار) ──
-function logoImg(url?: string | null) {
-  return url
-    ? `<img src="${url}" style="width:54px;height:54px;border-radius:10px;object-fit:cover;border:1px solid #e5e7eb;" />`
-    : `<div style="width:54px;height:54px;border-radius:10px;background:#0f1b2b;color:#34d399;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;">م</div>`;
-}
 type PrintRow = { date: string; no: string; acc?: string; desc: string; debit: number; credit: number; running: number };
 function printStatement(shop: any, o: {
   heading: string; account: string; from?: string; to?: string;
   showAccountCol?: boolean; opening?: number | null;
   rows: PrintRow[]; totalDebit: number; totalCredit: number; finalBalance: number;
 }) {
-  const win = window.open("", "_blank");
-  if (!win) { alert("فضلاً اسمح بالنوافذ المنبثقة لهذا الموقع لتفعيل الطباعة."); return; }
-  const now = new Date().toLocaleString("ar-SA");
-  const name = shop?.shop_name || "المؤسسة";
-  const info: string[] = [];
-  if (shop?.tax_number) info.push(`الرقم الضريبي: ${shop.tax_number}`);
-  if (shop?.commercial_registration) info.push(`س.ت: ${shop.commercial_registration}`);
-  if (shop?.phone) info.push(`هاتف: ${shop.phone}`);
   const period = (o.from && o.to) ? `الفترة: ${o.from} إلى ${o.to}` : (o.to ? `حتى: ${o.to}` : "");
-  const th = ["التاريخ", "القيد", ...(o.showAccountCol ? ["الحساب"] : []), "البيان", "مدين", "دائن", "الرصيد"];
-  const cell = "border:1px solid #e5e7eb;padding:4px 8px;font-size:11px;";
-  const openRow = (o.opening != null)
-    ? `<tr style="background:#f3f4f6;"><td colspan="${th.length - 1}" style="${cell}text-align:right;">رصيد افتتاحي</td><td style="${cell}text-align:center;font-weight:700;">${fmt(o.opening)}</td></tr>`
-    : "";
-  const body = o.rows.map((r) => `<tr>
-    <td style="${cell}text-align:center;">${r.date || ""}</td>
-    <td style="${cell}text-align:center;">${r.no}</td>
-    ${o.showAccountCol ? `<td style="${cell}text-align:right;">${r.acc || ""}</td>` : ""}
-    <td style="${cell}text-align:right;">${(r.desc || "—").replace(/</g, "&lt;")}</td>
-    <td style="${cell}text-align:center;">${r.debit ? fmt(r.debit) : ""}</td>
-    <td style="${cell}text-align:center;">${r.credit ? fmt(r.credit) : ""}</td>
-    <td style="${cell}text-align:center;font-weight:700;">${fmt(r.running)}</td>
-  </tr>`).join("");
-  const html = `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>${o.heading} - ${name}</title>
-<style>@page{size:A4;margin:14mm;} body{font-family:'Segoe UI',Tahoma,sans-serif;color:#111827;margin:0;} table{border-collapse:collapse;width:100%;}</style></head>
-<body>
-  <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #0f1b2b;padding-bottom:12px;margin-bottom:14px;">
-    <div style="display:flex;align-items:center;gap:12px;">
-      ${logoImg(shop?.logo_url)}
-      <div><div style="font-size:19px;font-weight:800;">${name}</div><div style="font-size:11px;color:#6b7280;margin-top:3px;">${info.join(" · ")}</div></div>
-    </div>
-    <div style="text-align:left;">
-      <div style="font-size:16px;font-weight:800;">${o.heading}</div>
-      <div style="font-size:11px;color:#6b7280;">${o.account}</div>
-      <div style="font-size:10px;color:#9ca3af;">${period}</div>
-    </div>
-  </div>
-  <table>
-    <thead><tr>${th.map((h) => `<th style="border:1px solid #d1d5db;background:#0f1b2b;color:#fff;padding:6px 8px;font-size:11px;">${h}</th>`).join("")}</tr></thead>
-    <tbody>${openRow}${body}</tbody>
-    <tfoot><tr style="background:#f3f4f6;font-weight:800;">
-      <td colspan="${o.showAccountCol ? 3 : 2}" style="border:1px solid #d1d5db;padding:6px 8px;text-align:right;font-size:11px;">الإجمالي</td>
-      <td style="border:1px solid #d1d5db;padding:6px 8px;text-align:center;font-size:11px;">${fmt(o.totalDebit)}</td>
-      <td style="border:1px solid #d1d5db;padding:6px 8px;text-align:center;font-size:11px;">${fmt(o.totalCredit)}</td>
-      <td style="border:1px solid #d1d5db;padding:6px 8px;text-align:center;font-size:12px;">${fmt(o.finalBalance)}</td>
-    </tr></tfoot>
-  </table>
-  <div style="margin-top:18px;display:flex;justify-content:space-between;font-size:10px;color:#9ca3af;">
-    <div>طُبع في: ${now}</div>
-    <div>إعداد: المحاسب أحمد صالح / Prepared by: Accountant Ahmed Saleh</div>
-  </div>
-  <script>window.onload=function(){setTimeout(function(){window.print();},300);};</script>
-</body></html>`;
-  win.document.write(html); win.document.close();
+  const acc = !!o.showAccountCol;
+  const cols: ReportCol[] = [{ label: "التاريخ", align: "center", ltr: true }, { label: "القيد", align: "center", ltr: true }, ...(acc ? [{ label: "الحساب" } as ReportCol] : []), { label: "البيان" }, { label: "مدين", align: "end" }, { label: "دائن", align: "end" }, { label: "الرصيد", align: "end" }];
+  const pad = (v: (string | number | null)[]): (string | number | null)[] => v;
+  const rows = [
+    ...(o.opening != null ? [pad(["", "", ...(acc ? [""] : []), "رصيد افتتاحي", null, null, o.opening])] : []),
+    ...o.rows.map((r) => pad([r.date || "", r.no, ...(acc ? [r.acc || ""] : []), r.desc || "—", r.debit || null, r.credit || null, r.running])),
+  ];
+  const html = buildReportHTML({
+    title: o.heading, subtitle: [o.account, period].filter(Boolean).join(" · "), orgName: shop?.shop_name || "المؤسسة",
+    taxNumber: shop?.tax_number ?? null, logoUrl: shop?.logo_url ?? null, address: shop?.address ?? null, dir: "rtl", lang: "ar", cols, rows,
+    totals: ["", "", ...(acc ? [""] : []), "الإجمالي", o.totalDebit, o.totalCredit, o.finalBalance],
+  });
+  if (!openPrint(html)) alert("فضلاً اسمح بالنوافذ المنبثقة لهذا الموقع لتفعيل الطباعة.");
 }
 
 // منتقي حساب قابل للبحث (بالاسم أو رقم الحساب) — يحل محل select الطويل
@@ -687,7 +645,8 @@ function usePosInvoiceIds(orgId: number, returns: DB.GLSalesReturn[]): Set<numbe
 }
 
 function SalesTab({ org, postable, accById, branches, branchName, parties, shop, onNavigate, returnsMode = false, channel = "sales" }: any) {
-  const { t, isRTL } = useLang(); const dir = isRTL ? "rtl" : "ltr";
+  const { t, isRTL } = useLang();
+  const { cfg: orgCfg } = useOrgConfig(); const cfgCur = orgCfg.currency;
   const isPosCh = channel === "pos";
   const multiBranch = branches && branches.length > 1;
   const [from, setFrom] = useState(returnsMode ? new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10) : monthStart()); // المرتجع قد يخص فاتورة أقدم من الشهر الحالي
@@ -728,36 +687,11 @@ function SalesTab({ org, postable, accById, branches, branchName, parties, shop,
   const invCustomer = (inv: DB.GLSalesInvoice) => inv.customer_name || partyName(inv.party_id) || t("Cash customer", "عميل نقدي");
 
   const printInv = (inv: DB.GLSalesInvoice) => {
-    const orgName = shop?.shop_name || org.name;
-    const rows = (inv.items || []).map((it, i) => `<tr><td style="border:1px solid #e5e7eb;padding:5px 8px;text-align:center">${i + 1}</td><td style="border:1px solid #e5e7eb;padding:5px 8px;text-align:right">${it.description || "—"}</td><td style="border:1px solid #e5e7eb;padding:5px 8px;text-align:center;direction:ltr">${it.qty}</td><td style="border:1px solid #e5e7eb;padding:5px 8px;text-align:center;direction:ltr">${fmt(it.unit_price)}</td><td style="border:1px solid #e5e7eb;padding:5px 8px;text-align:left;direction:ltr">${fmt(it.line_total)}</td></tr>`).join("");
-    const logo = shop?.logo_url ? `<img src="${shop.logo_url}" style="height:54px;object-fit:contain"/>` : "";
-    const vat = shop?.tax_number ? `<div>${t("Tax no.:", "الرقم الضريبي:")} ${shop.tax_number}</div>` : "";
-    const trow = (label: string, val: string, bold = false) => `<tr><td style="padding:3px 8px;text-align:right;${bold ? "font-weight:800" : ""}">${label}</td><td style="padding:3px 8px;text-align:left;direction:ltr;${bold ? "font-weight:800" : ""}">${val}</td></tr>`;
-    const html = `<html dir="${dir}"><head><meta charset="UTF-8"><title>${t("invoice", "فاتورة")} ${inv.invoice_no}</title></head><body style="font-family:'Segoe UI',Tahoma,sans-serif;padding:24px;color:#0f172a">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #14304d;padding-bottom:10px;margin-bottom:12px">
-        <div><div style="font-size:19px;font-weight:800">${orgName}</div>${vat}</div>${logo}
-      </div>
-      <h2 style="font-size:16px;margin:0 0 4px">${t("Tax invoice — Sales", "فاتورة ضريبية — مبيعات")}</h2>
-      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:10px">
-        <div>{t("Invoice no.:", "رقم الفاتورة:")} <b>${inv.invoice_no}</b> {t("· Date:", "· التاريخ:")} ${inv.date}</div>
-        <div>{t("Customer:", "العميل:")} <b>${invCustomer(inv)}</b> · ${DB.PAYTYPE_LABEL[inv.payment_type]}</div>
-      </div>
-      <table style="border-collapse:collapse;width:100%;font-size:12px;margin-bottom:10px">
-        <tr>${["#", t("Item", "الصنف"), t("Quantity", "الكمية"), t("Price", "السعر"), t("Total", "الإجمالي")].map((h) => `<th style="border:1px solid #d1d5db;padding:6px 8px;background:#14304d;color:#fff">${h}</th>`).join("")}</tr>${rows}
-      </table>
-      <table style="margin-right:auto;font-size:12px;min-width:240px">
-        ${trow(t("Total before tax", "الإجمالي قبل الضريبة"), fmt(inv.subtotal))}
-        ${trow(t(`Tax (${inv.tax_rate}%)`, `الضريبة (${inv.tax_rate}%)`), fmt(inv.tax_amount))}
-        ${trow(t("Total", "الإجمالي"), fmt(inv.total), true)}
-        ${trow(t("Paid", "المدفوع"), fmt(inv.paid_amount))}
-        ${trow(t("Remaining", "المتبقي"), fmt(inv.total - inv.paid_amount), true)}
-      </table>
-      <div style="margin-top:22px;font-size:11px;color:#64748b;display:flex;justify-content:space-between">
-        <span>إعداد: المحاسب أحمد صالح / Prepared by: Accountant Ahmed Saleh</span><span>واتساب: +966 55 930 1659</span>
-      </div>
-    </body></html>`;
-    const w = window.open("", "_blank"); if (!w) { alert(t("Enable pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة.")); return; }
-    w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    // نفس قالب فاتورة المبيعات الموحّد (A4، المبلغ كتابةً، QR للسعودية فقط)
+    void fetchPrintOrg(org.id, inv.branch_id ?? null).catch(() => null).then((po) => {
+      const info: PrintOrg = po ?? { name: shop?.shop_name || org.name, tax_number: shop?.tax_number ?? null, commercial_registration: null, phone: null, address: null, logo_url: shop?.logo_url ?? null, country: null };
+      printHTML(buildInvoiceHTML(inv, info, { paymentLabel: DB.PAYTYPE_LABEL[inv.payment_type], currency: curAr(), currencyCode: cfgCur }, isRTL ? "ar" : "en"));
+    });
   };
 
   const tTotal = invoices.reduce((s, i) => s + (Number(i.total) || 0), 0);

@@ -10,6 +10,7 @@ import { Moon, Sparkles, X } from "lucide-react";
 import raw from "../data/inspiration.json";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
+import { useOrgConfig } from "../context/OrgConfigContext";
 import { isDue, isInspirationAllowed, parseItems, pickNext, poolFor } from "../pages/lib/inspiration";
 import { loadPrefs, savePrefs, useInspirationState } from "../pages/lib/inspirationStore";
 import "./styles/inspiration.css";
@@ -29,6 +30,7 @@ export const clearInspirationDismissal = (): void => { writeDismissed(null); win
 export default function InspirationBar({ page, section }: { page: string; section?: string | null }) {
   const { user } = useAuth();
   const { t, lang, isRTL } = useLang();
+  const { cfg } = useOrgConfig();
   const { prefs, loaded } = useInspirationState();
   const [dismissed, setDismissed] = useState<string | null>(readDismissed);
   const [tick, setTick] = useState(0);
@@ -42,7 +44,7 @@ export default function InspirationBar({ page, section }: { page: string; sectio
     return () => { window.removeEventListener("mihwar:inspiration-dismiss-cleared", onClear); window.clearInterval(id); };
   }, []);
 
-  const pool = useMemo(() => poolFor(ITEMS, prefs.kind), [prefs.kind]);
+  const pool = useMemo(() => poolFor(ITEMS, prefs.kind, cfg.country), [prefs.kind, cfg.country]);
   const current = useMemo(() => pool.find((i) => i.id === prefs.last_shown_id) ?? null, [pool, prefs.last_shown_id]);
 
   useEffect(() => {

@@ -14,6 +14,7 @@ import {
 import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "./reportChrome";
 
 import { curAr, curEn } from "./orgConfig";
+import { legacyDocumentHTML, printInWindow } from "../print/printCore";
 export type ExportMode = "pdf" | "excel";
 export type ExportResult = { ok: boolean; rows: number; msg?: string };
 
@@ -54,10 +55,7 @@ async function fetchOrders(branchId: number | null): Promise<any[]> {
 // ── فتح نافذة طباعة (PDF) أو تنزيل Excel ──
 function emit(mode: ExportMode, title: string, filename: string, html: string) {
   if (mode === "pdf") {
-    const w = window.open("", "_blank", "width=1000,height=900");
-    if (!w) { alert("فضلًا اسمح بالنوافذ المنبثقة (pop-ups) لتصدير الـ PDF."); return; }
-    w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar" style="color-scheme:light;background:#fff;"><head><meta charset="UTF-8"><meta name="color-scheme" content="light"><style>@page{size:A4 landscape;margin:8mm}@media print{html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style><title>${title}</title></head><body style="margin:0;background:#fff;">${html}<script>window.onload=function(){window.print();}<\/script></body></html>`);
-    w.document.close();
+    if (!printInWindow(legacyDocumentHTML({ title, dir: "rtl", lang: "ar", body: html, landscape: true }))) { alert("فضلًا اسمح بالنوافذ المنبثقة (pop-ups) لتصدير الـ PDF."); }
   } else {
     if (!exportHtmlTablesXlsx(filename + ".xlsx", html, { rtl: true, meta: [title], sheetNames: [title] })) {
       alert("لا توجد جداول للتصدير في هذا التقرير.");

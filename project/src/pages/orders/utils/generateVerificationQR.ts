@@ -1,13 +1,13 @@
 // =============================================================
 // src/pages/orders/utils/generateVerificationQR.ts
 // =============================================================
+import { qrDataUrl } from "../../print/zatca";
  
 export function generateVerificationQR(
   verifyUrl: string
 ): string {
-  return `https://api.qrserver.com/v1/create-qr-code/?size=300x300&ecc=H&data=${encodeURIComponent(
-    verifyUrl
-  )}&color=1E3A5F&bgcolor=ffffff&qzone=3&margin=0`;
+  // توليد محلي (SVG) بدل خدمة خارجية: يعمل بلا إنترنت ولا تُرسل روابط التحقق لطرف ثالث.
+  return qrDataUrl(verifyUrl, 300);
 }
  
 export function buildVerifyUrl(orderId: number): string {

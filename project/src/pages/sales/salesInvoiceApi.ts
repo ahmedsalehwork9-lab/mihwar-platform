@@ -180,19 +180,19 @@ export async function fetchHistory(orgId: number, from: string, to: string, bran
   return DB.fetchSalesInvoices(orgId, from, to, branchId);
 }
 
-export type PrintOrg = { name: string | null; tax_number: string | null; commercial_registration: string | null; phone: string | null; address: string | null; logo_url: string | null };
+export type PrintOrg = { name: string | null; tax_number: string | null; commercial_registration: string | null; phone: string | null; email?: string | null; country?: string | null; address: string | null; logo_url: string | null };
 
 // tax_number من organizations (موجود)؛ shops.tax_number غير موجود في القاعدة الحية فلا نطلبه.
 export async function fetchPrintOrg(orgId: number, shopId: number | null): Promise<PrintOrg> {
   const [o, s] = await Promise.all([
-    supabase.from("organizations").select("name, legal_name, tax_number").eq("id", orgId).maybeSingle(),
-    shopId ? supabase.from("shops").select("shop_name, logo_url, commercial_registration, phone, address").eq("id", shopId).maybeSingle() : Promise.resolve({ data: null }),
+    supabase.from("organizations").select("name, legal_name, tax_number, country").eq("id", orgId).maybeSingle(),
+    shopId ? supabase.from("shops").select("shop_name, logo_url, commercial_registration, phone, email, address").eq("id", shopId).maybeSingle() : Promise.resolve({ data: null }),
   ]);
-  const od = (o.data ?? null) as { name?: string | null; legal_name?: string | null; tax_number?: string | null } | null;
-  const sd = (s.data ?? null) as { shop_name?: string | null; logo_url?: string | null; commercial_registration?: string | null; phone?: string | null; address?: string | null } | null;
+  const od = (o.data ?? null) as { name?: string | null; legal_name?: string | null; tax_number?: string | null; country?: string | null } | null;
+  const sd = (s.data ?? null) as { shop_name?: string | null; logo_url?: string | null; commercial_registration?: string | null; phone?: string | null; email?: string | null; address?: string | null } | null;
   return {
-    name: od?.legal_name || od?.name || sd?.shop_name || null, tax_number: od?.tax_number ?? null,
-    commercial_registration: sd?.commercial_registration ?? null, phone: sd?.phone ?? null, address: sd?.address ?? null, logo_url: sd?.logo_url ?? null,
+    name: od?.legal_name || od?.name || sd?.shop_name || null, tax_number: od?.tax_number ?? null, country: od?.country ?? null,
+    commercial_registration: sd?.commercial_registration ?? null, phone: sd?.phone ?? null, email: sd?.email ?? null, address: sd?.address ?? null, logo_url: sd?.logo_url ?? null,
   };
 }
 

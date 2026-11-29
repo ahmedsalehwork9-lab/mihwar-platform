@@ -4,8 +4,11 @@
 // المبيعات: عرض سعر → فاتورة مبيعات → سند قبض → مرتجع مبيعات.  المشتريات: أمر شراء → فاتورة مشتريات → سند صرف → مرتجع مشتريات.  + قيد يومية.
 // =============================================================
 import type { PrintOrg } from "../sales/salesInvoiceApi";
-import { loadPrintPrefs, browserStore, makeT, pageCss, resolveDocLang, type PrintPrefs } from "../branchSettings/printPrefs";
+import { loadPrintPrefs, browserStore, makeT, resolveDocLang, type PrintPrefs } from "../branchSettings/printPrefs";
 import { esc, money, printFooterHTML, printHeaderHTML } from "./brandPrint";
+import { documentHTML, itemsTableHTML, totalsTableHTML, type CellV, type Col } from "./printCore";
+import { amountInWords } from "./tafqeet";
+import { qrAllowed, zatcaQrHTML } from "./zatca";
 
 export type DocKind = "quotation" | "sales_invoice" | "sales_return" | "receipt_voucher" | "purchase_order" | "purchase_invoice" | "purchase_return" | "payment_voucher" | "journal_voucher";
 export type DocLayout = "items" | "voucher" | "journal";
@@ -36,46 +39,47 @@ export type DocData = {
 export function buildDocHTML(d: DocData, org: PrintOrg, ui: "ar" | "en", ppIn?: PrintPrefs): string {
   const pp = ppIn ?? loadPrintPrefs(browserStore(), d.branchId ?? null);
   const m = metaOf(d.kind); const { ar, bi, lang } = resolveDocLang(pp, ui); const T = makeT(pp, ui);
-  const A = ar ? "right" : "left"; const Z = ar ? "left" : "right"; const dir = ar ? "rtl" : "ltr";
   const title = T(m.en, m.ar); const no = d.number ? esc(d.number) : esc(T("Preview — unposted", "معاينة — غير مرحّلة"));
-  const th = (h: string): string => `<th style="border:1px solid #cbd5e1;padding:6px 8px;background:${m.accent};color:#fff;font-size:11px">${esc(h)}</th>`;
-  const td = (v: string, al = "center", ltr = false): string => `<td style="border:1px solid #e5e7eb;padding:5px 8px;text-align:${al};font-size:12px;${ltr ? "direction:ltr;" : ""}">${v}</td>`;
-  const trow = (label: string, val: string, bold = false): string => `<tr><td style="padding:3px 8px;text-align:${A};${bold ? "font-weight:800" : ""}">${esc(label)}</td><td style="padding:3px 8px;text-align:${Z};direction:ltr;${bold ? "font-weight:800" : ""}">${val}</td></tr>`;
   const meta = [`${esc(T(m.numberEn, m.numberAr))}: <b dir="ltr">${no}</b>`, `${esc(T("Date", "التاريخ"))}: <b dir="ltr">${esc(d.date)}</b>`, d.dueDate ? `${esc(T(d.kind === "quotation" ? "Valid until" : "Due date", d.kind === "quotation" ? "صالح حتى" : "تاريخ الاستحقاق"))}: <b dir="ltr">${esc(d.dueDate)}</b>` : "", ...(d.refs ?? []).map(([k, v]) => `${esc(k)}: <b>${esc(v)}</b>`)].filter(Boolean).join(" · ");
-  const party = d.partyName ? `<div style="font-size:12px;margin:2px 0 8px">${esc(T(m.partyEn, m.partyAr))}: <b>${esc(d.partyName)}</b>${d.partyTax ? ` · ${esc(T("VAT No", "الرقم الضريبي"))}: <span dir="ltr">${esc(d.partyTax)}</span>` : ""}${d.partyPhone ? ` · <span dir="ltr">${esc(d.partyPhone)}</span>` : ""}</div>` : "";
+  const party = d.partyName ? `<div style="font-size:11pt;margin:2px 0 8px">${esc(T(m.partyEn, m.partyAr))}: <b>${esc(d.partyName)}</b>${d.partyTax ? ` · ${esc(T("VAT No", "الرقم الضريبي"))}: <span dir="ltr">${esc(d.partyTax)}</span>` : ""}${d.partyPhone ? ` · <span dir="ltr">${esc(d.partyPhone)}</span>` : ""}</div>` : "";
+  const wordsTxt = d.total > 0 && m.layout !== "journal" ? amountInWords(d.total, d.currency, ar ? "ar" : "en") : "";
+  const words = wordsTxt ? `<div class="words no-split"><b>${esc(T("Amount in words", "المبلغ كتابةً"))}:</b> ${esc(wordsTxt)}</div>` : "";
   let body = "";
   if (m.layout === "items") {
     const items = d.items ?? []; const hasDisc = items.some((i) => (i.discount ?? 0) > 0);
-    const rows = items.map((it, i) => `<tr>${td(String(i + 1))}${td(`${esc(it.description || "—")}${it.code ? `<div style="font-size:10px;color:#64748b;direction:ltr;text-align:${A}">${esc(it.code)}</div>` : ""}`, A)}${td(esc(it.qty), "center", true)}${td(money(it.price), "center", true)}${hasDisc ? td((it.discount ?? 0) > 0 ? money(it.discount ?? 0) : "—", "center", true) : ""}${td(money(it.total), "center", true)}</tr>`).join("");
-    const heads = ["#", T("Item", "الصنف"), T("Qty", "الكمية"), T("Price", "السعر"), ...(hasDisc ? [T("Discount", "الخصم")] : []), T("Total", "الإجمالي")].map(th).join("");
+    const cols: Col[] = [{ label: "#", width: "8mm", align: "center" }, { label: T("Item", "الصنف"), align: "start" }, { label: T("Qty", "الكمية") }, { label: T("Price", "السعر") }, ...(hasDisc ? [{ label: T("Discount", "الخصم") }] : []), { label: T("Total", "الإجمالي") }];
+    const rows: CellV[][] = items.map((it, i) => [String(i + 1), `${it.description || "—"}${it.code ? `  [${it.code}]` : ""}`, String(it.qty), it.price, ...(hasDisc ? [(it.discount ?? 0) > 0 ? it.discount : "—"] : []), it.total]);
     const rem = d.remaining ?? (d.paid != null ? Math.max(0, Math.round((d.total - d.paid) * 100) / 100) : null);
-    body = `<table style="border-collapse:collapse;width:100%;margin-bottom:10px"><tr>${heads}</tr>${rows}</table>
-    <table style="margin-${ar ? "right" : "left"}:auto;font-size:12px;min-width:250px">
-      ${d.subtotal != null ? trow(T("Total before VAT", "الإجمالي قبل الضريبة"), money(d.subtotal)) : ""}
-      ${(d.discount ?? 0) > 0 ? trow(T("Total discount", "إجمالي الخصم"), money(d.discount ?? 0)) : ""}
-      ${d.tax != null ? trow(`${T("VAT", "الضريبة")}${d.taxRate != null ? ` (${d.taxRate}%)` : ""}`, money(d.tax)) : ""}
-      ${trow(T("Total", "الإجمالي"), `${money(d.total)} ${esc(d.currency)}`, true)}
-      ${d.paid != null ? trow(T("Paid", "المدفوع"), money(d.paid)) : ""}${rem != null ? trow(T("Remaining", "المتبقي"), money(rem), true) : ""}
-    </table>`;
+    const totals = totalsTableHTML([
+      ...(d.subtotal != null ? [{ label: T("Total before VAT", "الإجمالي قبل الضريبة"), value: money(d.subtotal) }] : []),
+      ...((d.discount ?? 0) > 0 ? [{ label: T("Total discount", "إجمالي الخصم"), value: money(d.discount ?? 0) }] : []),
+      ...(d.tax != null ? [{ label: `${T("VAT", "الضريبة")}${d.taxRate != null ? ` (${d.taxRate}%)` : ""}`, value: money(d.tax) }] : []),
+      { label: T("Total", "الإجمالي"), value: `${money(d.total)} ${esc(d.currency)}`, grand: true },
+      ...(d.paid != null ? [{ label: T("Paid", "المدفوع"), value: money(d.paid) }] : []),
+      ...(rem != null ? [{ label: T("Remaining", "المتبقي"), value: money(rem) }] : []),
+    ], ar);
+    // رمز الزكاة: فواتير/إشعارات المبيعات المرحّلة لمنشآت السعودية فقط
+    const qr = d.number && (d.kind === "sales_invoice" || d.kind === "sales_return") && qrAllowed(org)
+      ? zatcaQrHTML({ seller: org.name ?? "", vatNumber: org.tax_number ?? "", timestamp: `${d.date}T00:00:00Z`, total: d.total, vat: d.tax ?? 0 }) : "";
+    body = `${itemsTableHTML(cols, rows)}<div class="sum-row no-split"><div>${qr}</div>${totals}</div>${words}`;
   } else if (m.layout === "voucher") {
     const rows: [string, string][] = [[T(m.partyEn, m.partyAr), esc(d.partyName || "—")], [T("Payment method", "طريقة الدفع"), esc(d.method || "—")], [T("Description", "البيان"), esc(d.description || "—")]];
-    body = `<div style="border:2px solid ${m.accent};border-radius:10px;padding:14px 18px;margin:8px 0 14px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:13px;color:#475569">${esc(T("Amount", "المبلغ"))}</span><b dir="ltr" style="font-size:26px;color:${m.accent}">${money(d.total)} ${esc(d.currency)}</b></div>
-    <table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => `<tr><th style="width:30%;text-align:${A};background:#f1f5f9;border:1px solid #e2e8f0;padding:8px;font-size:12px">${esc(k)}</th><td style="border:1px solid #e2e8f0;padding:8px;font-size:12px;text-align:${A}">${v}</td></tr>`).join("")}</table>`;
+    body = `<div class="no-split" style="border:2px solid #000;padding:12px 16px;margin:8px 0 12px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:12pt">${esc(T("Amount", "المبلغ"))}</span><b dir="ltr" style="font-size:22pt">${money(d.total)} ${esc(d.currency)}</b></div>
+    <table class="no-split">${rows.map(([k, v]) => `<tr><th style="width:30%;text-align:start">${esc(k)}</th><td style="text-align:start">${v}</td></tr>`).join("")}</table>${words}`;
   } else {
     const ls = d.lines ?? []; const dr = ls.reduce((a, l) => a + (Number(l.debit) || 0), 0); const cr = ls.reduce((a, l) => a + (Number(l.credit) || 0), 0);
-    const rows = ls.map((l, i) => `<tr>${td(String(i + 1))}${td(`${esc(l.account)}${l.note ? `<div style="font-size:10px;color:#64748b">${esc(l.note)}</div>` : ""}`, A)}${td(l.debit ? money(l.debit) : "—", "center", true)}${td(l.credit ? money(l.credit) : "—", "center", true)}</tr>`).join("");
-    body = `<table style="border-collapse:collapse;width:100%"><tr>${["#", T("Account", "الحساب"), T("Debit", "مدين"), T("Credit", "دائن")].map(th).join("")}</tr>${rows}
-    <tr><td colspan="2" style="border:1px solid #e5e7eb;padding:6px 8px;font-weight:800;text-align:${A};font-size:12px">${esc(T("Total", "الإجمالي"))}${Math.abs(dr - cr) < 0.005 ? "" : ` — ${esc(T("UNBALANCED", "غير متوازن"))}`}</td>${td(`<b>${money(dr)}</b>`, "center", true)}${td(`<b>${money(cr)}</b>`, "center", true)}</tr></table>
-    ${d.description ? `<p style="font-size:12px"><b>${esc(T("Description", "البيان"))}:</b> ${esc(d.description)}</p>` : ""}`;
+    const cols: Col[] = [{ label: "#", width: "8mm", align: "center" }, { label: T("Account", "الحساب"), align: "start" }, { label: T("Debit", "مدين") }, { label: T("Credit", "دائن") }];
+    const rows: CellV[][] = ls.map((l, i) => [String(i + 1), `${l.account}${l.note ? ` — ${l.note}` : ""}`, l.debit ? l.debit : "—", l.credit ? l.credit : "—"]);
+    const bal = Math.abs(dr - cr) < 0.005 ? "" : ` — ${esc(T("UNBALANCED", "غير متوازن"))}`;
+    body = `${itemsTableHTML(cols, rows)}<table class="no-split" style="margin-top:6px"><tr><th style="text-align:start">${esc(T("Total", "الإجمالي"))}${bal}</th><td class="num" style="width:30%;font-weight:800">${money(dr)}</td><td class="num" style="width:30%;font-weight:800">${money(cr)}</td></tr></table>
+    ${d.description ? `<p style="font-size:11pt"><b>${esc(T("Description", "البيان"))}:</b> ${esc(d.description)}</p>` : ""}`;
   }
-  const sigs = pp.showSignature || m.layout !== "items" ? `<div style="margin-top:40px;display:flex;justify-content:space-between;gap:16px">${m.sigs.map(([en, a]) => `<div style="flex:1;border-top:1px solid #64748b;padding-top:4px;font-size:11px;text-align:center">${esc(T(en, a))}</div>`).join("")}</div>` : "";
-  return `<!doctype html><html lang="${lang}" dir="${dir}"><head><meta charset="utf-8"><title>${esc(title)} ${no}</title><style>${pageCss(pp)}</style></head>
-<body style="font-family:'IBM Plex Sans Arabic','Montserrat','Segoe UI',Tahoma,sans-serif;padding:24px;color:#0f172a" data-doc="${d.kind}" data-bi="${bi ? "1" : "0"}">
-${printHeaderHTML({ org, pp, ar, T })}
-<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:6px"><h2 style="font-size:17px;margin:0;color:${m.accent}">${esc(title)}</h2>${d.draft ? `<span style="font-size:11px;border:1px solid #f59e0b;color:#b45309;padding:2px 8px;border-radius:6px">${esc(T("DRAFT", "مسودة"))}</span>` : ""}</div>
-<div style="font-size:12px;margin-bottom:6px">${meta}</div>${party}${body}
-${d.notes ? `<p style="font-size:12px"><b>${esc(T("Notes", "ملاحظات"))}:</b> ${esc(d.notes)}</p>` : ""}${sigs}${printFooterHTML({ pp, T })}
-</body></html>`;
+  const sigs = pp.showSignature || m.layout !== "items" ? `<div class="no-split" style="margin-top:36px;display:flex;justify-content:space-between;gap:16px">${m.sigs.map(([en, a]) => `<div style="flex:1;border-top:1px solid #000;padding-top:4px;font-size:10.5pt;text-align:center">${esc(T(en, a))}</div>`).join("")}</div>` : "";
+  const main = `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:6px"><h2 class="doc-title" style="margin:0">${esc(title)}</h2>${d.draft ? `<span style="font-size:10.5pt;border:1px solid #000;padding:1px 8px">${esc(T("DRAFT", "مسودة"))}</span>` : ""}</div>
+<div style="font-size:11pt;margin-bottom:6px">${meta}</div>${party}${body}
+${d.notes ? `<p style="font-size:11pt"><b>${esc(T("Notes", "ملاحظات"))}:</b> ${esc(d.notes)}</p>` : ""}${sigs}`;
+  const html = documentHTML({ title: `${title} ${d.number ?? ""}`, lang, ar, pp, header: printHeaderHTML({ org, pp, ar, T }), main, footer: printFooterHTML({ pp, T }) });
+  return html.replace("<body>", `<body data-doc="${d.kind}" data-bi="${bi ? "1" : "0"}">`);
 }
 
 /** بيانات تجريبية لمعاينة كل قالب. */

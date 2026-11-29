@@ -34,9 +34,10 @@ describe("التفضيلات والقيم الافتراضية", () => {
 
 describe("المحتوى (inspiration.json)", () => {
   const items = parseItems(raw);
-  it("30 ذكرًا و30 عبارة تحفيزية، معرّفات فريدة، وكل ذكر له مصدر", () => {
+  it("30 ذكرًا و30 عبارة تحفيزية عامة + 32 حسب الدولة، معرّفات فريدة، وكل ذكر له مصدر", () => {
     expect(items.filter((i) => i.type === "dhikr")).toHaveLength(30);
-    expect(items.filter((i) => i.type === "motivation")).toHaveLength(30);
+    expect(items.filter((i) => i.type === "motivation" && !i.country)).toHaveLength(30);
+    expect(items.filter((i) => i.type === "motivation" && i.country)).toHaveLength(32);
     expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
     expect(items.filter((i) => i.type === "dhikr").every((i) => !!i.source)).toBe(true);
     expect(items.every((i) => !!i.text_en)).toBe(true);
@@ -122,5 +123,39 @@ describe("مخزن التفضيلات (حفظ وتحميل لكل مستخدم)"
     remoteRow = { enabled: "maybe", kind: 7, frequency: null };
     await s.loadPrefs("u4");
     expect(s.getState().prefs).toEqual(DEFAULT_PREFS);
+  });
+});
+
+describe("country-specific phrases", () => {
+  const items = parseItems([
+    { id: "d1", type: "dhikr", text_ar: "ذكر" },
+    { id: "m1", type: "motivation", text_ar: "عامة" },
+    { id: "m-sa", type: "motivation", text_ar: "سعودية", country: "SA" },
+    { id: "m-eg", type: "motivation", text_ar: "مصرية", country: "EG" },
+    { id: "bad", type: "motivation", text_ar: "رمز خاطئ", country: "sau" },
+  ]);
+  it("parseItems keeps only valid two-letter uppercase country codes", () => {
+    expect(items.find((i) => i.id === "m-sa")?.country).toBe("SA");
+    expect(items.find((i) => i.id === "bad")?.country).toBeUndefined();
+  });
+  it("shows general + own country only", () => {
+    const ids = (c?: string | null) => poolFor(items, "motivation", c).map((i) => i.id).sort();
+    expect(ids("SA")).toEqual(["bad", "m-sa", "m1"]);
+    expect(ids("eg")).toEqual(["bad", "m-eg", "m1"]);
+    expect(ids("JO")).toEqual(["bad", "m1"]);
+    expect(ids(undefined)).toEqual(["bad", "m1"]);
+  });
+  it("azkar are unaffected by country", () => {
+    expect(poolFor(items, "azkar", "SA").map((i) => i.id)).toEqual(["d1"]);
+  });
+  it("the shipped file: every country has phrases and pools never empty", async () => {
+    const raw = (await import("../../data/inspiration.json")).default;
+    const all = parseItems(raw);
+    for (const c of ["SA", "EG", "AE", "KW", "QA", "BH", "OM", "JO"]) {
+      expect(all.filter((i) => i.country === c).length).toBeGreaterThanOrEqual(4);
+      expect(poolFor(all, "motivation", c).length).toBeGreaterThan(30);
+    }
+    expect(poolFor(all, "both", "XX").length).toBe(60);
+    for (const i of all) expect(i.text_en, i.id).toBeTruthy();
   });
 });

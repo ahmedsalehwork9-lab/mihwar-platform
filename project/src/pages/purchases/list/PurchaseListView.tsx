@@ -20,6 +20,7 @@ import {
   DEFAULT_PFILTER, addDaysStr, delta, enrich, filterRows, kpis, monthly, prevPeriod, priceChanges, sortRows, supplierTotals,
   type PFilter, type PInv, type PRow, type PayState, type SortKey,
 } from "./purchasesLogic";
+import DatePicker from '../../../components/ui/DatePicker';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -148,8 +149,8 @@ export default function PurchaseListView(p: PurchaseListProps) {
 
       <div className={`${CARD} p-3 mb-4`}>
         <div className="flex flex-wrap items-end gap-3">
-          <div><label className={LABEL}><Calendar size={11} className="inline" /> {t("From", "من")}</label><input type="date" value={p.from} onChange={(e) => p.setFrom(e.target.value)} className={DATE} data-testid="pl-from" /></div>
-          <div><label className={LABEL}>{t("To", "إلى")}</label><input type="date" value={p.to} onChange={(e) => p.setTo(e.target.value)} className={DATE} data-testid="pl-to" /></div>
+          <div><label className={LABEL}><Calendar size={11} className="inline" /> {t("From", "من")}</label><DatePicker value={p.from} onChange={(e) => p.setFrom(e.target.value)} className={DATE} data-testid="pl-from" /></div>
+          <div><label className={LABEL}>{t("To", "إلى")}</label><DatePicker value={p.to} onChange={(e) => p.setTo(e.target.value)} className={DATE} data-testid="pl-to" /></div>
           <div className="flex flex-wrap gap-1.5">{([["month", t("This month", "هذا الشهر")], ["last", t("Last month", "الشهر الماضي")], ["30", t("30 days", "30 يومًا")], ["year", t("This year", "هذا العام")]] as const).map(([key, l]) => <button type="button" key={key} onClick={() => preset(key)} className={BTN_SOFT} data-testid={`pl-preset-${key}`}>{l}</button>)}</div>
           <button type="button" onClick={p.onReload} className={BTN_SOFT} data-testid="pl-reload"><RotateCcw size={13} /> {t("Refresh", "تحديث")}</button>
         </div>

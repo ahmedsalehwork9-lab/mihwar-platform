@@ -14,6 +14,7 @@ import { printHTML } from "../../sales/salesInvoicePrint";
 import type { Caps } from "./journalApi";
 
 import { curEn } from "../../lib/orgConfig";
+import DatePicker from '../../../components/ui/DatePicker';
 export const stateBadge = (tr: Tr): Record<string, { label: string; cls: string }> => ({
   draft: { label: tr("Draft", "مسودة"), cls: "bg-amber-500/15 text-amber-400" },
   pending: { label: tr("Awaiting approval", "بانتظار الاعتماد"), cls: "bg-purple-500/15 text-purple-400" },
@@ -41,7 +42,7 @@ export function ReasonDialog({ tr, title, hint, confirmLabel, withDate, onCancel
       <div onClick={(ev) => ev.stopPropagation()} className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-2xl">
         <div className="flex items-center gap-2"><AlertTriangle size={18} className="text-amber-400" /><b className="text-sm text-white">{title}</b><button type="button" onClick={onCancel} aria-label={tr("Close", "إغلاق")} className="ms-auto w-8 h-8 rounded-lg bg-slate-800 text-slate-400"><X size={15} className="mx-auto" /></button></div>
         {hint && <div className="text-xs text-slate-400">{hint}</div>}
-        {withDate && <div><label className={PLBL}>{tr("Reversal date", "تاريخ القيد العكسي")}</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={PIN} data-testid="rd-date" /></div>}
+        {withDate && <div><label className={PLBL}>{tr("Reversal date", "تاريخ القيد العكسي")}</label><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={PIN} data-testid="rd-date" /></div>}
         <div><label className={PLBL}>{tr("Reason (required)", "السبب (مطلوب)")}</label><textarea rows={3} value={reason} onChange={(e) => { setReason(e.target.value); setErr(""); }} className={PIN + " resize-y"} data-testid="rd-reason" autoFocus /></div>
         {err && <div className="text-xs text-red-400" data-testid="rd-err">{err}</div>}
         <div className="flex gap-2 justify-end"><button type="button" className={PBTN} onClick={onCancel}>{tr("Cancel", "إلغاء")}</button><button type="button" className={PBTN_BLUE} data-testid="rd-ok" onClick={() => { if (!reason.trim()) { setErr(tr("A reason is required", "السبب مطلوب")); return; } onConfirm(reason.trim(), date); }}>{confirmLabel}</button></div>

@@ -17,6 +17,7 @@ import { createTransfer, type Treasury, type EntryLine } from "./treasuryDb";
 import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
 import { printHTML } from "../../sales/salesInvoicePrint";
 import { buildDocHTML, type DocKind } from "../../print/docTemplates";
+import DatePicker from '../../../components/ui/DatePicker';
 
 // طرق الدفع تُخزَّن كما كانت (عربي) للحفاظ على اتساق بيانات الملاحظات القائمة
 const METHODS: { v: string; k: "methodCash" | "methodTransfer" | "methodCheque" | "methodCard" | "methodOther" }[] = [
@@ -96,7 +97,7 @@ export function VoucherDialog({ ctx, T, treasuries, allTreasuries, balances, ini
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label={T.voucherNo}><input disabled value={T.autoNo} className={INPUT + " text-slate-400"} /></Field>
-        <Field label={T.date}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={DATE_INPUT} /></Field>
+        <Field label={T.date}><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={DATE_INPUT} /></Field>
         <Field label={T.cashOrBank} className="sm:col-span-2">
           <SmartSelect options={tOpts} value={trId} onChange={(v) => { setTrId(v === "" ? "" : Number(v)); setErr((x) => ({ ...x, tr: "" })); }} placeholder={T.select} searchPlaceholder={T.searchPh} />
           {err.tr && <p className="text-[11px] text-red-300 mt-1">{err.tr}</p>}
@@ -193,7 +194,7 @@ export function TransferDialog({ ctx, T, treasuries, balances, onClose, onSaved 
       </>}>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label={T.transferNo}><input disabled value={T.autoNo} className={INPUT + " text-slate-400"} /></Field>
-        <Field label={T.date}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={DATE_INPUT} /></Field>
+        <Field label={T.date}><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={DATE_INPUT} /></Field>
         <Field label={T.fromAccount}>
           <SmartSelect options={opts} value={fromId} onChange={(v) => setFromId(v === "" ? "" : Number(v))} placeholder={T.select} searchPlaceholder={T.searchPh} />
           {err.from && <p className="text-[11px] text-red-300 mt-1">{err.from}</p>}

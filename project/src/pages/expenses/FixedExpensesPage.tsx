@@ -19,6 +19,7 @@ import {
 import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "../lib/reportChrome";
 
 import { curAr } from "../lib/orgConfig";
+import DatePicker from '../../components/ui/DatePicker';
 type SalType = "daily" | "weekly" | "monthly";
 type Salary = { id: number; name: string; title: string; type: SalType; amount: string; count: string; note: string };
 type FEItem = { id: number; name: string; amount: string; dueDate: string; payment: string; inBE: boolean; note: string };
@@ -261,7 +262,7 @@ export default function FixedExpensesPage() {
                     <tr key={r.id} className="border-t border-slate-800">
                       <td className="px-2 py-1.5"><input value={r.name} onChange={(e) => editItem(r.id, { name: e.target.value })} placeholder={t("Item name", "اسم البند")} className="w-full min-w-[150px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs" /></td>
                       <td className="px-2 py-1.5"><input type="number" step="0.01" value={r.amount} onChange={(e) => editItem(r.id, { amount: e.target.value })} placeholder="0" className="w-28 bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-center font-mono text-xs [direction:ltr]" /></td>
-                      <td className="px-2 py-1.5"><input type="date" value={r.dueDate} onChange={(e) => editItem(r.id, { dueDate: e.target.value })} className="bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs [color-scheme:dark]" /></td>
+                      <td className="px-2 py-1.5"><DatePicker value={r.dueDate} onChange={(e) => editItem(r.id, { dueDate: e.target.value })} className="bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs [color-scheme:dark]" /></td>
                       <td className="px-2 py-1.5"><select value={r.payment} onChange={(e) => editItem(r.id, { payment: e.target.value })} className="w-28 bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs">{PAY_OPTS.map((o) => <option key={o} value={o}>{dl(o)}</option>)}</select></td>
                       <td className="px-2 py-1.5 text-center"><button onClick={() => editItem(r.id, { inBE: !r.inBE })} className={`text-xs font-bold px-3 py-1 rounded-full ${r.inBE ? "bg-emerald-500/15 text-emerald-400" : "bg-slate-600/20 text-slate-500"}`}>{r.inBE ? t("✓ Yes", "✓ نعم") : t("No", "لا")}</button></td>
                       <td className="px-2 py-1.5"><input value={r.note} onChange={(e) => editItem(r.id, { note: e.target.value })} placeholder={t("Source/note", "المصدر/ملاحظة")} className="w-full min-w-[110px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs" /></td>

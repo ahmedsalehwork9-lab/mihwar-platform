@@ -35,6 +35,7 @@ import AccountingDashboard from "./dash/AccountingDashboard";
 import { cashBankOptions } from "../lib/cashAccounts";
 import type { GLAccount, GLLine, EntryWithLines, AccType } from "../lib/accountingDb";
 import { smartMatch } from "../lib/smartSearch";
+import DatePicker from '../../components/ui/DatePicker';
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -484,8 +485,8 @@ function TrialTab({ org, shop, accById, branches }: any) {
     <div>
       <div className={`${CARD} p-3 mb-4`}>
         <div className="flex flex-wrap items-end gap-3">
-          <div><label className={LABEL}>{t("From", "من")}</label><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={DATE} /></div>
-          <div><label className={LABEL}>{t("To", "إلى")}</label><input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={DATE} /></div>
+          <div><label className={LABEL}>{t("From", "من")}</label><DatePicker value={from} onChange={(e) => setFrom(e.target.value)} className={DATE} /></div>
+          <div><label className={LABEL}>{t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => setTo(e.target.value)} className={DATE} /></div>
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={SELECT}><option value="">{t("All branches", "كل الفروع")}</option>{branches.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
           <button onClick={run} disabled={loading} className={BTN_PRIMARY}><Scale size={14} /> {loading ? t("Working…", "جارٍ…") : t("Show trial balance", "عرض الميزان")}</button>
           <button onClick={exportExcel} disabled={!rows.length} className={BTN_GHOST_EM}><Download size={14} /> Excel</button>
@@ -614,7 +615,7 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
     <div>
       <div className={`${CARD} p-3 mb-4`}>
         <div className="flex flex-wrap items-end gap-3">
-          <div><label className={LABEL}>{t("Opening entry date", "تاريخ القيد الافتتاحي")}</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={DATE} /></div>
+          <div><label className={LABEL}>{t("Opening entry date", "تاريخ القيد الافتتاحي")}</label><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={DATE} /></div>
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={SELECT}><option value="">{t("Organization (no branch)", "المؤسسة (بدون فرع)")}</option>{branches.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
           <div className="min-w-[200px]"><label className={LABEL}>{t("Balancing account (for the difference)", "حساب الموازنة (للفرق)")}</label><AccountPicker value={balAcc} onChange={(v) => setBalAcc(v === "" ? "" : v)} options={postable} placeholder={t("— usually capital", "— رأس المال عادةً")} size="md" /></div>
           <button onClick={save} disabled={saving || loading} className={BTN_SUCCESS}><Save size={15} /> {saving ? t("Working…", "جارٍ…") : t("Save balances", "حفظ الأرصدة")}</button>
@@ -795,8 +796,8 @@ function SalesTab({ org, postable, accById, branches, branchName, parties, shop,
     <div>
       <div className={`${CARD} p-3 mb-4`}>
         <div className="flex flex-wrap items-end gap-3">
-          <div><label className={LABEL}>{t("From", "من")}</label><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={DATE} /></div>
-          <div><label className={LABEL}>{t("To", "إلى")}</label><input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={DATE} /></div>
+          <div><label className={LABEL}>{t("From", "من")}</label><DatePicker value={from} onChange={(e) => setFrom(e.target.value)} className={DATE} /></div>
+          <div><label className={LABEL}>{t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => setTo(e.target.value)} className={DATE} /></div>
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={SELECT}><option value="">{t("All branches", "كل الفروع")}</option>{branches.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
           {!returnsMode && !isPosCh && <button onClick={() => onNavigate?.("sales-invoice")} className={BTN_GHOST_EM}><Plus size={14} /> {t("New invoice", "فاتورة جديدة")}</button>}
           <button data-testid="new-return" onClick={() => setShowReturnForm(true)} disabled={invoices.length === 0} className={BTN_GHOST_BL} title={invoices.length === 0 ? t("No invoices in the selected period", "لا توجد فواتير ضمن الفترة المحددة") : t("Create sales return", "إنشاء مرتجع مبيعات")}><ArrowDownCircle size={14} /> {t("Create return", "إنشاء مرتجع")}</button>
@@ -1059,7 +1060,7 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
                 {invoices.map((x: DB.GLSalesInvoice) => <option key={x.id} value={x.id}>INV-{x.invoice_year}-{String(x.invoice_no).padStart(4,"0")} · {x.customer_name || parties.find((p: DB.GLParty) => p.id===x.party_id)?.name || "عميل نقدي"} · {fmt(x.total)}</option>)}
               </select>
             </div>
-            <div><label className={LABEL}>تاريخ المرتجع</label><input type="date" value={returnDate} onChange={(e)=>setReturnDate(e.target.value)} className={`${DATE} mt-1`}/></div>
+            <div><label className={LABEL}>تاريخ المرتجع</label><DatePicker value={returnDate} onChange={(e)=>setReturnDate(e.target.value)} className={`${DATE} mt-1`}/></div>
             <div><label className={LABEL}>سبب الإرجاع</label><input value={reason} onChange={(e)=>setReason(e.target.value)} placeholder="اكتب سبب المرتجع" className={`${INPUT} mt-1`}/></div>
           </div>
 

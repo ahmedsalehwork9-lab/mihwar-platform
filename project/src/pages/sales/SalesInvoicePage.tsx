@@ -24,6 +24,7 @@ import { buildInvoiceHTML, printHTML } from "./salesInvoicePrint";
 
 import { curAr, curEn } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
+import DatePicker from '../../components/ui/DatePicker';
 const today = (): string => new Date().toISOString().slice(0, 10);
 const monthStart = (): string => `${today().slice(0, 8)}01`;
 const fmt = (n: number): string => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -514,7 +515,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
           {/* رأس الفاتورة */}
           <div className={`${cardCls} p-4 grid gap-3 md:grid-cols-3 xl:grid-cols-6`}>
             <div><label className={labelCls}>{t("Invoice no.", "رقم الفاتورة")}</label><input className={inputCls} disabled value={t("Auto on posting", "تلقائي عند الترحيل")} /></div>
-            <div><label className={labelCls}>{t("Invoice date", "تاريخ الفاتورة")} *</label><input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} data-testid="inv-date" /></div>
+            <div><label className={labelCls}>{t("Invoice date", "تاريخ الفاتورة")} *</label><DatePicker className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} data-testid="inv-date" /></div>
             <div className="md:col-span-2">
               <label className={labelCls}>{t("Payment type", "نوع البيع / الدفع")} * <span className={kbd}>F3</span></label>
               <div className="grid grid-cols-4 gap-1.5" role="group" data-testid="sale-type">
@@ -564,7 +565,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                 {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}{w.code ? ` (${w.code})` : ""}</option>)}
               </select>
             </div>
-            <div><label className={labelCls}>{t("Due date", "تاريخ الاستحقاق")}</label><input type="date" className={inputCls} value={dueDate} disabled={!isCredit} onChange={(e) => { setDueDate(e.target.value); setDueTouched(true); }} data-testid="due-date" /></div>
+            <div><label className={labelCls}>{t("Due date", "تاريخ الاستحقاق")}</label><DatePicker className={inputCls} value={dueDate} disabled={!isCredit} onChange={(e) => { setDueDate(e.target.value); setDueTouched(true); }} data-testid="due-date" /></div>
             <div><label className={labelCls}>{t("Credit period (days)", "مدة الائتمان (يوم)")}</label><input className={inputCls} disabled dir="ltr" value={isCredit ? (customer ? String(creditDays) : "—") : "—"} /></div>
             <div>
               <label className={labelCls}>{payMode === "card" ? t("Bank / terminal", "البنك/الشبكة") : t("Treasury / bank", "الخزنة/البنك")} {saleType !== "credit" ? "*" : ""}</label>
@@ -751,8 +752,8 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
           {draftsMissing && <div className="text-xs text-amber-300">{t("Drafts table is not installed.", "جدول المسودات غير مُركَّب.")}</div>}
           <div className={`${cardCls} p-4`}>
             <div className="flex flex-wrap gap-3 items-end mb-3">
-              <div><label className={labelCls}>{t("From", "من")}</label><input type="date" className={inputCls} value={hFrom} onChange={(e) => setHFrom(e.target.value)} /></div>
-              <div><label className={labelCls}>{t("To", "إلى")}</label><input type="date" className={inputCls} value={hTo} onChange={(e) => setHTo(e.target.value)} /></div>
+              <div><label className={labelCls}>{t("From", "من")}</label><DatePicker className={inputCls} value={hFrom} onChange={(e) => setHFrom(e.target.value)} /></div>
+              <div><label className={labelCls}>{t("To", "إلى")}</label><DatePicker className={inputCls} value={hTo} onChange={(e) => setHTo(e.target.value)} /></div>
               <div className="grow"><label className={labelCls}>{t("Search", "بحث")}</label><input className={inputCls} placeholder={t("Invoice no. or customer", "رقم الفاتورة أو العميل")} value={hQ} onChange={(e) => setHQ(e.target.value)} /></div>
             </div>
             <div className="overflow-x-auto">

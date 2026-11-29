@@ -16,6 +16,7 @@ import {
   DEFAULT_MOVE_FILTER, ENTRY_TYPE_EN, PRESET_KEYS, balanceLabel, buildStatement, datePreset, dayBefore, filterRows, isMoveFiltering, jvLabel, presetOf, sumRows,
   type MoveFilter, type PresetKey, type SortDir, type Statement, type StmtRow,
 } from "./ledgerLogic";
+import DatePicker from '../../../components/ui/DatePicker';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -190,8 +191,8 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
           <div className="lg:col-span-5"><label className={LABEL}>{t("Account (a group account aggregates its children)", "الحساب (الحساب الرئيسي يجمع فروعه)")}</label>
             <AccountCombo accounts={accounts} value={accId} onChange={setAccId} storageKey={`mihwar.ledger.recent.${org.id}`} testId="acct" inputRef={acctRef} /></div>
-          <div className="lg:col-span-2"><label className={LABEL}>{t("From", "من")}</label><input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className={DATE} data-testid="date-from" /></div>
-          <div className="lg:col-span-2"><label className={LABEL}>{t("To", "إلى")}</label><input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} className={DATE} data-testid="date-to" /></div>
+          <div className="lg:col-span-2"><label className={LABEL}>{t("From", "من")}</label><DatePicker value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className={DATE} data-testid="date-from" /></div>
+          <div className="lg:col-span-2"><label className={LABEL}>{t("To", "إلى")}</label><DatePicker value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} className={DATE} data-testid="date-to" /></div>
           {multiBranch && <div className="lg:col-span-2"><label className={LABEL}>{t("Branch", "الفرع")}</label>
             <select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={INPUT} data-testid="branch"><option value="">{t("All branches", "كل الفروع")}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
           <div className="lg:col-span-1"><button type="button" onClick={() => void run()} disabled={loading || accId == null} className={`${BTN_PRIMARY} w-full`} data-testid="run"><FileText size={14} /> {loading ? "…" : t("Show", "عرض")}</button></div>

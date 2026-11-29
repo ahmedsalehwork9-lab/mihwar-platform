@@ -18,6 +18,7 @@ import {
   DEFAULT_SCOPE, adjustable, countNo, diffRows, drifted, glPlan, groupHistory, groupValues, loadDrafts, parseQty, saveDrafts, scanFind, scopeItems, totals, upsertDraft,
   type CountItem, type CountScope, type Draft, type DiffKind, type DiffRow, type HistMove, type Step, type Uncounted,
 } from "./stocktakeLogic";
+import DatePicker from '../../../components/ui/DatePicker';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -227,7 +228,7 @@ export default function StocktakePage() {
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                       <div><label className={LABEL}>{t("Count no.", "رقم الجرد")}</label><input value={no} readOnly className={INPUT + " font-mono"} dir="ltr" data-testid="f-no" /></div>
                       <div className="md:col-span-1"><label className={LABEL}>{t("Count name", "اسم الجرد")}</label><input value={name} onChange={(e) => setName(e.target.value)} className={INPUT} placeholder={t("e.g. Year-end count", "مثال: جرد نهاية السنة")} data-testid="f-name" /></div>
-                      <div><label className={LABEL}>{t("Date", "التاريخ")}</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={DATE} data-testid="f-date" /></div>
+                      <div><label className={LABEL}>{t("Date", "التاريخ")}</label><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={DATE} data-testid="f-date" /></div>
                       <div><label className={LABEL}>{t("Branch", "الفرع")}</label>
                         <select value={shopId ?? ""} onChange={(e) => { const v = e.target.value ? Number(e.target.value) : null; setShopId(v); setCounts({}); setRaw({}); setScope(DEFAULT_SCOPE); }} className={INPUT} data-testid="f-branch">
                           {(branches && branches.length ? branches : ownedShopId ? [{ id: Number(ownedShopId), name: `#${ownedShopId}` }] : []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>

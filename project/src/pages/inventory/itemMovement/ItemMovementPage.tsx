@@ -18,6 +18,7 @@ import {
   DEFAULT_LEDGER_FILTER, DOC_LABEL, avgInboundCost, docRowsFor, staleness, balanceByWarehouse, balanceSeries, buildLedger, priceChanges, r2, refLabel, summaryByType, typeLabel, typesPresent,
   type DocKind, type LedgerFilter, type LinePt, type Move, type RawDoc,
 } from "./movementLogic";
+import DatePicker from '../../../components/ui/DatePicker';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -249,8 +250,8 @@ export default function ItemMovementPage() {
                 <>
                   <div className={`${CARD} p-3`}>
                     <div className="flex flex-wrap items-end gap-3">
-                      <div><label className={LABEL}>{t("From", "من")}</label><input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} className={DATE} data-testid="m-from" /></div>
-                      <div><label className={LABEL}>{t("To", "إلى")}</label><input type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} className={DATE} data-testid="m-to" /></div>
+                      <div><label className={LABEL}>{t("From", "من")}</label><DatePicker value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} className={DATE} data-testid="m-from" /></div>
+                      <div><label className={LABEL}>{t("To", "إلى")}</label><DatePicker value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} className={DATE} data-testid="m-to" /></div>
                       <div><label className={LABEL}>{t("Type", "النوع")}</label>
                         <select value={f.types && f.types.size === 1 ? [...f.types][0] : ""} onChange={(e) => setF({ ...f, types: e.target.value ? new Set([e.target.value]) : null })} className={INPUT} data-testid="m-type"><option value="">{t("All types", "كل الأنواع")}</option>{typeList.map((x) => <option key={x} value={x}>{typeLabel(x, l2)}</option>)}</select></div>
                       <div><label className={LABEL}>{t("Direction", "الاتجاه")}</label>

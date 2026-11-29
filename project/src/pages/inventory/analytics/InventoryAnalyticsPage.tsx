@@ -22,6 +22,7 @@ import {
 import { BTN_BLUE, BTN_SOFT, CARD, Chip, DataGrid, DonutChart, FlowChart, HBars, INPUT, LABEL, MultiSelect, Panel, PALETTE, IA_CSS, exportXlsx, makeFmt, printSpec, type Digits, type GCol, type Opt, type ReportSpec } from "./AnalyticsKit";
 
 import { curAr, curEn } from "../../lib/orgConfig";
+import DatePicker from '../../../components/ui/DatePicker';
 type Tab = "movement" | "stagnant" | "aging" | "sales" | "valuation" | "suppliers" | "insights";
 const KEY = "mihwar.invanalytics.v1"; const KEY_VIEWS = "mihwar.invanalytics.views"; const LAST_ITEM = "mihwar.itemmove.last";
 type Persist = { br: string[] | null; wh: string[] | null; gr: string[] | null; su: string[] | null; q: string; from: string; to: string; slow: number; dead: number; severe: number; groupBy: GroupBy; useCreated: boolean; digits: Digits; tab: Tab };
@@ -317,8 +318,8 @@ export default function InventoryAnalyticsPage({ onNavigate, onSection }: { onNa
           <MultiSelect testId="f-group" label={S.groupBy === "brand" ? t("Brand", "العلامة") : t("Group", "المجموعة")} allLabel={t("All groups", "جميع المجموعات")} options={grOpts} selected={toSet(S.gr)} onChange={(s) => set({ gr: s ? [...s] : null })} />
           <MultiSelect testId="f-supplier" label={t("Supplier (last purchase)", "المورد (آخر شراء)")} allLabel={t("All suppliers", "جميع الموردين")} options={suOpts} selected={toSet(S.su)} onChange={(s) => set({ su: s ? [...s] : null })} />
           <div className="min-w-[170px] flex-1"><span className={LABEL}>{t("Search item / code", "بحث بالاسم أو الكود")}</span><input className={INPUT} value={S.q} onChange={(e) => set({ q: e.target.value })} data-testid="f-q" placeholder={t("Partial name or code…", "جزء من الاسم أو الكود…")} /></div>
-          <div><span className={LABEL}>{t("From", "من")}</span><input type="date" className={INPUT} value={S.from} max={S.to} onChange={(e) => set({ from: e.target.value })} data-testid="f-from" /></div>
-          <div><span className={LABEL}>{t("To", "إلى")}</span><input type="date" className={INPUT} value={S.to} min={S.from} onChange={(e) => set({ to: e.target.value })} data-testid="f-to" /></div>
+          <div><span className={LABEL}>{t("From", "من")}</span><DatePicker className={INPUT} value={S.from} max={S.to} onChange={(e) => set({ from: e.target.value })} data-testid="f-from" /></div>
+          <div><span className={LABEL}>{t("To", "إلى")}</span><DatePicker className={INPUT} value={S.to} min={S.from} onChange={(e) => set({ to: e.target.value })} data-testid="f-to" /></div>
           <div><span className={LABEL}>{t("Group by", "التجميع حسب")}</span><select className={INPUT} value={S.groupBy} onChange={(e) => set({ groupBy: e.target.value as GroupBy, gr: null })} data-testid="f-groupby"><option value="category">{t("Category", "التصنيف")}</option><option value="brand">{t("Brand", "العلامة التجارية")}</option></select></div>
           <button type="button" className={BTN_SOFT} onClick={clearAll} data-testid="f-clear">{t("Reset", "مسح")}</button>
         </div>
@@ -352,7 +353,7 @@ export default function InventoryAnalyticsPage({ onNavigate, onSection }: { onNa
               <div><span className={LABEL}>{t("Min value", "أدنى قيمة")}</span><input type="number" className={`${INPUT} !w-28`} value={vMin} onChange={(e) => setVMin(e.target.value)} data-testid="f-vmin" /></div>
               <div><span className={LABEL}>{t("Max value", "أقصى قيمة")}</span><input type="number" className={`${INPUT} !w-28`} value={vMax} onChange={(e) => setVMax(e.target.value)} /></div>
               <div><span className={LABEL}>{t("Min qty", "أدنى كمية")}</span><input type="number" className={`${INPUT} !w-24`} value={qMin} onChange={(e) => setQMin(e.target.value)} /></div>
-              <div><span className={LABEL}>{t("Last sale before", "آخر بيع قبل")}</span><input type="date" className={INPUT} value={soldBefore} onChange={(e) => setSoldBefore(e.target.value)} /></div>
+              <div><span className={LABEL}>{t("Last sale before", "آخر بيع قبل")}</span><DatePicker className={INPUT} value={soldBefore} onChange={(e) => setSoldBefore(e.target.value)} /></div>
               <label className="flex items-center gap-2 text-xs text-slate-300 pb-2 cursor-pointer"><input type="checkbox" className="accent-blue-500" checked={S.useCreated} onChange={(e) => set({ useCreated: e.target.checked })} data-testid="f-usecreated" />{t("Use creation date when no history (estimate)", "اعتماد تاريخ الإنشاء عند غياب السجل (تقدير)")}</label>
             </div>
             <p className="text-[11px] text-slate-400 mt-2">{t(`Idle days = days since the last sale (sales invoice or sale movement). Transfers, adjustments, counts and sales returns are not sales. Items never sold are measured from their last receipt. Items with no recorded history are not classified unless you enable the estimate. Slow ≥ ${th.slow}, Dead ≥ ${th.dead}, Severe ≥ ${th.severe} days.`, `أيام الركود = الأيام منذ آخر بيع (فاتورة مبيعات أو حركة بيع). التحويل والتسوية والجرد ومرتجع المبيعات ليست بيعًا. الصنف الذي لم يُبَع يُقاس من آخر استلام. الصنف بلا سجل حركة لا يُصنَّف إلا إذا فعّلت التقدير. بطيء ≥ ${th.slow}، راكد ≥ ${th.dead}، شديد ≥ ${th.severe} يوم.`)}</p>

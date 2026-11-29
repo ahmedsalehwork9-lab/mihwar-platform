@@ -20,6 +20,7 @@ import {
   accountMovements, activityOf, buildBalance, buildCashFlow, buildIncome, buildIndirectFlow, buildTreeRows, cashEntryIds, changePct, detectCashAccounts, filterTreeRows,
   isCogsAccount, maxDepth, previousPeriod, sumByAccount, topShares, type CashActivity, type StmtEntry, type TreeRow,
 } from "./statementsLogic";
+import DatePicker from '../../../components/ui/DatePicker';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -344,8 +345,8 @@ export default function StatementsTab({ org, accounts, branches, shop }: Props) 
           <div className="inline-flex gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1" role="tablist">
             {tabBtn("income", <TrendingUp size={14} />, t("Income statement", "قائمة الدخل"))}{tabBtn("balance", <Scale size={14} />, t("Balance sheet", "الميزانية"))}{tabBtn("cash", <Wallet size={14} />, t("Cash flow", "التدفقات النقدية"))}
           </div>
-          {view !== "balance" && <div><label className={LABEL}>{t("From", "من")}</label><input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className={DATE} data-testid="date-from" /></div>}
-          <div><label className={LABEL}>{view === "balance" ? t("As of", "كما في تاريخ") : t("To", "إلى")}</label><input type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} className={DATE} data-testid="date-to" /></div>
+          {view !== "balance" && <div><label className={LABEL}>{t("From", "من")}</label><DatePicker value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className={DATE} data-testid="date-from" /></div>}
+          <div><label className={LABEL}>{view === "balance" ? t("As of", "كما في تاريخ") : t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => e.target.value && setTo(e.target.value)} className={DATE} data-testid="date-to" /></div>
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={INPUT} data-testid="branch"><option value="">{t("All branches", "كل الفروع")}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
           <button type="button" onClick={exportExcel} disabled={!valid} className={BTN_SOFT} data-testid="export"><Download size={14} /> Excel</button>
           <button type="button" onClick={printIt} disabled={!valid} className={BTN_GHOST_EM} data-testid="print"><Printer size={14} /> {t("Print", "طباعة")}</button>

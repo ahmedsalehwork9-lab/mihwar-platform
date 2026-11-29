@@ -9,6 +9,7 @@ import { TrendingUp, TrendingDown, AlertTriangle, Inbox, Loader2, RefreshCw, Dow
 import { curNow } from "../lib/orgConfig";
 import { useLang } from "../../context/LanguageContext";
 import type { RangeKey } from "./reportsLogic";
+import DatePicker from '../../components/ui/DatePicker';
 
 // ── تنسيق ──────────────────────────────────────────────────────────────────
 // العملة تتبع إعداد الشركة النشطة (ACTIVE.symbol) — طبقة عرض فقط.
@@ -201,8 +202,8 @@ export function PeriodBar({ range, onRange, from, to, onFrom, onTo, branches, br
       </div>
       {range === "custom" && (
         <>
-          <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("From", "من")}</label><input data-testid="rng-from" type="date" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} className={INP} /></div>
-          <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("To", "إلى")}</label><input data-testid="rng-to" type="date" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} className={INP} /></div>
+          <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("From", "من")}</label><DatePicker data-testid="rng-from" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} className={INP} /></div>
+          <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("To", "إلى")}</label><DatePicker data-testid="rng-to" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} className={INP} /></div>
         </>
       )}
       {branches.length > 1 && (

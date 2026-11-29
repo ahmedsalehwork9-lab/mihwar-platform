@@ -16,6 +16,7 @@ import { fmtCents } from "../journal/money";
 import { computeDash, periodRange, type AlertCode, type DashData, type PeriodKey } from "./dashLogic";
 
 import { curAr, curEn } from "../../lib/orgConfig";
+import DatePicker from '../../../components/ui/DatePicker';
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-xs outline-none focus:border-blue-500 transition-colors";
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -87,7 +88,7 @@ export default function AccountingDashboard({ org, accounts, parties, branches, 
           <div className="min-w-[200px]"><h2 className="text-base font-black text-white">{T("Accounting dashboard", "لوحة تحكم الحسابات")}</h2><p className="text-[11px] text-slate-400">{org.name} · {d.period.from} → {d.period.to}{stamp ? ` · ${T("updated", "حُدّثت")} ${stamp}` : ""}</p></div>
           <div className="ms-auto flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-xl border border-slate-700 overflow-hidden" role="group" aria-label={T("Period", "الفترة")}>{PRESETS.map(([k, l]) => <button key={k} type="button" onClick={() => setPkey(k)} data-testid={`p-${k}`} aria-pressed={pkey === k} className={`px-3 py-2 text-xs font-bold transition-colors ${pkey === k ? "bg-[#0a58ca] text-[#fff]" : "bg-slate-950 text-slate-300 hover:text-white"}`}>{l}</button>)}</div>
-            {pkey === "custom" && <><input type="date" value={cFrom} onChange={(e) => setCFrom(e.target.value)} className={INPUT + " [color-scheme:dark]"} data-testid="c-from" aria-label={T("From", "من")} /><input type="date" value={cTo} onChange={(e) => setCTo(e.target.value)} className={INPUT + " [color-scheme:dark]"} data-testid="c-to" aria-label={T("To", "إلى")} /></>}
+            {pkey === "custom" && <><DatePicker value={cFrom} onChange={(e) => setCFrom(e.target.value)} className={INPUT + " [color-scheme:dark]"} data-testid="c-from" aria-label={T("From", "من")} /><DatePicker value={cTo} onChange={(e) => setCTo(e.target.value)} className={INPUT + " [color-scheme:dark]"} data-testid="c-to" aria-label={T("To", "إلى")} /></>}
             {multi && <select value={branch} onChange={(e) => setBranch(e.target.value)} className={INPUT} data-testid="d-branch" aria-label={T("Branch", "الفرع")}><option value="">{T("All branches", "كل الفروع")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
             <button type="button" onClick={() => void load()} disabled={loading} data-testid="d-refresh" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold disabled:opacity-50"><RefreshCw size={13} className={loading ? "animate-spin" : ""} /> {T("Refresh", "تحديث")}</button>
             <button type="button" onClick={() => go("journal")} data-testid="d-new" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0a58ca] hover:bg-[#084298] text-[#fff] text-xs font-bold"><Plus size={14} /> {T("New journal entry", "قيد جديد")}</button>

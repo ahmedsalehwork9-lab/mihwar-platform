@@ -19,6 +19,7 @@ import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "../lib/reportCh
 
 import { curAr } from "../lib/orgConfig";
 import { exportHtmlTablesXlsx } from "../accounting/journal/exportKit";
+import DatePicker from '../../components/ui/DatePicker';
 type ShiftId = "am" | "pm";
 type Channel = { id: string; icon: string; nm: string; base?: boolean; sign?: number };
 
@@ -474,7 +475,7 @@ export default function SalesReconciliationPage() {
           <div className="flex flex-wrap items-end gap-3 mb-4">
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-slate-500 font-bold">{t("Date", "التاريخ")}</label>
-              <div className="flex items-center gap-1"><button type="button" onClick={() => shiftDate(-1)} title={t("Previous day", "اليوم السابق")} className="w-9 h-9 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-base leading-none hover:bg-slate-700 shrink-0">‹</button><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" /><button type="button" onClick={() => shiftDate(1)} title={t("Next day", "اليوم التالي")} className="w-9 h-9 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-base leading-none hover:bg-slate-700 shrink-0">›</button></div>
+              <div className="flex items-center gap-1"><button type="button" onClick={() => shiftDate(-1)} title={t("Previous day", "اليوم السابق")} className="w-9 h-9 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-base leading-none hover:bg-slate-700 shrink-0">‹</button><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" /><button type="button" onClick={() => shiftDate(1)} title={t("Next day", "اليوم التالي")} className="w-9 h-9 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-base leading-none hover:bg-slate-700 shrink-0">›</button></div>
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-slate-500 font-bold">{t("Add channel", "إضافة قناة")}</label>
@@ -631,8 +632,8 @@ export default function SalesReconciliationPage() {
       {tab === "report" && (
         <>
           <div className="flex flex-wrap items-end gap-3 mb-4">
-            <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("From", "من")}</label><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" /></div>
-            <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("To", "إلى")}</label><input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" /></div>
+            <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("From", "من")}</label><DatePicker value={from} onChange={(e) => setFrom(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" /></div>
+            <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => setTo(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" /></div>
             <div className="flex gap-2 mr-auto">
               <button onClick={exportPDF} disabled={!report.rows.length} className="px-4 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 font-bold text-xs disabled:opacity-40">⬇ PDF</button>
               <button onClick={exportExcel} disabled={!report.rows.length} className="px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-xs disabled:opacity-40">⬇ Excel</button>

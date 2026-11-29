@@ -12,6 +12,7 @@ import type {
   GLAccount, GLTreasury, GLPurchaseInvoice, GLPurchaseReturn,
   PurchaseReturnItem, PurchaseKind,
 } from "../lib/accountingDb";
+import DatePicker from '../../components/ui/DatePicker';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -245,7 +246,7 @@ export default function PurchaseReturnsPage() {
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <Section title={t("Date", "التاريخ")}>
-                  <input type="date" value={retDate} onChange={(e) => setRetDate(e.target.value)} className={inp} />
+                  <DatePicker value={retDate} onChange={(e) => setRetDate(e.target.value)} className={inp} />
                 </Section>
                 <Section title={t("Refund method", "طريقة الاسترداد")}>
                   <div className="flex gap-1.5">
@@ -306,9 +307,9 @@ export default function PurchaseReturnsPage() {
 
       <div className="flex flex-wrap items-center gap-2 mb-3 bg-slate-900/60 border border-slate-800 rounded-xl p-2.5">
         <Calendar size={16} className="text-slate-500" />
-        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white" />
+        <DatePicker value={from} onChange={(e) => setFrom(e.target.value)} className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white" />
         <span className="text-slate-600 text-sm">←</span>
-        <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white" />
+        <DatePicker value={to} onChange={(e) => setTo(e.target.value)} className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white" />
         <button onClick={loadList} className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-sm"><RotateCcw size={14} /> {t("Refresh", "تحديث")}</button>
         <div className="relative flex-1 min-w-[180px]">
           <Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-400" />

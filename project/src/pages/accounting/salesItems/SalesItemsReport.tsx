@@ -12,6 +12,7 @@ import { useLang } from "../../../context/LanguageContext";
 import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
 import { fetchSalesData } from "./salesItemsApi";
 import { buildLines, enrichLines, filterLines, groupLines, totalsOf, type GroupDim, type GroupRow, type SaleLine } from "./salesItemsLogic";
+import DatePicker from '../../../components/ui/DatePicker';
 
 type Branch = { id: number; name: string };
 type Props = {
@@ -160,8 +161,8 @@ export default function SalesItemsReport({ org, branches, head, from: pFrom, to:
         {VIEWS.map((v) => <button key={v.k} type="button" role="tab" aria-selected={view === v.k} onClick={() => changeView(v.k)} data-testid={`si-view-${v.k}`} className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${view === v.k ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-900 border-slate-700 text-slate-200 hover:border-slate-500"}`}>{L(v.ar, v.en)}</button>)}
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <div><label className="block text-[10px] text-slate-400 mb-1">{t("From", "من")}</label><input type="date" className={INPUT} value={from} onChange={(e) => setFrom(e.target.value)} data-testid="si-from" /></div>
-        <div><label className="block text-[10px] text-slate-400 mb-1">{t("To", "إلى")}</label><input type="date" className={INPUT} value={to} onChange={(e) => setTo(e.target.value)} data-testid="si-to" /></div>
+        <div><label className="block text-[10px] text-slate-400 mb-1">{t("From", "من")}</label><DatePicker className={INPUT} value={from} onChange={(e) => setFrom(e.target.value)} data-testid="si-from" /></div>
+        <div><label className="block text-[10px] text-slate-400 mb-1">{t("To", "إلى")}</label><DatePicker className={INPUT} value={to} onChange={(e) => setTo(e.target.value)} data-testid="si-to" /></div>
         {branches && branches.length > 1 && <div><label className="block text-[10px] text-slate-400 mb-1">{t("Branch", "الفرع")}</label><select className={INPUT} value={branch} onChange={(e) => setBranch(e.target.value)} data-testid="si-branch"><option value="">{t("All branches", "كل الفروع")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
         <div className="flex-1 min-w-[160px]"><label className="block text-[10px] text-slate-400 mb-1">{t("Search", "بحث")}</label><input className={`${INPUT} w-full placeholder:text-slate-500`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Invoice, item, code, customer, group…", "فاتورة، صنف، كود، عميل، مجموعة…")} data-testid="si-search" /></div>
         <label className="flex items-center gap-1.5 text-xs text-slate-200"><input type="checkbox" checked={withReturns} onChange={(e) => setWithReturns(e.target.checked)} data-testid="si-returns" />{t("Include returns", "تضمين المرتجعات")}</label>

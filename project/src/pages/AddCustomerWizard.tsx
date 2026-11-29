@@ -13,6 +13,7 @@ import {
 import { useLang } from "../context/LanguageContext";
 import { supabase } from "./lib/supabase";
 import { COUNTRY_PRESETS } from "./lib/orgConfig";
+import DatePicker from '../components/ui/DatePicker';
 
 type Form = {
   // Step 1 — Company
@@ -286,7 +287,7 @@ export default function AddCustomerWizard({ onNavigate }: { onNavigate?: (p: any
                     <input type="number" min={1} value={form.trialDuration} onChange={(e) => set({ trialDuration: Number(e.target.value) || 0 })} className={`${inp} w-20 text-center`} />
                   </div>
                 </Field>
-                <Field k="trialStart" label={t("Trial start", "بداية التجربة")}><input type="date" value={form.trialStart} onChange={(e) => set({ trialStart: e.target.value })} className={`${inp} [color-scheme:dark]`} /></Field>
+                <Field k="trialStart" label={t("Trial start", "بداية التجربة")}><DatePicker value={form.trialStart} onChange={(e) => set({ trialStart: e.target.value })} className={`${inp} [color-scheme:dark]`} /></Field>
                 <Field k="maxUsers" label={t("Maximum users", "عدد المستخدمين")}><input type="number" min={1} value={form.maxUsers} onChange={(e) => set({ maxUsers: Number(e.target.value) || 1 })} className={inp} /></Field>
                 <Field k="trialEnd" label={t("Trial ends", "نهاية التجربة")}><input value={trialEnd} readOnly className={`${inp} opacity-70 [color-scheme:dark]`} /></Field>
                 <div className="sm:col-span-2"><Field k="internalNotes" label={t("Internal notes", "ملاحظات داخلية")}><textarea value={form.internalNotes} onChange={(e) => set({ internalNotes: e.target.value })} rows={2} className={inp} /></Field></div>

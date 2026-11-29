@@ -19,6 +19,7 @@ import {
   type Bucket, type PartyFilters, type SortKey,
 } from "./partiesLogic";
 import type { PrintStatementFn } from "../ledger/LedgerTab";
+import DatePicker from '../../../components/ui/DatePicker';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -194,7 +195,7 @@ export default function PartiesTab({ org, postable, accById, branches, shop, pri
                 className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors ${ptype === k ? "bg-blue-600 text-[#fff]" : "text-slate-400 hover:text-slate-200"}`}>{k === "customer" ? t("Customers", "العملاء") : t("Suppliers", "الموردون")}</button>
             ))}
           </div>
-          <div><label className={LABEL}>{t("Aging as of", "أعمار الدين حتى")}</label><input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} className={DATE} data-testid="as-of" /></div>
+          <div><label className={LABEL}>{t("Aging as of", "أعمار الدين حتى")}</label><DatePicker value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} className={DATE} data-testid="as-of" /></div>
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label>
             <select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={INPUT} data-testid="branch"><option value="">{t("All branches", "كل الفروع")}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
           <button type="button" onClick={newParty} className={BTN_GHOST_EM} data-testid="new-party"><Plus size={14} /> {t(`New ${noun}`, `${noun} جديد`)}</button>

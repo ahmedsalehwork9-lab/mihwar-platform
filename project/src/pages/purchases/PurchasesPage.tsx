@@ -24,6 +24,7 @@ import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "../lib/reportCh
 import { curAr } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
 import { exportHtmlTablesXlsx } from "../accounting/journal/exportKit";
+import DatePicker from '../../components/ui/DatePicker';
 type PItem = { id: number; name: string; category: string; qty: string; unit: string; price: string };
 type Purchase = {
   id: string; internalNo?: string; branchId: number | null; branch: string; date: string;
@@ -628,7 +629,7 @@ export default function PurchasesPage() {
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-slate-500 font-bold">{t("Date", "التاريخ")}</label>
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" />
+              <DatePicker value={date} onChange={(e) => setDate(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" />
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-slate-500 font-bold">{t("Supplier", "المورّد")}</label>
@@ -720,8 +721,8 @@ export default function PurchasesPage() {
       {tab === "report" && (
         <>
           <div className="flex flex-wrap items-end gap-3 mb-4">
-            <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("From", "من")}</label><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" /></div>
-            <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("To", "إلى")}</label><input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" /></div>
+            <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("From", "من")}</label><DatePicker value={from} onChange={(e) => setFrom(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" /></div>
+            <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => setTo(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm [color-scheme:dark]" /></div>
             <div className="flex gap-2 mr-auto">
               {selIds.size > 0 && <button onClick={deleteSelected} className="px-4 py-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 font-bold text-xs">{t("🗑 Delete selected (", "🗑 حذف المحدد (")}{selIds.size})</button>}
               <button onClick={exportPDF} disabled={!report.rows.length} className="px-4 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 font-bold text-xs disabled:opacity-40">⬇ PDF</button>

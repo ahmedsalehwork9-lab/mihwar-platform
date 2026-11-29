@@ -24,6 +24,7 @@ import {
 import { VoucherDialog, TransferDialog, TreasuryEditDialog, ManageDialog, DetailsDialog, printTransaction } from "./TreasuryDialogs";
 import StatementDialog from "./StatementDialog";
 import ReconcileDialog from "./ReconcileDialog";
+import DatePicker from '../../../components/ui/DatePicker';
 import "./treasury.css";
 
 type Tab = "cash" | "bank" | "all";
@@ -271,8 +272,8 @@ export default function TreasuryPage({ org, postable, accById, branches, parties
       {/* الفلاتر */}
       <div className={`${CARD} p-3`}>
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-3 items-end">
-          <div><label className={LABEL}>{T.dateFrom}</label><input type="date" value={fd.from} max={fd.to} onChange={(e) => dateF("from", e.target.value)} className={DATE_INPUT} /></div>
-          <div><label className={LABEL}>{T.dateTo}</label><input type="date" value={fd.to} min={fd.from} onChange={(e) => dateF("to", e.target.value)} className={DATE_INPUT} /></div>
+          <div><label className={LABEL}>{T.dateFrom}</label><DatePicker value={fd.from} max={fd.to} onChange={(e) => dateF("from", e.target.value)} className={DATE_INPUT} /></div>
+          <div><label className={LABEL}>{T.dateTo}</label><DatePicker value={fd.to} min={fd.from} onChange={(e) => dateF("to", e.target.value)} className={DATE_INPUT} /></div>
           {branches.length > 1 && <div><label className={LABEL}>{T.branch}</label><SmartSelect options={branchOptions(branches)} value={fd.branch} onChange={(v) => setFd((f) => ({ ...f, branch: v === "" ? "" : Number(v) }))} placeholder={T.allBranches} /></div>}
           <div><label className={LABEL}>{T.accountType}</label>
             <select value={tab} onChange={(e) => setTab(e.target.value as Tab)} className={INPUT}><option value="all">{T.allTypes}</option><option value="cash">{T.tabCash}</option><option value="bank">{T.tabBank}</option></select></div>

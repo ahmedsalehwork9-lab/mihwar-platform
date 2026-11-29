@@ -13,6 +13,7 @@ import type { Ctx } from "./types";
 import { treasuryOptions } from "./options";
 import { fetchNets, fetchMovements, fetchEntryLines, treasuryMovementNet, downloadCsv, type Treasury } from "./treasuryDb";
 import { openPrint, statementHtml, type StatementRow } from "./print";
+import DatePicker from '../../../components/ui/DatePicker';
 
 export default function StatementDialog({ ctx, T, treasuries, initialId, initialFrom, initialTo, onClose }: {
   ctx: Ctx; T: Tr; treasuries: Treasury[]; initialId?: number | ""; initialFrom?: string; initialTo?: string; onClose: () => void;
@@ -82,8 +83,8 @@ export default function StatementDialog({ ctx, T, treasuries, initialId, initial
       </>}>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
         <Field label={T.account}><SmartSelect options={opts} value={id} onChange={(v) => setId(v === "" ? "" : Number(v))} placeholder={T.select} searchPlaceholder={T.searchPh} /></Field>
-        <Field label={T.dateFrom}><input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className={DATE_INPUT} /></Field>
-        <Field label={T.dateTo}><input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className={DATE_INPUT} /></Field>
+        <Field label={T.dateFrom}><DatePicker value={from} max={to} onChange={(e) => setFrom(e.target.value)} className={DATE_INPUT} /></Field>
+        <Field label={T.dateTo}><DatePicker value={to} min={from} onChange={(e) => setTo(e.target.value)} className={DATE_INPUT} /></Field>
       </div>
       {!tr ? <p className="text-center text-slate-400 text-sm py-8">{T.pickAccount}</p>
         : loading ? <div className="py-10 flex items-center justify-center gap-2 text-slate-400 text-sm"><Loader2 size={16} className="animate-spin" /> {T.loading}</div>

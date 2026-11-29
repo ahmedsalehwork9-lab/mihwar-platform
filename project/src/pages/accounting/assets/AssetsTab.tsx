@@ -18,6 +18,7 @@ import {
   DEFAULT_FILTERS, byCategory, buildRows, categoriesOf, filterRows, glBalances, postRowsFor, r2, reconcile, scheduleFor, sortRows, suggestDeprAccounts, totalsOf, calcDep,
   type AssetFilters, type AssetLike, type AssetRow, type SortKey, type StateFilter, type StatusFilter,
 } from "./assetsLogic";
+import DatePicker from '../../../components/ui/DatePicker';
 
 type Branch = { id: number; name: string };
 type Shop = { shop_name?: string; logo_url?: string; tax_number?: string; address?: string } | null | undefined;
@@ -200,7 +201,7 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
             <Search size={14} className="absolute start-3 bottom-3 text-slate-500 pointer-events-none" />
             <input ref={searchRef} value={filters.q} onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))} data-testid="a-search" placeholder={t("Name, category, notes, account…   ( / )", "الاسم، الفئة، الملاحظات، الحساب…   ( / )")} className={`${INPUT} ps-9`} />
           </div>
-          <div><label className={LABEL}>{t("Depreciation as of", "الإهلاك حتى تاريخ")}</label><input type="date" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} className={DATE} data-testid="a-asof" /></div>
+          <div><label className={LABEL}>{t("Depreciation as of", "الإهلاك حتى تاريخ")}</label><DatePicker value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} className={DATE} data-testid="a-asof" /></div>
           <div><label className={LABEL}>{t("Category", "الفئة")}</label>
             <select value={filters.category} onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))} className={INPUT} data-testid="a-cat"><option value="">{t("All categories", "كل الفئات")}</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
           <div><label className={LABEL}>{t("State", "الحالة")}</label>
@@ -310,7 +311,7 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
               <div><label className={LABEL}>{t("Asset name", "اسم الأصل")}</label><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} className={INPUT} data-testid="f-name" /></div>
               <div className="grid grid-cols-2 gap-3">
                 <div><label className={LABEL}>{t("Category", "الفئة")}</label><input list="asset-cats" value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} placeholder={t("Furniture / Equipment / Vehicles…", "أثاث / أجهزة / سيارات…")} className={INPUT} data-testid="f-cat" /><datalist id="asset-cats">{cats.map((c) => <option key={c} value={c} />)}</datalist></div>
-                <div><label className={LABEL}>{t("Acquisition date", "تاريخ الاقتناء")}</label><input type="date" value={edit.acquire_date} onChange={(e) => setEdit({ ...edit, acquire_date: e.target.value })} className={DATE} data-testid="f-date" /></div>
+                <div><label className={LABEL}>{t("Acquisition date", "تاريخ الاقتناء")}</label><DatePicker value={edit.acquire_date} onChange={(e) => setEdit({ ...edit, acquire_date: e.target.value })} className={DATE} data-testid="f-date" /></div>
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div><label className={LABEL}>{t("Cost", "التكلفة")}</label><input type="number" step="0.01" value={edit.cost} onChange={(e) => setEdit({ ...edit, cost: e.target.value })} className={`${INPUT} text-center`} dir="ltr" data-testid="f-cost" /></div>
@@ -422,7 +423,7 @@ function PostDialog({ org, assets, accounts, postable, nameOf, branches, multiBr
         <h3 className="text-white font-bold text-base mb-1 flex items-center gap-2"><TrendingDown size={18} className="text-amber-400" /> {t("Post depreciation entry", "ترحيل قيد الإهلاك")}</h3>
         <p className="text-[11px] text-slate-500 mb-4">{t("Creates one entry: Dr depreciation expense / Cr accumulated depreciation for each asset's unposted amount up to the date.", "يُنشئ قيدًا واحدًا: مدين «مصروف الإهلاك» / دائن «مجمع الإهلاك» بقيمة المستحق غير المُرحَّل لكل أصل حتى التاريخ.")}</p>
         <div className="grid grid-cols-2 gap-3 mb-3">
-          <div><label className={LABEL}>{t("Depreciation as of", "الإهلاك حتى تاريخ")}</label><input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={DATE} data-testid="p-date" /></div>
+          <div><label className={LABEL}>{t("Depreciation as of", "الإهلاك حتى تاريخ")}</label><DatePicker value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={DATE} data-testid="p-date" /></div>
           {multiBranch && <div><label className={LABEL}>{t("Entry cost center", "مركز تكلفة القيد")}</label><select value={pBranch} onChange={(e) => setPBranch(e.target.value)} className={INPUT} data-testid="p-branch"><option value="">{t("— per asset branch", "— حسب فرع كل أصل")}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
         </div>
         <div className="grid grid-cols-2 gap-3 mb-1">

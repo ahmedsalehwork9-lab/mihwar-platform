@@ -14,6 +14,7 @@ import type { Ctx } from "./types";
 import { treasuryOptions } from "./options";
 import { fetchNets, fetchMovements, treasuryBalance, type Treasury } from "./treasuryDb";
 import { normalize } from "./searchUtils";
+import DatePicker from '../../../components/ui/DatePicker';
 
 export type BankLine = { date: string; desc: string; amount: number };   // + deposit (ledger debit), − withdrawal
 
@@ -138,8 +139,8 @@ export default function ReconcileDialog({ ctx, T, treasuries, onClose }: { ctx: 
       <p className="text-xs text-slate-300 mb-4">{T.reconIntro}</p>
       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
         <Field label={T.chooseBankAcc} className="sm:col-span-3 lg:col-span-2"><SmartSelect options={opts} value={id} onChange={(v) => { setId(v === "" ? "" : Number(v)); setRes(null); }} placeholder={T.select} searchPlaceholder={T.searchPh} /></Field>
-        <Field label={T.stmtFrom}><input type="date" value={from} max={to} onChange={(e) => { setFrom(e.target.value); setRes(null); }} className={DATE_INPUT} /></Field>
-        <Field label={T.stmtDate}><input type="date" value={to} min={from} onChange={(e) => { setTo(e.target.value); setRes(null); }} className={DATE_INPUT} /></Field>
+        <Field label={T.stmtFrom}><DatePicker value={from} max={to} onChange={(e) => { setFrom(e.target.value); setRes(null); }} className={DATE_INPUT} /></Field>
+        <Field label={T.stmtDate}><DatePicker value={to} min={from} onChange={(e) => { setTo(e.target.value); setRes(null); }} className={DATE_INPUT} /></Field>
         <Field label={T.bankClosing}><input type="number" step="0.01" value={closing} onChange={(e) => setClosing(e.target.value)} className={INPUT + " [direction:ltr] text-center font-mono"} /></Field>
         <Field label={T.toleranceDays}><input type="number" min="0" max="10" value={tol} onChange={(e) => { setTol(e.target.value); setRes(null); }} className={INPUT + " text-center"} /></Field>
       </div>

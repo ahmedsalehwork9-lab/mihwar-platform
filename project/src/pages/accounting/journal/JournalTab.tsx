@@ -17,6 +17,7 @@ import { JournalDrawer, ReasonDialog, printEntryDoc, stateBadge } from "./Journa
 import { PBTN, PBTN_BLUE, PIN, PLBL, PCARD, type PrintInfo } from "./JournalPanels";
 
 import { curAr, curEn } from "../../lib/orgConfig";
+import DatePicker from '../../../components/ui/DatePicker';
 export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md" }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
 export type Period = { from: string; to: string; branch: string; setFrom: (v: string) => void; setTo: (v: string) => void; setBranch: (v: string) => void };
 export type JCmd = { nonce: number; kind: "new" | "copy" | "reverse" | "status" | "template" | "open"; id?: number; status?: StatusFilter; template?: API.Template } | null;
@@ -174,8 +175,8 @@ export default function JournalTab(P: Props) {
       {/* الفلاتر */}
       <div className={`${CARD} p-3 mb-3`} data-testid="filters">
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-3 items-end">
-          <div><label className={LABEL}>{T("From", "من")}</label><input type="date" value={from} onChange={(e) => period.setFrom(e.target.value)} className={DATE} data-testid="f-from" /></div>
-          <div><label className={LABEL}>{T("To", "إلى")}</label><input type="date" value={to} onChange={(e) => period.setTo(e.target.value)} className={DATE} data-testid="f-to" /></div>
+          <div><label className={LABEL}>{T("From", "من")}</label><DatePicker value={from} onChange={(e) => period.setFrom(e.target.value)} className={DATE} data-testid="f-from" /></div>
+          <div><label className={LABEL}>{T("To", "إلى")}</label><DatePicker value={to} onChange={(e) => period.setTo(e.target.value)} className={DATE} data-testid="f-to" /></div>
           {multiBranch && <div><label className={LABEL}>{T("Branch", "الفرع")}</label>{sel(fBranch, period.setBranch, [["", T("All branches", "كل الفروع")], ...branches.map((b): [string, string] => [String(b.id), b.name])], "f-branch")}</div>}
           <div><label className={LABEL}>{T("Type", "النوع")}</label>{sel(flt.type, (v) => setFlt({ ...flt, type: v }), [["", T("All types", "كل الأنواع")], ...typeOpts.map((o): [string, string] => [o.value, o.label])], "f-type")}</div>
           <div><label className={LABEL}>{T("Status", "الحالة")}</label>{sel(flt.status, (v) => setFlt({ ...flt, status: v as StatusFilter }), [["", T("All", "الكل")], ["draft", T("Draft", "مسودة")], ["pending", T("Awaiting approval", "بانتظار الاعتماد")], ["approved", T("Approved", "معتمد")], ["unposted", T("All unposted", "كل غير المرحّل")], ["posted", T("Posted", "مرحّل")], ["postedall", T("Posted incl. reversed", "مرحّل شامل المعكوس")], ["reversed", T("Reversed", "معكوس")]], "f-status")}</div>
@@ -201,7 +202,7 @@ export default function JournalTab(P: Props) {
             <button onClick={closeForm} aria-label={T("Close", "إغلاق")} className="ms-auto w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 text-slate-400 hover:text-white flex items-center justify-center"><X size={15} /></button>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
-            <div><label className={LABEL}>{T("Entry date", "تاريخ القيد")} *</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={DATE} data-testid="je-date" />
+            <div><label className={LABEL}>{T("Entry date", "تاريخ القيد")} *</label><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={DATE} data-testid="je-date" />
               <div className="flex gap-1 mt-1"><button type="button" data-testid="d-today" onClick={() => setDate(today())} className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white">{T("Today", "اليوم")}</button><button type="button" data-testid="d-yest" onClick={() => setDate(shiftDate(today(), -1))} className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white">{T("Yesterday", "أمس")}</button></div>
               {settings?.lock_through && date <= settings.lock_through && <div className="text-[10px] text-red-400 mt-1" data-testid="je-locked">{T("This period is closed", "هذه الفترة مغلقة")}</div>}</div>
             <div><label className={LABEL}>{T("Entry type", "نوع القيد")} *</label><select value={eType} onChange={(e) => setEType(e.target.value)} className={INPUT} data-testid="je-type">{typeOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>

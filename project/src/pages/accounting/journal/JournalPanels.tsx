@@ -9,6 +9,7 @@ import { type JEntry, type Finding, type FindingCode, reviewEntries, highThresho
 import { fmtCents, toCents, normalizeDigits } from "./money";
 import * as API from "./journalApi";
 import { exportXlsx, printTable, type TableSpec } from "./exportKit";
+import DatePicker from '../../../components/ui/DatePicker';
 
 export type Tr = (en: string, ar: string) => string;
 export const PCARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -221,8 +222,8 @@ export function RecurringPanel(p: { tr: Tr; lang: "ar" | "en"; orgId: number; ca
             <div className="md:col-span-4"><label className={PLBL}>{tr("Description", "البيان")}</label><input className={PIN} value={edit.description || ""} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></div>
             <div><label className={PLBL}>{tr("Frequency", "دورية التكرار")}</label><select className={PIN} value={edit.frequency} onChange={(e) => setEdit({ ...edit, frequency: e.target.value as API.Recurring["frequency"] })} data-testid="rec-freq">{FREQ.map(([k, en, ar]) => <option key={k} value={k}>{tr(en, ar)}</option>)}</select></div>
             <div><label className={PLBL}>{tr("Every N", "كل (N)")}</label><input type="number" min={1} className={PIN} value={edit.interval_n} onChange={(e) => setEdit({ ...edit, interval_n: Math.max(1, Number(e.target.value) || 1) })} /></div>
-            <div><label className={PLBL}>{tr("Start date", "تاريخ البداية")}</label><input type="date" className={PIN} value={edit.start_date} onChange={(e) => setEdit({ ...edit, start_date: e.target.value, next_run: edit.id ? edit.next_run : e.target.value })} data-testid="rec-start" /></div>
-            <div><label className={PLBL}>{tr("End date (optional)", "تاريخ النهاية (اختياري)")}</label><input type="date" className={PIN} value={edit.end_date || ""} onChange={(e) => setEdit({ ...edit, end_date: e.target.value || null })} /></div></div>
+            <div><label className={PLBL}>{tr("Start date", "تاريخ البداية")}</label><DatePicker className={PIN} value={edit.start_date} onChange={(e) => setEdit({ ...edit, start_date: e.target.value, next_run: edit.id ? edit.next_run : e.target.value })} data-testid="rec-start" /></div>
+            <div><label className={PLBL}>{tr("End date (optional)", "تاريخ النهاية (اختياري)")}</label><DatePicker className={PIN} value={edit.end_date || ""} onChange={(e) => setEdit({ ...edit, end_date: e.target.value || null })} /></div></div>
           <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={edit.is_active} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} className="accent-purple-500" /> {tr("Active", "مفعّل")}</label>
           <LinesEditor lines={lines} setLines={setLines} renderAccount={p.renderAccount} tr={tr} withAmounts />
           {msg && <div className="text-xs text-red-400" data-testid="rec-msg">{msg}</div>}
@@ -243,7 +244,7 @@ export function SettingsPanel(p: { tr: Tr; orgId: number; caps: API.Caps; canEdi
       <div className="flex items-center gap-2"><Scale size={16} className="text-blue-400" /><b className="text-sm text-white">{tr("Control settings", "إعدادات الرقابة")}</b>{!p.canEdit && <span className="text-[11px] text-amber-400">{tr("Read only — admins only", "للقراءة فقط — للمدير")}</span>}</div>
       <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" disabled={!p.canEdit} checked={s.require_approval} onChange={(e) => setS({ ...s, require_approval: e.target.checked })} className="accent-blue-500" data-testid="st-approval" /> {tr("Require approval before posting (creator cannot approve their own entry)", "اشتراط الاعتماد قبل الترحيل (لا يعتمد المنشئ قيده بنفسه)")}</label>
       <div className="grid md:grid-cols-3 gap-3">
-        <div><label className={PLBL}>{tr("Closed through (inclusive)", "مغلقة حتى تاريخ (شاملًا)")}</label><input type="date" disabled={!p.canEdit} className={PIN} value={s.lock_through || ""} onChange={(e) => setS({ ...s, lock_through: e.target.value || null })} data-testid="st-lock" /></div>
+        <div><label className={PLBL}>{tr("Closed through (inclusive)", "مغلقة حتى تاريخ (شاملًا)")}</label><DatePicker disabled={!p.canEdit} className={PIN} value={s.lock_through || ""} onChange={(e) => setS({ ...s, lock_through: e.target.value || null })} data-testid="st-lock" /></div>
         <div><label className={PLBL}>{tr("High-value threshold", "حد المبالغ المرتفعة")}</label><input inputMode="decimal" disabled={!p.canEdit} className={PIN + " [direction:ltr] text-center"} value={s.high_amount_threshold ?? ""} onChange={(e) => setS({ ...s, high_amount_threshold: num(normalizeDigits(e.target.value)) })} placeholder={tr("auto", "تلقائي")} /></div>
         <div><label className={PLBL}>{tr("Attachment required over", "اشتراط مرفق فوق مبلغ")}</label><input inputMode="decimal" disabled={!p.canEdit} className={PIN + " [direction:ltr] text-center"} value={s.attachment_required_over ?? ""} onChange={(e) => setS({ ...s, attachment_required_over: num(normalizeDigits(e.target.value)) })} placeholder="—" /></div></div>
       {msg && <div className="text-xs text-emerald-400" data-testid="st-msg">{msg}</div>}

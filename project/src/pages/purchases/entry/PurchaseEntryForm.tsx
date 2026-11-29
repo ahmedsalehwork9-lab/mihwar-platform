@@ -19,6 +19,7 @@ import {
   addDays, addProduct, bumpKey, clearDraft, costDelta, draftKey, duplicates, emptyLine, endOfMonth, isBlank, lineErrors, loadDraft, num, r2, saveDraft, validateLines, ymd,
   type DupInv, type EntryDraft, type FLine, type LineErr, type PickedProduct,
 } from "./entryLogic";
+import DatePicker from '../../../components/ui/DatePicker';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const LBL = "block text-xs font-semibold text-slate-400 mb-1";
@@ -249,7 +250,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
         {err && <div className="rounded-xl border border-red-500/40 bg-red-500/10 text-red-200 text-sm p-3" data-testid="pe-err">{err}</div>}
 
         <div className={`${CARD} p-4 grid gap-3 md:grid-cols-3 xl:grid-cols-6`}>
-          <div><label className={LBL}>{t("Invoice date", "تاريخ الفاتورة")} *</label><input type="date" value={fDate} onChange={(e) => setFDate(e.target.value)} className={INP + " [color-scheme:dark]"} data-testid="pe-date" /></div>
+          <div><label className={LBL}>{t("Invoice date", "تاريخ الفاتورة")} *</label><DatePicker value={fDate} onChange={(e) => setFDate(e.target.value)} className={INP + " [color-scheme:dark]"} data-testid="pe-date" /></div>
           <div className="xl:col-span-2"><label className={LBL}>{supplierRequired ? t("Supplier (required for credit)", "المورد (مطلوب للآجل)") : t("Supplier", "المورد")} *</label>
             <div className="flex gap-1.5"><select value={fSupplierAcc} onChange={(e) => setFSupplierAcc(e.target.value ? Number(e.target.value) : "")} className={`${INP} ${supplierRequired && !fSupplierAcc && showErrs ? "border-amber-500/60" : ""}`} data-testid="pe-supplier">
               <option value="">{supplierRequired ? t("— choose supplier —", "— اختر موردًا —") : t("— cash supplier / none —", "— مورد نقدي / بدون —")}</option>
@@ -339,7 +340,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
             <label className={LBL}>{t("Payment method", "طريقة السداد")}</label><div className="grid grid-cols-4 gap-1.5">{(["credit", "cash", "partial", "card"] as PurchasePayType[]).map((x) => <button key={x} type="button" onClick={() => setFPay(x)} className={seg(fPay === x)} data-testid={`pe-pay-${x}`}>{PAYL[x][l2]}</button>)}</div>
             {(fPay === "cash" || fPay === "card" || fPay === "partial") && <div className="mt-3"><label className={LBL}>{fPay === "card" ? t("Bank / terminal", "البنك/الشبكة") : t("Treasury / bank", "الخزنة/البنك")}</label><select value={fTreasury} onChange={(e) => setFTreasury(e.target.value ? Number(e.target.value) : "")} className={INP} data-testid="pe-treasury"><option value="">{t("— choose —", "— اختر —")}</option>{treasuryOptions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>}
             {fPay === "partial" && <div className="mt-3"><label className={LBL}>{t("Paid now", "المبلغ المدفوع الآن")}</label><input value={fPaid} onChange={(e) => setFPaid(e.target.value)} inputMode="decimal" dir="ltr" placeholder="0.00" className={INP} data-testid="pe-paid" /></div>}
-            {supplierRequired && <div className="mt-3"><label className={LBL}>{t("Due date", "تاريخ الاستحقاق")}</label><input type="date" value={fDue} onChange={(e) => setFDue(e.target.value)} className={INP + " [color-scheme:dark]"} data-testid="pe-due" />
+            {supplierRequired && <div className="mt-3"><label className={LBL}>{t("Due date", "تاريخ الاستحقاق")}</label><DatePicker value={fDue} onChange={(e) => setFDue(e.target.value)} className={INP + " [color-scheme:dark]"} data-testid="pe-due" />
               <div className="flex flex-wrap gap-1 mt-1.5">{([[15, t("15 days", "15 يوم")], [30, t("30 days", "30 يوم")], [45, t("45 days", "45 يوم")]] as const).map(([n, l]) => <button key={n} type="button" onClick={() => setFDue(addDays(fDate, n))} className="text-[11px] px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-slate-300" data-testid={`pe-term-${n}`}>{l}</button>)}<button type="button" onClick={() => setFDue(endOfMonth(fDate))} className="text-[11px] px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-slate-300" data-testid="pe-term-eom">{t("End of month", "نهاية الشهر")}</button></div></div>}
             <div className="mt-3"><label className={LBL}>{t("Notes", "ملاحظات")}</label><input value={fNotes} onChange={(e) => setFNotes(e.target.value)} placeholder={t("optional", "اختياري")} className={INP} data-testid="pe-notes" /></div>
           </div>

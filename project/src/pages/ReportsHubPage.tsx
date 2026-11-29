@@ -22,6 +22,7 @@ import { fetchEntriesPaged } from "./accounting/journal/journalApi";
 import { fetchPurchasesPaged, fetchSalesPaged } from "./reports/reportsApi";
 import { isLiveInvoice, periodIncome } from "./reports/reportsLogic";
 import { changePct } from "./accounting/statements/statementsLogic";
+import DatePicker from '../components/ui/DatePicker';
 
 type Props = { setPage: (p: Page) => void; setAccSection?: (s: string) => void };
 
@@ -236,8 +237,8 @@ export default function ReportsHubPage({ setPage, setAccSection }: Props) {
         <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("Month", "الشهر")}</label>
           <input type="month" value={month} onChange={(e) => onMonth(e.target.value)} disabled={custom} className="bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm disabled:opacity-40" /></div>
         <label className="flex items-center gap-2 text-xs text-slate-400 font-bold cursor-pointer pb-2.5"><input type="checkbox" checked={custom} onChange={(e) => setCustom(e.target.checked)} className="accent-blue-500 w-4 h-4" /> {t("Custom range", "نطاق مخصّص")}</label>
-        <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("From", "من")}</label><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} disabled={!custom} className="bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm disabled:opacity-40" /></div>
-        <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("To", "إلى")}</label><input type="date" value={to} onChange={(e) => setTo(e.target.value)} disabled={!custom} className="bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm disabled:opacity-40" /></div>
+        <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("From", "من")}</label><DatePicker value={from} onChange={(e) => setFrom(e.target.value)} disabled={!custom} className="bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm disabled:opacity-40" /></div>
+        <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => setTo(e.target.value)} disabled={!custom} className="bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm disabled:opacity-40" /></div>
         <div className="ms-auto text-[11px] text-slate-500 pb-2.5">{t("Period", "الفترة")}: <b className="text-slate-300 [direction:ltr] inline-block">{rangeFrom} → {rangeTo}</b>{multiBranch && <span className="ms-3">· {chosen.length}/{allBranches.length} {t("branch", "فرع")}</span>}</div>
       </div>
 

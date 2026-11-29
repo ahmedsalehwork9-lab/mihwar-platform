@@ -13,6 +13,7 @@ import { cashBankOptions } from "../lib/cashAccounts";
 import { curAr } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
 import { exportXlsx } from "./journal/exportKit";
+import DatePicker from '../../components/ui/DatePicker';
 const today = () => new Date().toISOString().slice(0, 10);
 const firstDay = () => `${today().slice(0, 8)}01`;
 const money = (v: number) => (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -161,8 +162,8 @@ export default function QuotationPage() {
     </div>
     {!showForm&&<>
     <div className="mb-4 grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 md:grid-cols-5">
-      <label className="text-xs text-slate-400">{t("From date", "من تاريخ")}<input className={`${input} mt-1`} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
-      <label className="text-xs text-slate-400">{t("To date", "إلى تاريخ")}<input className={`${input} mt-1`} type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
+      <label className="text-xs text-slate-400">{t("From date", "من تاريخ")}<DatePicker className={`${input} mt-1`} value={from} onChange={e=>setFrom(e.target.value)}/></label>
+      <label className="text-xs text-slate-400">{t("To date", "إلى تاريخ")}<DatePicker className={`${input} mt-1`} value={to} onChange={e=>setTo(e.target.value)}/></label>
       <label className="text-xs text-slate-400">{t("Branch", "الفرع")}<select className={`${input} mt-1`} value={branchFilter} onChange={e=>setBranchFilter(e.target.value)}><option value="">{t("All branches", "كل الفروع")}</option>{(branches||[]).map((b:any)=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       <label className="text-xs text-slate-400 md:col-span-2">{t("Search by quotation no. or customer", "بحث برقم العرض أو العميل")}<div className="relative mt-1"><Search className="absolute right-3 top-2.5 text-slate-500" size={15}/><input className={`${input} pr-9`} value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("Search...", "بحث...")}/></div></label>
     </div>
@@ -178,8 +179,8 @@ export default function QuotationPage() {
     {showForm&&<section className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-4 lg:p-6">
       <div className="mb-5 flex items-center justify-between border-b border-slate-800 pb-4"><div><h2 className="text-xl font-black">{t("Create quotation", "إنشاء عرض سعر")}</h2><p className="mt-1 text-xs text-slate-400">{t("Enter customer, items, tax and notes", "أدخل بيانات العميل والأصناف والضريبة والملاحظات")}</p></div><button className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>setShowForm(false)}><X size={16}/> {t("Back", "رجوع")}</button></div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-        <label className="text-xs text-slate-400">{t("Date", "التاريخ")}<input className={`${input} mt-1`} type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
-        <label className="text-xs text-slate-400">{t("Valid until", "صالح حتى")}<input className={`${input} mt-1`} type="date" value={validUntil} min={date} onChange={e=>setValidUntil(e.target.value)}/></label>
+        <label className="text-xs text-slate-400">{t("Date", "التاريخ")}<DatePicker className={`${input} mt-1`} value={date} onChange={e=>setDate(e.target.value)}/></label>
+        <label className="text-xs text-slate-400">{t("Valid until", "صالح حتى")}<DatePicker className={`${input} mt-1`} value={validUntil} min={date} onChange={e=>setValidUntil(e.target.value)}/></label>
         <label className="text-xs text-slate-400">{t("Branch", "الفرع")}<select className={`${input} mt-1`} value={branch} onChange={e=>setBranch(e.target.value)}><option value="">{t("Select branch", "اختر الفرع")}</option>{(branches||[]).map((b:any)=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         <div><label className="text-xs text-slate-400">{t("Customer", "العميل")}<select className={`${input} mt-1`} value={partyId} onChange={e=>{setPartyId(e.target.value);setCustomerName("");}}><option value="">{t("New customer / manual name", "عميل جديد / اسم يدوي")}</option>{parties.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><div className="mt-1 flex gap-2"><button type="button" onClick={()=>{setPartyEditorRow(null);setPartyEditorOpen(true);}} className="text-[11px] font-bold text-emerald-300">{t("+ Create", "+ إنشاء")}</button>{partyId&&<button type="button" onClick={()=>{setPartyEditorRow(parties.find(p=>p.id===Number(partyId))||null);setPartyEditorOpen(true);}} className="text-[11px] font-bold text-blue-300">{t("Edit", "تحرير")}</button>}</div></div>
         {!partyId&&<label className="text-xs text-slate-400 md:col-span-2">{t("Customer name", "اسم العميل")}<input className={`${input} mt-1`} value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder={t("Customer or company name", "اسم العميل أو المنشأة")}/></label>}

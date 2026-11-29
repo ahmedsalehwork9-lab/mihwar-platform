@@ -22,6 +22,7 @@ import { CalendarDays, FileDown, FileSpreadsheet, X } from "lucide-react";
 import * as XLSX from "xlsx";
 
 import { curAr, curEn } from "../../lib/orgConfig";
+import DatePicker from '../../../components/ui/DatePicker';
 // ── الأنواع (متوافقة مع Order في types بدون استيراد صارم) ──
 type ShopLite = { shop_name?: string | null } | null | undefined;
 type OrderLite = {
@@ -177,8 +178,7 @@ export function OrderReportExport({ orders, t, isRTL }: Props) {
             {/* من */}
             <div className="flex items-center gap-1.5">
               <label className="text-[11px] text-slate-500 w-6">{t("From", "من")}</label>
-              <input
-                type="date"
+              <DatePicker
                 value={from}
                 max={to || undefined}
                 onChange={(e) => setFrom(e.target.value)}
@@ -188,8 +188,7 @@ export function OrderReportExport({ orders, t, isRTL }: Props) {
             {/* إلى */}
             <div className="flex items-center gap-1.5">
               <label className="text-[11px] text-slate-500 w-6">{t("To", "إلى")}</label>
-              <input
-                type="date"
+              <DatePicker
                 value={to}
                 min={from || undefined}
                 onChange={(e) => setTo(e.target.value)}

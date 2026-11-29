@@ -95,10 +95,12 @@ export const treasuryPayload = (i: LinkedInput, orgId: number, accountId: number
 
 // ───────────── قاعدة الحساب الأب: يتحوّل «تجميعي» عند أول ابن، ويُرفض إن كان عليه حركة ─────────────
 // Parent rule: the first child turns a clean leaf parent into a group account; a parent with movements/links refuses children.
-export type AccountUsage = { lines: number; parties: number; treasuries: number; accountMap: number; assets: number; warehouses: number; posExpenses: number; children: number; openingLines?: number };
+export type AccountUsage = { lines: number; parties: number; treasuries: number; accountMap: number; assets: number; warehouses: number; posExpenses: number; children: number; openingLines?: number; openingNet?: number };
 export const EMPTY_USAGE: AccountUsage = { lines: 0, parties: 0, treasuries: 0, accountMap: 0, assets: 0, warehouses: 0, posExpenses: 0, children: 0, openingLines: 0 };
-/** مجموع الحركات والروابط (بدون الأبناء). */
-export const usageTotal = (u: AccountUsage): number => u.lines + u.parties + u.treasuries + u.accountMap + u.assets + u.warehouses + u.posExpenses;
+/** سطور القيود الحقيقية = كل السطور − سطور القيود الافتتاحية (الافتتاحي لا يمنع الإضافة؛ يُنقل رصيده من «الأرصدة الافتتاحية»). */
+export const realLines = (u: AccountUsage): number => Math.max(0, u.lines - (u.openingLines ?? 0));
+/** مجموع الحركات والروابط (بدون الأبناء وبدون القيود الافتتاحية). */
+export const usageTotal = (u: AccountUsage): number => realLines(u) + u.parties + u.treasuries + u.accountMap + u.assets + u.warehouses + u.posExpenses;
 
 export type ParentDecision =
   | { ok: true; convert: boolean; legacy?: boolean }   // convert: يُحوَّل الأب إلى تجميعي بعد إنشاء الابن
@@ -117,12 +119,11 @@ export function decideParent(parent: { is_group: boolean; is_active?: boolean },
 /** وصف الاستخدام بنص قصير (عربي/إنجليزي) لرسالة الرفض. */
 export function usageSummary(u: AccountUsage, ar: boolean): string {
   const p: [number, string, string][] = [
-    [u.lines, "journal lines", "سطر قيد"], [u.parties, "customers/suppliers", "عميل/مورد"], [u.treasuries, "cash/bank", "خزنة/بنك"],
+    [realLines(u), "journal lines", "سطر قيد"], [u.parties, "customers/suppliers", "عميل/مورد"], [u.treasuries, "cash/bank", "خزنة/بنك"],
     [u.accountMap, "account mappings", "ربط حسابات"], [u.assets, "fixed assets", "أصل ثابت"], [u.warehouses, "warehouses", "مخزن"], [u.posExpenses, "POS expenses", "مصروف نقطة بيع"],
   ];
   const base = p.filter(([n]) => n > 0).map(([n, e, a]) => `${n} ${ar ? a : e}`).join(ar ? "، " : ", ");
-  const op = u.openingLines ?? 0;
-  return op > 0 ? `${base} ${ar ? `(منها ${op} افتتاحي)` : `(${op} opening)`}` : base;
+  return base;
 }
 
 /** رسالة الرفض الجاهزة للعرض. */

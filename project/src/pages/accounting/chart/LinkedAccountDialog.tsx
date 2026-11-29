@@ -46,6 +46,7 @@ export default function LinkedAccountDialog({ org, accounts, initialKind = "supp
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a] as const)), [accounts]);
   const parent = parentId != null ? byId.get(parentId) ?? null : null;
   // حالة الأب الحالية من القاعدة: تجميعي / سيتحوّل تجميعيًا / مرفوض (عليه حركة)
+  const [moveOpen, setMoveOpen] = useState(false);
   const [pState, setPState] = useState<{ loading: boolean; decision?: ParentDecision; usage?: Parameters<typeof blockedMessage>[1]; error?: string }>({ loading: false });
   useEffect(() => {
     if (!parent) { setPState({ loading: false }); return; }
@@ -82,9 +83,10 @@ export default function LinkedAccountDialog({ org, accounts, initialKind = "supp
       const ex = await existingNames(org.id, kind);
       const e = validateLinked(input(), accounts, ex);
       if (e) { setErr(t(MSG[e][0], MSG[e][1])); return; }
-      const r = await createLinkedAccount(input(), org.id);
+      const r = await createLinkedAccount(input(), org.id, { moveOpening: moveOpen && openNet !== 0 });
       if (!r.ok && r.blocked) { setErr(blockedMessage(r.blocked.reason, r.blocked.usage, !isEn)); return; }
       if (!r.ok) { setErr(t("Could not save: ", "تعذّر الحفظ: ") + r.error + (r.rolledBack ? t(" (nothing was created)", " (لم يُنشأ شيء)") : "")); return; }
+      if (r.moveFailed) window.alert(t("The account was created, but moving the opening balance failed: ", "تم إنشاء الحساب لكن تعذّر نقل الرصيد الافتتاحي: ") + r.moveFailed + t(" — move it from Opening balances.", " — انقله من «الأرصدة الافتتاحية»."));
       if (r.convertFailed) window.alert(t("The account was created, but converting the parent to a group failed. Edit the parent and tick \"Group account\".", "تم إنشاء الحساب لكن تعذّر تحويل الحساب الأب إلى تجميعي. عدّل الأب وفعّل «حساب تجميعي».")); onCreated(r.accountId, parent!.id, r.converted);
     } finally { setBusy(false); }
   };
@@ -93,6 +95,7 @@ export default function LinkedAccountDialog({ org, accounts, initialKind = "supp
   const treasury = isTreasuryKind(kind);
   const noParent = !parent;
   const blocked = pState.decision && !pState.decision.ok ? pState.decision : null;
+  const openNet = pState.decision?.ok ? pState.usage?.openingNet ?? 0 : 0;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" dir={dir} data-testid="linked-modal" role="dialog" aria-modal="true" aria-label={t("Add supplier / customer / cash box", "إضافة مورد / عميل / خزنة")}>
@@ -125,6 +128,7 @@ export default function LinkedAccountDialog({ org, accounts, initialKind = "supp
             {parent && pState.error && <div className="mt-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] p-2" data-testid="l-pstate-error">{t("Could not check the parent account: ", "تعذّر فحص الحساب الأب: ")}{pState.error}</div>}
             {blocked && pState.usage && <div className="mt-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-[11px] p-2" role="alert" data-testid="l-pstate-blocked">{blockedMessage(blocked.reason, pState.usage, !isEn)}</div>}
             {pState.decision?.ok && pState.decision.convert && <div className="mt-2 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-300 text-[11px] p-2" data-testid="l-pstate-convert">{t("This account will become a group account (hidden from journal entries and purchases) once the first sub-account is added.", "سيتحوّل هذا الحساب إلى تجميعي (لا يظهر في القيود والمشتريات) عند إضافة أول حساب فرعي.")}</div>}
+            {openNet !== 0 && <label className="mt-2 flex items-start gap-2 rounded-xl bg-slate-800/60 border border-slate-700 text-slate-200 text-[11px] p-2 cursor-pointer" data-testid="l-move-opening"><input type="checkbox" checked={moveOpen} onChange={(e) => setMoveOpen(e.target.checked)} className="mt-0.5" /><span>{t(`This account carries an opening balance of ${Math.abs(openNet).toLocaleString("en-US", { minimumFractionDigits: 2 })} (${openNet < 0 ? "credit" : "debit"}). Move it to the new account (posted as an opening adjustment entry; nothing is deleted).`, `على هذا الحساب رصيد افتتاحي ${Math.abs(openNet).toLocaleString("en-US", { minimumFractionDigits: 2 })} (${openNet < 0 ? "دائن" : "مدين"}). انقله إلى الحساب الجديد (يُسجَّل بقيد تعديل افتتاحي ولا يُحذف شيء).`)}</span></label>}
             {pState.decision?.ok && pState.decision.legacy && <div className="mt-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] p-2" data-testid="l-pstate-legacy">{t("This account already has sub-accounts and its own entries; it stays as is.", "هذا الحساب لديه حسابات فرعية وقيود قائمة؛ سيبقى كما هو دون تحويل.")}</div>}
           </div>
 

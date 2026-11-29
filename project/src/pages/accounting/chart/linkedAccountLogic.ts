@@ -95,8 +95,8 @@ export const treasuryPayload = (i: LinkedInput, orgId: number, accountId: number
 
 // ───────────── قاعدة الحساب الأب: يتحوّل «تجميعي» عند أول ابن، ويُرفض إن كان عليه حركة ─────────────
 // Parent rule: the first child turns a clean leaf parent into a group account; a parent with movements/links refuses children.
-export type AccountUsage = { lines: number; parties: number; treasuries: number; accountMap: number; assets: number; warehouses: number; posExpenses: number; children: number };
-export const EMPTY_USAGE: AccountUsage = { lines: 0, parties: 0, treasuries: 0, accountMap: 0, assets: 0, warehouses: 0, posExpenses: 0, children: 0 };
+export type AccountUsage = { lines: number; parties: number; treasuries: number; accountMap: number; assets: number; warehouses: number; posExpenses: number; children: number; openingLines?: number };
+export const EMPTY_USAGE: AccountUsage = { lines: 0, parties: 0, treasuries: 0, accountMap: 0, assets: 0, warehouses: 0, posExpenses: 0, children: 0, openingLines: 0 };
 /** مجموع الحركات والروابط (بدون الأبناء). */
 export const usageTotal = (u: AccountUsage): number => u.lines + u.parties + u.treasuries + u.accountMap + u.assets + u.warehouses + u.posExpenses;
 
@@ -120,7 +120,9 @@ export function usageSummary(u: AccountUsage, ar: boolean): string {
     [u.lines, "journal lines", "سطر قيد"], [u.parties, "customers/suppliers", "عميل/مورد"], [u.treasuries, "cash/bank", "خزنة/بنك"],
     [u.accountMap, "account mappings", "ربط حسابات"], [u.assets, "fixed assets", "أصل ثابت"], [u.warehouses, "warehouses", "مخزن"], [u.posExpenses, "POS expenses", "مصروف نقطة بيع"],
   ];
-  return p.filter(([n]) => n > 0).map(([n, e, a]) => `${n} ${ar ? a : e}`).join(ar ? "، " : ", ");
+  const base = p.filter(([n]) => n > 0).map(([n, e, a]) => `${n} ${ar ? a : e}`).join(ar ? "، " : ", ");
+  const op = u.openingLines ?? 0;
+  return op > 0 ? `${base} ${ar ? `(منها ${op} افتتاحي)` : `(${op} opening)`}` : base;
 }
 
 /** رسالة الرفض الجاهزة للعرض. */
@@ -128,6 +130,6 @@ export function blockedMessage(reason: "inactive" | "inUse", u: AccountUsage, ar
   if (reason === "inactive") return ar ? "الحساب الأب غير نشط — اختر حسابًا نشطًا." : "The parent account is inactive — pick an active one.";
   const s = usageSummary(u, ar);
   return ar
-    ? `هذا الحساب عليه حركة/ربط (${s}) فلا يقبل حسابات فرعية. اختر حسابًا تجميعيًا آخر، أو أنشئ حسابًا تجميعيًا جديدًا ثم أضف تحته.`
-    : `This account has activity/links (${s}), so it cannot have sub-accounts. Pick another group account, or create a new group account and add under it.`;
+    ? `هذا الحساب عليه حركة/ربط (${s}) فلا يقبل حسابات فرعية. اختر حسابًا تجميعيًا آخر، أو أنشئ حسابًا تجميعيًا جديدًا ثم أضف تحته.${(u.openingLines ?? 0) > 0 ? " وإن كانت الحركة رصيدًا افتتاحيًا فيمكن نقله إلى حساب فرعي من «الأرصدة الافتتاحية»." : ""}`
+    : `This account has activity/links (${s}), so it cannot have sub-accounts. Pick another group account, or create a new group account and add under it.${(u.openingLines ?? 0) > 0 ? " If it is an opening balance, move it to a sub-account from “Opening balances”." : ""}`;
 }

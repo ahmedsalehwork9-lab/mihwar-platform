@@ -51,7 +51,10 @@ export async function fetchAccountUsage(orgId: number, accountId: number): Promi
     cnt(supabase.from("gl_pos_shift_expenses").select("id", H).eq("organization_id", orgId).eq("expense_account_id", accountId)),
     cnt(supabase.from("gl_accounts").select("id", H).eq("organization_id", orgId).eq("parent_id", accountId)),
   ]);
-  return { lines, parties, treasuries, accountMap, assets, warehouses, posExpenses, children };
+  // منها كم سطر في قيود افتتاحية (للرسالة فقط) — أي فشل هنا لا يعطّل الفحص
+  let openingLines = 0;
+  try { openingLines = await cnt(supabase.from("gl_journal_lines").select("id, gl_journal_entries!inner(entry_type)", H).eq("account_id", accountId).eq("gl_journal_entries.entry_type", "opening")); } catch { openingLines = 0; }
+  return { lines, parties, treasuries, accountMap, assets, warehouses, posExpenses, children, openingLines };
 }
 
 /** يقرّر هل يقبل الحساب أبناء (يقرأ الاستخدام الحالي من القاعدة). */

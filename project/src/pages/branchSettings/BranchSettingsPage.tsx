@@ -6,6 +6,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { Building2, Check, ChevronLeft, ChevronRight, Copy, Eye, FileText, Globe, Home, Layers, Package, Printer, RotateCcw, Save, Search, Settings, Store, Users, Warehouse, Wallet, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { canManageLocalization, defaultTab, visibleTabs } from "./companyAccess";
 import { useLang } from "../../context/LanguageContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
 import * as DB from "../lib/accountingDb";
@@ -50,7 +51,7 @@ export default function BranchSettingsPage() {
   const [shops, setShops] = useState<Shop[]>([]); const [whs, setWhs] = useState<Wh[]>([]); const [items, setItems] = useState<Record<number, number>>({});
   const [map, setMap] = useState<MapRow[]>([]); const [accounts, setAccounts] = useState<GLAccount[]>([]);
   const [loading, setLoading] = useState(true); const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [selId, setSelId] = useState<number | null>(null); const [tab, setTab] = useState<TabId>("company"); const [q, setQ] = useState("");
+  const [selId, setSelId] = useState<number | null>(null); const [tab, setTab] = useState<TabId>(defaultTab(isAdmin)); const [q, setQ] = useState("");
   const [form, setForm] = useState<BasicForm | null>(null); const [showErrs, setShowErrs] = useState(false); const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [whDraft, setWhDraft] = useState<Record<number, Wh>>({}); const [whMsg, setWhMsg] = useState<Record<number, { ok: boolean; text: string }>>({});
@@ -89,7 +90,7 @@ export default function BranchSettingsPage() {
   const pvHTML = useMemo(() => (pv && sh ? buildDocHTML({ ...sampleDoc(pv.kind, (pv.lang === "ui" ? l2 : pv.lang === "en" ? "en" : "ar") === "ar", cur), branchId: sh.id }, previewOrg, l2, { ...pp, docLang: pv.lang }) : ""), [pv, sh, previewOrg, pp, l2, cur]);
   const guard = (): boolean => !dirty.length || window.confirm(t("You have unsaved changes. Discard them?", "لديك تغييرات غير محفوظة. تجاهلها؟"));
   const pickShop = (id: number) => { if (id !== selId && guard()) { setSelId(id); setTab((c) => (c === "company" ? c : "basic")); } };
-  const pickTab = (id: TabId) => { if (id !== tab && (id === "basic" || id === "ops" || id === "company" || guard() || tab === "basic" || tab === "ops" || tab === "company")) setTab(id); };
+  const pickTab = (id: TabId) => { if (id === "company" && !canManageLocalization(isAdmin)) return; if (id !== tab && (id === "basic" || id === "ops" || id === "company" || guard() || tab === "basic" || tab === "ops" || tab === "company")) setTab(id); };
   const reload = async () => { if (org) await load(org); };
 
   const setF = (k: keyof BasicForm, v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
@@ -193,7 +194,7 @@ export default function BranchSettingsPage() {
                 <button type="button" onClick={() => void toggleActive()} disabled={busy} className={BTN} data-testid="bs-active-toggle">{sh.is_active ? t("Deactivate", "إيقاف الفرع") : t("Activate", "تفعيل الفرع")}</button></div>
             </div>
             <div className={`${CARD} p-2 flex flex-wrap gap-1`} role="tablist">
-              {TABS.map((x) => <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} onClick={() => pickTab(x.id)} data-testid={`bs-tab-${x.id}`} className={`px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border-b-2 ${tab === x.id ? "bg-blue-600/20 text-blue-200 border-blue-500" : "text-slate-400 border-transparent hover:text-white"}`}>{x.icon}{x[l2]}</button>)}
+              {visibleTabs(TABS, isAdmin).map((x) => <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} onClick={() => pickTab(x.id)} data-testid={`bs-tab-${x.id}`} className={`px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border-b-2 ${tab === x.id ? "bg-blue-600/20 text-blue-200 border-blue-500" : "text-slate-400 border-transparent hover:text-white"}`}>{x.icon}{x[l2]}</button>)}
             </div>
             {msg && <div className={`rounded-xl border text-sm p-3 flex justify-between gap-2 ${msg.ok ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200" : "border-red-500/40 bg-red-500/10 text-red-200"}`} data-testid="bs-msg"><span>{msg.text}</span><button type="button" onClick={() => setMsg(null)} aria-label={t("Close", "إغلاق")}><X size={14} /></button></div>}
 
@@ -242,9 +243,9 @@ export default function BranchSettingsPage() {
                   <div><label className={LBL}>{t("Market visibility", "ظهور المتجر في السوق")}</label><div className="px-3 py-2 rounded-lg bg-slate-800/60 border border-slate-700 text-sm" data-testid="ops-visibility">{sh.visibility_mode || "—"}</div><div className="text-[11px] text-slate-500 mt-1">{t("Read-only here (platform setting).", "للعرض فقط هنا (إعداد على مستوى المنصة).")}</div></div></div>{saveBar}</div>
               <div className={`${CARD} p-4`}><h3 className="font-bold mb-2">{t("Company settings (read-only)", "إعدادات الشركة (للعرض)")}</h3>
                 {orgRow(t("Country", "الدولة"), cfg?.country)}{orgRow(t("Currency", "العملة"), cfg?.currency)}{orgRow(t("VAT rate %", "نسبة الضريبة %"), cfg?.default_tax_rate)}{orgRow(t("Time zone", "المنطقة الزمنية"), cfg?.timezone)}
-                <p className="text-[11px] text-slate-500 mt-2">{t("Change these from Company Settings.", "تُعدَّل من إعدادات الشركة.")}</p></div></div>}
+                <p className="text-[11px] text-slate-500 mt-2">{canManageLocalization(isAdmin) ? t("Change these from Company Settings.", "تُعدَّل من إعدادات الشركة.") : t("Country, currency and tax are set by the platform administrator.", "الدولة والعملة والضريبة يحدّدها مالك المنصة.")}</p></div></div>}
 
-            {tab === "company" && <div data-testid="bs-panel-company"><Suspense fallback={<div className="text-slate-500 text-sm p-4">{t("Loading…", "جارٍ التحميل…")}</div>}><CompanySettings /></Suspense></div>}
+            {tab === "company" && canManageLocalization(isAdmin) && <div data-testid="bs-panel-company"><Suspense fallback={<div className="text-slate-500 text-sm p-4">{t("Loading…", "جارٍ التحميل…")}</div>}><CompanySettings /></Suspense></div>}
 
             {tab === "print" && <div className="space-y-3" data-testid="bs-panel-print">
               <div className={`${CARD} p-4 space-y-4`}><h3 className="font-bold">{t("Document printing for this branch", "طباعة مستندات هذا الفرع")}</h3>

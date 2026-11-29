@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import { Globe, Save, Building2, CheckCircle2, Info } from "lucide-react";
 import { useLang } from "../context/LanguageContext";
 import { useOrgConfig } from "../context/OrgConfigContext";
+import { useAuth } from "../context/AuthContext";
+import { canManageLocalization } from "./branchSettings/companyAccess";
 import { OrgConfig, COUNTRY_PRESETS, saveOrgConfig } from "./lib/orgConfig";
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -14,6 +16,7 @@ const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 export default function CompanySettingsPage() {
   const { t, isRTL, lang } = useLang();
   const { cfg, reload } = useOrgConfig();
+  const { isAdmin } = useAuth();
   const [form, setForm] = useState<OrgConfig>(cfg);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ t: "ok" | "err"; x: string } | null>(null);
@@ -28,6 +31,7 @@ export default function CompanySettingsPage() {
   };
 
   const save = async () => {
+    if (!canManageLocalization(isAdmin)) { setMsg({ t: "err", x: t("Only the platform administrator can change these settings.", "تغيير هذه الإعدادات لمالك المنصة فقط.") }); return; }
     if (!form.orgId) { setMsg({ t: "err", x: t("Current branch is not linked to a company.", "الفرع الحالي غير مرتبط بشركة.") }); return; }
     setBusy(true); setMsg(null);
     const r = await saveOrgConfig(form.orgId, form);
@@ -39,6 +43,8 @@ export default function CompanySettingsPage() {
   const inp = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500";
   const lbl = "text-[11px] text-slate-500 font-bold block mb-1";
   const Field = ({ label, children }: any) => <div><label className={lbl}>{label}</label>{children}</div>;
+
+  if (!canManageLocalization(isAdmin)) return null; // لا تظهر لغير مالك المنصة
 
   return (
     <div className="p-4 lg:p-6 min-h-screen" dir={isRTL ? "rtl" : "ltr"}>

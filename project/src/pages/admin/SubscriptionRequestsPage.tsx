@@ -1,6 +1,7 @@
 // طلبات الاشتراك الواردة من صفحة الهبوط (للأدمن فقط): قائمة، بحث، فلترة، تغيير حالة، ملاحظة إدارية.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Inbox, Loader2, RefreshCw, Search, Phone, Mail } from "lucide-react";
+import { Inbox, Loader2, RefreshCw, Search, Phone, Mail, MessageCircle } from "lucide-react";
+import { whatsappLink } from "../lib/whatsappLink";
 import { useLang } from "../../context/LanguageContext";
 import { fetchRequests, updateRequest, STATUSES, SubRequest, SubStatus } from "../../components/landing/subscriptionApi";
 import { ACTIVITIES, PLANS } from "../../components/landing/subscriptionLogic";
@@ -101,7 +102,10 @@ export default function SubscriptionRequestsPage() {
                   <span className={`rounded-full border px-3 py-1 text-xs font-bold ${ST[r.status].cls}`}>{t(ST[r.status].en, ST[r.status].ar)}</span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-300">
-                  <a href={`tel:${r.phone}`} dir="ltr" className="inline-flex items-center gap-1.5 hover:text-blue-300"><Phone size={14} />{r.phone}</a>
+                  {(() => { const wa = whatsappLink(r.phone, r.country ? findCountry(r.country)?.dial : null);
+                    return wa
+                      ? <a href={wa} target="_blank" rel="noopener noreferrer" dir="ltr" title={t("Open in WhatsApp", "فتح في واتساب")} aria-label={t("Open in WhatsApp", "فتح في واتساب") + " " + r.phone} data-testid="sr-wa" className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200"><MessageCircle size={14} />{r.phone}</a>
+                      : <a href={`tel:${r.phone}`} dir="ltr" className="inline-flex items-center gap-1.5 hover:text-blue-300"><Phone size={14} />{r.phone}</a>; })()}
                   <a href={`mailto:${r.email}`} dir="ltr" className="inline-flex items-center gap-1.5 hover:text-blue-300"><Mail size={14} />{r.email}</a>
                   <span>{planLabel(r.plan)}</span><span className="text-slate-500">{fmt(r.created_at)}</span>
                 </div>

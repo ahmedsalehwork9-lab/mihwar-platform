@@ -11,7 +11,7 @@ import { Modal, Field, DATE_INPUT, BTN_SOFT, BTN_BLUE, fmt, jv, monthStartLocal,
 import type { Tr } from "./i18n";
 import type { Ctx } from "./types";
 import { treasuryOptions } from "./options";
-import { fetchNets, fetchMovements, fetchEntryLines, treasuryMovementNet, downloadCsv, type Treasury } from "./treasuryDb";
+import { fetchNets, fetchMovements, fetchEntryLines, treasuryMovementNet, lineBelongsTo, downloadCsv, type Treasury } from "./treasuryDb";
 import { openPrint, statementHtml, type StatementRow } from "./print";
 import DatePicker from '../../../components/ui/DatePicker';
 
@@ -37,13 +37,13 @@ export default function StatementDialog({ ctx, T, treasuries, initialId, initial
       fetchMovements(ctx.org.id, [tr.account_id], from, to, "posted"),
     ]);
     if (pre.error || mv.error) { setErr(pre.error || mv.error || ""); setLoading(false); return; }
-    const mine = mv.rows.filter((l) => tr.branch_id == null || l.branch_id === tr.branch_id);
+    const mine = mv.rows.filter((l) => lineBelongsTo(tr, l.branch_id, treasuries));
     mine.sort((a, b) => a.entry.date.localeCompare(b.entry.date) || a.entry.entry_no - b.entry.entry_no || a.id - b.id);
     const el = await fetchEntryLines(mine.map((l) => l.entry_id));
     const counterOf = (entryId: number) => el.rows
       .filter((x) => x.entry_id === entryId && x.account_id !== tr.account_id)
       .map((x) => ctx.accById.get(x.account_id)?.name || "").filter(Boolean).join("، ");
-    const opening = (Number(tr.opening_balance) || 0) + treasuryMovementNet(tr, pre.nets);
+    const opening = (Number(tr.opening_balance) || 0) + treasuryMovementNet(tr, pre.nets, treasuries);
     let run = opening, tin = 0, tout = 0;
     const rows: StatementRow[] = mine.map((l) => {
       run += l.debit - l.credit; tin += l.debit; tout += l.credit;
@@ -51,7 +51,7 @@ export default function StatementDialog({ ctx, T, treasuries, initialId, initial
     });
     setData({ opening, rows, totalIn: tin, totalOut: tout, closing: run });
     setLoading(false);
-  }, [tr, from, to, ctx.org.id, ctx.accById]);
+  }, [tr, from, to, ctx.org.id, ctx.accById, treasuries]);
 
   useEffect(() => { run(); }, [run]);
 

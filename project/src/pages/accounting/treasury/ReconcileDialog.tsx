@@ -12,7 +12,7 @@ import { Modal, Field, INPUT, DATE_INPUT, BTN_SOFT, fmt, jv, monthStartLocal, to
 import type { Tr } from "./i18n";
 import type { Ctx } from "./types";
 import { treasuryOptions } from "./options";
-import { fetchNets, fetchMovements, treasuryBalance, type Treasury } from "./treasuryDb";
+import { fetchNets, fetchMovements, treasuryBalance, lineBelongsTo, type Treasury } from "./treasuryDb";
 import { normalize } from "./searchUtils";
 import DatePicker from '../../../components/ui/DatePicker';
 
@@ -116,11 +116,11 @@ export default function ReconcileDialog({ ctx, T, treasuries, onClose }: { ctx: 
     setBusy(true);
     const [nets, mv] = await Promise.all([fetchNets(ctx.org.id, [tr.account_id], { lte: to }), fetchMovements(ctx.org.id, [tr.account_id], from, to, "posted")]);
     if (nets.error || mv.error) { setBusy(false); ctx.notify(T.loadError, "err"); return; }
-    const book = mv.rows.filter((l) => tr.branch_id == null || l.branch_id === tr.branch_id)
+    const book = mv.rows.filter((l) => lineBelongsTo(tr, l.branch_id, treasuries))
       .map((l) => ({ id: l.id, date: l.entry.date, amount: Math.round((l.debit - l.credit) * 100) / 100, label: `${jv(l.entry.entry_year, l.entry.entry_no)} ${l.entry.description || ""}` }));
     const inRange = bank.filter((b) => b.date >= from && b.date <= to);
     const m = matchLines(inRange, book, Math.max(0, parseInt(tol) || 0));
-    setRes({ book: treasuryBalance(tr, nets.nets), matched: m.matched.length, dateDiff: m.matched.filter((x) => !x.exactDate).length, bankOnly: m.bankOnly, bookOnly: m.bookOnly });
+    setRes({ book: treasuryBalance(tr, nets.nets, treasuries), matched: m.matched.length, dateDiff: m.matched.filter((x) => !x.exactDate).length, bankOnly: m.bankOnly, bookOnly: m.bookOnly });
     setBusy(false);
   };
 

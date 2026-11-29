@@ -64,15 +64,37 @@ export async function fetchNets(orgId: number, accountIds: number[], when: { lte
  * A branch cashbox sees only lines carrying its branch (several cashboxes may share GL account 1101);
  * an organisation-level treasury (branch_id = null) sees every line of its account.
  */
-export function treasuryMovementNet(t: Treasury, nets: Map<string, number>): number {
+export function treasuryMovementNet(t: Treasury, nets: Map<string, number>, all?: Treasury[]): number {
   if (!t.account_id) return 0;
-  if (t.branch_id != null) return nets.get(`${t.account_id}|${t.branch_id}`) || 0;
+  if (t.branch_id != null) {
+    let s = nets.get(`${t.account_id}|${t.branch_id}`) || 0;
+    // حركات بلا فرع (افتتاحي، قيود عامة…) تُنسب لهذه الخزنة إن كانت مالكتها (انظر ownsUnbranched)
+    if (all && ownsUnbranched(t, all)) s += nets.get(`${t.account_id}|`) || 0;
+    return s;
+  }
   let s = 0;
   nets.forEach((v, k) => { if (k.startsWith(`${t.account_id}|`)) s += v; });
   return s;
 }
 
-export const treasuryBalance = (t: Treasury, nets: Map<string, number>) => (Number(t.opening_balance) || 0) + treasuryMovementNet(t, nets);
+/**
+ * مالكة الحركات بلا فرع على الحساب: الخزنة على مستوى المنشأة إن وُجدت، وإلا أول خزنة على الحساب
+ * (نفس قاعدة ربط السطر بالخزنة في جدول الحركات). Owner of branch-less lines on an account.
+ */
+export function unbranchedOwner(all: Treasury[], accountId: number): Treasury | undefined {
+  const c = all.filter((x) => x.account_id === accountId);
+  return c.find((x) => x.branch_id == null) || c[0];
+}
+export const ownsUnbranched = (t: Treasury, all: Treasury[]) => !!t.account_id && unbranchedOwner(all, t.account_id)?.id === t.id;
+
+/** هل يخص سطر (بفرع معيّن) هذه الخزنة؟ Does a ledger line (with its branch) belong to this treasury? */
+export function lineBelongsTo(t: Treasury, lineBranch: number | null, all: Treasury[]): boolean {
+  if (t.branch_id == null) return true;
+  if (lineBranch === t.branch_id) return true;
+  return lineBranch == null && ownsUnbranched(t, all);
+}
+
+export const treasuryBalance = (t: Treasury, nets: Map<string, number>, all?: Treasury[]) => (Number(t.opening_balance) || 0) + treasuryMovementNet(t, nets, all);
 
 /** True when two active treasuries read overlapping ledger lines (same account, one of them org-wide or same branch). */
 export function overlappingTreasuries(ts: Treasury[]): string[] {

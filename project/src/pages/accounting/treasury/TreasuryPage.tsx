@@ -101,7 +101,7 @@ export default function TreasuryPage({ org, postable, accById, branches, parties
   const accIdSet = useMemo(() => new Set(treasuries.map((x) => x.account_id).filter(Boolean) as number[]), [treasuries]);
   const byAcc = useMemo(() => { const m = new Map<number, Treasury[]>(); treasuries.forEach((x) => { if (x.account_id) { const a = m.get(x.account_id) || []; a.push(x); m.set(x.account_id, a); } }); return m; }, [treasuries]);
   const treasuryForLine = useCallback((l: MoveLine) => { const c = byAcc.get(l.account_id) || []; return c.find((x) => x.branch_id != null && x.branch_id === l.branch_id) || c.find((x) => x.branch_id == null) || c[0]; }, [byAcc]);
-  const balances = useMemo(() => { const m = new Map<number, number>(); treasuries.forEach((x) => m.set(x.id, treasuryBalance(x, nets))); return m; }, [treasuries, nets]);
+  const balances = useMemo(() => { const m = new Map<number, number>(); treasuries.forEach((x) => m.set(x.id, treasuryBalance(x, nets, treasuries))); return m; }, [treasuries, nets]);
   const overlap = useMemo(() => overlappingTreasuries(treasuries), [treasuries]);
 
   const scope = useMemo(() => treasuries.filter((x) => (fa.branch === "" || x.branch_id === fa.branch) && (fa.account === "" || x.id === fa.account)), [treasuries, fa.branch, fa.account]);
@@ -148,7 +148,7 @@ export default function TreasuryPage({ org, postable, accById, branches, parties
         .map((x) => accById.get(x.account_id)?.name || "").filter(Boolean);
       let bal: number | null = null;
       if (tr && state !== "draft") {
-        const start = run.has(tr.id) ? run.get(tr.id)! : (Number(tr.opening_balance) || 0) + treasuryMovementNetFor(tr, openNets);
+        const start = run.has(tr.id) ? run.get(tr.id)! : (Number(tr.opening_balance) || 0) + treasuryMovementNetFor(tr, openNets, treasuries);
         const nb = start + l.debit - l.credit; run.set(tr.id, nb); bal = nb;
       }
       rows.push({
@@ -473,6 +473,6 @@ export default function TreasuryPage({ org, postable, accById, branches, parties
 }
 
 // صافي حركة خزنة قبل بداية الفترة (نفس قاعدة treasuryBalance بدون الرصيد الافتتاحي)
-function treasuryMovementNetFor(t: Treasury, nets: Map<string, number>): number {
-  return treasuryBalance({ ...t, opening_balance: 0 }, nets);
+function treasuryMovementNetFor(t: Treasury, nets: Map<string, number>, all: Treasury[]): number {
+  return treasuryBalance({ ...t, opening_balance: 0 }, nets, all);
 }

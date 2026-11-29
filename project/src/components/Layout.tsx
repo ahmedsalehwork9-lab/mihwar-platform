@@ -33,6 +33,7 @@ import {
   FolderOpen,
   Calculator,
   Inbox,
+  MonitorSmartphone,
 } from 'lucide-react';
 
 import { supabase } from '../pages/lib/supabase';
@@ -90,7 +91,8 @@ export type Page =
   | 'global-inventory'
   | 'global-orders'
   | 'organizations'
-  | 'subscription-requests';
+  | 'subscription-requests'
+  | 'owner-devices';
 
 // ══════════════════════════════════════════════════════════════════════
 // PAGE TITLES — عناوين الصفحات بالعربي والإنجليزي
@@ -135,6 +137,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'global-orders':   { en: 'Global Orders',    ar: 'الطلبات العامة'  },
   'organizations':   { en: 'Organizations',    ar: 'المجموعات'       },
   'subscription-requests': { en: 'Subscription Requests', ar: 'طلبات الاشتراك' },
+  'owner-devices': { en: 'Device Tracking', ar: 'تتبع الأجهزة' },
 };
 
 // ══════════════════════════════════════════════════════════════════════
@@ -193,6 +196,7 @@ const navSections: NavSection[] = [
       { id: 'global-orders',     icon: <ShoppingCart size={17} />, label: 'Global Orders',    labelAr: 'الطلبات العامة',  adminOnly: true },
       { id: 'organizations',     icon: <Building2 size={17} />,    label: 'Organizations',    labelAr: 'المجموعات',       adminOnly: true },
       { id: 'subscription-requests', icon: <Inbox size={17} />,    label: 'Subscription Requests', labelAr: 'طلبات الاشتراك', adminOnly: true },
+      { id: 'owner-devices',     icon: <MonitorSmartphone size={17} />, label: 'Device Tracking', labelAr: 'تتبع الأجهزة', adminOnly: true },
       { id: 'system-settings',   icon: <Settings size={17} />,     label: 'System Settings',  labelAr: 'إعدادات النظام',  adminOnly: true },
     ],
   },

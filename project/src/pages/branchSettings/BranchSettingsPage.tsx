@@ -4,7 +4,7 @@
 // بدون إضافة فرع/مستخدم وبدون حذف. ثنائي اللغة RTL/LTR. تفضيلات الطباعة محفوظة في هذا المتصفح.
 // =============================================================
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
-import { Building2, Check, ChevronLeft, ChevronRight, Copy, Eye, FileText, Globe, Home, Layers, Package, Printer, RotateCcw, Save, Search, Settings, Store, Users, Warehouse, Wallet, X } from "lucide-react";
+import { Building2, Check, ChevronLeft, ChevronRight, Copy, Eye, FileText, Globe, Home, Layers, MonitorSmartphone, Package, Printer, RotateCcw, Save, Search, Settings, Store, Users, Warehouse, Wallet, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { canManageLocalization, defaultTab, visibleTabs } from "./companyAccess";
 import { useLang } from "../../context/LanguageContext";
@@ -15,6 +15,7 @@ import { printHTML } from "../sales/salesInvoicePrint";
 import { fetchPrintOrg, type PrintOrg } from "../sales/salesInvoiceApi";
 import { DOC_KINDS, buildDocHTML, sampleDoc, type DocKind } from "../print/docTemplates";
 import BranchTreasuryCard from "./BranchTreasuryCard";
+import MyDevicesPanel from "./MyDevicesPanel";
 import { AUTO_ROLES, suggestRoleAccounts } from "../lib/accountRoles";
 import * as API from "./branchApi";
 import {
@@ -31,13 +32,14 @@ const INP = "w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 te
 const LBL = "block text-xs font-semibold text-slate-400 mb-1";
 const BTN = "inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold disabled:opacity-40";
 const BTN_BLUE = "inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold disabled:opacity-40";
-type TabId = "company" | "basic" | "warehouses" | "accounting" | "users" | "ops" | "print" | "public";
+type TabId = "company" | "basic" | "warehouses" | "accounting" | "users" | "ops" | "print" | "public" | "devices";
 const TABS: { id: TabId; en: string; ar: string; icon: JSX.Element }[] = [
   { id: "company", en: "Company", ar: "الشركة", icon: <Building2 size={15} /> },
   { id: "basic", en: "Basic data", ar: "البيانات الأساسية", icon: <Home size={15} /> }, { id: "warehouses", en: "Warehouses", ar: "المخازن", icon: <Warehouse size={15} /> },
   { id: "accounting", en: "Accounting link", ar: "الربط المحاسبي", icon: <Layers size={15} /> }, { id: "users", en: "Users", ar: "المستخدمون", icon: <Users size={15} /> },
   { id: "ops", en: "Operations", ar: "إعدادات التشغيل", icon: <Settings size={15} /> }, { id: "print", en: "Forms & printing", ar: "النماذج والطباعة", icon: <Printer size={15} /> },
   { id: "public", en: "Public shop (QR)", ar: "المتجر العام", icon: <Store size={15} /> },
+  { id: "devices", en: "My devices", ar: "أجهزتي", icon: <MonitorSmartphone size={15} /> },
 ];
 const FIELD_ERR = { name: ["Name is required", "الاسم مطلوب"], phone: ["Invalid phone number", "رقم هاتف غير صالح"], email: ["Invalid email", "بريد إلكتروني غير صالح"], url: ["Invalid link (must start with http/https)", "رابط غير صالح (يبدأ بـ http/https)"], margin: ["Margin must be 0–1000", "الهامش بين 0 و1000"], cr: ["Commercial registration: digits only (6–15)", "السجل التجاري: أرقام فقط (6–15)"] } as const;
 const WH_ERR: Record<WhErr, [string, string]> = { name: ["Name is required", "الاسم مطلوب"], default_inactive: ["The default warehouse must stay active", "المخزن الافتراضي يجب أن يبقى نشطًا"], last_active: ["At least one warehouse must stay active", "يجب أن يبقى مخزن واحد نشط على الأقل"], dup_code: ["Code already used by another warehouse", "الكود مستخدم في مخزن آخر"] };
@@ -274,6 +276,7 @@ export default function BranchSettingsPage() {
                 <p className="text-[11px] text-slate-500 mt-3">{t("Sales/purchase invoices, quotations and treasury vouchers already print with these templates; other templates are ready for their pages.", "فواتير المبيعات والمشتريات وعروض الأسعار وسندات الخزينة تُطبع بهذه القوالب الآن، وباقي القوالب جاهزة لربطها بصفحاتها.")}</p></div>
             </div>}
 
+            {tab === "devices" && <MyDevicesPanel />}
             {tab === "public" && <div data-testid="bs-panel-public">{sh.id === activeShop ? <Suspense fallback={<div className="text-slate-500 text-sm p-4">{t("Loading…", "جارٍ التحميل…")}</div>}><PublicShopSettings /></Suspense> :
               <div className={`${CARD} p-6 text-sm text-slate-400`} data-testid="public-other">{t("Public shop settings apply to your current branch. Switch to this branch from the top bar first.", "إعدادات المتجر العام تخص فرعك الحالي. بدّل إلى هذا الفرع من الشريط العلوي أولًا.")}</div>}</div>}
           </>)}

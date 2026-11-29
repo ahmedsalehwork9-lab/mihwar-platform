@@ -10,6 +10,7 @@ import { OrgConfigProvider } from './context/OrgConfigContext';
 import { NotificationProvider } from './context/NotificationContext';
 
 import LoginPage from './pages/LoginPage';
+import { peekDeviceNotice } from './pages/lib/deviceModel';
 import { useLang, tNow } from './context/LanguageContext';
 import LandingPage from './pages/LandingPage';
 
@@ -58,6 +59,7 @@ const GlobalInventoryPage = lazy(() => import('./pages/GlobalInventoryPage'));
 const GlobalOrdersPage = lazy(() => import('./pages/GlobalOrdersPage'));
 const OrganizationsPage = lazy(() => import('./pages/OrganizationsPage'));
 const SubscriptionRequestsPage = lazy(() => import('./pages/admin/SubscriptionRequestsPage'));
+const OwnerDevicesPage = lazy(() => import('./pages/admin/OwnerDevicesPage'));
 
 // ── Shared loading fallback ─────────────────────────────────────────────────
 function PageLoader() {
@@ -97,10 +99,17 @@ function ComingSoon({ title }: { title: string }) {
 function AppContent() {
   const { session, loading, isAdmin } = useAuth();
 
-  const [page, setPage] = useState<Page>('dashboard');
+  const OWNER_DEVICES_PATH = '/owner/devices';
+  const [page, setPage] = useState<Page>(() => (window.location.pathname === OWNER_DEVICES_PATH ? 'owner-devices' : 'dashboard'));
+  // الرابط /owner/devices يطابق الصفحة (المتصفح يبقى SPA بلا تغيير لبقية الصفحات)
+  useEffect(() => {
+    const here = window.location.pathname;
+    if (page === 'owner-devices' && here !== OWNER_DEVICES_PATH) window.history.replaceState(null, '', OWNER_DEVICES_PATH);
+    else if (page !== 'owner-devices' && here === OWNER_DEVICES_PATH) window.history.replaceState(null, '', '/');
+  }, [page]);
   const [accSection, setAccSection] = useState<string>('dashboard'); // القسم النشط داخل الحسابات (يتحكم به الشريط الجانبي)
   useEffect(() => { pushRecent(page); }, [page]); // آخر الصفحات للرئيسية
-  const [showLanding, setShowLanding] = useState(true);
+  const [showLanding, setShowLanding] = useState(() => !peekDeviceNotice() && window.location.pathname !== OWNER_DEVICES_PATH);
 
   if (loading) {
     return (
@@ -198,6 +207,9 @@ function AppContent() {
 
           {page === 'subscription-requests' &&
             (isAdmin ? <SubscriptionRequestsPage /> : <AccessDenied />)}
+
+          {page === 'owner-devices' &&
+            (isAdmin ? <OwnerDevicesPage /> : <AccessDenied />)}
 
         </Suspense>
       </Layout>

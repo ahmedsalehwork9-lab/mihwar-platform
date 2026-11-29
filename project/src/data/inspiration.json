@@ -1,0 +1,392 @@
+[
+  {
+    "id": "dhikr-01",
+    "type": "dhikr",
+    "text_ar": "سبحان الله وبحمده، سبحان الله العظيم",
+    "text_en": "Glory be to Allah and praise Him; glory be to Allah the Magnificent.",
+    "source": "صحيح البخاري 6406، صحيح مسلم 2694"
+  },
+  {
+    "id": "dhikr-02",
+    "type": "dhikr",
+    "text_ar": "لا حول ولا قوة إلا بالله",
+    "text_en": "There is no power and no strength except with Allah.",
+    "source": "صحيح البخاري 6384، صحيح مسلم 2704"
+  },
+  {
+    "id": "dhikr-03",
+    "type": "dhikr",
+    "text_ar": "لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير",
+    "text_en": "None has the right to be worshipped but Allah alone, with no partner; His is the dominion and His is the praise, and He is over all things capable.",
+    "source": "صحيح البخاري 3293، صحيح مسلم 2691"
+  },
+  {
+    "id": "dhikr-04",
+    "type": "dhikr",
+    "text_ar": "أستغفر الله وأتوب إليه",
+    "text_en": "I seek Allah's forgiveness and turn to Him in repentance.",
+    "source": "صحيح البخاري 6307"
+  },
+  {
+    "id": "dhikr-05",
+    "type": "dhikr",
+    "text_ar": "اللهم صل وسلم على نبينا محمد",
+    "text_en": "O Allah, send prayers and peace upon our Prophet Muhammad.",
+    "source": "الأحزاب 56 (الأمر بالصلاة على النبي ﷺ؛ الصيغة متداولة)"
+  },
+  {
+    "id": "dhikr-06",
+    "type": "dhikr",
+    "text_ar": "الحمد لله حمدا كثيرا طيبا مباركا فيه",
+    "text_en": "Praise be to Allah, abundant, good and blessed praise.",
+    "source": "صحيح البخاري 799"
+  },
+  {
+    "id": "dhikr-07",
+    "type": "dhikr",
+    "text_ar": "سبحان الله، والحمد لله، ولا إله إلا الله، والله أكبر",
+    "text_en": "Glory be to Allah, praise be to Allah, none has the right to be worshipped but Allah, and Allah is the Greatest.",
+    "source": "صحيح مسلم 2137"
+  },
+  {
+    "id": "dhikr-08",
+    "type": "dhikr",
+    "text_ar": "حسبنا الله ونعم الوكيل",
+    "text_en": "Allah is sufficient for us, and He is the best Disposer of affairs.",
+    "source": "آل عمران 173، صحيح البخاري 4563"
+  },
+  {
+    "id": "dhikr-09",
+    "type": "dhikr",
+    "text_ar": "حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم",
+    "text_en": "Allah is sufficient for me; none has the right to be worshipped but Him. In Him I place my trust, and He is Lord of the Mighty Throne.",
+    "source": "التوبة 129"
+  },
+  {
+    "id": "dhikr-10",
+    "type": "dhikr",
+    "text_ar": "رب اشرح لي صدري ويسر لي أمري",
+    "text_en": "My Lord, expand for me my chest and ease for me my task.",
+    "source": "طه 25-26"
+  },
+  {
+    "id": "dhikr-11",
+    "type": "dhikr",
+    "text_ar": "ربنا آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار",
+    "text_en": "Our Lord, give us good in this world and good in the Hereafter, and protect us from the punishment of the Fire.",
+    "source": "البقرة 201، صحيح البخاري 4522"
+  },
+  {
+    "id": "dhikr-12",
+    "type": "dhikr",
+    "text_ar": "رب زدني علما",
+    "text_en": "My Lord, increase me in knowledge.",
+    "source": "طه 114"
+  },
+  {
+    "id": "dhikr-13",
+    "type": "dhikr",
+    "text_ar": "اللهم إني أسألك علما نافعا ورزقا طيبا وعملا متقبلا",
+    "text_en": "O Allah, I ask You for beneficial knowledge, good provision and accepted deeds.",
+    "source": "سنن ابن ماجه 925"
+  },
+  {
+    "id": "dhikr-14",
+    "type": "dhikr",
+    "text_ar": "بسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم",
+    "text_en": "In the name of Allah, with whose name nothing on earth or in heaven can cause harm, and He is the All-Hearing, All-Knowing.",
+    "source": "سنن أبي داود 5088، سنن الترمذي 3388"
+  },
+  {
+    "id": "dhikr-15",
+    "type": "dhikr",
+    "text_ar": "اللهم بك أصبحنا وبك أمسينا وبك نحيا وبك نموت وإليك النشور",
+    "text_en": "O Allah, by You we enter the morning and by You we enter the evening; by You we live and die, and to You is the resurrection.",
+    "source": "سنن الترمذي 3391، سنن أبي داود 5068"
+  },
+  {
+    "id": "dhikr-16",
+    "type": "dhikr",
+    "text_ar": "اللهم إني أعوذ بك من الهم والحزن، وأعوذ بك من العجز والكسل، وأعوذ بك من الجبن والبخل، وأعوذ بك من غلبة الدين وقهر الرجال",
+    "text_en": "O Allah, I seek refuge in You from worry and grief, from incapacity and laziness, from cowardice and miserliness, and from being overwhelmed by debt and overpowered by men.",
+    "source": "صحيح البخاري 6369"
+  },
+  {
+    "id": "dhikr-17",
+    "type": "dhikr",
+    "text_ar": "اللهم اكفني بحلالك عن حرامك وأغنني بفضلك عمن سواك",
+    "text_en": "O Allah, suffice me with what You made lawful over what You made unlawful, and make me independent of all others by Your favor.",
+    "source": "سنن الترمذي 3563"
+  },
+  {
+    "id": "dhikr-18",
+    "type": "dhikr",
+    "text_ar": "اللهم إني أسألك الهدى والتقى والعفاف والغنى",
+    "text_en": "O Allah, I ask You for guidance, piety, chastity and self-sufficiency.",
+    "source": "صحيح مسلم 2721"
+  },
+  {
+    "id": "dhikr-19",
+    "type": "dhikr",
+    "text_ar": "رضيت بالله ربا وبالإسلام دينا وبمحمد نبيا",
+    "text_en": "I am pleased with Allah as Lord, Islam as religion, and Muhammad as Prophet.",
+    "source": "سنن أبي داود 1529، صحيح مسلم 1884"
+  },
+  {
+    "id": "dhikr-20",
+    "type": "dhikr",
+    "text_ar": "يا مقلب القلوب ثبت قلبي على دينك",
+    "text_en": "O Turner of hearts, keep my heart firm upon Your religion.",
+    "source": "سنن الترمذي 2140"
+  },
+  {
+    "id": "dhikr-21",
+    "type": "dhikr",
+    "text_ar": "اللهم أعني على ذكرك وشكرك وحسن عبادتك",
+    "text_en": "O Allah, help me to remember You, to thank You, and to worship You well.",
+    "source": "سنن أبي داود 1522، سنن النسائي 1303"
+  },
+  {
+    "id": "dhikr-22",
+    "type": "dhikr",
+    "text_ar": "ربنا لا تؤاخذنا إن نسينا أو أخطأنا",
+    "text_en": "Our Lord, do not impose blame upon us if we have forgotten or erred.",
+    "source": "البقرة 286"
+  },
+  {
+    "id": "dhikr-23",
+    "type": "dhikr",
+    "text_ar": "ربنا تقبل منا إنك أنت السميع العليم",
+    "text_en": "Our Lord, accept this from us; indeed You are the All-Hearing, the All-Knowing.",
+    "source": "البقرة 127"
+  },
+  {
+    "id": "dhikr-24",
+    "type": "dhikr",
+    "text_ar": "ربنا اغفر لي ولوالدي وللمؤمنين يوم يقوم الحساب",
+    "text_en": "Our Lord, forgive me and my parents and the believers on the Day the account is established.",
+    "source": "إبراهيم 41"
+  },
+  {
+    "id": "dhikr-25",
+    "type": "dhikr",
+    "text_ar": "لا إله إلا أنت سبحانك إني كنت من الظالمين",
+    "text_en": "There is no deity except You; exalted are You. Indeed, I have been of the wrongdoers.",
+    "source": "الأنبياء 87، سنن الترمذي 3505"
+  },
+  {
+    "id": "dhikr-26",
+    "type": "dhikr",
+    "text_ar": "اللهم لا سهل إلا ما جعلته سهلا، وأنت تجعل الحزن إذا شئت سهلا",
+    "text_en": "O Allah, nothing is easy except what You make easy, and You make the difficult easy if You wish.",
+    "source": "صحيح ابن حبان 974"
+  },
+  {
+    "id": "dhikr-27",
+    "type": "dhikr",
+    "text_ar": "بسم الله توكلت على الله، ولا حول ولا قوة إلا بالله",
+    "text_en": "In the name of Allah, I place my trust in Allah; there is no power and no strength except with Allah.",
+    "source": "سنن أبي داود 5095، سنن الترمذي 3426"
+  },
+  {
+    "id": "dhikr-28",
+    "type": "dhikr",
+    "text_ar": "الله أكبر كبيرا، والحمد لله كثيرا، وسبحان الله بكرة وأصيلا",
+    "text_en": "Allah is the Greatest in greatness, abundant praise be to Allah, and glory be to Allah morning and evening.",
+    "source": "صحيح مسلم 601"
+  },
+  {
+    "id": "dhikr-29",
+    "type": "dhikr",
+    "text_ar": "إنا لله وإنا إليه راجعون",
+    "text_en": "Indeed we belong to Allah, and indeed to Him we will return.",
+    "source": "البقرة 156، صحيح مسلم 918"
+  },
+  {
+    "id": "dhikr-30",
+    "type": "dhikr",
+    "text_ar": "اللهم رحمتك أرجو فلا تكلني إلى نفسي طرفة عين، وأصلح لي شأني كله، لا إله إلا أنت",
+    "text_en": "O Allah, Your mercy I hope for; do not leave me to myself even for the blink of an eye, set right all my affairs; there is no deity but You.",
+    "source": "سنن أبي داود 5090"
+  },
+  {
+    "id": "motivation-01",
+    "type": "motivation",
+    "text_ar": "الدقة اليوم توفر عليك ساعات من التدقيق غدا.",
+    "text_en": "Accuracy today saves you hours of auditing tomorrow."
+  },
+  {
+    "id": "motivation-02",
+    "type": "motivation",
+    "text_ar": "ميزان متوازن يبدأ بقيد صحيح واحد.",
+    "text_en": "A balanced trial balance starts with one correct entry."
+  },
+  {
+    "id": "motivation-03",
+    "type": "motivation",
+    "text_ar": "الأرقام لا تكذب، لكنها تحتاج من يقرؤها بأمانة.",
+    "text_en": "Numbers don't lie, but they need someone who reads them honestly."
+  },
+  {
+    "id": "motivation-04",
+    "type": "motivation",
+    "text_ar": "كل قيد تراجعه بعناية يحمي منشأتك من خطأ كبير.",
+    "text_en": "Every entry you review carefully protects your business from a big mistake."
+  },
+  {
+    "id": "motivation-05",
+    "type": "motivation",
+    "text_ar": "التنظيم نصف الإنجاز، والنصف الآخر هو الاستمرار.",
+    "text_en": "Organization is half the work; consistency is the other half."
+  },
+  {
+    "id": "motivation-06",
+    "type": "motivation",
+    "text_ar": "خطوة صغيرة كل يوم أفضل من حماس ليومين.",
+    "text_en": "A small step every day beats two days of enthusiasm."
+  },
+  {
+    "id": "motivation-07",
+    "type": "motivation",
+    "text_ar": "الوضوح في الحسابات يصنع الثقة في القرارات.",
+    "text_en": "Clear accounts build confidence in decisions."
+  },
+  {
+    "id": "motivation-08",
+    "type": "motivation",
+    "text_ar": "لا تؤجل مطابقة اليوم إلى نهاية الشهر.",
+    "text_en": "Don't postpone today's reconciliation to month-end."
+  },
+  {
+    "id": "motivation-09",
+    "type": "motivation",
+    "text_ar": "المحاسب الجيد يرى القصة وراء الأرقام.",
+    "text_en": "A good accountant sees the story behind the numbers."
+  },
+  {
+    "id": "motivation-10",
+    "type": "motivation",
+    "text_ar": "الأمانة في الأرقام رأس مال لا يظهر في الميزانية لكنه يحدد قيمتها.",
+    "text_en": "Integrity in numbers is capital that isn't on the balance sheet, yet it defines its worth."
+  },
+  {
+    "id": "motivation-11",
+    "type": "motivation",
+    "text_ar": "اجعل المراجعة عادة لا ردة فعل.",
+    "text_en": "Make review a habit, not a reaction."
+  },
+  {
+    "id": "motivation-12",
+    "type": "motivation",
+    "text_ar": "فروق صغيرة اليوم قد تصبح مشكلة كبيرة عند الإقفال.",
+    "text_en": "Small differences today can become a big problem at closing."
+  },
+  {
+    "id": "motivation-13",
+    "type": "motivation",
+    "text_ar": "ما يقاس يدار، وما يوثق يحمى.",
+    "text_en": "What is measured is managed; what is documented is protected."
+  },
+  {
+    "id": "motivation-14",
+    "type": "motivation",
+    "text_ar": "تعلم شيئا جديدا في عملك كل أسبوع.",
+    "text_en": "Learn something new about your work every week."
+  },
+  {
+    "id": "motivation-15",
+    "type": "motivation",
+    "text_ar": "الهدوء أثناء الإقفال أهم من السرعة.",
+    "text_en": "Calm during closing matters more than speed."
+  },
+  {
+    "id": "motivation-16",
+    "type": "motivation",
+    "text_ar": "وصف دقيق للقيد يوفر عليك سؤالا لاحقا.",
+    "text_en": "A precise entry description saves you a question later."
+  },
+  {
+    "id": "motivation-17",
+    "type": "motivation",
+    "text_ar": "رتب مكتبك وأوراقك يترتب ذهنك.",
+    "text_en": "Tidy your desk and papers, and your mind follows."
+  },
+  {
+    "id": "motivation-18",
+    "type": "motivation",
+    "text_ar": "حين لا يتطابق الرقم اسأل «لماذا؟» لا «من؟».",
+    "text_en": "When a number doesn't match, ask “why?” not “who?”."
+  },
+  {
+    "id": "motivation-19",
+    "type": "motivation",
+    "text_ar": "الانضباط يصنع نتائج لا تصنعها الحماسة.",
+    "text_en": "Discipline produces results that enthusiasm cannot."
+  },
+  {
+    "id": "motivation-20",
+    "type": "motivation",
+    "text_ar": "أنجز الأهم أولا، ثم رتب الباقي.",
+    "text_en": "Finish what matters first, then arrange the rest."
+  },
+  {
+    "id": "motivation-21",
+    "type": "motivation",
+    "text_ar": "كل فاتورة موثقة اليوم معركة محسومة غدا.",
+    "text_en": "Every invoice documented today is a battle already won tomorrow."
+  },
+  {
+    "id": "motivation-22",
+    "type": "motivation",
+    "text_ar": "تقرير واضح يخدم صاحب القرار أكثر من تقرير طويل.",
+    "text_en": "A clear report serves the decision-maker better than a long one."
+  },
+  {
+    "id": "motivation-23",
+    "type": "motivation",
+    "text_ar": "اشكر زميلا ساعدك؛ فالعمل الجماعي يضبط الأرقام أسرع.",
+    "text_en": "Thank a colleague who helped you; teamwork balances the numbers faster."
+  },
+  {
+    "id": "motivation-24",
+    "type": "motivation",
+    "text_ar": "الصبر في تتبع فرق صغير هو ما يميز المدقق المتمكن.",
+    "text_en": "Patience in chasing a small variance is what sets a skilled auditor apart."
+  },
+  {
+    "id": "motivation-25",
+    "type": "motivation",
+    "text_ar": "اجعل هدفك اليوم: صفر فروقات غير مفسرة.",
+    "text_en": "Make today's goal: zero unexplained variances."
+  },
+  {
+    "id": "motivation-26",
+    "type": "motivation",
+    "text_ar": "خذ استراحة قصيرة؛ العين المرتاحة تلتقط الخطأ الذي فاتها.",
+    "text_en": "Take a short break; rested eyes catch the error they missed."
+  },
+  {
+    "id": "motivation-27",
+    "type": "motivation",
+    "text_ar": "النمو المهني يبدأ بسؤال لم تسأله من قبل.",
+    "text_en": "Professional growth starts with a question you haven't asked before."
+  },
+  {
+    "id": "motivation-28",
+    "type": "motivation",
+    "text_ar": "تحسين صغير في طريقة عملك يتضاعف مع الوقت.",
+    "text_en": "A small improvement in how you work compounds over time."
+  },
+  {
+    "id": "motivation-29",
+    "type": "motivation",
+    "text_ar": "ثقة العميل تبنى بالدقة وتحفظ بالصدق.",
+    "text_en": "Client trust is built by accuracy and kept by honesty."
+  },
+  {
+    "id": "motivation-30",
+    "type": "motivation",
+    "text_ar": "يوم منظم في الأرقام، ليلة هادئة في البال.",
+    "text_en": "An orderly day in the numbers, a calm night of mind."
+  }
+]

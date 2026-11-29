@@ -17,6 +17,7 @@ import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import type { Page } from "../components/Layout";
 import { readRecent, greetingKey } from "./home/recentPages";
+import InspirationBar from "../components/InspirationBar";
 
 type Props = { onNavigate?: (p: Page) => void; onSection?: (s: string) => void };
 type Org = { id: number; name: string } | null;
@@ -115,6 +116,7 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
   return (
     <div data-rpt data-testid="home-page" dir={isRTL ? "rtl" : "ltr"} className="min-h-screen bg-slate-950 text-white pb-12">
       <div className="w-full max-w-none space-y-5 p-4 lg:p-8">
+        <InspirationBar page="dashboard" />
         <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800/50 pb-6">
           <div className="flex items-center gap-4 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-[#002B5B]/40 border border-[#002B5B]/60 flex items-center justify-center shrink-0"><Store size={24} className="text-[#00A86B]" /></div>

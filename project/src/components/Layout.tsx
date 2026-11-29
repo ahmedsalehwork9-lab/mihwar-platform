@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   Globe,
+  Sparkles,
   Shield,
   ShoppingCart,
   ShoppingBag,
@@ -40,6 +41,7 @@ import { countNew } from './landing/subscriptionApi';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LanguageContext';
 import { ThemeToggle } from './ThemeToggle';
+import { InspirationSettingsHost, openInspirationSettings } from './InspirationSettings';
 import BranchSwitcher from './BranchSwitcher';
 import TrialBanner from './TrialBanner';
 import InstallAppButton from '../pwa/InstallAppButton';
@@ -673,6 +675,14 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
           <InstallAppButton />
 
           <button
+            onClick={openInspirationSettings}
+            data-testid="inspiration-open"
+            className="w-full flex items-center justify-center gap-2 bg-slate-800 text-slate-300 py-2 rounded-xl text-sm"
+          >
+            <Sparkles size={15} />
+            <span>{t('Inspiration messages', 'رسائل الإلهام')}</span>
+          </button>
+          <button
             onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}
             className="w-full flex items-center justify-center gap-2 bg-slate-800 text-slate-300 py-2 rounded-xl text-sm"
           >
@@ -796,6 +806,13 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
               <ThemeToggle />
             </div>
             <button
+              onClick={() => { setShowMore(false); openInspirationSettings(); }}
+              className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-slate-300 hover:bg-slate-800 active:bg-slate-700 transition-colors text-sm font-medium"
+            >
+              <Sparkles size={18} className="text-slate-500" />
+              <span className="flex-1 text-start">{label('Inspiration messages', 'رسائل الإلهام')}</span>
+            </button>
+            <button
               onClick={() => { setLang(lang === 'en' ? 'ar' : 'en'); setShowMore(false); }}
               className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-slate-300 hover:bg-slate-800 active:bg-slate-700 transition-colors text-sm font-medium"
             >
@@ -877,6 +894,8 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
 
   return (
     <div className="flex h-screen bg-slate-950 overflow-hidden">
+
+      <InspirationSettingsHost />
 
       {/* البحث العام Ctrl+K */}
       {cmdOpen && <CommandPalette commands={commands} onClose={() => setCmdOpen(false)} lang={lang} />}

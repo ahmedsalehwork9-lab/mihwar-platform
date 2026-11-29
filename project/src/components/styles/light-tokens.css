@@ -322,6 +322,9 @@ html.light .text-emerald-200 { color: #047857 !important; }
 html.light .text-blue-100, html.light .text-blue-200 { color: var(--primary-text) !important; }
 html.light .text-red-200 { color: #B91C1C !important; }
 html.light .text-amber-200 { color: #B45309 !important; }
+/* opacity variants (e.g. text-amber-200/80) are separate classes and were left pale on light backgrounds */
+html.light .text-amber-200\/80, html.light .text-amber-300\/80 { color: #92400E !important; }
+html.light .text-blue-300\/70, html.light .text-blue-300\/80 { color: var(--primary-text) !important; }
 /* selected filter chips / segmented buttons (tinted blue) */
 html.light .bg-blue-600\/25, html.light .bg-blue-600\/20, html.light .bg-blue-500\/20, html.light .bg-blue-500\/25 { background-color: var(--primary-soft) !important; }
 html.light .border-blue-500\/50, html.light .border-blue-500\/40, html.light .border-blue-500\/30 { border-color: #93C5FD !important; }

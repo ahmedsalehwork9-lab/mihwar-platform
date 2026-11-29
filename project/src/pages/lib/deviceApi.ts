@@ -3,6 +3,7 @@
 // =============================================================
 import { supabase } from "./supabase";
 import { getDeviceId, isRpcMissing, parseCheckin, parseUserAgent, type CheckinResult, type CompanyRow } from "./deviceModel";
+import type { OrgGroup, OrgShop, ProfileStore } from "./deviceHierarchy";
 
 let warnedMissing = false;
 
@@ -58,3 +59,23 @@ export const ownerResetUser = (user: string) => call<{ removed: number }>("owner
 export const ownerSetCompanyLimit = (company: number, max: number | null, type?: "demo" | "paid") => call<{ updated: boolean }>("owner_set_company_limit", { p_company: company, p_max: max, p_type: type ?? null });
 export const ownerSetUserLimit = (user: string, max: number | null) => call<{ updated: boolean }>("owner_set_user_limit", { p_user: user, p_max: max });
 export const ownerAudit = (company?: number | null, limit = 200) => call<AuditRow[]>("owner_device_audit", { p_company: company ?? null, p_limit: limit });
+
+// ── الهيكل (حساب ← مجموعة فرعية ← فرع) للعرض فقط. قراءة مباشرة بصلاحيات مالك المنصة (RLS)؛ أي فشل = نعرض القائمة المسطّحة. ──
+async function pageRows<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = []; const step = 1000;
+  for (let from = 0; from < 20000; from += step) {
+    const { data, error } = await q(from, from + step - 1);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if (!data || data.length < step) break;
+  }
+  return out;
+}
+export async function ownerStructure(): Promise<{ groups: OrgGroup[]; shops: OrgShop[]; profiles: ProfileStore[] }> {
+  const [groups, shops, profiles] = await Promise.all([
+    pageRows<OrgGroup>((f, t) => supabase.from("organization_groups").select("id, organization_id, name").order("id").range(f, t)),
+    pageRows<OrgShop>((f, t) => supabase.from("shops").select("id, organization_id, shop_name, group_id, owner_id").order("id").range(f, t)),
+    pageRows<ProfileStore>((f, t) => supabase.from("profiles").select("id, store_id").not("store_id", "is", null).order("id").range(f, t)),
+  ]);
+  return { groups, shops, profiles };
+}

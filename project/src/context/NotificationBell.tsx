@@ -1,12 +1,15 @@
 import { useState, useRef, useEffect, useCallback, memo } from 'react';
 import {
   Bell, X, Package, AlertTriangle, ShoppingCart,
-  RefreshCw, CheckCheck, Circle, CheckCircle2,
+  RefreshCw, CheckCheck, Circle, CheckCircle2, Inbox,
 } from 'lucide-react';
 import { supabase } from '../pages/lib/supabase';
 import { useNotifications } from '../context/NotificationContext';
 import { useLang } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { countNew } from '../components/landing/subscriptionApi';
+
+import { notifTarget } from '../pages/lib/notifTarget';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -50,9 +53,9 @@ const Section = memo(({ title, icon, iconBg, items, emptyLabel }: SectionProps) 
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function NotificationBell() {
+export default function NotificationBell({ onNavigate }: { onNavigate?: (page: string) => void }) {
   const { t, isRTL } = useLang() as any;
-  const { ownedShopId } = useAuth();
+  const { ownedShopId, isAdmin } = useAuth();
   const { lowStockItems, outOfStockItems, pendingOrders, totalCount, loading, refresh } = useNotifications();
 
   const [open, setOpen]                   = useState(false);
@@ -60,6 +63,8 @@ export default function NotificationBell() {
   const [dbLoading, setDbLoading]         = useState(false);
   const [markingAll, setMarkingAll]       = useState(false);
   const [activeTab, setActiveTab]         = useState<'alerts' | 'inbox'>('alerts');
+  const [unreadTotal, setUnreadTotal]     = useState(0);
+  const [newSubs, setNewSubs]             = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
   const btnRef   = useRef<HTMLButtonElement>(null);
 
@@ -77,10 +82,37 @@ export default function NotificationBell() {
     setDbLoading(false);
   }, [ownedShopId]);
 
+  // ── فتح مكان التنبيه وإغلاق القائمة ──────────────────────────────────────
+  const go = useCallback((page: string) => { setOpen(false); onNavigate?.(page); }, [onNavigate]);
+
+  // ── عدّاد غير المقروء (دقيق + تحديث تلقائي بدون فتح القائمة) ──────────────
+  const fetchUnread = useCallback(async () => {
+    if (!ownedShopId) { setUnreadTotal(0); return; }
+    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('shop_id', ownedShopId).eq('is_read', false);
+    setUnreadTotal(count ?? 0);
+  }, [ownedShopId]);
+  useEffect(() => {
+    void fetchUnread();
+    const id = window.setInterval(() => { void fetchUnread(); }, 60_000);
+    const onFocus = () => { void fetchUnread(); };
+    window.addEventListener('focus', onFocus);
+    return () => { window.clearInterval(id); window.removeEventListener('focus', onFocus); };
+  }, [fetchUnread]);
+  useEffect(() => {
+    if (!isAdmin) { setNewSubs(0); return; }
+    let alive = true;
+    const run = () => { void countNew().then((n) => { if (alive) setNewSubs(n); }); };
+    run();
+    const id = window.setInterval(run, 60_000);
+    window.addEventListener('mihwar:sub-requests-changed', run);
+    return () => { alive = false; window.clearInterval(id); window.removeEventListener('mihwar:sub-requests-changed', run); };
+  }, [isAdmin]);
+
   // ── Mark single notification as read ──────────────────────────────────────
   const markRead = useCallback(async (id: string) => {
     await supabase.from('notifications').update({ is_read: true }).eq('id', id);
     setDbNotifs(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
+    setUnreadTotal(c => Math.max(0, c - 1));
   }, []);
 
   // ── Mark all as read ───────────────────────────────────────────────────────
@@ -93,11 +125,12 @@ export default function NotificationBell() {
       .eq('shop_id', ownedShopId)
       .eq('is_read', false);
     setDbNotifs(prev => prev.map(n => ({ ...n, is_read: true })));
+    setUnreadTotal(0);
     setMarkingAll(false);
   }, [ownedShopId]);
 
-  const unreadCount    = dbNotifs.filter(n => !n.is_read).length;
-  const totalBadge     = totalCount + unreadCount;
+  const unreadCount    = unreadTotal;
+  const totalBadge     = totalCount + unreadCount + newSubs;
   const badgeLabel     = totalBadge > 99 ? '99+' : totalBadge;
 
   // ── Close on outside click ─────────────────────────────────────────────────
@@ -117,8 +150,8 @@ export default function NotificationBell() {
   const handleOpen = useCallback(() => {
     const next = !open;
     setOpen(next);
-    if (next) { refresh(); fetchDbNotifs(); }
-  }, [open, refresh, fetchDbNotifs]);
+    if (next) { refresh(); fetchDbNotifs(); void fetchUnread(); }
+  }, [open, refresh, fetchDbNotifs, fetchUnread]);
 
   // ── Relative time ─────────────────────────────────────────────────────────
   function relativeTime(iso: string): string {
@@ -215,18 +248,28 @@ export default function NotificationBell() {
           {/* ── ALERTS TAB ── */}
           {activeTab === 'alerts' && (
             <div className="max-h-[360px] overflow-y-auto overscroll-contain py-2" style={{ WebkitOverflowScrolling: 'touch' } as any}>
-              {loading && totalCount === 0 ? (
+              {loading && totalCount === 0 && newSubs === 0 ? (
                 <div className="flex items-center justify-center py-8 text-slate-500 gap-2">
                   <RefreshCw size={14} className="animate-spin" />
                   <span className="text-xs">{t('Loading...', 'جاري التحميل...')}</span>
                 </div>
-              ) : totalCount === 0 ? (
+              ) : totalCount === 0 && newSubs === 0 ? (
                 <div className="flex flex-col items-center justify-center py-10 gap-3 opacity-40">
                   <CheckCircle2 size={32} className="text-slate-500" />
                   <p className="text-xs text-slate-400">{t('No alerts', 'لا توجد تنبيهات')}</p>
                 </div>
               ) : (
                 <>
+                  {isAdmin && newSubs > 0 && (
+                    <>
+                      <button type="button" onClick={() => go('subscription-requests')} data-testid="bell-subs"
+                        className="w-full text-start flex items-center justify-between rounded-xl mx-2 px-3 py-2.5 hover:bg-slate-800/60 transition-colors" style={{ width: 'calc(100% - 1rem)' }}>
+                        <span className="flex items-center gap-2 text-white text-xs font-semibold"><Inbox size={14} className="text-emerald-400" />{t('New subscription requests', 'طلبات اشتراك جديدة')}</span>
+                        <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full tabular-nums">{newSubs}</span>
+                      </button>
+                      <div className="border-t border-slate-800/60 mx-4 my-1" />
+                    </>
+                  )}
                   {/* Out of stock */}
                   <Section
                     title={t('Out of Stock', 'نفد المخزون')}
@@ -234,7 +277,7 @@ export default function NotificationBell() {
                     iconBg="bg-red-500/15 border border-red-500/20"
                     emptyLabel={t('None', 'لا يوجد')}
                     items={outOfStockItems.map(item => (
-                      <div key={`oos-${item.id}`} className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-800/60 transition-colors">
+                      <button type="button" onClick={() => go('inventory')} key={`oos-${item.id}`} className="w-full text-start flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-800/60 transition-colors">
                         <div className="min-w-0 flex-1">
                           <p className="text-white text-xs font-semibold truncate">{item.product_name ?? (item as any).part_name}</p>
                           <p className="text-slate-500 text-[10px] font-mono">{item.product_code ?? (item as any).part_number}</p>
@@ -243,7 +286,7 @@ export default function NotificationBell() {
                         <span className="text-[10px] font-bold text-red-400 bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded-full shrink-0 ms-2 tabular-nums">
                           {t('Out', 'نفد')}
                         </span>
-                      </div>
+                      </button>
                     ))}
                   />
                   <div className="border-t border-slate-800/60 mx-4 my-1" />
@@ -254,7 +297,7 @@ export default function NotificationBell() {
                     iconBg="bg-amber-500/15 border border-amber-500/20"
                     emptyLabel={t('None', 'لا يوجد')}
                     items={lowStockItems.map(item => (
-                      <div key={`ls-${item.id}`} className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-800/60 transition-colors">
+                      <button type="button" onClick={() => go('inventory')} key={`ls-${item.id}`} className="w-full text-start flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-800/60 transition-colors">
                         <div className="min-w-0 flex-1">
                           <p className="text-white text-xs font-semibold truncate">{item.product_name ?? (item as any).part_name}</p>
                           <p className="text-slate-500 text-[10px] font-mono">{item.product_code ?? (item as any).part_number}</p>
@@ -263,7 +306,7 @@ export default function NotificationBell() {
                         <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full shrink-0 ms-2 tabular-nums">
                           {item.quantity}
                         </span>
-                      </div>
+                      </button>
                     ))}
                   />
                   <div className="border-t border-slate-800/60 mx-4 my-1" />
@@ -274,7 +317,7 @@ export default function NotificationBell() {
                     iconBg="bg-blue-500/15 border border-blue-500/20"
                     emptyLabel={t('None', 'لا يوجد')}
                     items={pendingOrders.map(order => (
-                      <div key={`po-${order.id}`} className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-800/60 transition-colors">
+                      <button type="button" onClick={() => go('orders')} key={`po-${order.id}`} className="w-full text-start flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-800/60 transition-colors">
                         <div className="min-w-0 flex-1">
                           <p className="text-white text-xs font-semibold">
                             {t('Order', 'طلب')} #{String(order.id).padStart(5, '0')}
@@ -286,7 +329,7 @@ export default function NotificationBell() {
                         <span className="text-[10px] font-bold text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded-full shrink-0 ms-2 tabular-nums">
                           {order.total_amount.toLocaleString()}
                         </span>
-                      </div>
+                      </button>
                     ))}
                   />
                 </>
@@ -330,7 +373,7 @@ export default function NotificationBell() {
                     {dbNotifs.map(n => (
                       <button
                         key={n.id}
-                        onClick={() => !n.is_read && markRead(n.id)}
+                        onClick={() => { if (!n.is_read) void markRead(n.id); go(notifTarget(n.type)); }}
                         className={`w-full text-start flex items-start gap-3 px-4 py-3 hover:bg-slate-800/60 transition-colors ${!n.is_read ? 'bg-blue-500/5' : ''}`}
                       >
                         {/* Type icon */}
@@ -361,6 +404,10 @@ export default function NotificationBell() {
               </div>
             </>
           )}
+          <button type="button" onClick={() => go('alerts')} data-testid="bell-all"
+            className="w-full py-2.5 border-t border-slate-800 text-[11px] font-bold text-blue-400 hover:text-blue-300 hover:bg-slate-800/50 transition-colors">
+            {t('View all alerts', 'عرض كل التنبيهات')}
+          </button>
         </div>
       )}
     </div>

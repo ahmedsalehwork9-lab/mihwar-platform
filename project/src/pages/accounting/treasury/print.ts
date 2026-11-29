@@ -1,25 +1,20 @@
 // src/pages/accounting/treasury/print.ts — printable HTML (statement / voucher). All DB text is escaped.
 import { fmt } from "./ui";
+import { FONT_LINK, UNIFIED_CSS, printInWindow } from "../../print/printCore";
 
 export const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 
 export function openPrint(opts: { title: string; rtl: boolean; body: string }): boolean {
-  const w = window.open("", "_blank");
-  if (!w) return false;
-  w.document.write(`<!doctype html><html dir="${opts.rtl ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${esc(opts.title)}</title>
-<style>
- body{font-family:Tahoma,Arial,sans-serif;color:#111827;margin:24px;font-size:12px}
- h1{font-size:18px;margin:0 0 4px} .muted{color:#6b7280;font-size:11px}
- table{width:100%;border-collapse:collapse;margin-top:12px}
- th{background:#0f172a;color:#fff;padding:6px 8px;text-align:${opts.rtl ? "right" : "left"};font-size:11px}
- td{border-bottom:1px solid #e5e7eb;padding:5px 8px;vertical-align:top}
- .n{direction:ltr;text-align:${opts.rtl ? "left" : "right"};font-variant-numeric:tabular-nums;white-space:nowrap}
- .sum{display:flex;gap:12px;margin:12px 0;flex-wrap:wrap} .sum div{border:1px solid #e5e7eb;border-radius:8px;padding:8px 12px;min-width:130px}
- .sum b{display:block;font-size:14px;direction:ltr}
- @media print{body{margin:10mm}}
-</style></head><body>${opts.body}<script>window.onload=function(){setTimeout(function(){window.print()},250)}</script></body></html>`);
-  w.document.close();
-  return true;
+  // نفس CSS الطباعة الموحّد (A4، نص أسود، رأس #e5e5e5، حدود 1px أسود، تكرار رأس الجدول)
+  const html = `<!doctype html><html dir="${opts.rtl ? "rtl" : "ltr"}" lang="${opts.rtl ? "ar" : "en"}"><head><meta charset="utf-8"><title>${esc(opts.title)}</title>${FONT_LINK}
+<style>@page{size:A4;margin:12mm}${UNIFIED_CSS}
+ h1{font-size:15pt;margin:0 0 4px} .muted{color:#000;font-size:10pt}
+ table{margin-top:10px} td{vertical-align:top;font-size:10.5pt} th{font-size:10.5pt;text-align:${opts.rtl ? "right" : "left"}}
+ .n{direction:ltr;text-align:${opts.rtl ? "left" : "right"};white-space:nowrap}
+ .sum{display:flex;gap:10px;margin:10px 0;flex-wrap:wrap} .sum div{border:1px solid #000;padding:6px 10px;min-width:130px}
+ .sum b{display:block;font-size:12pt;direction:ltr}
+</style></head><body>${opts.body}</body></html>`;
+  return printInWindow(html);
 }
 
 export type StatementRow = { date: string; ref: string; desc: string; counter: string; receipt: number; payment: number; balance: number };

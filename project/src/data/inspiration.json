@@ -388,5 +388,229 @@
     "type": "motivation",
     "text_ar": "يوم منظم في الأرقام، ليلة هادئة في البال.",
     "text_en": "An orderly day in the numbers, a calm night of mind."
+  },
+  {
+    "id": "motivation-sa-01",
+    "type": "motivation",
+    "country": "SA",
+    "text_ar": "في المملكة، كل منشأة ناجحة تبدأ بدفتر مرتب ورقم ضريبي صحيح.",
+    "text_en": "In the Kingdom, every successful business starts with tidy books and a correct VAT number."
+  },
+  {
+    "id": "motivation-sa-02",
+    "type": "motivation",
+    "country": "SA",
+    "text_ar": "فاتورتك الدقيقة اليوم تبني ثقة السوق السعودي غدا.",
+    "text_en": "An accurate invoice today builds trust in the Saudi market tomorrow."
+  },
+  {
+    "id": "motivation-sa-03",
+    "type": "motivation",
+    "country": "SA",
+    "text_ar": "الجودة والالتزام بالمواعيد هما سمعتك التجارية في المملكة.",
+    "text_en": "Quality and punctuality are your business reputation in the Kingdom."
+  },
+  {
+    "id": "motivation-sa-04",
+    "type": "motivation",
+    "country": "SA",
+    "text_ar": "منشأتك جزء من اقتصاد ينمو كل يوم؛ رتب أرقامك لتنمو معه.",
+    "text_en": "Your business is part of an economy that grows every day; organize your numbers to grow with it."
+  },
+  {
+    "id": "motivation-eg-01",
+    "type": "motivation",
+    "country": "EG",
+    "text_ar": "الشغل المضبوط والحسابات الواضحة هما أساس اسم كبير في السوق المصري.",
+    "text_en": "Solid work and clear accounts are the foundation of a big name in the Egyptian market."
+  },
+  {
+    "id": "motivation-eg-02",
+    "type": "motivation",
+    "country": "EG",
+    "text_ar": "كل جنيه تسجله بدقة اليوم يوفر عليك عناء الغد.",
+    "text_en": "Every pound you record accurately today saves you trouble tomorrow."
+  },
+  {
+    "id": "motivation-eg-03",
+    "type": "motivation",
+    "country": "EG",
+    "text_ar": "ثقة العميل في مصر تبنى بالأمانة والفاتورة الواضحة.",
+    "text_en": "Customer trust in Egypt is built on honesty and a clear invoice."
+  },
+  {
+    "id": "motivation-eg-04",
+    "type": "motivation",
+    "country": "EG",
+    "text_ar": "المنشأة المنظمة تصمد أكثر في كل الظروف؛ ابدأ بترتيب أرقامك.",
+    "text_en": "An organized business withstands more in any conditions; start by ordering your numbers."
+  },
+  {
+    "id": "motivation-ae-01",
+    "type": "motivation",
+    "country": "AE",
+    "text_ar": "في الإمارات، التميز عادة لا استثناء؛ ابدأ من دقة أرقامك.",
+    "text_en": "In the UAE, excellence is a habit, not an exception; start with accurate numbers."
+  },
+  {
+    "id": "motivation-ae-02",
+    "type": "motivation",
+    "country": "AE",
+    "text_ar": "سرعة الإنجاز مع دقة الحسابات تصنع منشأة تنافس عالميا.",
+    "text_en": "Fast delivery with accurate accounts makes a business that competes globally."
+  },
+  {
+    "id": "motivation-ae-03",
+    "type": "motivation",
+    "country": "AE",
+    "text_ar": "التزامك بالمستندات الصحيحة يفتح لك أبواب شراكات أكبر.",
+    "text_en": "Keeping documents correct opens the door to bigger partnerships."
+  },
+  {
+    "id": "motivation-ae-04",
+    "type": "motivation",
+    "country": "AE",
+    "text_ar": "طموحك كبير؛ فليكن سجلك المحاسبي بحجمه.",
+    "text_en": "Your ambition is big; let your accounting records match it."
+  },
+  {
+    "id": "motivation-kw-01",
+    "type": "motivation",
+    "country": "KW",
+    "text_ar": "في الكويت، السمعة الطيبة رأس مال؛ وحساباتك الدقيقة تحفظها.",
+    "text_en": "In Kuwait, a good name is capital; accurate accounts protect it."
+  },
+  {
+    "id": "motivation-kw-02",
+    "type": "motivation",
+    "country": "KW",
+    "text_ar": "الأمانة في التسجيل تصنع علاقات تجارية تدوم طويلا.",
+    "text_en": "Honesty in recording builds long-lasting business relationships."
+  },
+  {
+    "id": "motivation-kw-03",
+    "type": "motivation",
+    "country": "KW",
+    "text_ar": "ترتيب الأرقام اليوم يسهل عليك قرارات الغد.",
+    "text_en": "Ordering numbers today makes tomorrow's decisions easier."
+  },
+  {
+    "id": "motivation-kw-04",
+    "type": "motivation",
+    "country": "KW",
+    "text_ar": "منشأة صغيرة منظمة أقوى من كبيرة مرتبكة.",
+    "text_en": "A small organized business is stronger than a large confused one."
+  },
+  {
+    "id": "motivation-qa-01",
+    "type": "motivation",
+    "country": "QA",
+    "text_ar": "في قطر، الطموح بلا حدود؛ فليسبقه ضبط في الحسابات.",
+    "text_en": "In Qatar, ambition has no limits; let it be preceded by disciplined accounts."
+  },
+  {
+    "id": "motivation-qa-02",
+    "type": "motivation",
+    "country": "QA",
+    "text_ar": "الدقة في التفاصيل هي ما يميز المنشآت الرائدة.",
+    "text_en": "Precision in details is what distinguishes leading businesses."
+  },
+  {
+    "id": "motivation-qa-03",
+    "type": "motivation",
+    "country": "QA",
+    "text_ar": "كل مستند صحيح تحفظه يعزز ثقة شركائك.",
+    "text_en": "Every correct document you keep strengthens your partners' trust."
+  },
+  {
+    "id": "motivation-qa-04",
+    "type": "motivation",
+    "country": "QA",
+    "text_ar": "ابن منشأتك على أرقام واضحة وستبلغ بها بعيدا.",
+    "text_en": "Build your business on clear numbers and you will take it far."
+  },
+  {
+    "id": "motivation-bh-01",
+    "type": "motivation",
+    "country": "BH",
+    "text_ar": "في البحرين، تاريخ التجارة عريق؛ فاحفظ أمانته بحسابات دقيقة.",
+    "text_en": "In Bahrain, trade has a long history; honor it with accurate accounts."
+  },
+  {
+    "id": "motivation-bh-02",
+    "type": "motivation",
+    "country": "BH",
+    "text_ar": "المرونة وحسن التنظيم يصنعان منشأة تتأقلم مع كل سوق.",
+    "text_en": "Flexibility and good organization make a business that adapts to any market."
+  },
+  {
+    "id": "motivation-bh-03",
+    "type": "motivation",
+    "country": "BH",
+    "text_ar": "دقتك في الأرقام رسالة احترام لعملائك.",
+    "text_en": "Your accuracy in numbers is a message of respect to your customers."
+  },
+  {
+    "id": "motivation-bh-04",
+    "type": "motivation",
+    "country": "BH",
+    "text_ar": "خطوة صغيرة منظمة كل يوم تصنع نجاحا كبيرا.",
+    "text_en": "A small organized step every day creates great success."
+  },
+  {
+    "id": "motivation-om-01",
+    "type": "motivation",
+    "country": "OM",
+    "text_ar": "في عمان، الأصالة والصدق أساس التجارة؛ وحساباتك مرآة لهما.",
+    "text_en": "In Oman, authenticity and honesty are the base of trade; your accounts are their mirror."
+  },
+  {
+    "id": "motivation-om-02",
+    "type": "motivation",
+    "country": "OM",
+    "text_ar": "الصبر والدقة يبنيان منشأة تدوم أجيالا.",
+    "text_en": "Patience and precision build a business that lasts generations."
+  },
+  {
+    "id": "motivation-om-03",
+    "type": "motivation",
+    "country": "OM",
+    "text_ar": "سجل اليوم بأمانة ترتاح غدا بثقة.",
+    "text_en": "Record today honestly and rest tomorrow with confidence."
+  },
+  {
+    "id": "motivation-om-04",
+    "type": "motivation",
+    "country": "OM",
+    "text_ar": "كل قيد صحيح لبنة في بناء سمعتك التجارية.",
+    "text_en": "Every correct entry is a brick in your commercial reputation."
+  },
+  {
+    "id": "motivation-jo-01",
+    "type": "motivation",
+    "country": "JO",
+    "text_ar": "في الأردن، الاجتهاد يصنع الفرص؛ ودقة الحسابات تحميها.",
+    "text_en": "In Jordan, hard work creates opportunities; accurate accounts protect them."
+  },
+  {
+    "id": "motivation-jo-02",
+    "type": "motivation",
+    "country": "JO",
+    "text_ar": "الأمانة في الأرقام تفتح لك أسواقا جديدة.",
+    "text_en": "Honesty in numbers opens new markets for you."
+  },
+  {
+    "id": "motivation-jo-03",
+    "type": "motivation",
+    "country": "JO",
+    "text_ar": "منشأة منظمة قادرة على تجاوز التحديات بثبات.",
+    "text_en": "An organized business can overcome challenges steadily."
+  },
+  {
+    "id": "motivation-jo-04",
+    "type": "motivation",
+    "country": "JO",
+    "text_ar": "ابدأ يومك بمراجعة الأرقام وستنتهي به بقرارات أوضح.",
+    "text_en": "Start your day by reviewing the numbers and you will end it with clearer decisions."
   }
 ]

@@ -20,6 +20,7 @@ import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "../lib/reportCh
 import { curAr } from "../lib/orgConfig";
 import { exportHtmlTablesXlsx } from "../accounting/journal/exportKit";
 import DatePicker from '../../components/ui/DatePicker';
+import { legacyDocumentHTML, printInWindow } from "../print/printCore";
 type ShiftId = "am" | "pm";
 type Channel = { id: string; icon: string; nm: string; base?: boolean; sign?: number };
 
@@ -428,9 +429,7 @@ export default function SalesReconciliationPage() {
     return `<div dir="${dir}" style="font-family:Tahoma,Arial,sans-serif;color:#1f2937;background:#fff;">${header}${cards}${table}${footer}</div>`;
   };
   const exportPDF = () => {
-    const w = window.open("", "_blank", "width=1000,height=900"); if (!w) return;
-    w.document.write(`<!DOCTYPE html><html dir="${dir}" lang="${isRTL ? 'ar' : 'en'}" style="color-scheme:light;background:#fff;"><head><meta charset="UTF-8"><meta name="color-scheme" content="light"><style>@page{size:A4 landscape;margin:8mm}@media print{html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style><title>${t("Reconciliation report —", "تقرير تسوية —")} ${branch}</title></head><body style="margin:0;background:#fff;">${buildExportHTML()}<script>window.onload=function(){window.print();}<\/script></body></html>`);
-    w.document.close();
+    if (!printInWindow(legacyDocumentHTML({ title: `${t("Reconciliation report —", "تقرير تسوية —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: buildExportHTML(), landscape: true }))) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
   const exportExcel = () => {
     exportHtmlTablesXlsx(`${t("Reconciliation", "تسوية")}_${branch || t("branch", "فرع")}_${from}_${to}.xlsx`, buildExportHTML(), {

@@ -20,6 +20,7 @@ import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "../lib/reportCh
 
 import { curAr } from "../lib/orgConfig";
 import DatePicker from '../../components/ui/DatePicker';
+import { legacyDocumentHTML, printInWindow } from "../print/printCore";
 type SalType = "daily" | "weekly" | "monthly";
 type Salary = { id: number; name: string; title: string; type: SalType; amount: string; count: string; note: string };
 type FEItem = { id: number; name: string; amount: string; dueDate: string; payment: string; inBE: boolean; note: string };
@@ -190,9 +191,7 @@ export default function FixedExpensesPage() {
     return `<div dir="${dir}" style="font-family:Tahoma,Arial,sans-serif;color:#1f2937;background:#fff;">${header}${cards}${metrics}${scen}${footer}</div>`;
   };
   const exportPDF = () => {
-    const w = window.open("", "_blank", "width=1000,height=900"); if (!w) return;
-    w.document.write(`<!DOCTYPE html><html dir="${dir}" lang="${isRTL ? 'ar' : 'en'}" style="color-scheme:light;background:#fff;"><head><meta charset="UTF-8"><meta name="color-scheme" content="light"><style>@page{size:A4 landscape;margin:8mm}@media print{html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style><title>${t("Break-even —", "نقطة التعادل —")} ${branch}</title></head><body style="margin:0;background:#fff;">${buildBEHTML()}<script>window.onload=function(){window.print();}<\/script></body></html>`);
-    w.document.close();
+    if (!printInWindow(legacyDocumentHTML({ title: `${t("Break-even —", "نقطة التعادل —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: buildBEHTML(), landscape: false }))) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   const upliftNum = num(targetUplift);

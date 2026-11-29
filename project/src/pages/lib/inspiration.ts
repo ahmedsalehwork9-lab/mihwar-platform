@@ -17,6 +17,8 @@ export interface InspirationItem {
   text_ar: string;
   text_en?: string;
   source?: string;
+  /** رمز الدولة (SA|EG|AE…) — إن وُجد تُعرض العبارة لمنشآت تلك الدولة فقط؛ غيابه = عامة للجميع. */
+  country?: string;
 }
 
 export interface InspirationPrefs {
@@ -72,15 +74,19 @@ export function parseItems(raw: unknown): InspirationItem[] {
       text_ar: o.text_ar.trim(),
       text_en: isStr(o.text_en) && o.text_en.trim() ? o.text_en.trim() : undefined,
       source: isStr(o.source) && o.source.trim() ? o.source.trim() : undefined,
+      country: isStr(o.country) && /^[A-Z]{2}$/.test(o.country) ? o.country : undefined,
     });
   }
   return out;
 }
 
-export function poolFor(items: InspirationItem[], kind: InspirationKind): InspirationItem[] {
-  if (kind === "azkar") return items.filter((i) => i.type === "dhikr");
-  if (kind === "motivation") return items.filter((i) => i.type === "motivation");
-  return items;
+/** المجموعة المتاحة: النوع المطلوب + العبارات العامة + عبارات دولة المنشأة فقط (country غير معرّف = العامة فقط). */
+export function poolFor(items: InspirationItem[], kind: InspirationKind, country?: string | null): InspirationItem[] {
+  const c = country ? country.toUpperCase() : null;
+  const byCountry = items.filter((i) => !i.country || i.country === c);
+  if (kind === "azkar") return byCountry.filter((i) => i.type === "dhikr");
+  if (kind === "motivation") return byCountry.filter((i) => i.type === "motivation");
+  return byCountry;
 }
 
 const localDay = (d: Date): string => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;

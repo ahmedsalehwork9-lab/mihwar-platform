@@ -8,6 +8,7 @@ import { supabase } from "../../lib/supabase";
 import type { ApprovedQtyMap, Order, OrderItem } from "../types";
 import { formatOrderNo } from "../types";
 import { buildPrintHTML } from "../utils/buildPrintHTML";
+import { generateVerificationQR } from "../utils/generateVerificationQR";
 
 type UseOrderDetailsArgs = {
   t: (en: string, ar: string) => string;
@@ -25,28 +26,7 @@ function defaultApprovedQty(item: OrderItem): number {
 
 async function renderVerifyQrDataUrl(orderId: number): Promise<string | null> {
   try {
-    const verifyUrl = `${window.location.origin}/verify/${orderId}`;
-    const qrApiUrl  = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&ecc=H&data=${encodeURIComponent(verifyUrl)}&color=1E3A5F&bgcolor=ffffff&qzone=3&margin=0`;
-    return await new Promise<string | null>((resolve) => {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        try {
-          const canvas  = document.createElement("canvas");
-          canvas.width  = img.naturalWidth  || 300;
-          canvas.height = img.naturalHeight || 300;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) { resolve(null); return; }
-          ctx.drawImage(img, 0, 0);
-          resolve(canvas.toDataURL("image/png"));
-        } catch {
-          resolve(null);
-        }
-      };
-      img.onerror = () => resolve(null);
-      setTimeout(() => resolve(null), 5000);
-      img.src = qrApiUrl;
-    });
+    return generateVerificationQR(`${window.location.origin}/verify/${orderId}`);
   } catch {
     return null;
   }

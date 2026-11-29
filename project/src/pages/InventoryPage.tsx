@@ -1738,7 +1738,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     color: #0f172a;
     font-size: 11px;
   }
-  @page { size: A4 landscape; margin: 12mm 10mm; }
+  @page { size: A4 landscape; margin: 12mm; }
 
   .doc-header {
     display: flex;

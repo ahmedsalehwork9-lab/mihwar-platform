@@ -25,6 +25,7 @@ import { curAr } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
 import { exportHtmlTablesXlsx } from "../accounting/journal/exportKit";
 import DatePicker from '../../components/ui/DatePicker';
+import { legacyDocumentHTML, printInWindow } from "../print/printCore";
 type PItem = { id: number; name: string; category: string; qty: string; unit: string; price: string };
 type Purchase = {
   id: string; internalNo?: string; branchId: number | null; branch: string; date: string;
@@ -576,9 +577,7 @@ export default function PurchasesPage() {
 
   const exportHTML = () => (reportView === "items" ? buildItemsExportHTML() : buildExportHTML());
   const exportPDF = () => {
-    const w = window.open("", "_blank", "width=1000,height=900"); if (!w) return;
-    w.document.write(`<!DOCTYPE html><html dir="${dir}" lang="${isRTL ? 'ar' : 'en'}" style="color-scheme:light;background:#fff;"><head><meta charset="UTF-8"><meta name="color-scheme" content="light"><style>@page{size:A4 landscape;margin:8mm}@media print{html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style><title>${t("Purchases report —", "تقرير المشتريات —")} ${branch}</title></head><body style="margin:0;background:#fff;">${exportHTML()}<script>window.onload=function(){window.print();}<\/script></body></html>`);
-    w.document.close();
+    if (!printInWindow(legacyDocumentHTML({ title: `${t("Purchases report —", "تقرير المشتريات —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: exportHTML(), landscape: true }))) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
   const exportExcel = () => {
     const isItems = reportView === "items";

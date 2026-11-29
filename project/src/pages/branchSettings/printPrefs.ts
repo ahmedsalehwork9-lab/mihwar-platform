@@ -34,10 +34,10 @@ export function clearPrintPrefs(s: Storage | null, branchId: number | null): voi
 export const browserStore = (): Storage | null => { try { return typeof window !== "undefined" ? window.localStorage : null; } catch { return null; } };
 export const isDefaultPrefs = (p: PrintPrefs): boolean => p.paper === DEFAULT_PREFS.paper && p.orient === DEFAULT_PREFS.orient && p.showLogo === DEFAULT_PREFS.showLogo && p.showSignature === DEFAULT_PREFS.showSignature && p.showBrand === DEFAULT_PREFS.showBrand && p.docLang === DEFAULT_PREFS.docLang;
 
-/** CSS الصفحة. الافتراضي مطابق حرفيًا للقالب القديم. */
+/** CSS الصفحة. المستندات كلها A4 عمودي بهامش 12mm (القرار الموحّد)؛ الاستثناء الوحيد إيصال 80mm الحراري. */
 export function pageCss(p: PrintPrefs): string {
   if (p.paper === "80mm") return "@page{size:80mm auto;margin:3mm}body{font-size:11px}";
-  return `@page{size:${p.paper}${p.orient === "landscape" ? " landscape" : ""};margin:12mm}${p.paper === "A5" ? "body{font-size:12px}" : ""}`;
+  return "@page{size:A4;margin:12mm}";
 }
 export function signatureHTML(p: PrintPrefs, label: string): string {
   return p.showSignature ? `<div style="margin-top:36px;display:flex;justify-content:space-between;font-size:12px"><div style="min-width:180px;border-top:1px solid #64748b;padding-top:4px">${label}</div></div>` : "";

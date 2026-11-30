@@ -24,6 +24,11 @@ import { buildInvoiceHTML, printHTML } from "./salesInvoicePrint";
 
 import { curAr, curEn } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
+import { saveCache, loadCache } from "../../lib/offline/cache";
+import { isNetworkError } from "../../lib/offline/queue";
+import { useOnline } from "../../lib/offline/useOffline";
+import { initKey, whKey, queueSalesInvoice, refreshProductSnapshot, loadProductSnapshot } from "./offlineSales";
+import { localSearch, localExact } from "./offlineSalesLogic";
 import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect from '../../components/ui/SearchSelect';
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -49,6 +54,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const { t, lang, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
   const taxRate = Number(cfg?.default_tax_rate ?? 15);
+  const online = useOnline();
   const currency = cfg?.currency_symbol || ((isRTL ? curAr() : curEn()));
 
   const [tab, setTab] = useState<"new" | "history">("new");
@@ -125,15 +131,28 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     let alive = true;
     (async () => {
       setLoading(true);
-      const o = await DB.getOrgForBranch(ownedShopId ?? null);
+      type Init = { org: { id: number; name: string }; accs: GLAccount[]; treas: GLTreasury[]; pps: GLParty[]; map: MapRow[] };
+      const fromCache = async (): Promise<boolean> => {
+        const c = await loadCache<Init>(initKey(ownedShopId));
+        if (!c || !alive) return false;
+        setOrg(c.data.org); setAccounts(c.data.accs); setTreasuries(c.data.treas); setParties(c.data.pps); setAccMap(c.data.map); setRpcReady(true);
+        return true;
+      };
+      // بلا إنترنت: ابدأ فورًا من النسخة المحفوظة
+      if (!navigator.onLine && await fromCache()) { setLoading(false); return; }
+      let o: { id: number; name: string } | null = null;
+      try { o = await DB.getOrgForBranch(ownedShopId ?? null); } catch { o = null; }
       if (!alive) return;
+      if (!o) { if (await fromCache()) { setLoading(false); return; } }
       setOrg(o);
       if (o) {
         const [accs, treas, pps, map, ready] = await Promise.all([
           DB.fetchAccounts(o.id), DB.fetchTreasuries(o.id), DB.fetchParties(o.id, "customer"), API.fetchAccountMap(o.id), API.probeSalesRpc(),
         ]);
         if (!alive) return;
+        if (!accs.length && await fromCache()) { setLoading(false); return; } // فشل جزئي بالشبكة
         setAccounts(accs); setTreasuries(treas); setParties(pps); setAccMap(map.rows); setRpcReady(ready);
+        if (accs.length && !map.missing) void saveCache<Init>(initKey(ownedShopId), { org: o, accs, treas, pps, map: map.rows });
       }
       setLoading(false);
     })();
@@ -146,13 +165,33 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   useEffect(() => {
     let alive = true;
     if (!org || branchId == null) return;
-    API.fetchBranchWarehouses(org.id, branchId).then((r) => {
+    const wkey = whKey(org.id, branchId);
+    const useRows = async (): Promise<{ rows: WarehouseRow[]; missing: boolean }> => {
+      if (!navigator.onLine) { const c = await loadCache<WarehouseRow[]>(wkey); if (c) return { rows: c.data, missing: false }; }
+      const r = await API.fetchBranchWarehouses(org.id, branchId);
+      if (r.rows.length) void saveCache(wkey, r.rows);
+      else { const c = await loadCache<WarehouseRow[]>(wkey); if (c && !r.missing) return { rows: c.data, missing: false }; }
+      return r;
+    };
+    useRows().then((r) => {
       if (!alive) return;
       setWarehouses(r.rows); setWhMissing(r.missing);
       setWarehouseId((cur) => (cur !== "" && r.rows.some((w) => w.id === cur) ? cur : (r.rows.find((w) => w.is_default) ?? r.rows[0])?.id ?? ""));
     });
     return () => { alive = false; };
   }, [org, branchId]);
+
+  // نسخة أصناف الفرع للعمل بلا إنترنت: تُحدَّث في الخلفية (مرة كل 10 دقائق كحد أقصى)
+  useEffect(() => {
+    if (!online || branchId == null) return;
+    let alive = true;
+    void (async () => {
+      const snap = await loadProductSnapshot(branchId);
+      if (snap && Date.now() - snap.savedAt < 10 * 60 * 1000) return;
+      try { if (alive) await refreshProductSnapshot(branchId); } catch { /* اختياري */ }
+    })();
+    return () => { alive = false; };
+  }, [online, branchId]);
 
   const wh = useMemo(() => (warehouseId === "" ? null : warehouses.find((w) => w.id === warehouseId) ?? null), [warehouseId, warehouses]);
 
@@ -227,7 +266,9 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     const seq = ++searchSeq.current;
     const h = window.setTimeout(async () => {
       setProdBusy(true);
-      const res = await API.searchProducts(branchId, q, warehouseId, Boolean(wh?.is_default));
+      let res: SaleProduct[];
+      if (!navigator.onLine) { const snap = await loadProductSnapshot(branchId); res = snap ? localSearch(snap.data, q, warehouseId, Boolean(wh?.is_default)) : []; }
+      else res = await API.searchProducts(branchId, q, warehouseId, Boolean(wh?.is_default));
       if (seq === searchSeq.current) { setProdRes(res); setProdBusy(false); setHi(0); }
     }, 200);
     return () => window.clearTimeout(h);
@@ -265,7 +306,9 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
       e.preventDefault();
       const q = prodQ.trim();
       if (!q || branchId == null || warehouseId === "") return;
-      const exact = await API.findProductExact(branchId, q, warehouseId, Boolean(wh?.is_default));
+      let exact: SaleProduct | null;
+      if (!navigator.onLine) { const snap = await loadProductSnapshot(branchId); exact = snap ? localExact(snap.data, q, warehouseId, Boolean(wh?.is_default)) : null; }
+      else exact = await API.findProductExact(branchId, q, warehouseId, Boolean(wh?.is_default));
       if (exact) { addProduct(exact); return; }
       const pick = prodRes[hi] ?? prodRes[0];
       if (pick) addProduct(pick);
@@ -368,14 +411,25 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
       setMsg({ kind: "err", text }); return;
     }
     postingRef.current = true; setSaving(true);
-    const res = await API.postSalesInvoice(org.id, {
+    const payload: API.InvoicePayload = {
       idempotency_key: idemKey.current, branch_id: branchId, date, due_date: isCredit && dueDate ? dueDate : null,
       party_id: customer?.id ?? null, customer_name: customer?.name ?? null, customer_ref: customerRef.trim() || null, salesperson: salesperson.trim() || null,
       warehouse_id: warehouseId, notes: notes.trim() || null, tax_rate: taxRate, tax_inclusive: taxInclusive, sale_type: saleType,
       revenue_account_id: revAcc, tax_account_id: taxAcc, expected_total: totals.total, source: "sales_entry",
       items: totals.lines.map((l) => ({ product_id: l.productId, qty: l.qty, unit_price: l.unitPrice, discount_pct: clampPct(l.discountPct) })),
       tenders: tn.tenders,
-    });
+    };
+    // بلا إنترنت: احفظ الفاتورة محليًا وسترفع تلقائيًا (نفس مفتاح التكرار فلا تتكرر)
+    const saveOffline = async (): Promise<void> => {
+      const q = await queueSalesInvoice(org.id, payload);
+      postingRef.current = false; setSaving(false);
+      if (draftId) { try { await API.deleteDraft(org.id, draftId); } catch { /* ignore */ } }
+      resetForm();
+      setMsg({ kind: "ok", text: t(`Saved offline as ${q.offlineNo}. It will upload automatically when internet returns.`, `حُفظت بلا إنترنت برقم مؤقت ${q.offlineNo}. ستُرفع تلقائيًا عند عودة الإنترنت.`) });
+    };
+    if (!navigator.onLine) { await saveOffline(); return; }
+    const res = await API.postSalesInvoice(org.id, payload);
+    if (!res.ok && isNetworkError(res.error)) { await saveOffline(); return; }
     postingRef.current = false; setSaving(false);
     if (!res.ok) {
       const text = res.code === "not_installed" ? t("The posting function is not installed in the database. Nothing was saved.", "دالة الترحيل غير مُركَّبة في قاعدة البيانات. لم يُحفظ شيء.")

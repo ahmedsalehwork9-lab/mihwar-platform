@@ -39,6 +39,7 @@ import {
 
 import { supabase } from '../pages/lib/supabase';
 import NotificationBell from '../context/NotificationBell';
+import OfflineBadge from './OfflineBadge';
 import { countNew } from './landing/subscriptionApi';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LanguageContext';
@@ -969,6 +970,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
               <kbd className="hidden md:inline text-[10px] text-slate-500 border border-slate-700 rounded px-1 py-0.5">Ctrl K</kbd>
             </button>
             {/* Notification Bell */}
+            <OfflineBadge />
             {!isAdmin && <BranchSwitcher />}
             {!isAdmin && <NotificationBell onNavigate={(p) => setPage(p as Page)} />}
             <div className="hidden md:flex items-center gap-2 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-xl text-xs text-slate-300">

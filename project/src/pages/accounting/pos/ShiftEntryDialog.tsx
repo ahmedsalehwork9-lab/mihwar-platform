@@ -6,12 +6,13 @@ import { useEffect, useState } from "react";
 import { X, Printer } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import * as DB from "../../lib/accountingDb";
+import { shiftZHtml } from "./shiftZHtml";
 
 export type ShiftEntryRow = { id: number; sales_entry_id: number | null; cashier: string | null; opened_at: string; closed_at: string | null; status: string; opening_cash: number; closing_cash: number | null; expected_cash: number | null; branch_id: number | null };
 const fmt = (n: number) => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dtL = (s: string | null, loc: string) => { if (!s) return "—"; try { return new Date(s).toLocaleString(loc, { dateStyle: "short", timeStyle: "short" }); } catch { return s; } };
 
-export function ShiftEntryDialog({ orgId, shift, jv, t, dir, onClose }: { orgId: number; shift: ShiftEntryRow; jv?: string; t: (en: string, ar: string) => string; dir: "rtl" | "ltr"; onClose: () => void }) {
+export function ShiftEntryDialog({ orgId, shift, jv, shopName, branchName, preparedBy, t, dir, onClose }: { orgId: number; shift: ShiftEntryRow; jv?: string; shopName?: string; branchName?: string; preparedBy?: string | null; t: (en: string, ar: string) => string; dir: "rtl" | "ltr"; onClose: () => void }) {
   const [inv, setInv] = useState<{ id: number; invoice_no: number; invoice_year: number; customer_name: string | null; payment_type: string; total: number; date: string }[]>([]);
   const [sum, setSum] = useState<DB.ShiftSummary | null>(null);
   const [err, setErr] = useState("");
@@ -32,16 +33,9 @@ export function ShiftEntryDialog({ orgId, shift, jv, t, dir, onClose }: { orgId:
   const diff = shift.closing_cash != null && shift.expected_cash != null ? Math.round((shift.closing_cash - shift.expected_cash) * 100) / 100 : null;
   const pay = (p: string) => (p === "cash" ? t("Cash", "نقدي") : p === "card" ? t("Card", "شبكة") : p === "credit" ? t("Credit", "آجل") : t("Split", "تقسيم"));
   const doPrint = () => {
-    const w = window.open("", "_blank", "width=800,height=700"); if (!w) return;
-    const kv = (k: string, v: string) => `<tr><td>${k}</td><td style="direction:ltr;text-align:${dir === "rtl" ? "left" : "right"}">${v}</td></tr>`;
-    const rows = inv.map((i) => `<tr><td>#${i.invoice_no}/${i.invoice_year}</td><td>${i.customer_name || t("Cash", "نقدي")}</td><td>${pay(i.payment_type)}</td><td style="direction:ltr">${fmt(i.total)}</td></tr>`).join("");
-    const dtxt = diff == null ? "—" : diff === 0 ? t("Matches", "مطابق") : diff > 0 ? `${t("Over", "زيادة")} ${fmt(diff)}` : `${t("Short", "عجز")} ${fmt(-diff)}`;
-    w.document.write(`<html dir="${dir}"><head><meta charset="UTF-8"><title>${t("POS shift", "وردية نقطة البيع")} #${shift.id}</title><style>body{font-family:Tahoma,Arial,sans-serif;color:#111;max-width:720px;margin:0 auto;padding:12px}table{border-collapse:collapse;width:100%;font-size:12px;margin-bottom:10px}td,th{border:1px solid #999;padding:4px 8px}th{background:#eee}h3{margin:6px 0}</style></head><body>
-      <h3>${t("POS shift", "وردية نقطة البيع")} #${shift.id}${jv ? " — " + jv : ""}</h3>
-      <table>${kv(t("Cashier", "الكاشير"), shift.cashier ?? "—")}${kv(t("Opened", "الفتح"), dt(shift.opened_at))}${kv(t("Closed", "الإغلاق"), shift.status === "open" ? t("Open", "مفتوحة") : dt(shift.closed_at))}
-      ${kv(t("Opening cash", "الافتتاحي"), fmt(shift.opening_cash))}${kv(t("Expected", "المتوقّع"), shift.expected_cash == null ? "—" : fmt(shift.expected_cash))}${kv(t("Actual", "الفعلي"), shift.closing_cash == null ? "—" : fmt(shift.closing_cash))}${kv(t("Difference", "الفرق"), dtxt)}</table>
-      ${sum ? `<table>${kv(t("Invoices", "الفواتير"), String(sum.count))}${kv(t("Sales", "المبيعات"), fmt(sum.salesTotal))}${kv(t("Cash", "نقدي"), fmt(sum.cashCollected))}${kv(t("Card", "شبكة"), fmt(sum.cardCollected))}${kv(t("Credit", "آجل"), fmt(sum.creditTotal))}${kv(t("Expenses", "مصروفات"), fmt(sum.expenses))}</table>` : ""}
-      <table><tr><th>#</th><th>${t("Customer", "العميل")}</th><th>${t("Payment", "الدفع")}</th><th>${t("Total", "الإجمالي")}</th></tr>${rows}</table></body></html>`);
+    const w = window.open("", "_blank", "width=900,height=800"); if (!w) return;
+    w.document.write(shiftZHtml({ t, dir, loc, shopName: shopName || "", branchName: branchName || "", cashier: shift.cashier, openedAt: shift.opened_at, closedAt: shift.closed_at, status: shift.status,
+      openingCash: shift.opening_cash, summary: sum, expectedCash: shift.expected_cash, actualCash: shift.closing_cash, invoices: inv, preparedBy, shiftNo: shift.id, jv }));
     w.document.close(); w.focus(); w.print();
   };
   return (

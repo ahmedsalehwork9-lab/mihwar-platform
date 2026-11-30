@@ -18,7 +18,7 @@ const d10 = (s: string | null) => (s ? s.slice(0, 10) : "");
 const dtL = (s: string | null, loc: string) => { if (!s) return "—"; try { return new Date(s).toLocaleString(loc, { dateStyle: "short", timeStyle: "short" }); } catch { return s; } };
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
-export function ShiftsReport({ orgId, branchId, branchName, t, dir, onClose }: { orgId: number; branchId: number; branchName: string; t: (en: string, ar: string) => string; dir: "rtl" | "ltr"; onClose: () => void }) {
+export function ShiftsReport({ orgId, branchId, branchName, shopName, t, dir, onClose }: { orgId: number; branchId: number; branchName: string; shopName?: string; t: (en: string, ar: string) => string; dir: "rtl" | "ltr"; onClose: () => void }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().slice(0, 10); });
   const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
@@ -126,7 +126,7 @@ export function ShiftsReport({ orgId, branchId, branchName, t, dir, onClose }: {
           <span className="text-red-400">{t("Short", "عجز")}: <span className="font-mono [direction:ltr] inline-block">{fmt(tot.short)}</span></span>
         </div>
       </div>
-      {sel && <ShiftEntryDialog orgId={orgId} shift={{ id: sel.id, sales_entry_id: null, cashier: sel.cashier, opened_at: sel.opened_at, closed_at: sel.closed_at, status: sel.status, opening_cash: sel.opening_cash, closing_cash: sel.closing_cash, expected_cash: sel.expected_cash, branch_id: branchId } as ShiftEntryRow} t={t} dir={dir} onClose={() => setSel(null)} />}
+      {sel && <ShiftEntryDialog orgId={orgId} shopName={shopName} branchName={branchName} shift={{ id: sel.id, sales_entry_id: null, cashier: sel.cashier, opened_at: sel.opened_at, closed_at: sel.closed_at, status: sel.status, opening_cash: sel.opening_cash, closing_cash: sel.closing_cash, expected_cash: sel.expected_cash, branch_id: branchId } as ShiftEntryRow} t={t} dir={dir} onClose={() => setSel(null)} />}
     </div>
   );
 }

@@ -52,7 +52,7 @@ export default function JournalTab(P: Props) {
     setLoading(true); const r = await API.fetchEntriesPaged(org.id, from, to, fBranch ? Number(fBranch) : null);
     setEntries(r.rows as unknown as JEntry[]); setTruncated(r.truncated); setLoadErr(r.error || ""); const am = await DB.countAttachments(r.rows.map((e) => e.id)); setAttMap(am);
     // قيود ورديات نقطة البيع (العمود sales_entry_id يوجد بعد تطبيق ترحيل الورديات؛ قبله يُتجاهل الخطأ)
-    try { const ids = r.rows.filter((x) => (x as unknown as JEntry).entry_type === "sales").map((x) => x.id); if (ids.length) { const { data: sh, error: she } = await supabase.from("gl_pos_shifts").select("id,sales_entry_id,cashier,opened_at,closed_at,status,opening_cash,closing_cash,expected_cash,branch_id").eq("organization_id", org.id).in("sales_entry_id", ids); const m: Record<number, ShiftEntryRow> = {}; if (!she) for (const x of (sh as unknown as ShiftEntryRow[]) || []) m[x.sales_entry_id] = x; setShiftByEntry(m); } else setShiftByEntry({}); } catch { setShiftByEntry({}); }
+    try { const ids = r.rows.filter((x) => (x as unknown as JEntry).entry_type === "sales").map((x) => x.id); if (ids.length) { const { data: sh, error: she } = await supabase.from("gl_pos_shifts").select("id,sales_entry_id,cashier,opened_at,closed_at,status,opening_cash,closing_cash,expected_cash,branch_id").eq("organization_id", org.id).in("sales_entry_id", ids); const m: Record<number, ShiftEntryRow> = {}; if (!she) for (const x of (sh as unknown as ShiftEntryRow[]) || []) if (x.sales_entry_id != null) m[x.sales_entry_id] = x; setShiftByEntry(m); } else setShiftByEntry({}); } catch { setShiftByEntry({}); }
     setLoading(false);
   }, [org.id, from, to, fBranch]);
   useEffect(() => { void reload(); }, [reload, P.reloadKey]);

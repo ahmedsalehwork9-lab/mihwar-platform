@@ -7,11 +7,11 @@ import { X } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import * as DB from "../../lib/accountingDb";
 
-export type ShiftEntryRow = { id: number; sales_entry_id: number; cashier: string | null; opened_at: string; closed_at: string | null; status: string; opening_cash: number; closing_cash: number | null; expected_cash: number | null; branch_id: number | null };
+export type ShiftEntryRow = { id: number; sales_entry_id: number | null; cashier: string | null; opened_at: string; closed_at: string | null; status: string; opening_cash: number; closing_cash: number | null; expected_cash: number | null; branch_id: number | null };
 const fmt = (n: number) => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dt = (s: string | null) => { if (!s) return "—"; try { return new Date(s).toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" }); } catch { return s; } };
 
-export function ShiftEntryDialog({ orgId, shift, jv, t, dir, onClose }: { orgId: number; shift: ShiftEntryRow; jv: string; t: (en: string, ar: string) => string; dir: "rtl" | "ltr"; onClose: () => void }) {
+export function ShiftEntryDialog({ orgId, shift, jv, t, dir, onClose }: { orgId: number; shift: ShiftEntryRow; jv?: string; t: (en: string, ar: string) => string; dir: "rtl" | "ltr"; onClose: () => void }) {
   const [inv, setInv] = useState<{ id: number; invoice_no: number; invoice_year: number; customer_name: string | null; payment_type: string; total: number; date: string }[]>([]);
   const [sum, setSum] = useState<DB.ShiftSummary | null>(null);
   const [err, setErr] = useState("");
@@ -23,7 +23,7 @@ export function ShiftEntryDialog({ orgId, shift, jv, t, dir, onClose }: { orgId:
         if (error) throw error;
         const s = await DB.shiftSummary(orgId, shift as unknown as DB.GLShift);
         if (alive) { setInv((data as any[]) || []); setSum(s); }
-      } catch (e) { if (alive) setErr(e instanceof Error ? e.message : String(e)); }
+      } catch (e) { if (alive) setErr(typeof navigator !== "undefined" && navigator.onLine === false ? t("Invoices of the shift need an internet connection.", "فواتير الوردية تحتاج اتصالًا بالإنترنت.") : (e instanceof Error ? e.message : String(e))); }
     })();
     return () => { alive = false; };
   }, [orgId, shift]);
@@ -33,7 +33,7 @@ export function ShiftEntryDialog({ orgId, shift, jv, t, dir, onClose }: { orgId:
     <div className="fixed inset-0 z-[60] bg-black/70 flex items-center justify-center p-3" dir={dir} onClick={onClose}>
       <div data-testid="shift-entry-dialog" className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[88vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="p-3 border-b border-slate-800 flex items-center justify-between">
-          <b className="text-sm text-white">{t("POS shift", "وردية نقطة البيع")} #{shift.id} — <span className="font-mono [direction:ltr] inline-block text-blue-400">{jv}</span></b>
+          <b className="text-sm text-white">{t("POS shift", "وردية نقطة البيع")} #{shift.id} {jv ? <> — <span className="font-mono [direction:ltr] inline-block text-blue-400">{jv}</span></> : null}</b>
           <button onClick={onClose} className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><X size={14} /></button>
         </div>
         <div className="overflow-y-auto p-3 space-y-3 text-xs text-slate-200">

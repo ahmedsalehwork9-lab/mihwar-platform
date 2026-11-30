@@ -9,6 +9,7 @@ import { supabase } from "../../lib/supabase";
 import { saveCache, loadCache, cacheKey } from "../../../lib/offline/cache";
 import { listOps } from "../../../lib/offline/queue";
 import { SHIFT_CLOSE_OP, type ShiftClosePayload } from "./offlineShift";
+import { ShiftEntryDialog, type ShiftEntryRow } from "./ShiftEntryDialog";
 
 type Row = { id: number; cashier: string | null; opened_at: string; closed_at: string | null; opening_cash: number; expected_cash: number | null; closing_cash: number | null; status: string; invoices: number; sales: number; pending?: boolean };
 const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
@@ -25,6 +26,7 @@ export function ShiftsReport({ orgId, branchId, branchName, t, dir, onClose }: {
   const [fromCache, setFromCache] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sel, setSel] = useState<Row | null>(null);
   const key = cacheKey("pos-shifts-report", branchId);
 
   useEffect(() => {
@@ -101,7 +103,7 @@ export function ShiftsReport({ orgId, branchId, branchName, t, dir, onClose }: {
             <table className="w-full text-xs text-center">
               <thead className="sticky top-0 bg-slate-800 text-slate-300"><tr>{["#", t("Cashier", "الكاشير"), t("Opened", "الفتح"), t("Closed", "الإغلاق"), t("Opening", "افتتاحي"), t("Expected", "المتوقّع"), t("Actual", "الفعلي"), t("Diff", "الفرق"), t("Invoices", "الفواتير"), t("Sales", "المبيعات"), t("Status", "الحالة")].map((h, i) => <th key={i} className="px-2 py-2 font-bold">{h}</th>)}</tr></thead>
               <tbody>{shown.map((r, i) => { const d = diffOf(r); return (
-                <tr key={`${r.id}-${i}`} className="border-b border-slate-800/60 text-slate-200">
+                <tr key={`${r.id}-${i}`} onClick={() => { if (r.id > 0) setSel(r); }} data-testid="shift-row" title={r.id > 0 ? t("Open shift", "فتح الوردية") : undefined} className={`border-b border-slate-800/60 text-slate-200 ${r.id > 0 ? "cursor-pointer hover:bg-slate-800/60" : ""}`}>
                   <td className="px-2 py-2 font-mono [direction:ltr]">{r.id || "—"}</td><td className="px-2 py-2">{r.cashier ?? "—"}</td>
                   <td className="px-2 py-2">{dt(r.opened_at)}</td><td className="px-2 py-2">{dt(r.closed_at)}</td>
                   <td className="px-2 py-2 font-mono [direction:ltr]">{fmt(r.opening_cash)}</td><td className="px-2 py-2 font-mono [direction:ltr]">{r.expected_cash == null ? "—" : fmt(r.expected_cash)}</td>
@@ -120,6 +122,7 @@ export function ShiftsReport({ orgId, branchId, branchName, t, dir, onClose }: {
           <span className="text-red-400">{t("Short", "عجز")}: <span className="font-mono [direction:ltr] inline-block">{fmt(tot.short)}</span></span>
         </div>
       </div>
+      {sel && <ShiftEntryDialog orgId={orgId} shift={{ id: sel.id, sales_entry_id: null, cashier: sel.cashier, opened_at: sel.opened_at, closed_at: sel.closed_at, status: sel.status, opening_cash: sel.opening_cash, closing_cash: sel.closing_cash, expected_cash: sel.expected_cash, branch_id: branchId } as ShiftEntryRow} t={t} dir={dir} onClose={() => setSel(null)} />}
     </div>
   );
 }

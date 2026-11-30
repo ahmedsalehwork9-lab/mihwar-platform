@@ -51,9 +51,9 @@ export const isLocalShift = (s: { id: number } | null | undefined): boolean => !
 
 /**
  * ملخص تقديري للوردية بلا إنترنت = آخر ملخص محفوظ (مبيعات الأونلاين) + فواتير الطابور لنفس الوردية.
- * المصروفات تبقى كما في الملخص المحفوظ (المصروفات تحتاج إنترنت). الرقم الدقيق يُحسب في الخادم عند الرفع.
+ * مصروفات الدرج = المحفوظة في الملخص + ما في الطابور. الرقم الدقيق يُحسب في الخادم عند الرفع.
  */
-export function estimateShiftSummary(base: ShiftSummaryLite | null, openingCash: number, queued: { tenders: PosTender[]; expected_total: number }[]): ShiftSummaryLite {
+export function estimateShiftSummary(base: ShiftSummaryLite | null, openingCash: number, queued: { tenders: PosTender[]; expected_total: number }[], queuedExpenses = 0): ShiftSummaryLite {
   const b: ShiftSummaryLite = base ? { ...base } : { count: 0, cashCollected: 0, cardCollected: 0, creditTotal: 0, salesTotal: 0, expenses: 0, expected: 0 };
   for (const q of queued) {
     b.count += 1;
@@ -64,6 +64,7 @@ export function estimateShiftSummary(base: ShiftSummaryLite | null, openingCash:
       else b.creditTotal += t.amount;
     }
   }
+  b.expenses += Number(queuedExpenses) || 0;   // مصروفات الدرج المحفوظة بلا إنترنت
   const r = (n: number) => Math.round(n * 100) / 100;
   b.cashCollected = r(b.cashCollected); b.cardCollected = r(b.cardCollected); b.creditTotal = r(b.creditTotal);
   b.salesTotal = r(b.salesTotal); b.expenses = r(b.expenses);

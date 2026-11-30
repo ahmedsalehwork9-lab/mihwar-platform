@@ -14,6 +14,8 @@ import { registerVoucherOfflineHandler } from "../pages/accounting/treasury/offl
 import { registerPurchaseOfflineHandler } from "../pages/purchases/offlinePurchase";
 import { registerReturnOfflineHandlers } from "../pages/purchases/offlineReturns";
 import { registerEntityOfflineHandlers } from "../pages/lib/offlineEntities";
+import { registerShiftExpenseHandler } from "../pages/accounting/pos/offlineShiftExpense";
+import { registerParkedOfflineHandlers } from "../pages/accounting/pos/offlineParked";
 import { registerPosOfflineHandler } from "../pages/accounting/pos/offlinePos";
 import { registerShiftOfflineHandlers } from "../pages/accounting/pos/offlineShift";
 
@@ -22,6 +24,8 @@ registerVoucherOfflineHandler();
 registerPurchaseOfflineHandler();
 registerReturnOfflineHandlers();
 registerEntityOfflineHandlers();
+registerShiftExpenseHandler();
+registerParkedOfflineHandlers();
 registerPosOfflineHandler();
 registerShiftOfflineHandlers();
 

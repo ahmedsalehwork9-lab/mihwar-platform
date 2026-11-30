@@ -2275,7 +2275,7 @@ export async function closeShift(orgId: number, shiftId: number, closing_cash: n
 }
 
 // ══════════════ الفواتير المعلّقة (محفوظة) ══════════════
-export type ParkedData = { items: { productId: number; qty: number; disc: number }[]; discount: string; custId: number | ""; payType: string };
+export type ParkedData = { items: { productId: number; qty: number; disc: number }[]; discount: string; custId: number | ""; payType: string; opKey?: string };
 export type GLParked = { id: number; organization_id: number; branch_id: number | null; cashier: string | null; label: string | null; data: ParkedData; created_at?: string };
 
 export async function fetchParked(orgId: number, branchId: number | null): Promise<GLParked[]> {

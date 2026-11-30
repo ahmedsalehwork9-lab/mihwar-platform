@@ -18,6 +18,8 @@ import { isNetworkError, newOpId, listOps, syncQueue } from "../../lib/offline/q
 import { posInitKey, queuePosInvoice } from "./pos/offlinePos";
 import { deductPosLocal, posTotal, estimateShiftSummary, belongsToShift, isLocalShift, type PosRpcPayload, type PosTender } from "./pos/offlinePosLogic";
 import { ShiftsReport } from "./pos/ShiftsReport";
+import { queueShiftExpense, queuedExpensesTotal, postShiftExpenseRpc, type ShiftExpenseRpcPayload } from "./pos/offlineShiftExpense";
+import { parkLocally, dropLocalParked, loadLocalParked, unparkLater, serverParkedKey, type LocalParked } from "./pos/offlineParked";
 import PartyQuickEditor from "../lib/PartyQuickEditor";
 import QuickProductDialog, { type NewProduct } from "../../components/QuickProductDialog";
 import { appendToCachedList } from "../lib/offlineEntities";
@@ -86,6 +88,7 @@ export default function POSPage() {
   // الورديات
   const [shift, setShift] = useState<LocalShift | null>(null);
   const [shiftModal, setShiftModal] = useState<null | "open" | "expense" | "close">(null);
+  const expKey = useRef<string>(newOpId());
   const [retOpen, setRetOpen] = useState(false);
   const [openCash, setOpenCash] = useState("");
   const [expAmount, setExpAmount] = useState("");
@@ -236,21 +239,40 @@ export default function POSPage() {
   const clearCart = () => { setCart([]); setDiscount("0"); setCustId(""); setPayType("cash"); setSplCash(""); setSplCard(""); setSplCredit(""); setPostErr(""); };
 
   // تعليق الفاتورة (محفوظ في قاعدة البيانات — يبقى بعد إغلاق المتصفّح)
-  const loadParked = useCallback(async () => { if (org) setHeld(await DB.fetchParked(org.id, ownedShopId ? Number(ownedShopId) : null)); }, [org, ownedShopId]);
+  const loadParked = useCallback(async () => {
+    if (!org) return;
+    const bid = ownedShopId ? Number(ownedShopId) : null;
+    const local = await loadLocalParked(org.id, bid);
+    if (!navigator.onLine) { const c = await loadCache<DB.GLParked[]>(serverParkedKey(org.id, bid)); setHeld([...local, ...(c?.data ?? [])]); return; }
+    const srv = await DB.fetchParked(org.id, bid);
+    void saveCache(serverParkedKey(org.id, bid), srv);
+    setHeld([...local.filter((x) => !srv.some((s) => s.data?.opKey && s.data.opKey === x.opKey)), ...srv]);
+  }, [org, ownedShopId]);
   useEffect(() => { loadParked(); }, [loadParked]);
   const holdCart = async () => {
     if (!org || !cart.length) return;
     const custName = custId === "" ? "" : parties.find((p) => p.id === Number(custId))?.name || "";
     const data: DB.ParkedData = { items: cart.map((l) => ({ productId: l.product.id, qty: l.qty, disc: l.disc })), discount, custId, payType: payType === "split" ? "cash" : payType };
-    const res = await DB.parkInvoice(org.id, { branch_id: ownedShopId ? Number(ownedShopId) : null, cashier: user?.email ?? null, label: custName || t(`${cart.length} items`, `${cart.length} صنف`), data });
-    if (!res.ok) { setPostErr(t("Could not hold the invoice: ", "تعذّر التعليق: ") + (res.error || "")); return; }
+    const bid = ownedShopId ? Number(ownedShopId) : null;
+    const label = custName || t(`${cart.length} items`, `${cart.length} صنف`);
+    const holdLocal = async () => { await parkLocally(org.id, bid, { cashier: user?.email ?? null, label, data }); clearCart(); await loadParked(); };
+    if (!navigator.onLine) { await holdLocal(); return; }
+    const res = await DB.parkInvoice(org.id, { branch_id: bid, cashier: user?.email ?? null, label, data });
+    if (!res.ok) { if (isNetworkError(res.error)) { await holdLocal(); return; } setPostErr(t("Could not hold the invoice: ", "تعذّر التعليق: ") + (res.error || "")); return; }
     clearCart(); await loadParked();
   };
   const restoreHeld = async (h: DB.GLParked) => {
     const d = h.data || ({} as DB.ParkedData);
     const lines: CartLine[] = (d.items || []).map((it) => { const p = products.find((x) => x.id === it.productId); return p ? { product: p, qty: Math.max(1, Math.min(it.qty, p.quantity || it.qty)), disc: it.disc || 0 } : null; }).filter(Boolean) as CartLine[];
     setCart(lines); setDiscount(d.discount || "0"); setCustId(d.custId ?? ""); setPayType((d.payType as any) || "cash");
-    await DB.deleteParked(h.id); setShowHeld(false); await loadParked();
+    await removeHeld(h); setShowHeld(false); await loadParked();
+  };
+  // حذف معلّقة: محلية → إلغاء عملية رفعها؛ من الخادم → حذف فوري أونلاين أو عملية حذف في الطابور بلا إنترنت
+  const removeHeld = async (h: DB.GLParked) => {
+    if (!org) return; const bid = ownedShopId ? Number(ownedShopId) : null;
+    if (h.id < 0) { await dropLocalParked(org.id, bid, h as LocalParked); return; }
+    if (!navigator.onLine) { await unparkLater(org.id, bid, h.id); return; }
+    await DB.deleteParked(h.id);
   };
 
   const onSearchEnter = (e: React.KeyboardEvent) => {
@@ -427,15 +449,32 @@ export default function POSPage() {
     const cashAcc = treasAccOf(cashTreas);
     if (!cashAcc) { alert(t("Cash account is not set for this branch.", "حساب الصندوق غير محدد لهذا الفرع.")); return; }
     if (expAcc === "") { alert(t("Select the expense account.", "اختر حساب المصروف.")); return; }
-    const res = await DB.addShiftExpense(org.id, { shift_id: shift.id, branch_id: ownedShopId ? Number(ownedShopId) : null, date: today(), amount: Number(expAmount) || 0, reason: expReason || null, expense_account_id: Number(expAcc), cash_account_id: cashAcc });
+    const amount = Math.round((Number(expAmount) || 0) * 100) / 100;
+    if (amount <= 0) { alert(t("Enter a valid amount.", "أدخل مبلغًا صحيحًا.")); return; }
+    const payload: ShiftExpenseRpcPayload = {
+      idempotency_key: expKey.current, shift_id: shift.id > 0 ? shift.id : null, shift_local_key: shift.id > 0 ? null : (shift as LocalShift).local_key ?? null,
+      branch_id: ownedShopId ? Number(ownedShopId) : null, date: today(), amount, reason: expReason || null, expense_account_id: Number(expAcc), cash_account_id: cashAcc,
+    };
+    const queueIt = async (): Promise<{ ok: boolean; error?: string; queued?: boolean }> => { try { await queueShiftExpense(org.id, payload); return { ok: true, queued: true }; } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; } };
+    let res: { ok: boolean; error?: string; queued?: boolean };
+    if (!navigator.onLine || isLocalShift(shift)) res = await queueIt();
+    else {
+      const r = await postShiftExpenseRpc(org.id, payload);
+      if (r.ok) res = { ok: true };
+      else if (r.missing) res = await DB.addShiftExpense(org.id, { shift_id: shift.id, branch_id: payload.branch_id, date: payload.date, amount, reason: payload.reason, expense_account_id: payload.expense_account_id, cash_account_id: cashAcc });
+      else if (isNetworkError(r.error)) res = await queueIt();
+      else res = { ok: false, error: r.error };
+    }
     if (!res.ok) { alert(res.error || ""); return; }
+    expKey.current = newOpId();
+    if (res.queued) { alert(t("Saved offline — will post when internet returns.", "حُفظ المصروف بدون إنترنت — سيُرحَّل تلقائيًا عند عودة الاتصال.")); setShiftModal(null); setExpAmount(""); setExpReason(""); return; }
     alert(t("Expense recorded and deducted from the drawer.", "تم تسجيل المصروف وخصمه من الصندوق.")); setShiftModal(null); setExpAmount(""); setExpReason("");
   };
   const [summaryEst, setSummaryEst] = useState(false);   // الملخص تقديري (بلا إنترنت)
   const offlineSummary = async (sh: LocalShift): Promise<DB.ShiftSummary> => {
     const base = sh.id > 0 ? (await loadCache<DB.ShiftSummary>(shiftSummaryKey(sh.id)))?.data ?? null : null;
     const queued = (await listOps()).filter((o) => o.type === "pos_invoice").map((o) => (o.payload as { payload: PosRpcPayload }).payload).filter((p) => belongsToShift(p, sh));
-    return estimateShiftSummary(base, sh.opening_cash, queued);
+    return estimateShiftSummary(base, sh.opening_cash, queued, await queuedExpensesTotal(sh));
   };
   const openClose = async () => {
     if (!org || !shift) return;
@@ -817,7 +856,7 @@ export default function POSPage() {
                     <div className="text-[10px] text-slate-500">{t(`${h.data?.items?.length ?? 0} items`, `${h.data?.items?.length ?? 0} صنف`)}{h.created_at ? ` · ${new Date(h.created_at).toLocaleTimeString("ar-SA")}` : ""}</div>
                   </div>
                   <button onClick={() => restoreHeld(h)} className="px-3 py-1.5 rounded-lg bg-blue-600 text-[#fff] text-[11px] font-bold">{t("Restore", "استعادة")}</button>
-                  <button onClick={async () => { await DB.deleteParked(h.id); await loadParked(); }} title={t("Delete", "حذف")} className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center"><Trash2 size={13} /></button>
+                  <button onClick={async () => { await removeHeld(h); await loadParked(); }} title={t("Delete", "حذف")} className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center"><Trash2 size={13} /></button>
                 </div>
               ))}
             </div>

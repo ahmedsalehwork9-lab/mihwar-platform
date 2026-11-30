@@ -23,10 +23,11 @@ export const signedOf = (type: AccType, debit: number, credit: number): number =
   type === "asset" || type === "expense" ? (Number(debit) || 0) - (Number(credit) || 0) : (Number(credit) || 0) - (Number(debit) || 0);
 
 /** يجمع حركة كل حساب بين تاريخين (شاملين). from=null يعني من البداية. */
-export function sumByAccount(entries: StmtEntry[], accById: Map<number, GLAccount>, from: string | null, to: string, includeDrafts: boolean, branchId: number | null): Map<number, number> {
+export function sumByAccount(entries: StmtEntry[], accById: Map<number, GLAccount>, from: string | null, to: string, includeDrafts: boolean, branchId: number | null, skipTypes?: readonly string[]): Map<number, number> {
   const m = new Map<number, number>();
   for (const e of entries) {
     if (!entryCounts(e, includeDrafts)) continue;
+    if (skipTypes && e.entry_type && skipTypes.includes(e.entry_type)) continue;
     if ((from && e.date < from) || e.date > to) continue;
     for (const l of e.lines || []) {
       if (branchId != null && l.branch_id != null && Number(l.branch_id) !== branchId) continue;

@@ -105,8 +105,8 @@ export default function StatementsTab({ org, accounts, branches, shop }: Props) 
   const valid = view === "balance" || from <= to;
   const prevP = useMemo(() => previousPeriod(from, to), [from, to]);
   const dayBeforeFrom = prevP.to;
-  const cur = useMemo(() => sumByAccount(entries, accById, from, to, drafts, branchId), [entries, accById, from, to, drafts, branchId]);
-  const prev = useMemo(() => (compare ? sumByAccount(entries, accById, prevP.from, prevP.to, drafts, branchId) : null), [compare, entries, accById, prevP, drafts, branchId]);
+  const cur = useMemo(() => sumByAccount(entries, accById, from, to, drafts, branchId, ["closing"]), [entries, accById, from, to, drafts, branchId]);
+  const prev = useMemo(() => (compare ? sumByAccount(entries, accById, prevP.from, prevP.to, drafts, branchId, ["closing"]) : null), [compare, entries, accById, prevP, drafts, branchId]);
   const toDate = useMemo(() => sumByAccount(entries, accById, null, to, drafts, branchId), [entries, accById, to, drafts, branchId]);
   const beforeFrom = useMemo(() => sumByAccount(entries, accById, null, dayBeforeFrom, drafts, branchId), [entries, accById, dayBeforeFrom, drafts, branchId]);
   const income = useMemo(() => buildIncome(accounts, cur, prev), [accounts, cur, prev]);

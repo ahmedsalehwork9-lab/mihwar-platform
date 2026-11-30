@@ -33,6 +33,8 @@ import { useLang } from "../../context/LanguageContext";
 import JournalCenter from "./journal/JournalCenter";
 import { loadOpening, saveOpeningDelta } from "./openingApi";
 import { stockHint } from "./stockHintLogic";
+import GoLivePanel from "./GoLivePanel";
+import { dayAfter } from "./goLiveLogic";
 import { groupHolders, moveAmount, postableDescendants, toForm } from "./openingLogic";
 import AccountingDashboard from "./dash/AccountingDashboard";
 import { cashBankOptions } from "../lib/cashAccounts";
@@ -502,6 +504,7 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [existing, setExisting] = useState(false);
+  const [goLiveDate, setGoLiveDate] = useState<string | null>(null);
 
   const natureById = useMemo(() => new Map<number, "debit" | "credit">(accounts.map((a: GLAccount) => [a.id, DB.natureOf(a.type)] as [number, "debit" | "credit"])), [accounts]);
 
@@ -556,7 +559,8 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
     // الرصيد الحالي = مجموع كل القيود الافتتاحية المرحّلة (لا آخر قيد فقط)
     const st = await loadOpening(org.id);
     setBalances(toForm(st.net, (id) => natureRef.current.get(id) ?? "debit")); setNet(st.net); setExisting(st.entries.length > 0);
-    if (st.firstDate) setDate(st.firstDate);
+    setGoLiveDate(st.goLive);
+    if (st.firstDate) setDate(st.firstDate); else if (st.goLive) setDate(dayAfter(st.goLive));
     setLoading(false);
   }, [org.id]);
   useEffect(() => { load(); }, [load]);
@@ -596,6 +600,7 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
 
   return (
     <div>
+      <GoLivePanel orgId={org.id} goLive={goLiveDate} onDone={load} />
       <div className={`${CARD} p-3 mb-4`}>
         <div className="flex flex-wrap items-end gap-3">
           <div><label className={LABEL}>{t("Opening entry date", "تاريخ القيد الافتتاحي")}</label><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={DATE} /></div>

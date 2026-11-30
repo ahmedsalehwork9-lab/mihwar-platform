@@ -13,9 +13,10 @@ import type { GLAccount, GLParty, GLTreasury, POSProduct, SalesItem, ShopInfo } 
 import SearchSelect, { type SearchSelectHandle } from "../../components/ui/SearchSelect";
 import { smartMatch } from "../lib/smartSearch";
 import { saveCache, loadCache } from "../../lib/offline/cache";
-import { isNetworkError, newOpId } from "../../lib/offline/queue";
+import { isNetworkError, newOpId, listOps, syncQueue } from "../../lib/offline/queue";
 import { posInitKey, queuePosInvoice } from "./pos/offlinePos";
-import { deductPosLocal, posTotal, type PosRpcPayload, type PosTender } from "./pos/offlinePosLogic";
+import { deductPosLocal, posTotal, estimateShiftSummary, belongsToShift, isLocalShift, type PosRpcPayload, type PosTender } from "./pos/offlinePosLogic";
+import { queueOpenShift, queueCloseShift, shiftSummaryKey, type LocalShift } from "./pos/offlineShift";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fmt = (n: number) => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -71,7 +72,7 @@ export default function POSPage() {
   const [custBalance, setCustBalance] = useState<number | null>(null);
 
   // الورديات
-  const [shift, setShift] = useState<DB.GLShift | null>(null);
+  const [shift, setShift] = useState<LocalShift | null>(null);
   const [shiftModal, setShiftModal] = useState<null | "open" | "expense" | "close">(null);
   const [retOpen, setRetOpen] = useState(false);
   const [openCash, setOpenCash] = useState("");
@@ -139,10 +140,22 @@ export default function POSPage() {
   useEffect(() => {
     if (!(org && ownedShopId)) { setShift(null); return; }
     const k = posInitKey(Number(ownedShopId)) + ":shift";
-    if (offlineMode) { loadCache<DB.GLShift | null>(k).then((c) => setShift(c?.data ?? null)); return; }
-    DB.fetchOpenShift(org.id, Number(ownedShopId)).then((sh) => { setShift(sh); saveCache(k, sh ?? null).catch(() => {}); }).catch(() => {
-      loadCache<DB.GLShift | null>(k).then((c) => setShift(c?.data ?? null));
-    });
+    const offlineNow = offlineMode || (typeof navigator !== "undefined" && navigator.onLine === false);
+    let alive = true;
+    (async () => {
+      const cached = (await loadCache<LocalShift | null>(k))?.data ?? null;
+      if (offlineNow) { if (alive) setShift(cached); return; }
+      // وردية فُتحت بلا إنترنت: ارفعها أولًا ثم اقرأ الوردية الحقيقية
+      if (cached?.local_key) { try { await syncQueue(); } catch { /* يبقى في الطابور */ } }
+      try {
+        const sh = await DB.fetchOpenShift(org.id, Number(ownedShopId));
+        if (!alive) return;
+        if (!sh && cached?.local_key && (await listOps()).some((o) => o.id === cached.local_key)) { setShift(cached); return; } // لم تُرفع بعد
+        setShift(sh); saveCache(k, sh ?? null).catch(() => {});
+        if (sh) DB.shiftSummary(org.id, sh).then((sm) => saveCache(shiftSummaryKey(sh.id), sm)).catch(() => {});
+      } catch { if (alive) setShift(cached); }
+    })();
+    return () => { alive = false; };
   }, [org, ownedShopId, offlineMode]);
 
   // رصيد العميل عند اختياره (صافي حركة حساب الذمة من القيود المرحّلة)
@@ -263,7 +276,8 @@ export default function POSPage() {
     };
 
     // ── بلا إنترنت: حفظ في الطابور ثم الرفع تلقائيًا عند عودة الاتصال ──
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const viaQueue = (typeof navigator !== "undefined" && navigator.onLine === false) || isLocalShift(shift);
+    if (viaQueue) {
       const tenders: PosTender[] = [];
       const grand = posTotal(items, taxRate);
       if (payType === "split") {
@@ -289,7 +303,7 @@ export default function POSPage() {
         idempotency_key: newOpId(), branch_id: Number(ownedShopId), date: today(),
         party_id: custId === "" ? null : Number(custId), customer_name: custParty?.name ?? null,
         revenue_account_id: Number(revAcc), tax_account_id: vatAcc === "" ? null : Number(vatAcc),
-        tax_rate: taxRate, shift_id: shift?.id ?? null, items, tenders, expected_total: grand, offline: true,
+        tax_rate: taxRate, shift_id: shift && shift.id > 0 ? shift.id : null, shift_local_key: shift && shift.id < 0 ? (shift.local_key ?? null) : null, items, tenders, expected_total: grand, offline: true,
       };
       setSaving(true);
       try {
@@ -300,6 +314,7 @@ export default function POSPage() {
         printHTML(receiptHTML(offlineNo as unknown as number, new Date().toISOString(), items, t2.net, t2.vat, t2.total, DB.PAYTYPE_LABEL[payType]));
         setOffNotice(t(`Saved offline as ${offlineNo} — it will post automatically when the connection returns.`, `حُفظت بلا إنترنت برقم ${offlineNo} — ستُرحَّل تلقائيًا عند عودة الاتصال.`));
         clearCart();
+        if (typeof navigator !== "undefined" && navigator.onLine) syncQueue().catch(() => {});
       } catch (e) {
         setPostErr(t("Could not save offline: ", "تعذّر الحفظ بلا إنترنت: ") + (e instanceof Error ? e.message : String(e)));
       }
@@ -347,9 +362,17 @@ export default function POSPage() {
   // ── إجراءات الوردية ──
   const doOpenShift = async () => {
     if (!org) return;
-    const res = await DB.openShift(org.id, { branch_id: ownedShopId ? Number(ownedShopId) : null, cashier: user?.email ?? null, opening_cash: Number(openCash) || 0 });
+    const args = { branch_id: ownedShopId ? Number(ownedShopId) : null, cashier: user?.email ?? null, opening_cash: Number(openCash) || 0 };
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      if (shift) { alert(t("A shift is already open.", "توجد وردية مفتوحة بالفعل.")); return; }
+      const ls = await queueOpenShift(org.id, args);
+      setShift(ls); saveCache(posInitKey(Number(ownedShopId)) + ":shift", ls).catch(() => {});
+      setShiftModal(null); setOpenCash(""); setOffNotice(t("Shift opened offline — it will be created on the server when the connection returns.", "فُتحت الوردية بلا إنترنت — ستُنشأ في الخادم عند عودة الاتصال."));
+      return;
+    }
+    const res = await DB.openShift(org.id, args);
     if (!res.ok) { alert(res.error || ""); return; }
-    setShift(res.shift ?? null); setShiftModal(null); setOpenCash("");
+    setShift(res.shift ?? null); saveCache(posInitKey(Number(ownedShopId)) + ":shift", res.shift ?? null).catch(() => {}); setShiftModal(null); setOpenCash("");
   };
   const doExpense = async () => {
     if (!org || !shift) return;
@@ -360,21 +383,44 @@ export default function POSPage() {
     if (!res.ok) { alert(res.error || ""); return; }
     alert(t("Expense recorded and deducted from the drawer.", "تم تسجيل المصروف وخصمه من الصندوق.")); setShiftModal(null); setExpAmount(""); setExpReason("");
   };
-  const openClose = async () => { if (!org || !shift) return; setSummary(await DB.shiftSummary(org.id, shift)); setCloseCash(""); setShiftModal("close"); };
+  const [summaryEst, setSummaryEst] = useState(false);   // الملخص تقديري (بلا إنترنت)
+  const offlineSummary = async (sh: LocalShift): Promise<DB.ShiftSummary> => {
+    const base = sh.id > 0 ? (await loadCache<DB.ShiftSummary>(shiftSummaryKey(sh.id)))?.data ?? null : null;
+    const queued = (await listOps()).filter((o) => o.type === "pos_invoice").map((o) => (o.payload as { payload: PosRpcPayload }).payload).filter((p) => belongsToShift(p, sh));
+    return estimateShiftSummary(base, sh.opening_cash, queued);
+  };
+  const openClose = async () => {
+    if (!org || !shift) return;
+    const off = (typeof navigator !== "undefined" && navigator.onLine === false) || isLocalShift(shift);
+    if (off) { setSummary(await offlineSummary(shift)); setSummaryEst(true); }
+    else { try { setSummary(await DB.shiftSummary(org.id, shift)); setSummaryEst(false); } catch { setSummary(await offlineSummary(shift)); setSummaryEst(true); } }
+    setCloseCash(""); setShiftModal("close");
+  };
   const doClose = async () => {
     if (!org || !shift || !summary) return;
     const actual = Number(closeCash) || 0;
+    if (summaryEst) {
+      // بلا إنترنت (أو وردية محلية): تُسجَّل العملية ويحسب الخادم المتوقّع الدقيق عند الرفع
+      await queueCloseShift(org.id, shift, actual, summary.expected);
+      printZ(shift, summary, actual, true);
+      saveCache(posInitKey(Number(ownedShopId)) + ":shift", null).catch(() => {});
+      setShift(null); setShiftModal(null); setSummary(null);
+      setOffNotice(t("Shift close saved — exact expected cash is calculated when it syncs.", "حُفظ إغلاق الوردية — يُحسب النقد المتوقّع الدقيق عند الرفع."));
+      if (typeof navigator !== "undefined" && navigator.onLine) syncQueue().catch(() => {});
+      return;
+    }
     const res = await DB.closeShift(org.id, shift.id, actual, summary.expected);
     if (!res.ok) { alert(res.error || ""); return; }
     printZ(shift, summary, actual);
+    saveCache(posInitKey(Number(ownedShopId)) + ":shift", null).catch(() => {});
     setShift(null); setShiftModal(null); setSummary(null);
   };
-  const printZ = (sh: DB.GLShift, sm: DB.ShiftSummary, actual: number) => {
+  const printZ = (sh: DB.GLShift, sm: DB.ShiftSummary, actual: number, estimated = false) => {
     const diff = r2(actual - sm.expected);
     const line = (k: string, v: string, b = false) => `<tr><td style="text-align:right;padding:3px 6px;${b ? "font-weight:800" : ""}">${k}</td><td style="text-align:left;padding:3px 6px;direction:ltr;${b ? "font-weight:800" : ""}">${v}</td></tr>`;
     const html = `<html dir="rtl"><head><meta charset="UTF-8"><title>تقرير وردية</title></head><body style="font-family:'Segoe UI',Tahoma,sans-serif;width:300px;margin:0 auto;color:#111">
       <h3 style="text-align:center;margin:6px 0 2px">${shop?.shop_name || org?.name || ""}</h3>
-      <div style="text-align:center;font-size:12px;font-weight:700">تقرير إغلاق وردية (Z)</div>
+      <div style="text-align:center;font-size:12px;font-weight:700">تقرير إغلاق وردية (Z)${estimated ? " — تقديري" : ""}</div>${estimated ? '<div style="text-align:center;font-size:10px;color:#a60">أُغلقت بلا إنترنت؛ الأرقام تقديرية وتُسوّى عند الرفع</div>' : ""}
       <div style="text-align:center;font-size:11px">${branchName} · الكاشير: ${sh.cashier || "—"}</div>
       <div style="text-align:center;font-size:11px;color:#555">فتح: ${new Date(sh.opened_at).toLocaleString("ar-SA")}<br/>إغلاق: ${new Date().toLocaleString("ar-SA")}</div>
       <hr/><table style="width:100%;font-size:12px">
@@ -764,6 +810,7 @@ export default function POSPage() {
               <div className="flex items-center justify-between text-xs text-slate-400"><span>{t("Opening + cash − expenses", "رصيد افتتاحي + نقدي − مصروفات")}</span><span className="font-mono text-slate-300 [direction:ltr]">{fmt(summary.expenses)} −</span></div>
               <div className="flex items-center justify-between text-sm font-bold text-white"><span>{t("Expected cash", "النقد المتوقّع")}</span><span className="font-mono text-emerald-400 [direction:ltr]">{fmt(summary.expected)}</span></div>
             </div>
+            {summaryEst && <div data-testid="pos-close-est" className="text-[11px] text-amber-400 font-bold">{t("Estimate (offline): exact expected cash is calculated when it syncs.", "تقديري (بلا إنترنت): النقد المتوقّع الدقيق يُحسب عند الرفع.")}</div>}
             <div><label className="text-[11px] text-slate-500">{t("Actual cash (counted)", "النقد الفعلي (الجرد)")}</label><input type="number" step="0.01" value={closeCash} onChange={(e) => setCloseCash(e.target.value)} placeholder="0.00" autoFocus className="w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg text-white px-3 py-2 text-sm text-center [direction:ltr] outline-none focus:border-blue-500" /></div>
             {closeCash !== "" && (() => { const d = r2((Number(closeCash) || 0) - summary.expected); return <div className={`text-center text-xs font-bold ${d === 0 ? "text-emerald-400" : d > 0 ? "text-sky-400" : "text-red-400"}`}>{d === 0 ? t("Matches ✓", "مطابق ✓") : d > 0 ? t(`Over: ${fmt(d)}`, `زيادة: ${fmt(d)}`) : t(`Short: ${fmt(Math.abs(d))}`, `عجز: ${fmt(Math.abs(d))}`)}</div>; })()}
             <div className="flex gap-2 justify-end pt-1">

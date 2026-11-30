@@ -8,6 +8,7 @@ import { supabase } from "../../lib/supabase";
 import { saveCache, loadCache, cacheKey } from "../../../lib/offline/cache";
 import { enqueue, registerOfflineHandler, isNetworkError } from "../../../lib/offline/queue";
 import { posOfflineNumber, type PosRpcPayload } from "./offlinePosLogic";
+import { resolveShiftId } from "./offlineShift";
 
 export const POS_OP = "pos_invoice";
 export type PosOpPayload = { orgId: number; payload: PosRpcPayload; offlineNo: string; total: number };
@@ -33,7 +34,10 @@ export function registerPosOfflineHandler(): void {
   if (registered) return;
   registered = true;
   registerOfflineHandler<PosOpPayload>(POS_OP, async (op) => {
-    const { data, error } = await supabase.rpc("post_pos_invoice", { p_org: op.payload.orgId, p: op.payload.payload });
+    const { shift_local_key, ...rest } = op.payload.payload;
+    const sid = await resolveShiftId(rest.shift_id, shift_local_key ?? null);
+    if (sid === "pending") return { ok: false, error: `${op.payload.offlineNo}: الوردية المحلية لم تُرفع بعد (افتح الوردية من جديد أو راجع عملية «فتح وردية»)`, retry: false };
+    const { data, error } = await supabase.rpc("post_pos_invoice", { p_org: op.payload.orgId, p: { ...rest, shift_id: sid } });
     if (error) {
       if (isNetworkError(error.message)) return { ok: false, error: error.message, retry: true };
       if ((error as { code?: string }).code === "PGRST202") return { ok: false, error: `${op.payload.offlineNo}: دالة post_pos_invoice غير مُركَّبة بعد على قاعدة البيانات`, retry: false };

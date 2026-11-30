@@ -15,6 +15,7 @@ export type PosRpcPayload = {
   tax_account_id: number | null;
   tax_rate: number;
   shift_id: number | null;
+  shift_local_key?: string | null;   // وردية فُتحت بلا إنترنت: تُحوَّل لرقمها الحقيقي عند الرفع
   items: PosItem[];
   tenders: PosTender[];
   expected_total: number;
@@ -40,4 +41,38 @@ export function deductPosLocal<T extends { id: number; quantity: number }>(produ
 
 export function posOfflineNumber(branchId: number, seq: number): string {
   return `OFF-${branchId}-${String(seq).padStart(4, "0")}`;
+}
+
+// ── الورديات بلا إنترنت ──────────────────────────────────────────────
+export type ShiftSummaryLite = { count: number; cashCollected: number; cardCollected: number; creditTotal: number; salesTotal: number; expenses: number; expected: number };
+
+/** وردية مفتوحة محليًا (id سالب) إلى أن تُرفع؛ local_key هو مفتاح العملية في الطابور. */
+export const isLocalShift = (s: { id: number } | null | undefined): boolean => !!s && s.id < 0;
+
+/**
+ * ملخص تقديري للوردية بلا إنترنت = آخر ملخص محفوظ (مبيعات الأونلاين) + فواتير الطابور لنفس الوردية.
+ * المصروفات تبقى كما في الملخص المحفوظ (المصروفات تحتاج إنترنت). الرقم الدقيق يُحسب في الخادم عند الرفع.
+ */
+export function estimateShiftSummary(base: ShiftSummaryLite | null, openingCash: number, queued: { tenders: PosTender[]; expected_total: number }[]): ShiftSummaryLite {
+  const b: ShiftSummaryLite = base ? { ...base } : { count: 0, cashCollected: 0, cardCollected: 0, creditTotal: 0, salesTotal: 0, expenses: 0, expected: 0 };
+  for (const q of queued) {
+    b.count += 1;
+    b.salesTotal += q.expected_total;
+    for (const t of q.tenders) {
+      if (t.method === "cash") b.cashCollected += t.amount;
+      else if (t.method === "card") b.cardCollected += t.amount;
+      else b.creditTotal += t.amount;
+    }
+  }
+  const r = (n: number) => Math.round(n * 100) / 100;
+  b.cashCollected = r(b.cashCollected); b.cardCollected = r(b.cardCollected); b.creditTotal = r(b.creditTotal);
+  b.salesTotal = r(b.salesTotal); b.expenses = r(b.expenses);
+  b.expected = r((Number(openingCash) || 0) + b.cashCollected - b.expenses);
+  return b;
+}
+
+/** هل فاتورة الطابور تخص هذه الوردية؟ (id حقيقي أو مفتاح محلي) */
+export function belongsToShift(p: { shift_id: number | null; shift_local_key?: string | null }, shift: { id: number; local_key?: string }): boolean {
+  if (shift.id > 0) return p.shift_id === shift.id;
+  return !!shift.local_key && p.shift_local_key === shift.local_key;
 }

@@ -12,10 +12,11 @@ const PosReturnsDialog = lazy(() => import("./AccountingPage").then((m) => ({ de
 import type { GLAccount, GLParty, GLTreasury, POSProduct, SalesItem, ShopInfo } from "../lib/accountingDb";
 import SearchSelect, { type SearchSelectHandle } from "../../components/ui/SearchSelect";
 import { smartMatch } from "../lib/smartSearch";
-import { saveCache, loadCache } from "../../lib/offline/cache";
+import { saveCache, loadCache, cacheKey } from "../../lib/offline/cache";
 import { isNetworkError, newOpId, listOps, syncQueue } from "../../lib/offline/queue";
 import { posInitKey, queuePosInvoice } from "./pos/offlinePos";
 import { deductPosLocal, posTotal, estimateShiftSummary, belongsToShift, isLocalShift, type PosRpcPayload, type PosTender } from "./pos/offlinePosLogic";
+import { ShiftsReport } from "./pos/ShiftsReport";
 import { queueOpenShift, queueCloseShift, shiftSummaryKey, type LocalShift } from "./pos/offlineShift";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -65,6 +66,10 @@ export default function POSPage() {
   const [postErr, setPostErr] = useState<string>("");              // رسالة التحقق قبل الترحيل (بدل alert)
   const [showToday, setShowToday] = useState(false);
   const [todayList, setTodayList] = useState<DB.GLSalesInvoice[]>([]);
+  type QueuedInv = { key: string; offlineNo: string; payload: PosRpcPayload; failed: boolean; error?: string };
+  const [todayQueued, setTodayQueued] = useState<QueuedInv[]>([]);
+  const [todayCached, setTodayCached] = useState(false);
+  const [showReport, setShowReport] = useState(false);
   const [held, setHeld] = useState<DB.GLParked[]>([]);
   const [showHeld, setShowHeld] = useState(false);
 
@@ -172,7 +177,25 @@ export default function POSPage() {
   const expenseAccounts = useMemo(() => accounts.filter((a) => a.type === "expense" && !a.is_group), [accounts]);
 
   const reloadProducts = useCallback(async () => { if (ownedShopId) setProducts(await DB.fetchProducts(Number(ownedShopId))); }, [ownedShopId]);
-  const loadToday = useCallback(async () => { if (org) setTodayList(await DB.fetchSalesInvoices(org.id, today(), today(), ownedShopId ? Number(ownedShopId) : null)); }, [org, ownedShopId]);
+  const loadToday = useCallback(async () => {
+    if (!org) return;
+    const shopN = ownedShopId ? Number(ownedShopId) : null;
+    const k = cacheKey("pos-today", shopN, today());
+    try {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("Failed to fetch");
+      const list = await DB.fetchSalesInvoices(org.id, today(), today(), shopN);
+      setTodayList(list); setTodayCached(false); saveCache(k, list).catch(() => {});
+    } catch {
+      const c = await loadCache<DB.GLSalesInvoice[]>(k);
+      setTodayList(c?.data ?? []); setTodayCached(true);
+    }
+    // فواتير محفوظة بلا إنترنت ولم تُرفع بعد (أو فشلت وتحتاج مراجعة)
+    try {
+      const ops = (await listOps()).filter((o) => o.type === "pos_invoice");
+      setTodayQueued(ops.map((o) => { const b = o.payload as { payload: PosRpcPayload; offlineNo: string }; return { key: o.id, offlineNo: b.offlineNo, payload: b.payload, failed: o.status === "failed", error: o.error }; })
+        .filter((q) => q.payload.branch_id === shopN && q.payload.date === today()));
+    } catch { setTodayQueued([]); }
+  }, [org, ownedShopId]);
 
   const brandList = useMemo(() => { const s = new Set<string>(); products.forEach((p) => { if (p.brand) s.add(p.brand); }); return [...s].sort(); }, [products]);
 
@@ -497,7 +520,7 @@ export default function POSPage() {
       else if (e.key === "F3") { e.preventDefault(); custRef.current?.open(); }
       else if (e.key === "F6") { e.preventDefault(); discRef.current?.focus(); discRef.current?.select(); }
       else if (e.key === "F8") { e.preventDefault(); holdCart(); }
-      else if (e.key === "Escape") { if (showToday) setShowToday(false); else if (showHeld) setShowHeld(false); else if (rawSearch) setRawSearch(""); }
+      else if (e.key === "Escape") { if (showReport) setShowReport(false); else if (showToday) setShowToday(false); else if (showHeld) setShowHeld(false); else if (rawSearch) setRawSearch(""); }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
@@ -676,6 +699,7 @@ export default function POSPage() {
           </div>
           <div className="flex gap-1">
             <button onClick={() => setShowHeld(true)} title={t("Held", "المعلّقة")} className="relative w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><PauseCircle size={15} />{held.length > 0 && <span className="absolute -top-1 -right-1 w-4 h-4 bg-amber-500 text-[9px] text-black rounded-full flex items-center justify-center font-bold">{held.length}</span>}</button>
+            <button onClick={() => setShowReport(true)} title={t("Shift closings report", "تقرير الإغلاقات")} data-testid="pos-shifts-report-btn" className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Banknote size={15} /></button>
             <button onClick={() => { setShowToday(true); loadToday(); }} title={t("Today's invoices", "فواتير اليوم")} className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Clock size={15} /></button>
             <button onClick={clearCart} title={t("Empty", "إفراغ")} disabled={!cart.length} className="w-8 h-8 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20 disabled:opacity-40"><RotateCcw size={15} /></button>
           </div>
@@ -821,13 +845,26 @@ export default function POSPage() {
         </div>
       )}
 
+      {showReport && org && ownedShopId && <ShiftsReport orgId={org.id} branchId={Number(ownedShopId)} branchName={branchName} t={t} dir={dir} onClose={() => setShowReport(false)} />}
+
       {/* فواتير اليوم */}
       {showToday && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" dir={dir} onClick={() => setShowToday(false)}>
           <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg max-h-[80vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="p-3 border-b border-slate-800 flex items-center justify-between"><span className="text-sm font-bold text-white">{t("Today's invoices", "فواتير اليوم")} — {branchName}</span><button onClick={() => setShowToday(false)} className="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center"><X size={14} /></button></div>
+            {todayCached && <div className="px-3 py-1.5 text-[11px] font-bold text-amber-400 bg-amber-500/10 border-b border-amber-500/30">{t("Offline — showing the last saved list", "بلا إنترنت — آخر قائمة محفوظة")}</div>}
             <div className="overflow-y-auto">
-              {todayList.length === 0 ? <div className="p-6 text-center text-slate-500 text-sm">{t("No invoices today.", "لا فواتير اليوم.")}</div> : todayList.map((inv) => (
+              {todayQueued.map((q) => { const sub = r2(q.payload.items.reduce((a, i) => a + i.qty * i.unit_price, 0)); const tot = q.payload.expected_total; const pt = q.payload.tenders.length > 1 ? "split" : (q.payload.tenders[0]?.method ?? "cash");
+                return (
+                <div key={q.key} data-testid="pos-queued-inv" className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-800/60 text-xs bg-amber-500/5">
+                  <span className="font-mono text-amber-300 [direction:ltr] w-24 text-[11px]">{q.offlineNo}</span>
+                  <span className="text-slate-400 flex-1 truncate">{q.payload.customer_name || t("Cash", "نقدي")}</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] ${q.failed ? "bg-red-500/15 text-red-300" : "bg-amber-500/15 text-amber-300"}`} title={q.error}>{q.failed ? t("Needs review", "تحتاج مراجعة") : t("Pending upload", "بانتظار الرفع")}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-700 text-slate-300">{payLabel(pt)}</span>
+                  <span className="font-mono text-emerald-300 font-bold [direction:ltr] w-16 text-left">{fmt(tot)}</span>
+                  <button onClick={() => printHTML(receiptHTML(q.offlineNo as unknown as number, new Date().toISOString(), q.payload.items as SalesItem[], sub, r2(tot - sub), tot, DB.PAYTYPE_LABEL[pt as keyof typeof DB.PAYTYPE_LABEL] ?? pt))} title={t("Reprint", "إعادة طباعة")} className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20 shrink-0"><Printer size={13} /></button>
+                </div>); })}
+              {todayList.length === 0 && todayQueued.length === 0 ? <div className="p-6 text-center text-slate-500 text-sm">{t("No invoices today.", "لا فواتير اليوم.")}</div> : todayList.map((inv) => (
                 <div key={inv.id} className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-800/60 text-xs">
                   <span className="font-mono text-slate-300 [direction:ltr] w-10">#{inv.invoice_no}</span>
                   <span className="text-slate-400 flex-1 truncate">{inv.customer_name || t("Cash", "نقدي")}</span>
@@ -837,7 +874,7 @@ export default function POSPage() {
                 </div>
               ))}
             </div>
-            {todayList.length > 0 && <div className="p-3 border-t border-slate-800 flex items-center justify-between text-sm font-bold"><span className="text-slate-300">{t("Today total", "إجمالي اليوم")}</span><span className="font-mono text-emerald-400 [direction:ltr]">{fmt(todayList.reduce((s, i) => s + (Number(i.total) || 0), 0))}</span></div>}
+            {(todayList.length > 0 || todayQueued.length > 0) && <div className="p-3 border-t border-slate-800 flex items-center justify-between text-sm font-bold"><span className="text-slate-300">{t("Today total", "إجمالي اليوم")}{todayQueued.length ? ` (${t("incl. pending", "شامل غير المرفوع")})` : ""}</span><span className="font-mono text-emerald-400 [direction:ltr]">{fmt(todayList.reduce((s, i) => s + (Number(i.total) || 0), 0) + todayQueued.reduce((s, q) => s + q.payload.expected_total, 0))}</span></div>}
           </div>
         </div>
       )}

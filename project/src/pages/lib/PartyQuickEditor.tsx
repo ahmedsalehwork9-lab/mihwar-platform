@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, MapPin, Phone, FileText, CreditCard, BookOpen, StickyNote, X, Maximize2 } from "lucide-react";
 import * as DB from "./accountingDb";
 import { useLang } from "../../context/LanguageContext";
 import type { GLAccount, GLParty, PartyType } from "./accountingDb";
+import { createPartyRpc, queueNewParty, newOpId, type PartyRpcPayload } from "./offlineEntities";
+import { isNetworkError } from "../../lib/offline/queue";
 
 type Props = {
   open: boolean;
@@ -32,6 +34,7 @@ export default function PartyQuickEditor({
   open, onClose, orgId, branchId, type, accounts, party, onSaved,
 }: Props) {
   const { t, isRTL } = useLang();
+  const opKey = useRef<string>(newOpId());
   const isCustomer = type === "customer";
   const title = isCustomer ? t("Customer", "عميل") : t("Supplier", "مورد");
   const expected = isCustomer ? "asset" : "liability";
@@ -122,6 +125,27 @@ export default function PartyQuickEditor({
     };
     if (party?.id) payload.id = party.id;
 
+    // طرف جديد: بلا إنترنت (أو انقطاع أثناء الحفظ) يُحفظ في الطابور ويظهر محليًا برقم سالب
+    if (!party?.id) {
+      const rp: PartyRpcPayload = { idempotency_key: opKey.current, branch_id: payload.branch_id ?? null, type: type === "supplier" ? "supplier" : "customer", name: name.trim(), account_id: parentAccount.id, credit_days: Math.max(0, Number(creditDays) || 0), phone: payload.phone ?? null, address: payload.address ?? null, tax_number: payload.tax_number ?? null, notes: payload.notes ?? null };
+      const asLocal = async () => {
+        const id = await queueNewParty(orgId, rp);
+        const local = { ...(payload as GLParty), id, organization_id: orgId, is_active: true } as GLParty;
+        opKey.current = newOpId(); setBusy(false); onSaved(local);
+        if (andNew) { setName(""); setPhone(""); setAddress(""); setTaxNumber(""); setNotes(""); } else onClose();
+      };
+      if (!navigator.onLine) { await asLocal(); return; }
+      const rr = await createPartyRpc(orgId, rp);
+      if (rr.ok) {
+        const all2 = await DB.fetchParties(orgId); const created = all2.find((x) => x.id === rr.id);
+        opKey.current = newOpId(); setBusy(false);
+        if (created) { onSaved(created); if (andNew) { setName(""); setPhone(""); setAddress(""); setTaxNumber(""); setNotes(""); } else onClose(); return; }
+        alert(t("Saved, but the party could not be reloaded. Refresh the parties list.", "تم الحفظ، لكن تعذر استرجاع الطرف. حدّث قائمة الأطراف.")); if (!andNew) onClose(); return;
+      }
+      if (isNetworkError(rr.error)) { await asLocal(); return; }
+      if (!rr.missing) { setBusy(false); alert(t("Could not save the party: ", "تعذر حفظ الطرف: ") + rr.error); return; }
+      // الدالة غير مُركَّبة: المسار القديم أدناه
+    }
     const result = await DB.upsertParty(payload);
     if (!result.ok) {
       setBusy(false);

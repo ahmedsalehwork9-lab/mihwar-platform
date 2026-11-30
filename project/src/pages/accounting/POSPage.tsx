@@ -18,6 +18,9 @@ import { isNetworkError, newOpId, listOps, syncQueue } from "../../lib/offline/q
 import { posInitKey, queuePosInvoice } from "./pos/offlinePos";
 import { deductPosLocal, posTotal, estimateShiftSummary, belongsToShift, isLocalShift, type PosRpcPayload, type PosTender } from "./pos/offlinePosLogic";
 import { ShiftsReport } from "./pos/ShiftsReport";
+import PartyQuickEditor from "../lib/PartyQuickEditor";
+import QuickProductDialog, { type NewProduct } from "../../components/QuickProductDialog";
+import { appendToCachedList } from "../lib/offlineEntities";
 import { queueOpenShift, queueCloseShift, shiftSummaryKey, type LocalShift } from "./pos/offlineShift";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -41,6 +44,7 @@ export default function POSPage() {
   const [accounts, setAccounts] = useState<GLAccount[]>([]);
   const [treasuries, setTreasuries] = useState<GLTreasury[]>([]);
   const [parties, setParties] = useState<GLParty[]>([]);
+  const [showNewParty, setShowNewParty] = useState(false); const [showNewProd, setShowNewProd] = useState(false);
   const [shop, setShop] = useState<ShopInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [offlineMode, setOfflineMode] = useState(false);   // التهيئة جاءت من النسخة المحلية (بلا إنترنت)
@@ -623,6 +627,7 @@ export default function POSPage() {
           )}
           <div className="ms-auto w-[220px] max-w-[45vw]"><SearchSelect<number> ref={custRef} value={custId} onChange={(v) => setCustId(v === "" ? "" : Number(v))} className="w-full bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs outline-none focus:border-blue-500 flex items-center justify-between gap-2 text-start" emptyLabel={t("Walk-in / cash customer (F3)", "عميل نقدي/عابر (F3)")} testId="pos-customer"
             options={parties.map((p) => ({ value: p.id, label: p.name, hint: p.phone ?? undefined, keywords: p.tax_number ?? "" }))} /></div>
+          <button type="button" onClick={() => setShowNewParty(true)} className="px-2 py-1.5 rounded-lg bg-slate-800 text-blue-300 text-[11px] font-bold hover:bg-slate-700 whitespace-nowrap" data-testid="new-customer">+ {t("Customer", "عميل")}</button>
         </div>
 
         {/* لوحة معلومات العميل (رصيد + مدة سداد + تاريخ استحقاق) */}
@@ -647,6 +652,13 @@ export default function POSPage() {
             <input ref={searchRef} value={rawSearch} onChange={(e) => setRawSearch(e.target.value)} onKeyDown={onSearchEnter} placeholder={t("Search by name, code, brand or scan barcode… (F2)", "ابحث بالاسم أو الكود أو العلامة أو امسح الباركود… (F2)")} className="w-full bg-slate-900 border border-slate-700 rounded-xl text-white pe-10 ps-9 py-2.5 text-sm outline-none focus:border-blue-500" />
             <Barcode size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-600" />
           </div>
+          <button type="button" onClick={() => setShowNewProd(true)} className="px-3 py-2.5 rounded-xl bg-slate-800 text-blue-300 text-xs font-bold hover:bg-slate-700 whitespace-nowrap" data-testid="new-product">+ {t("New item", "صنف جديد")}</button>
+          {showNewParty && org && <PartyQuickEditor open onClose={() => setShowNewParty(false)} orgId={org.id} branchId={Number(ownedShopId)} type="customer" accounts={accounts} onSaved={(p: GLParty) => { setParties((prev) => [...prev.filter((x) => x.id !== p.id), p]); setCustId(p.id); void appendToCachedList(posInitKey(Number(ownedShopId)), "pps", p); }} />}
+          {showNewProd && org && <QuickProductDialog orgId={org.id} shopId={Number(ownedShopId)} onClose={() => setShowNewProd(false)} onCreated={(np: NewProduct) => {
+            const pp: POSProduct = { id: np.id, product_code: np.product_code, product_name: np.product_name, brand: np.brand, barcode: np.barcode, price: np.cost, selling_price: np.selling_price, quantity: np.quantity, product_image_url: null };
+            setProducts((prev) => [...prev.filter((x) => x.id !== pp.id), pp]); void appendToCachedList(posInitKey(Number(ownedShopId)), "prods", pp);
+            setShowNewProd(false); setRawSearch(np.product_code); searchRef.current?.focus();
+          }} />}
           <div className="inline-flex bg-slate-900 border border-slate-700 rounded-xl p-1">
             <button onClick={() => setView("grid")} className={`w-9 h-9 rounded-lg flex items-center justify-center ${view === "grid" ? "bg-blue-600 text-[#fff]" : "text-slate-400"}`}><LayoutGrid size={16} /></button>
             <button onClick={() => setView("table")} className={`w-9 h-9 rounded-lg flex items-center justify-center ${view === "table" ? "bg-blue-600 text-[#fff]" : "text-slate-400"}`}><List size={16} /></button>

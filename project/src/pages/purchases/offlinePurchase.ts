@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabase";
 import { saveCache, loadCache, cacheKey } from "../../lib/offline/cache";
 import { enqueue, registerOfflineHandler, isNetworkError } from "../../lib/offline/queue";
 import type { SaleProduct } from "../sales/salesInvoiceApi";
+import { remapInvoiceIds } from "../lib/offlineEntities";
 
 export const PURCHASE_OP = "purchase_invoice";
 
@@ -61,7 +62,9 @@ export function registerPurchaseOfflineHandler(): void {
   if (registered) return;
   registered = true;
   registerOfflineHandler<PurchaseOp>(PURCHASE_OP, async (op) => {
-    const r = await postPurchaseRpc(op.payload.orgId, op.payload.payload);
+    const mapped = await remapInvoiceIds(op.payload.payload);
+    if (!mapped.ok) return { ok: false, error: `${op.payload.label}: ${mapped.error}`, retry: false };
+    const r = await postPurchaseRpc(op.payload.orgId, mapped.payload);
     if (r.ok) return r.duplicate ? { ok: true, warnings: ["رُفعت سابقًا — لم تتكرر"] } : { ok: true };
     if (isNetworkError(r.error)) return { ok: false, error: r.error, retry: true };
     if (r.missing) return { ok: false, error: "دالة post_purchase_invoice غير مُركَّبة في قاعدة البيانات بعد.", retry: false };

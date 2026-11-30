@@ -18,11 +18,22 @@ export function OrgConfigProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(async () => {
     setLoading(true);
+    const ck = `mihwar_orgcfg_v1:${ownedShopId ?? "none"}`;
+    const fromCache = (): OrgConfig | null => { try { const r = localStorage.getItem(ck); return r ? ({ ...DEFAULT_CONFIG, ...(JSON.parse(r) as Partial<OrgConfig>) }) : null; } catch { return null; } };
+    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
     try {
+      // بلا إنترنت: آخر إعداد محفوظ (العملة/الضريبة…) بدل الافتراضي
+      const cached = offline ? fromCache() : null;
+      if (cached) { setActiveFromConfig(cached); setCfg(cached); return; }
       const org = await getOrgForBranch(ownedShopId ?? null);
-      if (org) { const c = await fetchOrgConfig(org.id); setActiveFromConfig(c); setCfg(c); }
-      else { setActiveFromConfig(DEFAULT_CONFIG); setCfg(DEFAULT_CONFIG); }
-    } catch { setCfg(DEFAULT_CONFIG); } finally { setLoading(false); }
+      if (org) {
+        const c = await fetchOrgConfig(org.id); setActiveFromConfig(c); setCfg(c);
+        try { localStorage.setItem(ck, JSON.stringify(c)); } catch { /* ممتلئ */ }
+      } else {
+        const c2 = fromCache();   // تعذّر الاتصال أثناء القراءة
+        const useC = c2 ?? DEFAULT_CONFIG; setActiveFromConfig(useC); setCfg(useC);
+      }
+    } catch { const c3 = fromCache(); setCfg(c3 ?? DEFAULT_CONFIG); if (c3) setActiveFromConfig(c3); } finally { setLoading(false); }
   }, [ownedShopId]);
 
   useEffect(() => { load(); }, [load]);

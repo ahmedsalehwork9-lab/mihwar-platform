@@ -35,6 +35,25 @@ type AuthType = {
 
 const AuthContext = createContext<AuthType | null>(null);
 const ACTIVE_KEY = "mihwar_active_branch";
+const AUTH_CACHE_KEY = "mihwar_auth_cache_v1";
+
+// ── العمل بلا إنترنت: نسخة محلية من (الدور/الصلاحيات/الفروع) تُستخدم عند فتح التطبيق بلا اتصال ──
+type AuthCache = { userId: string; role: string | null; isAdmin: boolean; permissions: string[] | null; actionPermissions: ActionMap | null; branches: Branch[] };
+const isOffline = (): boolean => typeof navigator !== "undefined" && navigator.onLine === false;
+function readAuthCache(userId: string): AuthCache | null {
+  try { const raw = localStorage.getItem(AUTH_CACHE_KEY); if (!raw) return null; const c = JSON.parse(raw) as AuthCache; return c && c.userId === userId ? c : null; } catch { return null; }
+}
+function writeAuthCache(c: AuthCache) { try { localStorage.setItem(AUTH_CACHE_KEY, JSON.stringify(c)); } catch { /* ممتلئ/ممنوع */ } }
+/** الجلسة المخزَّنة محليًا (تُستعمل فقط حين يتعذّر تجديدها بسبب انقطاع الإنترنت). */
+function readStoredSession(): Session | null {
+  try {
+    const key = (supabase.auth as unknown as { storageKey?: string }).storageKey;
+    if (!key) return null;
+    const raw = localStorage.getItem(key); if (!raw) return null;
+    const s = JSON.parse(raw) as Session;
+    return s && s.user && s.user.id ? s : null;
+  } catch { return null; }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -53,6 +72,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, session) => {
+        // بلا إنترنت: فشل تجديد الجلسة لا يعني تسجيل خروج — نُبقي المستخدم الحالي
+        if (!session && _event !== "SIGNED_OUT" && isOffline()) return;
         setSession(session);
         setUser(session?.user ?? null);
 
@@ -95,7 +116,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const getInitialSession = async () => {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      let { data: { session } } = await supabase.auth.getSession();
+      // فتح التطبيق بلا إنترنت بجلسة منتهية: التجديد يفشل فيرجع null — نستعمل الجلسة المخزَّنة (تُجدَّد تلقائيًا عند عودة الاتصال)
+      if (!session && isOffline()) session = readStoredSession();
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) await loadAll(session.user.id);
@@ -120,7 +143,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem(ACTIVE_KEY, String(id)); } catch (e) {}
   };
 
+  const applyCache = (c: AuthCache) => {
+    setRole(c.role); setIsAdmin(c.isAdmin); setPermissions(c.permissions); setActionPermissions(c.actionPermissions);
+    setBranches(c.branches); applyActive(c.branches);
+  };
+
   const loadAll = async (userId: string) => {
+    // بلا إنترنت: نستخدم آخر نسخة محفوظة بدل ترك الصلاحيات فارغة (فارغ = كل الصفحات!) والفروع فارغة
+    if (isOffline()) { const c = readAuthCache(userId); if (c) { applyCache(c); return; } }
     try {
       // 1) الملف الشخصي (الدور + أدمن + الصلاحيات + الفرع الثابت)
       const { data: prof } = await supabase
@@ -129,15 +159,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq("id", userId)
         .single();
 
+      if (!prof) {
+        // فشل الاتصال أثناء القراءة: نفس القاعدة — النسخة المحفوظة أولًا
+        const c = readAuthCache(userId); if (c) { applyCache(c); return; }
+      }
       const admin = (prof as any)?.is_admin === true;
       setRole((prof as any)?.role || null);
       setIsAdmin(admin);
       const perms = (prof as any)?.page_permissions;
       setPermissions(Array.isArray(perms) && perms.length > 0 ? perms : null);
       // صلاحيات الإجراءات: عمود اختياري (قد لا يكون SQL طُبّق بعد) — أي خطأ = بلا قيود إجراءات (سلوك قديم)
+      let actionsSnapshot: ActionMap | null = null;
       try {
         const { data: ap, error: apErr } = await supabase.from("profiles").select("action_permissions").eq("id", userId).single();
-        setActionPermissions(!apErr ? sanitize(null, (ap as any)?.action_permissions).actions : null);
+        actionsSnapshot = !apErr ? sanitize(null, (ap as any)?.action_permissions).actions : null;
+        setActionPermissions(actionsSnapshot);
       } catch { setActionPermissions(null); }
 
       // 2) قائمة الفروع — المصدر الأساسي دالة RPC محصّنة ضد RLS
@@ -163,6 +199,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setBranches(list);
       applyActive(list);
+      if (prof && list.length) {
+        const ap = (prof as any)?.page_permissions;
+        writeAuthCache({ userId, role: (prof as any)?.role || null, isAdmin: admin, permissions: Array.isArray(ap) && ap.length > 0 ? ap : null, actionPermissions: actionsSnapshot, branches: list });
+      }
     } catch (err) {
       console.error("LOAD AUTH FAILED", err);
       setBranches([]);

@@ -12,11 +12,16 @@ const PosReturnsDialog = lazy(() => import("./AccountingPage").then((m) => ({ de
 import type { GLAccount, GLParty, GLTreasury, POSProduct, SalesItem, ShopInfo } from "../lib/accountingDb";
 import SearchSelect, { type SearchSelectHandle } from "../../components/ui/SearchSelect";
 import { smartMatch } from "../lib/smartSearch";
+import { saveCache, loadCache } from "../../lib/offline/cache";
+import { isNetworkError, newOpId } from "../../lib/offline/queue";
+import { posInitKey, queuePosInvoice } from "./pos/offlinePos";
+import { deductPosLocal, posTotal, type PosRpcPayload, type PosTender } from "./pos/offlinePosLogic";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fmt = (n: number) => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
+type PosInit = { org: { id: number; name: string }; prods: POSProduct[]; accs: GLAccount[]; treas: GLTreasury[]; pps: GLParty[]; sh: ShopInfo | null; cm: MapRow[] };
 type CartLine = { product: POSProduct; qty: number; disc: number };
 const PAGE = 60;
 
@@ -33,6 +38,9 @@ export default function POSPage() {
   const [parties, setParties] = useState<GLParty[]>([]);
   const [shop, setShop] = useState<ShopInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [offlineMode, setOfflineMode] = useState(false);   // التهيئة جاءت من النسخة المحلية (بلا إنترنت)
+  const [cacheAt, setCacheAt] = useState<number | null>(null);
+  const [offNotice, setOffNotice] = useState("");
 
   const [rawSearch, setRawSearch] = useState("");
   const [search, setSearch] = useState("");
@@ -90,10 +98,21 @@ export default function POSPage() {
     let alive = true;
     (async () => {
       setLoading(true);
-      const o = await DB.getOrgForBranch(ownedShopId ?? null);
-      if (!alive) return;
-      setOrg(o);
-      if (o && ownedShopId) {
+      const apply = (b: PosInit) => {
+        setOrg(b.org); setProducts(b.prods); setAccounts(b.accs); setTreasuries(b.treas); setParties(b.pps); setShop(b.sh); setChanMap(b.cm);
+        const cb0 = cashBankOptions(b.accs, b.treas.filter((tr) => tr.branch_id == null || tr.branch_id === Number(ownedShopId)));
+        const cb = [...limitToChannel(cb0, "cash", channelAssigned(b.cm, Number(ownedShopId), "pos_cash")), ...limitToChannel(cb0, "bank", channelAssigned(b.cm, Number(ownedShopId), "pos_bank"))];
+        const rev = b.accs.find((a) => a.type === "revenue" && !a.is_group);
+        const vat = b.accs.find((a) => a.type === "liability" && !a.is_group && /ضريبة|مخرجات|vat|tax/i.test(a.name));
+        setRevAcc(rev?.id ?? ""); setVatAcc(vat?.id ?? "");
+        setCashTreas(cb.find((o) => o.kind === "cash")?.id ?? ""); setCardTreas(cb.find((o) => o.kind === "bank")?.id ?? "");
+      };
+      if (!ownedShopId) { setOrg(null); setProducts([]); setAccounts([]); setTreasuries([]); setParties([]); setLoading(false); return; }
+      try {
+        if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("Failed to fetch");
+        const o = await DB.getOrgForBranch(ownedShopId ?? null);
+        if (!alive) return;
+        if (!o) { setOrg(null); setProducts([]); setAccounts([]); setTreasuries([]); setParties([]); setLoading(false); return; }
         const [prods, accs, treas, pps, sh] = await Promise.all([
           DB.fetchProducts(Number(ownedShopId)),
           DB.fetchAccounts(o.id),
@@ -101,25 +120,30 @@ export default function POSPage() {
           DB.fetchParties(o.id, "customer"),
           DB.fetchShopInfo(Number(ownedShopId)),
         ]);
+        const cm = (await fetchAccountMap(o.id)).rows;
         if (!alive) return;
-        setProducts(prods); setAccounts(accs); setTreasuries(treas); setParties(pps); setShop(sh);
-        const rev = accs.find((a) => a.type === "revenue" && !a.is_group);
-        const vat = accs.find((a) => a.type === "liability" && !a.is_group && /ضريبة|مخرجات|vat|tax/i.test(a.name));
-        // خزنة/بنك الفرع: الخزن المربوطة بالفرع + حسابات الصندوق/البنك غير التجميعية في الدليل (القيمة = رقم الحساب)
-        const cm = (await fetchAccountMap(o.id)).rows; setChanMap(cm);
-        const cb0 = cashBankOptions(accs, treas.filter((tr) => tr.branch_id == null || tr.branch_id === Number(ownedShopId)));
-        const cb = [...limitToChannel(cb0, "cash", channelAssigned(cm, Number(ownedShopId), "pos_cash")), ...limitToChannel(cb0, "bank", channelAssigned(cm, Number(ownedShopId), "pos_bank"))];
-        setRevAcc(rev?.id ?? "");
-        setVatAcc(vat?.id ?? "");
-        setCashTreas(cb.find((o) => o.kind === "cash")?.id ?? "");
-        setCardTreas(cb.find((o) => o.kind === "bank")?.id ?? "");
-      } else { setProducts([]); setAccounts([]); setTreasuries([]); setParties([]); }
+        const bundle: PosInit = { org: o, prods, accs, treas, pps, sh, cm };
+        apply(bundle); setOfflineMode(false);
+        saveCache(posInitKey(Number(ownedShopId)), bundle).catch(() => {});
+      } catch (e) {
+        const cached = await loadCache<PosInit>(posInitKey(Number(ownedShopId)));
+        if (!alive) return;
+        if (cached && (isNetworkError(e) || navigator.onLine === false)) { apply(cached.data); setOfflineMode(true); setCacheAt(cached.savedAt); }
+        else { console.error("POS init", e); setOrg(null); }
+      }
       setLoading(false);
     })();
     return () => { alive = false; };
   }, [ownedShopId]);
 
-  useEffect(() => { if (org && ownedShopId) DB.fetchOpenShift(org.id, Number(ownedShopId)).then(setShift); else setShift(null); }, [org, ownedShopId]);
+  useEffect(() => {
+    if (!(org && ownedShopId)) { setShift(null); return; }
+    const k = posInitKey(Number(ownedShopId)) + ":shift";
+    if (offlineMode) { loadCache<DB.GLShift | null>(k).then((c) => setShift(c?.data ?? null)); return; }
+    DB.fetchOpenShift(org.id, Number(ownedShopId)).then((sh) => { setShift(sh); saveCache(k, sh ?? null).catch(() => {}); }).catch(() => {
+      loadCache<DB.GLShift | null>(k).then((c) => setShift(c?.data ?? null));
+    });
+  }, [org, ownedShopId, offlineMode]);
 
   // رصيد العميل عند اختياره (صافي حركة حساب الذمة من القيود المرحّلة)
   useEffect(() => {
@@ -237,6 +261,51 @@ export default function POSPage() {
       printReceipt(res.invoiceNo || 0, items);
       clearCart(); await reloadProducts(); if (showToday) await loadToday();
     };
+
+    // ── بلا إنترنت: حفظ في الطابور ثم الرفع تلقائيًا عند عودة الاتصال ──
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      const tenders: PosTender[] = [];
+      const grand = posTotal(items, taxRate);
+      if (payType === "split") {
+        const nC = Number(splCash) || 0, nK = Number(splCard) || 0, nR = Number(splCredit) || 0;
+        if (nC > 0 && !treasAccOf(cashTreas)) { setPostErr(t("Cash drawer is not set for this branch.", "خزنة النقد غير محددة لهذا الفرع.")); return; }
+        if (nK > 0 && !treasAccOf(cardTreas)) { setPostErr(t("Card/bank account is not set.", "حساب الشبكة/البنك غير محدد.")); return; }
+        if (nR > 0 && !custAccResolved) { setPostErr(t("Select a customer with a receivable account for the credit part (F3).", "اختر عميلًا بحساب ذمة للجزء الآجل (F3).")); return; }
+        if (Math.abs(r2(nC + nK + nR) - grand) > 0.05) { setPostErr(t(`Payments total ${fmt(r2(nC + nK + nR))} does not equal the invoice total ${fmt(grand)}.`, `مجموع المدفوعات ${fmt(r2(nC + nK + nR))} لا يساوي الإجمالي ${fmt(grand)}.`)); return; }
+        if (nC > 0) tenders.push({ method: "cash", account_id: treasAccOf(cashTreas) as number, amount: nC });
+        if (nK > 0) tenders.push({ method: "card", account_id: treasAccOf(cardTreas) as number, amount: nK });
+        if (nR > 0) tenders.push({ method: "credit", account_id: custAccResolved as number, party_id: custId === "" ? null : Number(custId), amount: nR });
+      } else if (payType === "cash") {
+        if (!treasAccOf(cashTreas)) { setPostErr(t("Cash drawer is not set for this branch.", "خزنة النقد غير محددة لهذا الفرع.")); return; }
+        tenders.push({ method: "cash", account_id: treasAccOf(cashTreas) as number, amount: grand });
+      } else if (payType === "card") {
+        if (!treasAccOf(cardTreas)) { setPostErr(t("Card/bank account is not set.", "حساب الشبكة/البنك غير محدد.")); return; }
+        tenders.push({ method: "card", account_id: treasAccOf(cardTreas) as number, amount: grand });
+      } else {
+        if (!custAccResolved) { setPostErr(t("Select a customer linked to a receivable account for credit sale.", "اختر عميلًا مرتبطًا بحساب ذمة للبيع الآجل.")); return; }
+        tenders.push({ method: "credit", account_id: custAccResolved, party_id: custId === "" ? null : Number(custId), amount: grand });
+      }
+      const payload: PosRpcPayload = {
+        idempotency_key: newOpId(), branch_id: Number(ownedShopId), date: today(),
+        party_id: custId === "" ? null : Number(custId), customer_name: custParty?.name ?? null,
+        revenue_account_id: Number(revAcc), tax_account_id: vatAcc === "" ? null : Number(vatAcc),
+        tax_rate: taxRate, shift_id: shift?.id ?? null, items, tenders, expected_total: grand, offline: true,
+      };
+      setSaving(true);
+      try {
+        const { offlineNo } = await queuePosInvoice(org.id, payload);
+        const nextProducts = deductPosLocal(products, items);
+        setProducts(nextProducts);
+        saveCache(posInitKey(Number(ownedShopId)), { org, prods: nextProducts, accs: accounts, treas: treasuries, pps: parties, sh: shop, cm: chanMap } as PosInit).catch(() => {});
+        printHTML(receiptHTML(offlineNo as unknown as number, new Date().toISOString(), items, t2.net, t2.vat, t2.total, DB.PAYTYPE_LABEL[payType]));
+        setOffNotice(t(`Saved offline as ${offlineNo} — it will post automatically when the connection returns.`, `حُفظت بلا إنترنت برقم ${offlineNo} — ستُرحَّل تلقائيًا عند عودة الاتصال.`));
+        clearCart();
+      } catch (e) {
+        setPostErr(t("Could not save offline: ", "تعذّر الحفظ بلا إنترنت: ") + (e instanceof Error ? e.message : String(e)));
+      }
+      setSaving(false);
+      return;
+    }
 
     // ── تقسيم الدفع ──
     if (payType === "split") {
@@ -491,6 +560,12 @@ export default function POSPage() {
         )}
 
         <div className="flex-1">
+          {(offlineMode || offNotice) && (
+            <div data-testid="pos-offline" className="mb-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 px-3 py-2 text-[11px] font-bold">
+              {offlineMode && <div>{t("Offline mode — products and prices come from the last saved copy", "وضع بلا إنترنت — الأصناف والأسعار من آخر نسخة محفوظة")}{cacheAt ? ` (${new Date(cacheAt).toLocaleString("ar-EG")})` : ""}. {t("Open shift, expenses and returns need internet.", "فتح الوردية والمصروفات والمرتجعات تحتاج إنترنت.")}</div>}
+              {offNotice && <div data-testid="pos-offline-notice">{offNotice}</div>}
+            </div>
+          )}
           {loading ? <div className="p-10 text-center text-slate-500">{t("Loading products…", "جارٍ تحميل المنتجات…")}</div>
           : filtered.length === 0 ? <div className="p-10 text-center text-slate-500">{products.length === 0 ? t("No products for this branch in stock.", "لا منتجات لهذا الفرع في المخزون.") : t("No matching results.", "لا نتائج مطابِقة.")}</div>
           : view === "grid" ? (

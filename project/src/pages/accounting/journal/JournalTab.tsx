@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 import { Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send, Paperclip, ExternalLink, RotateCcw, Eye, ArrowUpDown, Printer, Copy, ArrowUp, ArrowDown, Scale, CheckCircle2, AlertTriangle, ShieldCheck, FileText, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
+import { supabase } from "../../lib/supabase";
+import { ShiftEntryDialog, type ShiftEntryRow } from "../pos/ShiftEntryDialog";
 import type { GLAccount, GLLine } from "../../lib/accountingDb";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
@@ -45,9 +47,13 @@ export default function JournalTab(P: Props) {
 
   // ── بيانات الدفتر ──
   const [entries, setEntries] = useState<JEntry[]>([]); const [attMap, setAttMap] = useState<Record<number, number>>({}); const [loading, setLoading] = useState(true); const [truncated, setTruncated] = useState(false); const [loadErr, setLoadErr] = useState("");
+  const [shiftByEntry, setShiftByEntry] = useState<Record<number, ShiftEntryRow>>({}); const [shiftOpen, setShiftOpen] = useState<{ row: ShiftEntryRow; jv: string } | null>(null);
   const reload = useCallback(async () => {
     setLoading(true); const r = await API.fetchEntriesPaged(org.id, from, to, fBranch ? Number(fBranch) : null);
-    setEntries(r.rows as unknown as JEntry[]); setTruncated(r.truncated); setLoadErr(r.error || ""); const am = await DB.countAttachments(r.rows.map((e) => e.id)); setAttMap(am); setLoading(false);
+    setEntries(r.rows as unknown as JEntry[]); setTruncated(r.truncated); setLoadErr(r.error || ""); const am = await DB.countAttachments(r.rows.map((e) => e.id)); setAttMap(am);
+    // قيود ورديات نقطة البيع (العمود sales_entry_id يوجد بعد تطبيق ترحيل الورديات؛ قبله يُتجاهل الخطأ)
+    try { const ids = r.rows.filter((x) => (x as unknown as JEntry).entry_type === "sales").map((x) => x.id); if (ids.length) { const { data: sh, error: she } = await supabase.from("gl_pos_shifts").select("id,sales_entry_id,cashier,opened_at,closed_at,status,opening_cash,closing_cash,expected_cash,branch_id").eq("organization_id", org.id).in("sales_entry_id", ids); const m: Record<number, ShiftEntryRow> = {}; if (!she) for (const x of (sh as unknown as ShiftEntryRow[]) || []) m[x.sales_entry_id] = x; setShiftByEntry(m); } else setShiftByEntry({}); } catch { setShiftByEntry({}); }
+    setLoading(false);
   }, [org.id, from, to, fBranch]);
   useEffect(() => { void reload(); }, [reload, P.reloadKey]);
   useEffect(() => { P.onData(entries as unknown as JEntry[], attMap, truncated, loading); }, [entries, attMap, truncated, loading]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -149,6 +155,7 @@ export default function JournalTab(P: Props) {
   const run = async (fn: () => Promise<API.Res>, okMsg: string) => { setBusy(true); const r = await fn(); setBusy(false); if (!r.ok) { alert(r.error || "error"); return false; } note(okMsg); setDrawer(null); await reload(); return true; };
   const post = (id: number) => run(() => API.postEntry(caps, id, ar), T("Entry posted", "تم ترحيل القيد"));
   const del = async (id: number) => { if (!window.confirm(T("Delete this draft?", "حذف هذه المسودة؟"))) return; await run(() => API.deleteDraft(caps, id, ar), T("Draft deleted", "تم حذف المسودة")); };
+  const askReverse = (e: JEntry) => { if (shiftByEntry[e.id]) { setToast(T("This entry belongs to a POS shift and contains all its invoices — it cannot be reversed as one. Use a sales return for a specific invoice.", "هذا قيد وردية نقطة بيع ويضم كل فواتيرها — لا يُعكس دفعة واحدة. استخدم مرتجع مبيعات لفاتورة محددة.")); return; } setRevTarget(e); };
   const reverse = async (e: JEntry, reason: string, d: string) => { setRevTarget(null); await run(() => API.reverseEntryX(caps, e.id, d, reason, ar), T("Reversal entry created", "تم إنشاء القيد العكسي")); };
   const accInfo = useCallback((id: number) => { const a = accById.get(id); let lv = 1, cur = a; const seen = new Set<number>(); while (cur?.parent_id && !seen.has(cur.id)) { seen.add(cur.id); cur = accById.get(cur.parent_id); lv++; } return { code: a?.code || "", name: (ar ? a?.name : a?.name_en || a?.name) || String(id), level: lv }; }, [accById, ar]);
   const printSaved = (e: JEntry) => { printEntryDoc({ jv: jvOf(e), date: e.date, description: e.description, typeLabel: typeLabel(e.entry_type || "general"), stateLabel: stateBadge(T)[stateOf(e)].label, branch: e.branch_id != null ? branchName(e.branch_id) : "", branchId: e.branch_id, notes: e.notes, draft: stateOf(e) !== "posted" && stateOf(e) !== "reversed", lines: (e.lines || []).map((l) => { const a = accInfo(l.account_id); return { code: a.code, name: a.name, note: l.note || "", debit: Number(l.debit) || 0, credit: Number(l.credit) || 0 }; }) }, T, P.printInfo); };
@@ -307,7 +314,7 @@ export default function JournalTab(P: Props) {
                   {pg.slice.map((e) => { const { d, c } = sumCents(e); const st = stateOf(e); const b = stateBadge(T)[st];
                     return (
                       <tr key={e.id} data-testid="ledger-row" data-state={st} onClick={() => setDrawer(e)} className="text-xs hover:bg-slate-800/30 cursor-pointer transition-colors">
-                        <td className="px-3 py-2.5 font-mono font-bold text-blue-400 [direction:ltr] whitespace-nowrap">{jvOf(e)}{attMap[e.id] ? <Paperclip size={10} className="inline ms-1 text-slate-400" /> : null}</td>
+                        <td className="px-3 py-2.5 font-mono font-bold text-blue-400 [direction:ltr] whitespace-nowrap">{shiftByEntry[e.id] ? <button onClick={() => setShiftOpen({ row: shiftByEntry[e.id], jv: jvOf(e) })} data-testid="je-open-shift" title={T("Open the POS shift", "فتح وردية نقطة البيع")} className="underline decoration-dotted hover:text-blue-300">{jvOf(e)}<span className="ms-1.5 px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] no-underline">{T("Shift", "وردية")} #{shiftByEntry[e.id].id}</span></button> : jvOf(e)}{attMap[e.id] ? <Paperclip size={10} className="inline ms-1 text-slate-400" /> : null}</td>
                         <td className="px-3 py-2.5 font-mono text-slate-400 [direction:ltr] whitespace-nowrap">{e.date}</td>
                         <td className="px-3 py-2.5 text-slate-200 max-w-[260px] truncate">{e.description || "—"}{isReversal(e) && <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 ms-1">{T("Reversal", "قيد عكسي")}</span>}</td>
                         <td className="px-3 py-2.5"><span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-700/40 text-slate-300 whitespace-nowrap">{typeLabel(e.entry_type || "general")}</span></td>
@@ -324,7 +331,7 @@ export default function JournalTab(P: Props) {
                             <button onClick={() => startCopy(e)} title={T("Copy entry", "نسخ القيد")} aria-label={T("Copy entry", "نسخ القيد")} data-testid="row-copy" className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Copy size={13} /></button>
                             {(st === "draft" || st === "approved") && <button onClick={() => post(e.id)} disabled={busy || (needApproval && st !== "approved")} title={T("Post", "ترحيل")} aria-label={T("Post", "ترحيل")} data-testid="row-post" className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20 disabled:opacity-30"><Send size={13} /></button>}
                             {st !== "posted" && st !== "reversed" && <><button onClick={() => startEdit(e)} title={T("Edit", "تعديل")} aria-label={T("Edit", "تعديل")} data-testid="row-edit" className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center hover:bg-blue-500/20"><Pencil size={13} /></button><button onClick={() => del(e.id)} title={T("Delete", "حذف")} aria-label={T("Delete", "حذف")} data-testid="row-delete" className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><Trash2 size={13} /></button></>}
-                            {st === "posted" && !isReversal(e) && <button onClick={() => setRevTarget(e)} disabled={busy} title={T("Reversal entry (correction)", "قيد عكسي (تصحيح)")} aria-label={T("Reverse", "عكس")} data-testid="row-reverse" className="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center hover:bg-purple-500/20 disabled:opacity-50"><RotateCcw size={13} /></button>}
+                            {st === "posted" && !isReversal(e) && <button onClick={() => askReverse(e)} disabled={busy} title={T("Reversal entry (correction)", "قيد عكسي (تصحيح)")} aria-label={T("Reverse", "عكس")} data-testid="row-reverse" className="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center hover:bg-purple-500/20 disabled:opacity-50"><RotateCcw size={13} /></button>}
                           </div></td>
                       </tr>); })}
                 </tbody>
@@ -346,7 +353,8 @@ export default function JournalTab(P: Props) {
           onEdit={st === "draft" || st === "pending" || st === "approved" ? () => startEdit(e) : undefined} onDelete={st === "draft" || st === "pending" || st === "approved" ? () => del(e.id) : undefined}
           onRequestApproval={caps.applied && needApproval && st === "draft" ? () => { void run(() => API.requestApproval(e.id, ar), T("Sent for approval", "أُرسل للاعتماد")); } : undefined}
           onApprove={caps.applied && st === "pending" ? () => { void run(() => API.approveEntry(e.id, ar), T("Entry approved", "تم اعتماد القيد")); } : undefined}
-          onReverse={st === "posted" && !isReversal(e) ? () => setRevTarget(e) : undefined} />); })()}
+          onReverse={st === "posted" && !isReversal(e) ? () => askReverse(e) : undefined} />); })()}
+      {shiftOpen && <ShiftEntryDialog orgId={org.id} shift={shiftOpen.row} jv={shiftOpen.jv} t={T} dir={dir} onClose={() => setShiftOpen(null)} />}
       {revTarget && <ReasonDialog tr={T} withDate title={`${T("Reverse entry", "قيد عكسي للقيد")} ${jvOf(revTarget)}`} hint={T("A new posted reversal entry is created and linked; the original stays unchanged. This cannot be done twice.", "سيُنشأ قيد عكسي مُرحّل ومرتبط، ويبقى القيد الأصلي كما هو. لا يمكن العكس مرتين.")} confirmLabel={T("Create reversal", "إنشاء القيد العكسي")} onCancel={() => setRevTarget(null)} onConfirm={(r, d) => reverse(revTarget, r, d)} />}
     </div>
   );

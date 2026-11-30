@@ -2075,7 +2075,12 @@ export async function deleteSalesInvoice(inv: GLSalesInvoice): Promise<{ ok: boo
   const { count, error: returnsError } = await supabase.from("gl_sales_returns").select("id", { count: "exact", head: true }).eq("original_invoice_id", inv.id);
   if (returnsError) return { ok: false, error: `تعذّر التحقق من المرتجعات المرتبطة: ${returnsError.message}` };
   if ((count || 0) > 0) return { ok: false, error: "لا يمكن حذف الفاتورة لوجود مرتجعات مرتبطة بها. احتفظ بالفاتورة وسجلها المحاسبي." };
-  if (inv.entry_id) await deleteEntry(inv.entry_id);
+  if (inv.entry_id) {
+    // قيد وردية نقطة البيع مشترك بين فواتير الوردية: لا يُحذف بحذف فاتورة واحدة
+    const { data: sh } = await supabase.from("gl_pos_shifts").select("id").eq("sales_entry_id", inv.entry_id).limit(1);
+    if (((sh as any[]) || []).length) return { ok: false, error: "هذه الفاتورة ضمن قيد وردية نقطة بيع مشترك — لا تُحذف. استخدم مرتجع مبيعات." };
+    await deleteEntry(inv.entry_id);
+  }
   const { error } = await supabase.from("gl_sales_invoices").delete().eq("id", inv.id);
   if (error) console.error("deleteSalesInvoice", error);
   return { ok: !error, error: error?.message };

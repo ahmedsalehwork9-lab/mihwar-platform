@@ -354,7 +354,7 @@ export default function JournalTab(P: Props) {
           onRequestApproval={caps.applied && needApproval && st === "draft" ? () => { void run(() => API.requestApproval(e.id, ar), T("Sent for approval", "أُرسل للاعتماد")); } : undefined}
           onApprove={caps.applied && st === "pending" ? () => { void run(() => API.approveEntry(e.id, ar), T("Entry approved", "تم اعتماد القيد")); } : undefined}
           onReverse={st === "posted" && !isReversal(e) ? () => askReverse(e) : undefined} />); })()}
-      {shiftOpen && <ShiftEntryDialog orgId={org.id} shift={shiftOpen.row} jv={shiftOpen.jv} t={T} dir={dir} onClose={() => setShiftOpen(null)} />}
+      {shiftOpen && <ShiftEntryDialog orgId={org.id} shift={shiftOpen.row} jv={shiftOpen.jv} shopName={org.name} branchName={shiftOpen.row.branch_id != null ? branchName(shiftOpen.row.branch_id) : ""} t={T} dir={dir} onClose={() => setShiftOpen(null)} />}
       {revTarget && <ReasonDialog tr={T} withDate title={`${T("Reverse entry", "قيد عكسي للقيد")} ${jvOf(revTarget)}`} hint={T("A new posted reversal entry is created and linked; the original stays unchanged. This cannot be done twice.", "سيُنشأ قيد عكسي مُرحّل ومرتبط، ويبقى القيد الأصلي كما هو. لا يمكن العكس مرتين.")} confirmLabel={T("Create reversal", "إنشاء القيد العكسي")} onCancel={() => setRevTarget(null)} onConfirm={(r, d) => reverse(revTarget, r, d)} />}
     </div>
   );

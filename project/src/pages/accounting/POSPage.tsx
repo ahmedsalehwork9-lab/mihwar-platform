@@ -876,7 +876,7 @@ export default function POSPage() {
         </div>
       )}
 
-      {canClosings && showReport && org && ownedShopId && <ShiftsReport orgId={org.id} branchId={Number(ownedShopId)} branchName={branchName} t={t} dir={dir} onClose={() => setShowReport(false)} />}
+      {canClosings && showReport && org && ownedShopId && <ShiftsReport orgId={org.id} branchId={Number(ownedShopId)} branchName={branchName} shopName={shop?.shop_name || org.name} t={t} dir={dir} onClose={() => setShowReport(false)} />}
 
       {/* فواتير اليوم */}
       {showToday && (

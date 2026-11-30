@@ -60,6 +60,7 @@ const GlobalOrdersPage = lazy(() => import('./pages/GlobalOrdersPage'));
 const OrganizationsPage = lazy(() => import('./pages/OrganizationsPage'));
 const SubscriptionRequestsPage = lazy(() => import('./pages/admin/SubscriptionRequestsPage'));
 const OwnerDevicesPage = lazy(() => import('./pages/admin/OwnerDevicesPage'));
+const TrialResetPage = lazy(() => import('./pages/admin/TrialResetPage'));
 
 // ── Shared loading fallback ─────────────────────────────────────────────────
 function PageLoader() {
@@ -210,6 +211,9 @@ function AppContent() {
 
           {page === 'owner-devices' &&
             (isAdmin ? <OwnerDevicesPage /> : <AccessDenied />)}
+
+          {page === 'trial-reset' &&
+            (isAdmin ? <TrialResetPage /> : <AccessDenied />)}
 
         </Suspense>
       </Layout>

@@ -24,6 +24,7 @@ import {
 import DatePicker from '../../../components/ui/DatePicker';
 import SearchSelect from '../../../components/ui/SearchSelect';
 
+import { confirmChoice } from '../../../components/ConfirmDialog';
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const LBL = "block text-xs font-semibold text-slate-400 mb-1";
 const INP = "w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-blue-500 disabled:opacity-50";
@@ -232,6 +233,18 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
 
   const seg = (on: boolean) => `flex-1 py-2 rounded-lg text-xs font-bold border ${on ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-700 text-slate-400"}`;
   const totRow = (label: string, val: string, tid: string, cls = "text-slate-100") => <div className="flex justify-between py-1.5 border-b border-slate-800"><span className="text-slate-400">{label}</span><b dir="ltr" className={cls} data-testid={tid}>{val}</b></div>;
+  // إلغاء الإدخال: تأكيد مع ملخص ما سيُفقد؛ «حفظ كمسودة» تُبقي المسودة المحلية (تُستعاد عند فتح النموذج لاحقًا)
+  const cancelEntry = async (): Promise<void> => {
+    if (!real.length) { p.onClose(); return; }
+    const r = await confirmChoice({
+      title: t("Cancel this invoice?", "إلغاء هذه الفاتورة؟"),
+      message: t("The entered lines will be discarded. You can keep them as a draft and restore them later.", "سيتم تجاهل الأصناف المُدخلة. يمكنك إبقاؤها كمسودة واستعادتها لاحقًا."),
+      tone: "danger", icon: "trash", confirmLabel: t("Yes, cancel invoice", "نعم، إلغاء الفاتورة"), draftLabel: t("Save as draft", "حفظ كمسودة"), cancelLabel: t("Keep editing", "متابعة التعديل"),
+      chips: [t(`${real.length} item(s)`, `${real.length} صنف`), `${t("Total", "الإجمالي")} ${totals.total.toFixed(2)}`],
+    });
+    if (r === "yes") { clearDraft(store(), dKey); setDraftAt(null); p.onClose(); }
+    else if (r === "draft") { saveDraft(store(), dKey, snap()); p.onClose(); }
+  };
   const real = lines.filter((l) => !isBlank(l)); const cur = hits[hi]; const code = accounts.find((a) => a.id === Number(fDebitAcc));
   const taxRate = num(fRate) ?? 0; const cur$ = curNow();
 
@@ -381,7 +394,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
             <button type="button" className="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm flex items-center gap-2" onClick={saveDraftNow} data-testid="pe-save-draft"><Save size={15} />{t("Save draft", "حفظ كمسودة")} <span className={KBD}>F8</span></button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => { if (!real.length || window.confirm(t("Discard this invoice?", "إلغاء هذه الفاتورة؟"))) p.onClose(); }} disabled={saving} className="px-4 py-2 rounded-lg border border-red-500/40 text-red-300 text-sm flex items-center gap-2" data-testid="pe-cancel"><X size={15} />{t("Cancel", "إلغاء")}</button>
+            <button type="button" onClick={() => void cancelEntry()} disabled={saving} className="px-4 py-2 rounded-lg border border-red-500/40 text-red-300 text-sm flex items-center gap-2" data-testid="pe-cancel"><X size={15} />{t("Cancel", "إلغاء")}</button>
             <button type="button" onClick={() => void save()} disabled={saving || !!saved} className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold flex items-center gap-2" data-testid="pe-save"><Check size={16} />{saving ? t("Saving…", "جارٍ الحفظ…") : t("Save & post", "حفظ وترحيل")} <span className={KBD}>F10</span></button>
           </div>
         </div>

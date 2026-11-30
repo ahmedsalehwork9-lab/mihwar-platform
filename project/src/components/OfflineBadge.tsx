@@ -19,6 +19,7 @@ import { registerParkedOfflineHandlers } from "../pages/accounting/pos/offlinePa
 import { registerPosOfflineHandler } from "../pages/accounting/pos/offlinePos";
 import { registerShiftOfflineHandlers } from "../pages/accounting/pos/offlineShift";
 
+import { confirmAsync } from './ConfirmDialog';
 registerSalesOfflineHandler();
 registerVoucherOfflineHandler();
 registerPurchaseOfflineHandler();
@@ -67,7 +68,7 @@ export default function OfflineBadge() {
                 {o.status === "failed" && (
                   <div className="flex gap-2 mt-1.5">
                     <button onClick={() => void retryOp(o.id)} className="px-2 py-1 rounded-lg bg-blue-600 text-white">{t("Retry", "إعادة")}</button>
-                    <button onClick={() => { if (window.confirm(t("Discard this operation permanently?", "حذف هذه العملية نهائيًا؟"))) void removeOp(o.id); }} className="px-2 py-1 rounded-lg bg-slate-700 text-slate-200">{t("Discard", "حذف")}</button>
+                    <button onClick={async () => { if (await confirmAsync(t("Discard this operation permanently?", "حذف هذه العملية نهائيًا؟"))) void removeOp(o.id); }} className="px-2 py-1 rounded-lg bg-slate-700 text-slate-200">{t("Discard", "حذف")}</button>
                   </div>
                 )}
               </li>

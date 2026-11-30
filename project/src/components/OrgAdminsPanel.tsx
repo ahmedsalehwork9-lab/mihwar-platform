@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../pages/lib/supabase";
 import { Shield, UserPlus, Trash2, Search, RefreshCw, AlertCircle, X } from "lucide-react";
 
+import { confirmAsync } from './ConfirmDialog';
 type Member = { id: number; user_id: string; role: string; name: string; email: string };
 type UserRow = { id: string; full_name: string | null; email: string | null; is_admin: boolean };
 type Props = { organizationId: number; t: (en: string, ar: string) => string; isRTL: boolean };
@@ -68,7 +69,7 @@ export default function OrgAdminsPanel({ organizationId, t, isRTL }: Props) {
     setShowAdd(false); await loadMembers();
   };
   const remove = async (id: number) => {
-    if (!window.confirm(t("Remove this admin?", "إزالة هذا الأدمن من المجموعة؟"))) return;
+    if (!await confirmAsync(t("Remove this admin?", "إزالة هذا الأدمن من المجموعة؟"))) return;
     setRemoving(id);
     const { error } = await supabase.from("organization_members").delete().eq("id", id);
     setRemoving(null);

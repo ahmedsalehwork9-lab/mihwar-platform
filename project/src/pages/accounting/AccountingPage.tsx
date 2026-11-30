@@ -50,6 +50,7 @@ import { saveCache, loadCache, cacheKey } from "../../lib/offline/cache";
 import { newOpId, isNetworkError } from "../../lib/offline/queue";
 import { pendingReturnedQty, postReturnRpc, queueReturn, returnsInvoicesKey, type ReturnRpcPayload } from "../purchases/offlineReturns";
 
+import { confirmAsync } from '../../components/ConfirmDialog';
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
 const monthStart = () => new Date().toISOString().slice(0, 8) + "01";
@@ -585,7 +586,7 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
   const save = async () => {
     if (totals.D === 0 && totals.C === 0) { alert(t("Enter at least one opening balance.", "أدخل رصيدًا افتتاحيًا واحدًا على الأقل.")); return; }
     if (Math.abs(totals.diff) > 0.009 && balAcc === "") { alert(t(`There is a difference of ${fmt(totals.diff)}. Choose a “Balancing account” to close it, or adjust the balances.`, `هناك فرق ${fmt(totals.diff)}. اختر «حساب الموازنة» ليُقفَل فيه الفرق، أو عدّل الأرصدة لتتوازن.`)); return; }
-    if (existing && !window.confirm(t("Saving posts an adjustment entry for the differences only — previous opening entries stay untouched. Continue?", "سيُنشأ قيد تعديل بالفروقات فقط — القيود الافتتاحية السابقة تبقى كما هي. متابعة؟"))) return;
+    if (existing && !await confirmAsync(t("Saving posts an adjustment entry for the differences only — previous opening entries stay untouched. Continue?", "سيُنشأ قيد تعديل بالفروقات فقط — القيود الافتتاحية السابقة تبقى كما هي. متابعة؟"))) return;
     setSaving(true);
     const res = await saveOpeningDelta(org.id, { date, branchId: fBranch ? Number(fBranch) : null, balances, natureOf: (id) => natureById.get(id) ?? "debit", balancingId: balAcc === "" ? null : Number(balAcc) });
     setSaving(false);
@@ -728,7 +729,7 @@ function SalesTab({ org, postable, accById, branches, branchName, parties, shop,
 
 
   const del = async (inv: DB.GLSalesInvoice) => {
-    if (!window.confirm(t(`Delete invoice no. ${inv.invoice_no}? Its journal entry will also be deleted.`, `حذف الفاتورة رقم ${inv.invoice_no}؟ سيُحذف قيدها المحاسبي أيضًا.`))) return;
+    if (!await confirmAsync(t(`Delete invoice no. ${inv.invoice_no}? Its journal entry will also be deleted.`, `حذف الفاتورة رقم ${inv.invoice_no}؟ سيُحذف قيدها المحاسبي أيضًا.`))) return;
     const r = await DB.deleteSalesInvoice(inv);
     if (!r.ok) { alert(t("Could not delete: ", "تعذّر الحذف: ") + (r.error || "")); return; }
     await reload();

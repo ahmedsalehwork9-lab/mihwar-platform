@@ -22,6 +22,7 @@ import { supabase } from "../../lib/supabase";
 import type { ApprovedQtyMap, Order, OrderItem } from "../types";
 import { remainingQty } from "../utils/orderHelpers";
 
+import { confirmAsync } from '../../../components/ConfirmDialog';
 type UseOrderApprovalArgs = {
   isAdmin: boolean;
   ownedShopId: number | null | undefined;
@@ -206,7 +207,7 @@ export function useOrderApproval({
    * status === "partially_approved".
    */
   const handleRejectRemaining = useCallback(async (orderId: number) => {
-    if (!confirm(t(
+    if (!await confirmAsync(t(
       "Reject remaining quantities and close this order?",
       "هل تريد رفض الكميات المتبقية وإغلاق الطلب؟"
     ))) return;
@@ -229,7 +230,7 @@ export function useOrderApproval({
 
   /** Standard reject for a pending order. */
   const handleReject = useCallback(async (orderId: number) => {
-    if (!confirm(t("Are you sure you want to reject this order?", "هل أنت متأكد من رفض هذا الطلب؟"))) return;
+    if (!await confirmAsync(t("Are you sure you want to reject this order?", "هل أنت متأكد من رفض هذا الطلب؟"))) return;
     setActionId(orderId);
     try {
       const { error: updateError } = await supabase

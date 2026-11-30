@@ -20,6 +20,7 @@ import {
 } from "./assetsLogic";
 import DatePicker from '../../../components/ui/DatePicker';
 
+import { confirmAsync } from '../../../components/ConfirmDialog';
 type Branch = { id: number; name: string };
 type Shop = { shop_name?: string; logo_url?: string; tax_number?: string; address?: string } | null | undefined;
 type Props = { org: { id: number; name: string }; accounts: GLAccount[]; postable: GLAccount[]; branches: Branch[] | undefined; shop: Shop };
@@ -130,7 +131,7 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
     setEdit(null); await reload();
   };
   const del = async (a: { id: number; name: string }) => {
-    if (!window.confirm(t(`Delete asset "${a.name}"?`, `حذف الأصل «${a.name}»؟`))) return;
+    if (!await confirmAsync(t(`Delete asset "${a.name}"?`, `حذف الأصل «${a.name}»؟`))) return;
     const r = await DB.deleteAsset(a.id);
     if (!r.ok) { alert(t("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; }
     await reload();

@@ -12,6 +12,7 @@ import type { GLAccount, GLWarehouse } from "../lib/accountingDb";
 
 import { curAr, curEn } from "../lib/orgConfig";
 import DatePicker from '../../components/ui/DatePicker';
+import { confirmAsync } from '../../components/ConfirmDialog';
 type SessionStatus = "draft" | "in_review" | "approved" | "rejected";
 type CountSession = {
   id: number; organization_id: number; branch_id: number; warehouse_id: number;
@@ -216,7 +217,7 @@ export default function StockAdjustmentsPage() {
   const approveSession = async () => {
     if (!selected) return;
     const confirmText = t("Approve this count and post stock movements? This cannot be undone from this screen.", "هل تعتمد الجرد وترحّل حركات المخزون؟ لا يمكن التراجع من هذه الشاشة.");
-    if (!window.confirm(confirmText)) return;
+    if (!await confirmAsync(confirmText)) return;
     setBusy(true);
     const { data, error } = await supabase.rpc("approve_inventory_count", { p_session_id: selected.id });
     setBusy(false);

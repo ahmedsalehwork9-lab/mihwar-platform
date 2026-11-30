@@ -27,6 +27,7 @@ import ReconcileDialog from "./ReconcileDialog";
 import DatePicker from '../../../components/ui/DatePicker';
 import "./treasury.css";
 
+import { confirmAsync } from '../../../components/ConfirmDialog';
 type Tab = "cash" | "bank" | "all";
 type Filters = { from: string; to: string; branch: number | ""; account: number | ""; status: "posted" | "draft" | "all" };
 type SortKey = "date" | "desc" | "receipt" | "payment" | "balance";
@@ -208,7 +209,7 @@ export default function TreasuryPage({ org, postable, accById, branches, parties
   const closeDlg = useCallback(() => setDlg(null), []);
 
   const delT = async (x: Treasury) => {
-    if (!window.confirm(T.deleteConfirm + `\n«${x.name}»`)) return;
+    if (!await confirmAsync(T.deleteConfirm + `\n«${x.name}»`)) return;
     const r = await DB.deleteTreasury(x.id);
     if (!r.ok) { notify(T.saveFailed + (r.error || ""), "err"); return; }
     notify(T.deleted, "ok"); load();

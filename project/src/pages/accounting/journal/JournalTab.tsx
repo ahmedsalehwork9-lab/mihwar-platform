@@ -20,6 +20,7 @@ import { PBTN, PBTN_BLUE, PIN, PLBL, PCARD, type PrintInfo } from "./JournalPane
 
 import { curAr, curEn } from "../../lib/orgConfig";
 import DatePicker from '../../../components/ui/DatePicker';
+import { confirmAsync } from '../../../components/ConfirmDialog';
 export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md" }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
 export type Period = { from: string; to: string; branch: string; setFrom: (v: string) => void; setTo: (v: string) => void; setBranch: (v: string) => void };
 export type JCmd = { nonce: number; kind: "new" | "copy" | "reverse" | "status" | "template" | "open"; id?: number; status?: StatusFilter; template?: API.Template } | null;
@@ -124,7 +125,7 @@ export default function JournalTab(P: Props) {
   // مرفقات
   const addFiles = (files: FileList | null) => { if (!files?.length) return; const arr = Array.from(files); const big = arr.find((f) => f.size > 10 * 1024 * 1024); if (big) { alert(T("File is larger than 10 MB: ", "حجم الملف أكبر من 10 ميجابايت: ") + big.name); return; } const bad = arr.find((f) => !(f.type.startsWith("image/") || f.type === "application/pdf")); if (bad) { alert(T("Only PDF or images are allowed: ", "المسموح PDF أو صور فقط: ") + bad.name); return; } setPendingFiles((p) => [...p, ...arr]); };
   const openAtt = async (att: DB.GLAttachment) => { const url = await DB.signedUrl(att.file_path); if (url) window.open(url, "_blank"); else alert(T("Could not open the attachment", "تعذّر فتح المرفق")); };
-  const delExisting = async (att: DB.GLAttachment) => { if (!window.confirm(T(`Delete attachment "${att.file_name}"?`, `حذف المرفق «${att.file_name}»؟`))) return; const r = await DB.deleteAttachment(att); if (!r.ok) { alert(T("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; } setExistingAtts((p) => p.filter((a) => a.id !== att.id)); await reload(); };
+  const delExisting = async (att: DB.GLAttachment) => { if (!await confirmAsync(T(`Delete attachment "${att.file_name}"?`, `حذف المرفق «${att.file_name}»؟`))) return; const r = await DB.deleteAttachment(att); if (!r.ok) { alert(T("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; } setExistingAtts((p) => p.filter((a) => a.id !== att.id)); await reload(); };
   const kb = (n?: number) => (n ? (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB") : "");
 
   // ── الحفظ ──
@@ -154,7 +155,7 @@ export default function JournalTab(P: Props) {
   // ── إجراءات على القيود ──
   const run = async (fn: () => Promise<API.Res>, okMsg: string) => { setBusy(true); const r = await fn(); setBusy(false); if (!r.ok) { alert(r.error || "error"); return false; } note(okMsg); setDrawer(null); await reload(); return true; };
   const post = (id: number) => run(() => API.postEntry(caps, id, ar), T("Entry posted", "تم ترحيل القيد"));
-  const del = async (id: number) => { if (!window.confirm(T("Delete this draft?", "حذف هذه المسودة؟"))) return; await run(() => API.deleteDraft(caps, id, ar), T("Draft deleted", "تم حذف المسودة")); };
+  const del = async (id: number) => { if (!await confirmAsync(T("Delete this draft?", "حذف هذه المسودة؟"))) return; await run(() => API.deleteDraft(caps, id, ar), T("Draft deleted", "تم حذف المسودة")); };
   const askReverse = (e: JEntry) => { if (shiftByEntry[e.id]) { setToast(T("This entry belongs to a POS shift and contains all its invoices — it cannot be reversed as one. Use a sales return for a specific invoice.", "هذا قيد وردية نقطة بيع ويضم كل فواتيرها — لا يُعكس دفعة واحدة. استخدم مرتجع مبيعات لفاتورة محددة.")); return; } setRevTarget(e); };
   const reverse = async (e: JEntry, reason: string, d: string) => { setRevTarget(null); await run(() => API.reverseEntryX(caps, e.id, d, reason, ar), T("Reversal entry created", "تم إنشاء القيد العكسي")); };
   const accInfo = useCallback((id: number) => { const a = accById.get(id); let lv = 1, cur = a; const seen = new Set<number>(); while (cur?.parent_id && !seen.has(cur.id)) { seen.add(cur.id); cur = accById.get(cur.parent_id); lv++; } return { code: a?.code || "", name: (ar ? a?.name : a?.name_en || a?.name) || String(id), level: lv }; }, [accById, ar]);

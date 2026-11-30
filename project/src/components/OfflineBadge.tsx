@@ -8,6 +8,9 @@ import { WifiOff, UploadCloud, AlertTriangle, RefreshCw, X } from "lucide-react"
 import { useLang } from "../context/LanguageContext";
 import { useOfflineQueue } from "../lib/offline/useOffline";
 import { removeOp, retryOp } from "../lib/offline/queue";
+import { registerSalesOfflineHandler } from "../pages/sales/offlineSales";
+
+registerSalesOfflineHandler();
 
 export default function OfflineBadge() {
   const { t, isRTL } = useLang();

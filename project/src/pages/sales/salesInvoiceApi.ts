@@ -70,6 +70,19 @@ export async function searchProducts(shopId: number, query: string, warehouseId:
   return rows.map(mapProduct).sort((a, b) => rank(a) - rank(b));
 }
 
+/** كل أصناف الفرع (مرقّمة) — لنسخة العمل بلا إنترنت. */
+export async function fetchAllProducts(shopId: number): Promise<SaleProduct[]> {
+  const out: SaleProduct[] = [];
+  for (let from = 0; from < 200000; from += 1000) {
+    const { data, error } = await supabase.from("products").select(PRODUCT_COLS).eq("shop_id", shopId).order("id").range(from, from + 999);
+    if (error) throw new Error(error.message);
+    const rows = ((data as unknown) as ProductRow[]) || [];
+    out.push(...rows.map(mapProduct));
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+
 /** مطابقة تامة بالباركود أو الكود (قارئ الباركود يرسل Enter). */
 export async function findProductExact(shopId: number, code: string, warehouseId: number | null, isDefaultWh: boolean): Promise<SaleProduct | null> {
   const q = escapeOr(code);
@@ -121,10 +134,13 @@ export type InvoicePayload = {
   revenue_account_id: number | null; tax_account_id: number | null; expected_total: number; source: string;
   items: { product_id: number; qty: number; unit_price: number; discount_pct: number }[];
   tenders: Tender[];
+  /** فاتورة أُنشئت بلا إنترنت: الخادم يقبلها حتى لو صار الرصيد سالبًا ويعيد تحذيرًا للمراجعة */
+  offline?: boolean;
+  offline_ref?: string;
 };
 
 export type PostResult =
-  | { ok: true; id: number; invoiceNo: number; invoiceYear: number; entryId: number; duplicate: boolean }
+  | { ok: true; id: number; invoiceNo: number; invoiceYear: number; entryId: number; duplicate: boolean; negativeStock: string[] }
   | { ok: false; error: string; code: "not_installed" | "stock" | "totals" | "mapping" | "warehouse" | "payment" | "other" };
 
 export async function postSalesInvoice(orgId: number, payload: InvoicePayload): Promise<PostResult> {
@@ -137,9 +153,9 @@ export async function postSalesInvoice(orgId: number, payload: InvoicePayload): 
       : /does not match payment method|sale type|Cash sale|Credit sale|Partially paid|payment method per invoice/i.test(msg) ? "payment" : "other";
     return { ok: false, error: msg, code };
   }
-  const r = data as { ok?: boolean; id?: number | string; invoice_no?: number | string; invoice_year?: number | string; entry_id?: number | string; duplicate?: boolean } | null;
+  const r = data as { ok?: boolean; id?: number | string; invoice_no?: number | string; invoice_year?: number | string; entry_id?: number | string; duplicate?: boolean; negative_stock?: string[] } | null;
   if (!r?.ok || r.id == null) return { ok: false, error: "empty response", code: "other" };
-  return { ok: true, id: Number(r.id), invoiceNo: Number(r.invoice_no), invoiceYear: Number(r.invoice_year), entryId: Number(r.entry_id), duplicate: Boolean(r.duplicate) };
+  return { ok: true, id: Number(r.id), invoiceNo: Number(r.invoice_no), invoiceYear: Number(r.invoice_year), entryId: Number(r.entry_id), duplicate: Boolean(r.duplicate), negativeStock: Array.isArray(r.negative_stock) ? r.negative_stock : [] };
 }
 
 /** هل رُكّبت RPC؟ استدعاء بلا أثر (يفشل بالصلاحية قبل أي كتابة) يميّز «غير موجودة» عن «موجودة». */

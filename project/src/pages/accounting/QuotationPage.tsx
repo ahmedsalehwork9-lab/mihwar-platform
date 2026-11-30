@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FilePlus2, Printer, Search, Trash2, RefreshCw, ArrowRightLeft, Plus, X, Download } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../context/LanguageContext";
+import { useOrgConfig } from "../../context/OrgConfigContext";
 import { fetchPrintOrg } from "../sales/salesInvoiceApi";
 import { printHTML } from "../sales/salesInvoicePrint";
 import { buildDocHTML } from "../print/docTemplates";
@@ -41,7 +42,9 @@ export default function QuotationPage() {
   const [branch,setBranch] = useState("");
   const [partyId,setPartyId] = useState("");
   const [customerName,setCustomerName] = useState("");
-  const [taxRate,setTaxRate] = useState("15");
+  const { cfg: orgCfg } = useOrgConfig();
+  const defTax = String(orgCfg?.default_tax_rate ?? 15); // نسبة الضريبة حسب إعداد المنشأة
+  const [taxRate,setTaxRate] = useState(defTax);
   const [taxInclusive,setTaxInclusive] = useState(false);
   const [discount,setDiscount] = useState("0");
   const [notes,setNotes] = useState("");
@@ -89,7 +92,7 @@ export default function QuotationPage() {
   },[items,taxRate,taxInclusive,discount]);
   const branchId=branch?Number(branch):(branches?.length===1?Number(branches[0].id):null);
   const setItem=(i:number,p:Partial<DraftItem>)=>setItems(old=>old.map((v,n)=>n===i?{...v,...p}:v));
-  const reset=()=>{setDate(today());setValidUntil("");setBranch(branches?.length===1?String(branches[0].id):"");setPartyId("");setCustomerName("");setTaxRate("15");setTaxInclusive(false);setDiscount("0");setNotes("");setItems([{description:"",qty:"1",unit_price:""}]);};
+  const reset=()=>{setDate(today());setValidUntil("");setBranch(branches?.length===1?String(branches[0].id):"");setPartyId("");setCustomerName("");setTaxRate(defTax);setTaxInclusive(false);setDiscount("0");setNotes("");setItems([{description:"",qty:"1",unit_price:""}]);};
 
   const save=async()=>{
     if(!org)return;

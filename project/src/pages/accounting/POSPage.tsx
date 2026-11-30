@@ -29,7 +29,9 @@ type CartLine = { product: POSProduct; qty: number; disc: number };
 const PAGE = 60;
 
 export default function POSPage() {
-  const { ownedShopId, branches, user } = (useAuth() as any) ?? {};
+  const { ownedShopId, branches, user, can } = (useAuth() as any) ?? {};
+  // تقرير الإغلاقات للإدارة فقط: يتطلب صلاحية صفحة «الحسابات» (الكاشير لا يملكها)
+  const canClosings: boolean = typeof can === "function" ? !!can("accounting", "export") : false;
   const { cfg } = useOrgConfig();
   const { t, isRTL } = useLang();
   const taxRate = Number(cfg?.default_tax_rate ?? 15); // نسبة الضريبة حسب إعداد الشركة (14 مصر / 15 سعودية …)
@@ -728,7 +730,7 @@ export default function POSPage() {
           </div>
           <div className="flex gap-1">
             <button onClick={() => setShowHeld(true)} title={t("Held", "المعلّقة")} className="relative w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><PauseCircle size={15} />{held.length > 0 && <span className="absolute -top-1 -right-1 w-4 h-4 bg-amber-500 text-[9px] text-black rounded-full flex items-center justify-center font-bold">{held.length}</span>}</button>
-            <button onClick={() => setShowReport(true)} title={t("Shift closings report", "تقرير الإغلاقات")} data-testid="pos-shifts-report-btn" className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Banknote size={15} /></button>
+            {canClosings && <button onClick={() => setShowReport(true)} title={t("Shift closings report", "تقرير الإغلاقات")} data-testid="pos-shifts-report-btn" className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Banknote size={15} /></button>}
             <button onClick={() => { setShowToday(true); loadToday(); }} title={t("Today's invoices", "فواتير اليوم")} className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Clock size={15} /></button>
             <button onClick={clearCart} title={t("Empty", "إفراغ")} disabled={!cart.length} className="w-8 h-8 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20 disabled:opacity-40"><RotateCcw size={15} /></button>
           </div>
@@ -874,7 +876,7 @@ export default function POSPage() {
         </div>
       )}
 
-      {showReport && org && ownedShopId && <ShiftsReport orgId={org.id} branchId={Number(ownedShopId)} branchName={branchName} t={t} dir={dir} onClose={() => setShowReport(false)} />}
+      {canClosings && showReport && org && ownedShopId && <ShiftsReport orgId={org.id} branchId={Number(ownedShopId)} branchName={branchName} t={t} dir={dir} onClose={() => setShowReport(false)} />}
 
       {/* فواتير اليوم */}
       {showToday && (

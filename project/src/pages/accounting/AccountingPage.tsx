@@ -46,6 +46,9 @@ import { fetchPrintOrg, type PrintOrg } from "../sales/salesInvoiceApi";
 import { buildInvoiceHTML, printHTML } from "../sales/salesInvoicePrint";
 import { ACTIVE, curAr } from "../lib/orgConfig";
 import { useOrgConfig } from "../../context/OrgConfigContext";
+import { saveCache, loadCache, cacheKey } from "../../lib/offline/cache";
+import { newOpId, isNetworkError } from "../../lib/offline/queue";
+import { pendingReturnedQty, postReturnRpc, queueReturn, returnsInvoicesKey, type ReturnRpcPayload } from "../purchases/offlineReturns";
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -880,8 +883,17 @@ export function PosReturnsDialog({ org, branchId, accounts, parties, branchName,
   const load = useCallback(async () => {
     setLoading(true);
     const from = new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10);
+    const ck = returnsInvoicesKey("sales", org.id, branchId);
+    if (!navigator.onLine) {   // بلا إنترنت: آخر نسخة محفوظة من فواتير نقطة البيع والخزائن
+      const c = await loadCache<{ inv: DB.GLSalesInvoice[]; tr: DB.GLTreasury[] }>(ck);
+      if (c) { setInvoices(c.data.inv); setTreasuries(c.data.tr); }
+      setLoading(false); return;
+    }
     const [inv, tr] = await Promise.all([DB.fetchSalesInvoices(org.id, from, today(), branchId), DB.fetchTreasuries(org.id)]);
-    setInvoices(inv.filter((x) => x.source === "pos")); setTreasuries(tr); setLoading(false);
+    const posInv = inv.filter((x) => x.source === "pos");
+    if (inv.length || tr.length) { setInvoices(posInv); setTreasuries(tr); void saveCache(ck, { inv: posInv, tr }); }
+    else { const c = await loadCache<{ inv: DB.GLSalesInvoice[]; tr: DB.GLTreasury[] }>(ck); if (c) { setInvoices(c.data.inv); setTreasuries(c.data.tr); } }
+    setLoading(false);
   }, [org.id, branchId]);
   useEffect(() => { void load(); }, [load]);
   const treasuryAccounts = (() => { const ids = new Set(cashBankOptions(postable, treasuries.filter((x) => x.branch_id == null || x.branch_id === branchId)).map((o) => o.id)); return postable.filter((a: GLAccount) => ids.has(a.id)); })();
@@ -908,12 +920,22 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
   const [refundAccount, setRefundAccount] = useState<number | "">("");
   const [qtys, setQtys] = useState<Record<number, string>>({});
   const [saving, setSaving] = useState(false);
+  const retKey = useRef<string>(newOpId());
   const selected = invoices.find((x: DB.GLSalesInvoice) => String(x.id) === invoiceId) as DB.GLSalesInvoice | undefined;
   const returnAccountMatches = useMemo(() => postable.filter((a: GLAccount) => isDedicatedSalesReturnsAccount(a)), [postable]);
   const autoReturnAccount: GLAccount | null = returnAccountMatches.length === 1 ? returnAccountMatches[0] : null;
   const [sourceTaxAccount, setSourceTaxAccount] = useState<GLAccount | null>(null);
   const [taxAccountStatus, setTaxAccountStatus] = useState<"idle" | "loading" | "ready" | "none" | "missing" | "ambiguous">("idle");
-  const reload = useCallback(async () => { setBusy(true); setRows(await DB.fetchSalesReturns(org.id)); setBusy(false); }, [org.id]);
+  const reload = useCallback(async () => {
+    setBusy(true);
+    const rk = cacheKey("ret-rows", "sales", org.id);
+    if (!navigator.onLine) { const c = await loadCache<DB.GLSalesReturn[]>(rk); setRows(c?.data ?? []); setBusy(false); return; }
+    const r = await DB.fetchSalesReturns(org.id);
+    if (r.length) void saveCache(rk, r);
+    setRows(r); setBusy(false);
+  }, [org.id]);
+  // مرتجعات محفوظة في الطابور ولم تُرفع بعد: تُخصم من الكمية المتاحة للإرجاع
+  const [pendingQ, setPendingQ] = useState<Record<number, number>>({});
   useEffect(() => { reload(); }, [reload]);
   useEffect(() => {
     if (open) {
@@ -954,11 +976,13 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
     }).catch(() => { if (alive) setTaxAccountStatus("missing"); });
     return () => { alive = false; };
   }, [selected?.id, selected?.entry_id, selected?.tax_amount, postable]);
+  useEffect(() => { let a = true; if (!selected?.id) { setPendingQ({}); return; } void pendingReturnedQty("sales", selected.id).then((m) => { if (a) setPendingQ(m); }); return () => { a = false; }; }, [selected?.id, open, rows]);
   const usedByIndex = useMemo(() => {
     const out: Record<number, number> = {};
     rows.filter((r) => r.original_invoice_id === selected?.id && r.status === "posted").forEach((r) => (r.items || []).forEach((it) => { out[it.original_item_index] = (out[it.original_item_index] || 0) + Number(it.qty || 0); }));
+    for (const [k, v] of Object.entries(pendingQ)) out[Number(k)] = (out[Number(k)] || 0) + v;
     return out;
-  }, [rows, selected?.id]);
+  }, [rows, selected?.id, pendingQ]);
   const returnItems = (selected?.items || []).map((it, i) => ({ ...it, index: i, remaining: Math.max(0, Number(it.qty || 0) - (usedByIndex[i] || 0)), qty: Number(qtys[i] || 0) })).filter((it) => it.remaining > 0);
   const picked = returnItems.filter((it) => it.qty > 0).map((it) => ({ original_item_index: it.index, description: it.description, qty: it.qty, unit_price: Number(it.unit_price), line_total: Math.round(it.qty * Number(it.unit_price) * 100) / 100 }));
   const totals = selected ? DB.invoiceTotals(picked, Number(selected.tax_rate) || 0, !!selected.tax_inclusive) : { subtotal: 0, tax: 0, total: 0 };
@@ -975,12 +999,16 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
         : "لم يتم العثور على حساب «مردودات المبيعات». أضف الحساب ضمن مجموعة الإيرادات ثم أعد فتح المرتجع.");
       return;
     }
-    if (totals.tax > 0 && taxAccountStatus !== "ready") {
-      alert("تعذّر تحديد حساب ضريبة المخرجات من قيد الفاتورة الأصلية. تأكد من وجود قيد الفاتورة وحساب ضريبة التزام مرتبط به.");
-      return;
-    }
+    // حساب الضريبة: من قيد الفاتورة إن أمكن، وإلا يحدده الخادم من إعدادات المنشأة (قيد وردية نقطة البيع مجمّع)
+    if (totals.tax > 0 && taxAccountStatus === "loading") return;
     if (refundMode === "cash" && refundAccount === "") { alert("اختر خزنة/بنك رد المبلغ."); return; }
     if (refundMode === "credit" && !customerAccount) { alert("الفاتورة لا تحتوي على حساب عميل؛ اختر ردًا نقديًا أو اربط العميل بحساب ذمم."); return; }
+    const rpcPayload: ReturnRpcPayload = {
+      idempotency_key: retKey.current, original_invoice_id: selected.id, date: returnDate, refund_mode: refundMode,
+      refund_account_id: refundMode === "cash" ? Number(refundAccount) : null, notes: reason.trim() || null,
+      items: picked.map((it) => ({ original_item_index: it.original_item_index, qty: it.qty })),
+      return_account_id: Number(autoReturnAccount.id), tax_account_id: taxAccountStatus === "ready" && sourceTaxAccount ? Number(sourceTaxAccount.id) : null,
+    };
     const lines: GLLine[] = [
       { account_id: Number(autoReturnAccount.id), debit: totals.subtotal, credit: 0, branch_id: selected.branch_id },
       ...(totals.tax > 0 ? [{ account_id: Number(sourceTaxAccount!.id), debit: totals.tax, credit: 0, branch_id: selected.branch_id } as GLLine] : []),
@@ -989,9 +1017,23 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
         : { account_id: Number(customerAccount), debit: 0, credit: totals.total, branch_id: selected.branch_id, party_id: selected.party_id },
     ];
     setSaving(true);
-    const result = await DB.createSalesReturn(org.id, { original_invoice: selected, date: returnDate, items: picked, subtotal: totals.subtotal, tax_amount: totals.tax, total: totals.total, notes: reason.trim() || null, refund_mode: refundMode, refund_account_id: refundMode === "cash" ? Number(refundAccount) : null, entry_lines: lines });
+    const legacySave = () => DB.createSalesReturn(org.id, { original_invoice: selected, date: returnDate, items: picked, subtotal: totals.subtotal, tax_amount: totals.tax, total: totals.total, notes: reason.trim() || null, refund_mode: refundMode, refund_account_id: refundMode === "cash" ? Number(refundAccount) : null, entry_lines: lines });
+    let result: { ok: boolean; error?: string; returnLabel?: string; warning?: string; queued?: boolean };
+    const queueIt = async () => { try { await queueReturn("sales", org.id, rpcPayload, totals.total); return { ok: true, queued: true } as const; } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) } as const; } };
+    if (!navigator.onLine) result = await queueIt();
+    else {
+      const r = await postReturnRpc("sales", org.id, rpcPayload);
+      if (r.ok) result = { ok: true, returnLabel: `SR-${r.returnYear ?? ""}-${String(r.returnNo ?? 0).padStart(4, "0")}`, warning: r.warning };
+      else if (r.missing) {
+        result = totals.tax > 0 && taxAccountStatus !== "ready" ? { ok: false, error: "تعذّر تحديد حساب ضريبة المخرجات من قيد الفاتورة الأصلية." } : await legacySave();
+      }
+      else if (isNetworkError(r.error)) result = await queueIt();
+      else result = { ok: false, error: r.error };
+    }
     setSaving(false);
     if (!result.ok) { alert("تعذّر إنشاء المرتجع: " + (result.error || "")); return; }
+    retKey.current = newOpId();
+    if (result.queued) { alert("حُفظ المرتجع بدون إنترنت — سيُرحَّل تلقائيًا عند عودة الاتصال."); setOpen(false); await reload(); return; }
     alert(`تم إنشاء مرتجع ${result.returnLabel} وربطه بالفاتورة ${selected.invoice_no}.` + (result.warning ? `\n\nتنبيه: لم يُعَد المخزون/التكلفة: ${result.warning}` : ""));
     setOpen(false); await reload(); await reloadInvoices?.();
   };

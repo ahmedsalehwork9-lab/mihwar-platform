@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
   RotateCcw, Plus, Package, Calendar, ArrowRight, Save, Search, Undo2, Wallet, X, Download, Printer,
 } from "lucide-react";
@@ -14,6 +14,9 @@ import type {
 } from "../lib/accountingDb";
 import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect from '../../components/ui/SearchSelect';
+import { saveCache, loadCache } from "../../lib/offline/cache";
+import { newOpId, isNetworkError } from "../../lib/offline/queue";
+import { buildReturnedMap, pendingReturnedQty, postReturnRpc, queueReturn, returnedQtyOffline, returnsInitKey, returnsInvoicesKey, saveReturnedMap, type ReturnRpcPayload } from "./offlineReturns";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -50,19 +53,27 @@ export default function PurchaseReturnsPage() {
   const [refundMode, setRefundMode] = useState<"credit" | "cash">("credit");
   const [refundAcc, setRefundAcc] = useState<number | "">("");
   const [notes, setNotes] = useState("");
+  const opKey = useRef<string>(newOpId());
 
   useEffect(() => {
     let alive = true;
     (async () => {
       setLoading(true);
+      type Init = { org: { id: number; name: string }; accs: GLAccount[]; treas: GLTreasury[] };
+      const ik = returnsInitKey("purchase", 0, ownedShopId);
+      const fromCache = async (): Promise<boolean> => {
+        const c = await loadCache<Init>(ik); if (!c || !alive) return false;
+        setOrg(c.data.org); setAccounts(c.data.accs); setTreasuries(c.data.treas); return true;
+      };
+      if (!navigator.onLine && await fromCache()) { setLoading(false); return; }   // بلا إنترنت: آخر نسخة محفوظة
       const o = await DB.getOrgForBranch(ownedShopId ?? null);
       if (!alive) return;
-      setOrg(o);
       if (o) {
         const [accs, treas] = await Promise.all([DB.fetchAccounts(o.id), DB.fetchTreasuries(o.id)]);
         if (!alive) return;
-        setAccounts(accs); setTreasuries(treas);
-      }
+        if (accs.length) { setOrg(o); setAccounts(accs); setTreasuries(treas); void saveCache<Init>(ik, { org: o, accs, treas }); }
+        else if (!(await fromCache())) { setOrg(o); setAccounts(accs); setTreasuries(treas); }
+      } else { await fromCache(); }
       setLoading(false);
     })();
     return () => { alive = false; };
@@ -101,7 +112,15 @@ export default function PurchaseReturnsPage() {
   const openNew = async () => {
     if (!org) return;
     setErr(null); setSel(null); setRetLines([]); setNotes(""); setRetDate(today()); setRefundMode("credit"); setInvSearch("");
-    const invs = await DB.fetchPurchaseInvoices(org.id, daysAgo(120), today(), ownedShopId ? Number(ownedShopId) : null);
+    const ivk = returnsInvoicesKey("purchase", org.id, ownedShopId);
+    let invs: GLPurchaseInvoice[] = [];
+    if (navigator.onLine) {
+      invs = await DB.fetchPurchaseInvoices(org.id, daysAgo(120), today(), ownedShopId ? Number(ownedShopId) : null);
+      if (invs.length) void saveCache(ivk, invs);
+      // نسخة الكميات المرتجعة سابقًا لكل الفواتير لاستعمالها بلا إنترنت
+      void DB.fetchPurchaseReturns(org.id).then((rs) => saveReturnedMap("purchase", org.id, buildReturnedMap(rs)));
+    }
+    if (!invs.length) invs = (await loadCache<GLPurchaseInvoice[]>(ivk))?.data ?? [];
     setInvoices(invs);
     setMode("new"); window.scrollTo(0, 0);
   };
@@ -111,7 +130,9 @@ export default function PurchaseReturnsPage() {
   const pickInvoice = async (inv: GLPurchaseInvoice) => {
     setSel(inv);
     setRefundMode(inv.payment_type === "cash" || inv.payment_type === "card" ? "cash" : "credit");
-    const returned = await DB.fetchReturnedQtyByInvoice(inv.id);
+    const base = navigator.onLine && org ? await DB.fetchReturnedQtyByInvoice(inv.id) : org ? await returnedQtyOffline("purchase", org.id, inv.id) : {};
+    const pend = navigator.onLine ? await pendingReturnedQty("purchase", inv.id) : {};   // أونلاين: أضف ما في الطابور ولم يُرفع بعد
+    const returned: Record<number, number> = { ...base }; for (const [k, v] of Object.entries(pend)) returned[Number(k)] = (returned[Number(k)] || 0) + v;
     setRetLines(inv.items.map((it, i) => {
       const max = r2((Number(it.qty) || 0) - (Number(returned[i]) || 0));
       return { qty: "", max: Math.max(0, max) };
@@ -143,14 +164,29 @@ export default function PurchaseReturnsPage() {
     if (!items.length) { setErr(t("Enter a returned quantity for at least one item (within the available quantity).", "حدّد كمية مرتجعة لصنف واحد على الأقل (ضمن المتاح).")); return; }
     if (refundMode === "cash" && !refundAcc) { setErr(t("Select the refund cash/bank account.", "اختر خزنة/بنك الاسترداد.")); return; }
     setSaving(true);
-    const res = await DB.createPurchaseReturn(org.id, {
-      original_invoice: sel, date: retDate, items,
-      refund_mode: refundMode, refund_account_id: refundMode === "cash" ? Number(refundAcc) : null,
-      notes: notes.trim() || null,
-    });
+    const payload: ReturnRpcPayload = {
+      idempotency_key: opKey.current, original_invoice_id: sel.id, date: retDate, refund_mode: refundMode,
+      refund_account_id: refundMode === "cash" ? Number(refundAcc) : null, notes: notes.trim() || null,
+      items: items.map((it) => ({ original_item_index: it.original_item_index, qty: it.qty })),
+    };
+    const legacy = () => DB.createPurchaseReturn(org.id, { original_invoice: sel, date: retDate, items, refund_mode: refundMode, refund_account_id: refundMode === "cash" ? Number(refundAcc) : null, notes: notes.trim() || null });
+    const queueIt = async (): Promise<{ ok: boolean; error?: string; returnLabel?: string; queued?: boolean }> => {
+      try { await queueReturn("purchase", org.id, payload, preview.total); return { ok: true, queued: true }; }
+      catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+    };
+    let res: { ok: boolean; error?: string; returnLabel?: string; queued?: boolean };
+    if (!navigator.onLine) res = await queueIt();
+    else {
+      const r = await postReturnRpc("purchase", org.id, payload);
+      if (r.ok) res = { ok: true, returnLabel: `PR-${r.returnYear ?? ""}-${String(r.returnNo ?? 0).padStart(4, "0")}` };
+      else if (r.missing) res = await legacy();
+      else if (isNetworkError(r.error)) res = await queueIt();
+      else res = { ok: false, error: r.error };
+    }
     setSaving(false);
     if (!res.ok) { setErr(res.error || t("Could not save the return.", "تعذّر حفظ المرتجع.")); return; }
-    setOk(t(`Purchase return ${res.returnLabel} saved.`, `تم حفظ مرتجع المشتريات ${res.returnLabel}.`));
+    opKey.current = newOpId();
+    setOk(res.queued ? t("Saved offline — will post when internet returns.", "حُفظ المرتجع بدون إنترنت — سيُرحَّل تلقائيًا عند عودة الاتصال.") : t(`Purchase return ${res.returnLabel} saved.`, `تم حفظ مرتجع المشتريات ${res.returnLabel}.`));
     setMode("list"); loadList();
     setTimeout(() => setOk(null), 4000);
   };

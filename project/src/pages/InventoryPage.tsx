@@ -13,8 +13,11 @@ import {
   PackageX, PackageCheck, Filter, Globe, Users, Lock,
   ImagePlus, ImageOff, ScanLine, Percent,
   ChevronUp, ChevronDown, ArrowUpDown, SlidersHorizontal,
-  Printer, ClipboardCheck, ArrowRightLeft, LineChart, Eye,
+  Printer, ClipboardCheck, ArrowRightLeft, LineChart, Eye, Tag,
 } from "lucide-react";
+import { FormSection, Field, INPUT_CLS } from "./inventory/ProductFormParts";
+import { sellingFromMargin, marginFromSelling, profitInfo, sourceOf, type PriceSource } from "./inventory/productPricing";
+import { productDraftKey, loadProductDraft, saveProductDraft, clearProductDraft, isMeaningful, nextProductCode, type ProductDraft } from "./inventory/productDraft";
 
 import { curAr } from "./lib/orgConfig";
 import { saveCache, loadCache, cacheKey } from "../lib/offline/cache";
@@ -667,6 +670,17 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   const [attrRows, setAttrRows]         = useState<{ key: string; value: string }[]>([]);
   const [form, setForm]                 = useState<FormState>(EMPTY_FORM);
   const [formError, setFormError]       = useState<string | null>(null);
+  const [priceSource, setPriceSource]   = useState<PriceSource>(null);
+  const [draftBanner, setDraftBanner]   = useState<ProductDraft<FormState, { key: string; value: string }[]> | null>(null);
+  const [online, setOnline]             = useState<boolean>(typeof navigator === 'undefined' ? true : navigator.onLine !== false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false);
+    window.addEventListener('online', on); window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
+  const OFFLINE_WRITE = false; // يُفعَّل في حزمة العمل بلا إنترنت للمخزون
+  const formOffline = OFFLINE_WRITE && !online;
 
   const [imageUploading, setImageUploading] = useState(false);
   const [imageError, setImageError]         = useState<string | null>(null);
@@ -979,9 +993,13 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     return publicUrlData.publicUrl;
   }, []);
 
-  const handleSave = async () => {
+  const handleSave = async (another = false) => {
     if (!form.product_code || !form.product_name || !form.quantity) {
       setFormError(t('Required fields missing', 'الحقول المطلوبة ناقصة'));
+      return;
+    }
+    if (dupCode) {
+      setFormError(t('This code is already used by another item.', 'هذا الكود مستخدم لصنف آخر.'));
       return;
     }
 
@@ -1125,7 +1143,15 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       }
 
       showSuccess(editItem ? t('Updated ✓', 'تم التعديل ✓') : t('Added ✓', 'تمت الإضافة ✓'));
-      closeModal();
+      if (!editItem) clearProductDraft(localStorage, draftKey);
+      if (another && !editItem) {
+        // حفظ وإضافة آخر: نُبقي المستودع والتصنيف والظهور والوحدة ونفرّغ الباقي
+        setForm({ ...EMPTY_FORM, warehouse_id: form.warehouse_id, category: form.category, visibility_scope: form.visibility_scope, unit: form.unit });
+        setAttrRows([]); setPendingImageFile(null); setImageRemoved(false); setPriceSource(null); setFormError(null);
+        window.setTimeout(() => nameRef.current?.focus(), 50);
+      } else {
+        closeModal();
+      }
       fetchProducts();
     } catch (e: any) {
       setFormError(e.message);
@@ -1579,6 +1605,31 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     setTimeout(() => setSuccessMsg(null), 3000);
   }, []);
 
+  // ── قيم مشتقة للنموذج ──
+  const draftKey = productDraftKey(ownedShopId);
+  const derivedSelling = useMemo(() => sellingFromMargin(form.price, form.margin_percent), [form.price, form.margin_percent]);
+  const derivedMargin = useMemo(() => marginFromSelling(form.price, form.selling_price), [form.price, form.selling_price]);
+  const profit = useMemo(() => profitInfo(form.price, form.selling_price, form.margin_percent), [form.price, form.selling_price, form.margin_percent]);
+  const dupCode = useMemo(() => {
+    const c = form.product_code.trim().toLowerCase();
+    return c !== '' && products.some(p => p.product_code.trim().toLowerCase() === c && p.id !== editItem?.id);
+  }, [form.product_code, products, editItem]);
+  // مسودة تلقائية للصنف الجديد أثناء الكتابة
+  useEffect(() => {
+    if (!showModal || editItem || draftBanner) return;
+    if (!isMeaningful(form as unknown as Record<string, string>)) return;
+    const h = window.setTimeout(() => { saveProductDraft(localStorage, draftKey, form, attrRows); }, 600);
+    return () => window.clearTimeout(h);
+  }, [showModal, editItem, form, attrRows, draftKey, draftBanner]);
+  const restoreDraft = () => {
+    if (!draftBanner) return;
+    setForm({ ...EMPTY_FORM, ...draftBanner.form, product_image_url: '' });
+    setAttrRows(draftBanner.attrs ?? []);
+    setPriceSource(sourceOf(draftBanner.form.selling_price ?? '', draftBanner.form.margin_percent ?? ''));
+    setDraftBanner(null);
+  };
+  const discardDraft = () => { clearProductDraft(localStorage, draftKey); setDraftBanner(null); };
+
   const openAdd = useCallback(() => {
     setEditItem(null);
     setForm({ ...EMPTY_FORM, unit: '', warehouse_id: mainWarehouseId != null ? String(mainWarehouseId) : '' });
@@ -1588,8 +1639,11 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     setImageError(null);
     setPendingImageFile(null);
     setImageRemoved(false);
+    setPriceSource(null);
+    const d = loadProductDraft<FormState, { key: string; value: string }[]>(localStorage, productDraftKey(ownedShopId));
+    setDraftBanner(d && isMeaningful(d.form as unknown as Record<string, string>) ? d : null);
     setShowModal(true);
-  }, [mainWarehouseId]);
+  }, [mainWarehouseId, ownedShopId]);
 
   const openEdit = useCallback(async (p: Product) => {
     setEditItem(p);
@@ -1612,6 +1666,8 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       reorder_level:      p.reorder_level != null ? String(p.reorder_level) : '',
       max_quantity:       p.max_quantity != null ? String(p.max_quantity) : '',
     });
+    setPriceSource(sourceOf(p.selling_price != null ? String(p.selling_price) : '', p.margin_percent != null ? String(p.margin_percent) : ''));
+    setDraftBanner(null);
     setAllowedShopIds([]);
     setAllowedShopsLoading(true);
     setFormError(null);
@@ -2552,277 +2608,142 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
         </div>{/* /flex-1 content */}
       </div>{/* /flex rail+content */}
 
-      {/* ── Add / Edit Modal ── */}
+      {/* ── Add / Edit Modal (v2: أقسام + معاينة حية + مسودة تلقائية + حفظ وإضافة آخر) ── */}
       {showModal && (
         <div
           className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
           aria-label={editItem ? t('Edit Product', 'تعديل منتج') : t('New Inventory Item', 'إضافة منتج جديد')}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') { e.stopPropagation(); closeModal(); }
+            else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void handleSave(false); }
+          }}
         >
-          <div className="bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0">
-            <div className="p-5 border-b border-slate-800 flex justify-between items-center bg-slate-900/50">
+          <div className="bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh] animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0">
+            <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center gap-3 bg-slate-900/50">
               <h2 className="text-lg font-black text-white">
                 {editItem ? t('Edit Product', 'تعديل منتج') : t('New Inventory Item', 'إضافة منتج جديد')}
               </h2>
-              <button onClick={closeModal} className="p-2 text-slate-500 hover:text-white transition-colors" aria-label={t('Close', 'إغلاق')}>
+              <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${formOffline ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                {formOffline ? t('Offline', 'بلا إنترنت') : t('Online', 'متصل')}
+              </span>
+              <button onClick={closeModal} className="ms-auto p-2 text-slate-500 hover:text-white transition-colors" aria-label={t('Close', 'إغلاق')}>
                 <X size={20} />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto no-scrollbar">
-              <div className="grid grid-cols-2 gap-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+              {formOffline && (
+                <div data-testid="inv-form-offline" className="rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 px-3 py-2.5 text-xs font-bold">
+                  {t('Offline — the item is saved on this device and uploads automatically when you are back online.', 'بلا إنترنت — سيُحفظ الصنف على هذا الجهاز ويُرفع تلقائيًا عند عودة الاتصال.')}
+                </div>
+              )}
+              {draftBanner && !editItem && (
+                <div data-testid="inv-draft-banner" className="rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-200 px-3 py-2.5 text-xs font-bold flex items-center gap-3 flex-wrap">
+                  <span className="flex-1 min-w-0">{t('A saved draft was found', 'وُجدت مسودة محفوظة')} ({new Date(draftBanner.savedAt).toLocaleString(isRTL ? 'ar-EG-u-nu-latn' : 'en-GB')})</span>
+                  <button type="button" onClick={restoreDraft} className="px-3 py-1.5 rounded-lg bg-blue-600 text-white">{t('Restore', 'استعادة')}</button>
+                  <button type="button" onClick={discardDraft} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300">{t('Discard', 'تجاهل')}</button>
+                </div>
+              )}
 
-                {/* ── Product Image Picker ── */}
-                <ImagePicker
-                  value={form.product_image_url}
-                  onFileSelected={handleImageFileSelected}
-                  onRemove={handleImageRemove}
-                  uploading={imageUploading}
-                  error={imageError}
-                  t={t}
-                />
+              <div className="flex flex-col lg:flex-row gap-4 lg:items-start">
+                <div className="flex-1 min-w-0 space-y-4">
 
-                <div className="col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Product Name', 'اسم المنتج')}</label>
-                  <input
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm"
-                    value={form.product_name}
-                    onChange={e => setForm(f => ({ ...f, product_name: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Product Code', 'كود المنتج')}</label>
-                  <input
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors font-mono text-sm"
-                    value={form.product_code}
-                    onChange={e => setForm(f => ({ ...f, product_code: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Category', 'الصنف')}</label>
-                  <input
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm"
-                    value={form.brand}
-                    onChange={e => setForm(f => ({ ...f, brand: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Details', 'التفاصيل')}</label>
-                  <input
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm"
-                    value={form.model}
-                    onChange={e => setForm(f => ({ ...f, model: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Quantity', 'الكمية')}</label>
-                  <input
-                    type="number"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm"
-                    value={form.quantity}
-                    onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Unit Cost', 'التكلفة')}</label>
-                  <input
-                    type="number"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm"
-                    value={form.price}
-                    onChange={e => setForm(f => ({ ...f, price: e.target.value }))}
-                  />
-                </div>
-
-                {/* ── إدارة المخزون: التصنيف + المستودع + حدود المخزون ── */}
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Category', 'التصنيف')}</label>
-                  <CategoryField
-                    value={form.category}
-                    onChange={v => setForm(f => ({ ...f, category: v }))}
-                    activityText={activityText}
-                    used={categoryOptions}
-                    orgKey={orgId}
-                    lang={isRTL ? 'ar' : 'en'}
-                    t={t}
-                    inputClass="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm"
-                    placeholder=""
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Warehouse', 'المستودع')}</label>
-                  <select
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm"
-                    value={form.warehouse_id}
-                    onChange={e => setForm(f => ({ ...f, warehouse_id: e.target.value }))}
-                  >
-                    <option value="">{t('— None —', '— بدون —')}</option>
-                    {warehouses.map(w => <option key={w.id} value={String(w.id)}>{w.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Unit of measure', 'وحدة القياس')}</label>
-                  <UnitField value={form.unit} onChange={v => setForm(f => ({ ...f, unit: v }))} lang={isRTL ? 'ar' : 'en'} t={t}
-                    inputClass="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm" />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Reorder Level', 'حد إعادة الطلب')}</label>
-                  <input
-                    type="number"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm"
-                    value={form.reorder_level}
-                    onChange={e => setForm(f => ({ ...f, reorder_level: e.target.value }))}
-                    placeholder={t('Alert when ≤', 'تنبيه عند ≤')}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Min Qty', 'الحد الأدنى')}</label>
-                  <input
-                    type="number"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm"
-                    value={form.min_quantity}
-                    onChange={e => setForm(f => ({ ...f, min_quantity: e.target.value }))}
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Max Qty', 'الحد الأقصى')}</label>
-                  <input
-                    type="number"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm"
-                    value={form.max_quantity}
-                    onChange={e => setForm(f => ({ ...f, max_quantity: e.target.value }))}
-                  />
-                </div>
-
-                {/* ── خصائص إضافية حسب النشاط (توافق مركبات/مقاسات/ألوان/صلاحية…) ── */}
-                <div className="col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">{t('Extra Attributes', 'خصائص إضافية')}</label>
-                  <div className="space-y-2">
-                    {attrRows.map((row, i) => (
-                      <div key={i} className="flex items-center gap-2">
-                        <input
-                          className="w-1/3 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:border-emerald-500 focus:outline-none"
-                          placeholder={t('Property', 'الخاصية')}
-                          value={row.key}
-                          onChange={e => setAttrRows(rs => rs.map((r, idx) => idx === i ? { ...r, key: e.target.value } : r))}
-                        />
-                        <input
-                          className="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:border-emerald-500 focus:outline-none"
-                          placeholder={t('Value', 'القيمة')}
-                          value={row.value}
-                          onChange={e => setAttrRows(rs => rs.map((r, idx) => idx === i ? { ...r, value: e.target.value } : r))}
-                        />
-                        <button type="button" onClick={() => setAttrRows(rs => rs.filter((_, idx) => idx !== i))} className="p-2 text-slate-500 hover:text-red-400 shrink-0"><X size={16} /></button>
+                  <FormSection icon={Tag} title={t('Item identity', 'هوية الصنف')}>
+                    <Field label={t('Item name', 'اسم الصنف')} required span2>
+                      <input ref={nameRef} className={INPUT_CLS} value={form.product_name} onChange={e => setForm(f => ({ ...f, product_name: e.target.value }))} />
+                    </Field>
+                    <Field label={t('Code', 'الكود')} required
+                      hint={dupCode ? t('This code is already used by another item', 'هذا الكود مستخدم لصنف آخر') : (form.product_code.trim() ? (formOffline ? t('Duplicate check runs again on upload', 'يُتحقق من تكرار الكود نهائيًا عند الرفع') : t('✓ Not used by any saved item', '✓ غير مكرر في الأصناف المحفوظة')) : undefined)}
+                      hintTone={dupCode ? 'err' : formOffline ? 'mute' : 'ok'}>
+                      <div className="flex gap-2">
+                        <input className={`${INPUT_CLS} font-mono ${dupCode ? 'border-red-500' : ''}`} dir="ltr" value={form.product_code} onChange={e => setForm(f => ({ ...f, product_code: e.target.value }))} />
+                        {!editItem && <button type="button" onClick={() => setForm(f => ({ ...f, product_code: nextProductCode(products.map(p => p.product_code)) }))} className="shrink-0 px-3 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 hover:bg-slate-700">{t('Auto', 'توليد')}</button>}
                       </div>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    <button type="button" onClick={() => setAttrRows(rs => [...rs, { key: '', value: '' }])} className="text-xs px-3 py-1.5 rounded-lg bg-emerald-600/15 text-emerald-400 font-bold hover:bg-emerald-600/25">
-                      <Plus size={12} className="inline" /> {t('Add', 'إضافة')}
-                    </button>
-                    {['توافق المركبة', 'رقم القطعة', 'الصلاحية', 'الدفعة', 'المقاس', 'اللون', 'الوحدة'].map(k => (
-                      <button key={k} type="button" onClick={() => setAttrRows(rs => rs.some(r => r.key === k) ? rs : [...rs, { key: k, value: '' }])} className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-400 hover:border-emerald-500">{k}</button>
-                    ))}
-                  </div>
-                </div>
+                    </Field>
+                    <Field label={t('Brand', 'الماركة')}>
+                      <input className={INPUT_CLS} value={form.brand} onChange={e => setForm(f => ({ ...f, brand: e.target.value }))} />
+                    </Field>
+                    <Field label={t('Model / details', 'الموديل / التفاصيل')}>
+                      <input className={INPUT_CLS} value={form.model} onChange={e => setForm(f => ({ ...f, model: e.target.value }))} />
+                    </Field>
+                    <Field label={t('Category', 'التصنيف')}>
+                      <CategoryField
+                        value={form.category}
+                        onChange={v => setForm(f => ({ ...f, category: v }))}
+                        activityText={activityText}
+                        used={categoryOptions}
+                        orgKey={orgId}
+                        lang={isRTL ? 'ar' : 'en'}
+                        t={t}
+                        inputClass={INPUT_CLS}
+                        placeholder=""
+                      />
+                    </Field>
+                  </FormSection>
 
-                {/* ── Barcode (auto-generated when missing, read-only + copy) ── */}
-                <div className="col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">
-                    {t('Barcode', 'الباركود')}
-                  </label>
-                  <div className="flex items-center gap-2 bg-slate-800 border border-slate-700 rounded-xl px-4 py-3">
-                    <ScanLine size={15} className="text-slate-500 shrink-0" />
-                    <span className="flex-1 font-mono text-sm text-slate-200 truncate">
-                      {editItem
-                        ? effectiveBarcode(editItem)
-                        : (form.product_code
-                          ? generateBarcode(ownedShopId ?? 0, form.product_code)
-                          : t('Will be generated after saving', 'سيتم إنشاؤه بعد الحفظ'))}
-                    </span>
-                    {editItem && (
-                      <CopyButton text={effectiveBarcode(editItem)} />
-                    )}
-                  </div>
-                </div>
+                  <FormSection icon={DollarSign} title={t('Pricing', 'التسعير')} hint={t('Enter margin OR selling price — the other is calculated', 'أدخل الهامش أو سعر البيع — والآخر يُحسب تلقائيًا')}>
+                    <Field label={t('Unit cost', 'التكلفة')} required>
+                      <input type="number" min={0} step="0.01" className={INPUT_CLS} dir="ltr" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} />
+                    </Field>
+                    <Field label={t('Margin %', 'هامش الربح %')} hint={priceSource === 'selling' && derivedMargin != null ? `${t('Calculated', 'محسوب')}: ${derivedMargin}%` : (priceSource == null ? t(`Empty = company default (${defaultMarginPercent}%)`, `فارغ = هامش الشركة (${defaultMarginPercent}%)`) : undefined)}>
+                      <input type="number" min={0} step="0.1" className={INPUT_CLS} dir="ltr" value={form.margin_percent}
+                        placeholder={priceSource === 'selling' && derivedMargin != null ? String(derivedMargin) : ''}
+                        onChange={e => { const v = e.target.value; setForm(f => ({ ...f, margin_percent: v, selling_price: v.trim() !== '' ? '' : f.selling_price })); setPriceSource(v.trim() !== '' ? 'margin' : (form.selling_price.trim() !== '' ? 'selling' : null)); }} />
+                    </Field>
+                    <Field label={t('Selling price', 'سعر البيع')} hint={priceSource === 'margin' && derivedSelling != null ? `${t('Calculated', 'محسوب')}: ${derivedSelling.toFixed(2)}` : undefined}>
+                      <input type="number" min={0} step="0.01" className={INPUT_CLS} dir="ltr" value={form.selling_price}
+                        placeholder={priceSource === 'margin' && derivedSelling != null ? derivedSelling.toFixed(2) : ''}
+                        onChange={e => { const v = e.target.value; setForm(f => ({ ...f, selling_price: v, margin_percent: v.trim() !== '' ? '' : f.margin_percent })); setPriceSource(v.trim() !== '' ? 'selling' : (form.margin_percent.trim() !== '' ? 'margin' : null)); }} />
+                    </Field>
+                    <div className="flex items-end">
+                      <div data-testid="inv-profit" className={`w-full h-[42px] rounded-xl px-3.5 flex items-center justify-between text-xs font-black ${profit && profit.profit < 0 ? 'bg-red-500/10 text-red-300' : 'bg-emerald-500/10 text-emerald-300'}`}>
+                        <span>{t('Unit profit', 'ربح الوحدة')}</span>
+                        <span dir="ltr">{profit ? `${profit.profit.toFixed(2)}${profit.marginPct != null ? ` · ${profit.marginPct}%` : ''}` : '—'}</span>
+                      </div>
+                    </div>
+                  </FormSection>
 
-                {/* ── Selling Price (optional fixed price) ──
-                     When set, this is shown directly to buyers from other shops
-                     instead of calculating from cost price + margin.
-                     Leave empty to use cost price + margin% instead. ── */}
-                <div className="col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">
-                    {t('Selling Price (optional)', 'سعر البيع (اختياري)')}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    placeholder={t(
-                      `Leave empty to use cost price + shop margin (${defaultMarginPercent}%)`,
-                      `اتركه فارغاً لاستخدام سعر التكلفة + هامش المحل (${defaultMarginPercent}%)`
-                    )}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm placeholder:text-slate-600"
-                    value={form.selling_price}
-                    onChange={e => setForm(f => ({ ...f, selling_price: e.target.value }))}
-                  />
-                  <p className="mt-1.5 text-[10px] text-slate-500">
-                    {t(
-                      'If set, buyers see this price directly. If empty, price = cost + margin%.',
-                      'إذا أُدخل، يرى المشترون هذا السعر مباشرة. إذا فارغ، السعر = التكلفة + الهامش%.'
-                    )}
-                  </p>
-                </div>
+                  <FormSection icon={Boxes} title={t('Stock', 'المخزون')}>
+                    <Field label={t('Warehouse', 'المستودع')}>
+                      <select className={INPUT_CLS} value={form.warehouse_id} onChange={e => setForm(f => ({ ...f, warehouse_id: e.target.value }))}>
+                        <option value="">{t('— None —', '— بدون —')}</option>
+                        {warehouses.map(w => <option key={w.id} value={String(w.id)}>{w.name}</option>)}
+                      </select>
+                    </Field>
+                    <Field label={t('Unit of measure', 'وحدة القياس')}>
+                      <UnitField value={form.unit} onChange={v => setForm(f => ({ ...f, unit: v }))} lang={isRTL ? 'ar' : 'en'} t={t} inputClass={INPUT_CLS} />
+                    </Field>
+                    <Field label={editItem ? t('Quantity', 'الكمية') : t('Opening quantity', 'الكمية الافتتاحية')} required>
+                      <input type="number" min={0} className={INPUT_CLS} dir="ltr" value={form.quantity} onChange={e => setForm(f => ({ ...f, quantity: e.target.value }))} />
+                    </Field>
+                    <Field label={t('Reorder level', 'حد إعادة الطلب')}>
+                      <input type="number" className={INPUT_CLS} dir="ltr" value={form.reorder_level} placeholder={t('Alert when ≤', 'تنبيه عند ≤')} onChange={e => setForm(f => ({ ...f, reorder_level: e.target.value }))} />
+                    </Field>
+                    <Field label={t('Min qty', 'الحد الأدنى')}>
+                      <input type="number" className={INPUT_CLS} dir="ltr" value={form.min_quantity} onChange={e => setForm(f => ({ ...f, min_quantity: e.target.value }))} />
+                    </Field>
+                    <Field label={t('Max qty', 'الحد الأقصى')}>
+                      <input type="number" className={INPUT_CLS} dir="ltr" value={form.max_quantity} onChange={e => setForm(f => ({ ...f, max_quantity: e.target.value }))} />
+                    </Field>
+                  </FormSection>
 
-                {/* ── Per-product margin override (optional) ── */}
-                <div className="col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">
-                    {t('Margin Override (%)', 'هامش ربح خاص (%)')}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.1"
-                    placeholder={t(
-                      `Leave empty to use shop default (${defaultMarginPercent}%)`,
-                      `اتركه فاضياً لاستخدام هامش المحل العام (${defaultMarginPercent}%)`
-                    )}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-emerald-500 focus:outline-none transition-colors text-sm placeholder:text-slate-600"
-                    value={form.margin_percent}
-                    onChange={e => setForm(f => ({ ...f, margin_percent: e.target.value }))}
-                  />
-                </div>
-
-                {/* ── Visibility Scope Selector ── */}
-                <div className="col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">
-                    {t('Visibility Scope', 'نطاق الظهور')}
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {visibilityOptions.map(opt => {
-                      const isActive = form.visibility_scope === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => setForm(f => ({ ...f, visibility_scope: opt.value }))}
-                          className={`flex flex-col items-center gap-1.5 px-2 py-3 rounded-xl border text-center transition-all ${
-                            isActive
-                              ? `${opt.cls} border-current shadow-md`
-                              : 'border-slate-700 bg-slate-800 text-slate-500 hover:border-slate-600 hover:text-slate-300'
-                          }`}
-                          aria-pressed={isActive}
-                        >
-                          <opt.Icon size={16} className={isActive ? '' : 'opacity-50'} />
-                          <span className="text-[10px] font-bold leading-tight">
-                            {t(opt.labelEn, opt.labelAr)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {form.visibility_scope === 'specific' && (
+                  <FormSection icon={Eye} title={t('Store visibility', 'الظهور في المتجر')} cols={1}>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {visibilityOptions.map(opt => {
+                        const isActive = form.visibility_scope === opt.value;
+                        return (
+                          <button key={opt.value} type="button" aria-pressed={isActive}
+                            onClick={() => setForm(f => ({ ...f, visibility_scope: opt.value }))}
+                            className={`flex flex-col items-center gap-1.5 px-2 py-3 rounded-xl border text-center transition-all ${isActive ? `${opt.cls} border-current shadow-md` : 'border-slate-700 bg-slate-800 text-slate-500 hover:border-slate-600 hover:text-slate-300'}`}>
+                            <opt.Icon size={16} className={isActive ? '' : 'opacity-50'} />
+                            <span className="text-[11px] font-bold leading-tight">{t(opt.labelEn, opt.labelAr)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {form.visibility_scope === 'specific' && (
                     <div className="mt-3 rounded-2xl border border-violet-500/20 bg-violet-500/5 p-4">
                       <div className="flex items-center justify-between gap-3 mb-3">
                         <div>
@@ -2898,7 +2819,55 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
                       )}
                     </div>
                   )}
+                  </FormSection>
+
+                  <details className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/20 p-4" open={attrRows.length > 0}>
+                    <summary className="cursor-pointer text-sm font-bold text-slate-300">{t('Extra attributes (optional)', 'خصائص إضافية (اختياري)')}</summary>
+                    <div className="mt-3 space-y-2">
+                      {attrRows.map((row, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <input className="w-1/3 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:border-emerald-500 focus:outline-none" placeholder={t('Property', 'الخاصية')} value={row.key}
+                            onChange={e => setAttrRows(rs => rs.map((r, idx) => idx === i ? { ...r, key: e.target.value } : r))} />
+                          <input className="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:border-emerald-500 focus:outline-none" placeholder={t('Value', 'القيمة')} value={row.value}
+                            onChange={e => setAttrRows(rs => rs.map((r, idx) => idx === i ? { ...r, value: e.target.value } : r))} />
+                          <button type="button" aria-label={t('Remove', 'إزالة')} onClick={() => setAttrRows(rs => rs.filter((_, idx) => idx !== i))} className="p-2 text-slate-500 hover:text-red-400 shrink-0"><X size={16} /></button>
+                        </div>
+                      ))}
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <button type="button" onClick={() => setAttrRows(rs => [...rs, { key: '', value: '' }])} className="text-xs px-3 py-1.5 rounded-lg bg-emerald-600/15 text-emerald-400 font-bold hover:bg-emerald-600/25">
+                          <Plus size={12} className="inline" /> {t('Add', 'إضافة')}
+                        </button>
+                        {['توافق المركبة', 'رقم القطعة', 'الصلاحية', 'الدفعة', 'المقاس', 'اللون'].map(k => (
+                          <button key={k} type="button" onClick={() => setAttrRows(rs => rs.some(r => r.key === k) ? rs : [...rs, { key: k, value: '' }])} className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700">{k}</button>
+                        ))}
+                      </div>
+                    </div>
+                  </details>
                 </div>
+
+                {/* ── المعاينة الحية ── */}
+                <aside className="lg:w-72 shrink-0 space-y-4 lg:sticky lg:top-0">
+                  <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/30 p-4">
+                    <ImagePicker value={form.product_image_url} onFileSelected={handleImageFileSelected} onRemove={handleImageRemove} uploading={imageUploading} error={imageError} t={t} />
+                    {formOffline && <p className="mt-2 text-[11px] text-slate-500">{t('The image uploads when you are back online', 'ستُرفع الصورة عند عودة الاتصال')}</p>}
+                  </div>
+                  <div data-testid="inv-preview" className="rounded-2xl border border-slate-800 bg-slate-950/30 p-4 space-y-2.5">
+                    <div className="text-[11px] font-bold text-slate-500">{t('Live preview', 'معاينة الصنف')}</div>
+                    <div className="text-base font-black text-white break-words">{form.product_name.trim() || t('Item name', 'اسم الصنف')}</div>
+                    <div className="flex gap-1.5 flex-wrap">
+                      {Number(form.quantity) > 0
+                        ? <span className="px-2 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold">{t('In stock', 'متوفر')} {Number(form.quantity)}</span>
+                        : <span className="px-2 py-1 rounded-full bg-slate-800 text-slate-400 text-[11px] font-bold">{t('No stock', 'بلا رصيد')}</span>}
+                      {form.product_code.trim() && <span className="px-2 py-1 rounded-full bg-slate-800 text-slate-200 text-[11px] font-bold font-mono" dir="ltr">{form.product_code.trim()}</span>}
+                    </div>
+                    <div className="text-2xl font-black text-white" dir="ltr">{profit ? profit.selling.toFixed(2) : '—'}</div>
+                    <div className="flex items-center gap-2 rounded-lg border border-slate-800 px-3 py-2 text-xs font-mono text-slate-300" dir="ltr">
+                      <ScanLine size={14} className="text-slate-500 shrink-0" />
+                      <span className="truncate flex-1">{editItem ? effectiveBarcode(editItem) : (form.product_code ? generateBarcode(ownedShopId ?? 0, form.product_code) : t('Generated after saving', 'يُنشأ بعد الحفظ'))}</span>
+                      {editItem && <CopyButton text={effectiveBarcode(editItem)} />}
+                    </div>
+                  </div>
+                </aside>
               </div>
 
               {formError && (
@@ -2908,18 +2877,26 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
               )}
             </div>
 
-            <div className="p-5 bg-slate-950/30 flex items-center justify-end gap-3 border-t border-slate-800">
-              <button onClick={closeModal} className="px-5 py-2.5 rounded-xl text-slate-400 text-sm font-bold hover:text-white transition-colors">
-                {t('Cancel', 'إلغاء')}
-              </button>
+            <div className="p-4 sm:p-5 bg-slate-950/30 flex items-center gap-2 flex-wrap border-t border-slate-800">
               <button
-                onClick={handleSave}
+                data-testid="inv-save"
+                onClick={() => void handleSave(false)}
                 disabled={saving}
-                className="px-8 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-black hover:bg-emerald-500 transition-all disabled:opacity-50 flex items-center gap-2 active:scale-95 shadow-lg"
+                className={`px-6 py-2.5 rounded-xl text-sm font-black transition-all disabled:opacity-50 flex items-center gap-2 active:scale-95 shadow-lg ${formOffline ? 'bg-amber-500 text-slate-950 hover:bg-amber-400' : 'bg-emerald-600 text-white hover:bg-emerald-500'}`}
               >
                 {saving ? <RefreshCw className="animate-spin" size={16} /> : <Save size={16} />}
-                {t('Save Details', 'حفظ التفاصيل')}
+                {editItem ? t('Save changes', 'حفظ التعديلات') : formOffline ? t('Save on device', 'حفظ على الجهاز') : t('Save item', 'حفظ الصنف')}
+                <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-black/25 font-mono" dir="ltr">Ctrl+Enter</kbd>
               </button>
+              {!editItem && (
+                <button data-testid="inv-save-another" onClick={() => void handleSave(true)} disabled={saving} className="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-sm font-bold hover:bg-slate-700 disabled:opacity-50 flex items-center gap-2">
+                  <Plus size={15} /> {t('Save & add another', 'حفظ وإضافة آخر')}
+                </button>
+              )}
+              <button onClick={closeModal} className="px-4 py-2.5 rounded-xl text-slate-400 text-sm font-bold hover:text-white transition-colors">
+                {t('Cancel', 'إلغاء')} <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono">Esc</kbd>
+              </button>
+              {!editItem && <span className="ms-auto text-[11px] text-slate-500">{t('A draft autosaves while you type', 'تُحفظ مسودة تلقائيًا أثناء الكتابة')}</span>}
             </div>
           </div>
         </div>

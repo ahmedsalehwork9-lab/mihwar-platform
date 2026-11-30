@@ -6,7 +6,7 @@
 // =============================================================
 import type { SaleProduct } from "./salesInvoiceApi";
 
-const strip = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").trim();
+const strip = (s: unknown): string => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** مستودع المنتج: بلا مستودع = المستودع الافتراضي للفرع (نفس قاعدة الخادم). */
 export function inWarehouse(p: SaleProduct, warehouseId: number | null, isDefaultWh: boolean): boolean {
@@ -15,7 +15,7 @@ export function inWarehouse(p: SaleProduct, warehouseId: number | null, isDefaul
 }
 
 function rank(p: SaleProduct, needle: string): number {
-  const code = (p.product_code || "").toLowerCase(), bar = (p.barcode || "").toLowerCase();
+  const code = strip(p.product_code), bar = strip(p.barcode);
   if (code === needle || bar === needle) return 0;
   if (code.startsWith(needle) || bar.startsWith(needle)) return 1;
   return 2;
@@ -26,15 +26,15 @@ export function localSearch(all: SaleProduct[], query: string, warehouseId: numb
   if (!q) return [];
   return all
     .filter((p) => inWarehouse(p, warehouseId, isDefaultWh))
-    .filter((p) => [p.product_code, p.product_name, p.barcode, p.brand, p.model].some((v) => v && strip(v).includes(q)))
-    .sort((a, b) => rank(a, q) - rank(b, q) || a.product_name.localeCompare(b.product_name))
+    .filter((p) => [p.product_code, p.product_name, p.barcode, p.brand, p.model].some((v) => v != null && strip(v).includes(q)))
+    .sort((a, b) => rank(a, q) - rank(b, q) || String(a.product_name ?? "").localeCompare(String(b.product_name ?? "")))
     .slice(0, limit);
 }
 
 export function localExact(all: SaleProduct[], code: string, warehouseId: number | null, isDefaultWh: boolean): SaleProduct | null {
   const q = strip(code);
   if (!q) return null;
-  const rows = all.filter((p) => inWarehouse(p, warehouseId, isDefaultWh) && (strip(p.barcode || "") === q || strip(p.product_code || "") === q));
+  const rows = all.filter((p) => inWarehouse(p, warehouseId, isDefaultWh) && (strip(p.barcode) === q || strip(p.product_code) === q));
   return rows.length === 1 ? rows[0] : null;
 }
 

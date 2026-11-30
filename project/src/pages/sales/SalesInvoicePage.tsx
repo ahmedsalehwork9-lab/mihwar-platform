@@ -99,6 +99,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const [prodRes, setProdRes] = useState<SaleProduct[]>([]);
   const [prodOpen, setProdOpen] = useState(false);
   const [prodBusy, setProdBusy] = useState(false);
+  const [snapInfo, setSnapInfo] = useState<{ count: number; at: number } | null | undefined>(undefined);
   const [hi, setHi] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => { listRef.current?.querySelector<HTMLElement>('[data-hi="1"]')?.scrollIntoView({ block: "nearest" }); }, [hi, prodRes]);
@@ -183,12 +184,17 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
 
   // نسخة أصناف الفرع للعمل بلا إنترنت: تُحدَّث في الخلفية (مرة كل 10 دقائق كحد أقصى)
   useEffect(() => {
-    if (!online || branchId == null) return;
+    if (branchId == null) return;
     let alive = true;
     void (async () => {
       const snap = await loadProductSnapshot(branchId);
+      if (alive) setSnapInfo(snap ? { count: snap.data.length, at: snap.savedAt } : null);
+      if (!online) return;
       if (snap && Date.now() - snap.savedAt < 10 * 60 * 1000) return;
-      try { if (alive) await refreshProductSnapshot(branchId); } catch { /* اختياري */ }
+      try {
+        const n = await refreshProductSnapshot(branchId);
+        if (alive) setSnapInfo({ count: n, at: Date.now() });
+      } catch (e) { console.error("product snapshot", e); }
     })();
     return () => { alive = false; };
   }, [online, branchId]);
@@ -266,9 +272,11 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     const seq = ++searchSeq.current;
     const h = window.setTimeout(async () => {
       setProdBusy(true);
-      let res: SaleProduct[];
-      if (!navigator.onLine) { const snap = await loadProductSnapshot(branchId); res = snap ? localSearch(snap.data, q, warehouseId, Boolean(wh?.is_default)) : []; }
-      else res = await API.searchProducts(branchId, q, warehouseId, Boolean(wh?.is_default));
+      let res: SaleProduct[] = [];
+      try {
+        if (!navigator.onLine) { const snap = await loadProductSnapshot(branchId); res = snap ? localSearch(snap.data, q, warehouseId, Boolean(wh?.is_default)) : []; }
+        else res = await API.searchProducts(branchId, q, warehouseId, Boolean(wh?.is_default));
+      } catch (e) { console.error("product search", e); res = []; }
       if (seq === searchSeq.current) { setProdRes(res); setProdBusy(false); setHi(0); }
     }, 200);
     return () => window.clearTimeout(h);
@@ -650,6 +658,14 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
               <input ref={searchRef} className={`${inputCls} ps-10 pe-10 py-3 text-base`} data-testid="prod-search" placeholder={t("F1 · Search by code, name (Arabic/English) or barcode…", "F1 · ابحث بالكود أو الاسم (عربي/إنجليزي) أو الباركود…")}
                 value={prodQ} onFocus={() => setProdOpen(true)} onChange={(e) => { setProdQ(e.target.value); setProdOpen(true); }} onKeyDown={(e) => void onSearchKey(e)} />
             </div>
+
+            {!online && (
+              <div data-testid="snap-info" role="status" className={`rounded-xl px-3 py-1.5 text-[11px] font-bold border ${snapInfo ? "border-amber-500/30 bg-amber-500/10 text-amber-300" : "border-red-500/40 bg-red-500/10 text-red-300"}`}>
+                {snapInfo
+                  ? t(`Offline — searching the local copy: ${snapInfo.count} items (saved ${new Date(snapInfo.at).toLocaleString("en-GB")}).`, `غير متصل — البحث في النسخة المحلية: ${snapInfo.count} صنف (حُفظت ${new Date(snapInfo.at).toLocaleString("en-GB")}).`)
+                  : t("Offline and no local copy of this branch's items yet. Open this page once while online, wait a few seconds, then retry.", "غير متصل ولا توجد نسخة محلية لأصناف هذا الفرع. افتح هذه الصفحة مرة واحدة بإنترنت وانتظر ثوانٍ ثم أعد المحاولة.")}
+              </div>
+            )}
 
             {showPicker && (
               <div className="rounded-xl border border-blue-500/40 bg-slate-950/60 overflow-hidden" data-testid="prod-list">

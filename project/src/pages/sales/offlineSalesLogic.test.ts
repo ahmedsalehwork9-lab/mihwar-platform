@@ -39,3 +39,12 @@ describe("offline sales logic", () => {
   });
   it("الترقيم المؤقت", () => { expect(offlineNumber(12, 3)).toBe("OFF-12-0003"); });
 });
+
+describe("robustness", () => {
+  it("لا ينهار مع أكواد/باركودات رقمية أو قيم ناقصة", () => {
+    const odd = [P({ id: 1, product_name: "x", product_code: 123 as unknown as string, barcode: 6221 as unknown as string }), P({ id: 2, product_name: undefined as unknown as string })];
+    expect(localSearch(odd, "123", null, false).map((p) => p.id)).toEqual([1]);
+    expect(localExact(odd, "6221", null, false)?.id).toBe(1);
+    expect(() => localSearch(odd, "x", null, false)).not.toThrow();
+  });
+});

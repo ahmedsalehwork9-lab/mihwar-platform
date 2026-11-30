@@ -4,6 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
 import { useLang } from "../../context/LanguageContext";
 import * as DB from "../lib/accountingDb";
+import { supabase } from "../lib/supabase";
 import { cashBankOptions } from "../lib/cashAccounts";
 import { channelAssigned, limitToChannel } from "../lib/channelTreasury";
 import { fetchAccountMap } from "../sales/salesInvoiceApi";
@@ -87,6 +88,8 @@ export default function POSPage() {
   const [closeCash, setCloseCash] = useState("");
   const [summary, setSummary] = useState<DB.ShiftSummary | null>(null);
 
+  const rcptTenders = useRef<{ method: string; amount: number }[] | null>(null);   // تفصيل الدفع لإيصال آخر فاتورة
+  const rpcMissing = useRef(false);   // دالة post_pos_invoice غير مُركَّبة → المسار القديم
   const searchRef = useRef<HTMLInputElement>(null);
   const custRef = useRef<SearchSelectHandle>(null);
   const discRef = useRef<HTMLInputElement>(null);
@@ -300,7 +303,7 @@ export default function POSPage() {
 
     // ── بلا إنترنت: حفظ في الطابور ثم الرفع تلقائيًا عند عودة الاتصال ──
     const viaQueue = (typeof navigator !== "undefined" && navigator.onLine === false) || isLocalShift(shift);
-    if (viaQueue) {
+    if (viaQueue || !rpcMissing.current) {
       const tenders: PosTender[] = [];
       const grand = posTotal(items, taxRate);
       if (payType === "split") {
@@ -329,12 +332,27 @@ export default function POSPage() {
         tax_rate: taxRate, shift_id: shift && shift.id > 0 ? shift.id : null, shift_local_key: shift && shift.id < 0 ? (shift.local_key ?? null) : null, items, tenders, expected_total: grand, offline: true,
       };
       setSaving(true);
+      rcptTenders.current = tenders;
+      // أونلاين: ترحيل ذرّي واحد في الخادم (فاتورة + دفعات + مخزون + تكلفة + قيد الوردية)
+      if (!viaQueue) {
+        const { data, error } = await supabase.rpc("post_pos_invoice", { p_org: org.id, p: { ...payload, offline: false } });
+        if (!error) {
+          setSaving(false);
+          const r = (data ?? {}) as { invoice_no?: number };
+          await finish({ ok: true, invoiceNo: r.invoice_no });
+          if (shift && shift.id > 0) DB.shiftSummary(org.id, shift).then((sm) => saveCache(shiftSummaryKey(shift.id), sm)).catch(() => {});
+          return;
+        }
+        if ((error as { code?: string }).code === "PGRST202") { rpcMissing.current = true; setSaving(false); void checkout(); return; }
+        if (!isNetworkError(error.message)) { setSaving(false); setPostErr(t("Could not issue the invoice: ", "تعذّر إصدار الفاتورة: ") + error.message); return; }
+        // انقطع الاتصال أثناء الإرسال: نفس المفتاح يُحفظ في الطابور فلا تتكرر الفاتورة
+      }
       try {
         const { offlineNo } = await queuePosInvoice(org.id, payload);
         const nextProducts = deductPosLocal(products, items);
         setProducts(nextProducts);
         saveCache(posInitKey(Number(ownedShopId)), { org, prods: nextProducts, accs: accounts, treas: treasuries, pps: parties, sh: shop, cm: chanMap } as PosInit).catch(() => {});
-        printHTML(receiptHTML(offlineNo as unknown as number, new Date().toISOString(), items, t2.net, t2.vat, t2.total, DB.PAYTYPE_LABEL[payType]));
+        printHTML(receiptHTML(offlineNo as unknown as number, new Date().toISOString(), items, t2.net, t2.vat, t2.total, payText(payType, tenders)));
         setOffNotice(t(`Saved offline as ${offlineNo} — it will post automatically when the connection returns.`, `حُفظت بلا إنترنت برقم ${offlineNo} — ستُرحَّل تلقائيًا عند عودة الاتصال.`));
         clearCart();
         if (typeof navigator !== "undefined" && navigator.onLine) syncQueue().catch(() => {});
@@ -354,6 +372,7 @@ export default function POSPage() {
       if (nR > 0 && !custAccResolved) { setPostErr(t("Select a customer with a receivable account for the credit part (F3).", "اختر عميلًا بحساب ذمة للجزء الآجل (F3).")); return; }
       if (Math.abs(r2(nC + nK + nR) - t2.total) > 0.05) { setPostErr(t(`Payments total ${fmt(r2(nC + nK + nR))} does not equal the invoice total ${fmt(t2.total)}.`, `مجموع المدفوعات ${fmt(r2(nC + nK + nR))} لا يساوي الإجمالي ${fmt(t2.total)}.`)); return; }
       const tenders: DB.SalesTender[] = [];
+      rcptTenders.current = tenders;
       if (nC > 0) tenders.push({ method: "cash", account_id: cashAcc as number, amount: nC });
       if (nK > 0) tenders.push({ method: "card", account_id: cardAcc as number, amount: nK });
       if (nR > 0) tenders.push({ method: "credit", account_id: custAccResolved as number, party_id: custId === "" ? null : Number(custId), amount: nR });
@@ -509,8 +528,18 @@ export default function POSPage() {
       setTimeout(() => { try { document.body.removeChild(iframe); } catch {} }, 1500);
     }, 350);
   };
-  const printReceipt = (no: number, items: SalesItem[]) => printHTML(receiptHTML(no, new Date().toISOString(), items, t2.net, t2.vat, t2.total, DB.PAYTYPE_LABEL[payType]));
-  const reprint = (inv: DB.GLSalesInvoice) => printHTML(receiptHTML(inv.invoice_no, inv.date, inv.items || [], inv.subtotal, inv.tax_amount, inv.total, DB.PAYTYPE_LABEL[inv.payment_type]));
+  // نص طريقة الدفع في الإيصال: عند التقسيم يُفصَّل كل مبلغ (نقدي/شبكة/آجل)
+  const payText = (pt: string, tenders?: { method: string; amount: number }[] | null): string => {
+    const lbl = (m: string) => (m === "cash" ? "نقدي" : m === "card" ? "شبكة" : m === "credit" ? "آجل" : m);
+    if (pt === "split" && tenders && tenders.length) return "تقسيم<br/>" + tenders.map((x) => `${lbl(x.method)}: ${fmt(x.amount)}`).join("<br/>");
+    return DB.PAYTYPE_LABEL[pt as keyof typeof DB.PAYTYPE_LABEL] ?? pt;
+  };
+  const printReceipt = (no: number, items: SalesItem[]) => printHTML(receiptHTML(no, new Date().toISOString(), items, t2.net, t2.vat, t2.total, payText(payType, rcptTenders.current)));
+  const reprint = async (inv: DB.GLSalesInvoice) => {
+    let pays: { method: string; amount: number }[] | null = null;
+    if (inv.payment_type === "split") { try { pays = await DB.fetchInvoicePayments(inv.id); } catch { pays = null; } }
+    printHTML(receiptHTML(inv.invoice_no, inv.date, inv.items || [], inv.subtotal, inv.tax_amount, inv.total, payText(inv.payment_type, pays)));
+  };
 
   // اختصارات لوحة المفاتيح
   useEffect(() => {
@@ -862,7 +891,7 @@ export default function POSPage() {
                   <span className={`px-2 py-0.5 rounded-full text-[10px] ${q.failed ? "bg-red-500/15 text-red-300" : "bg-amber-500/15 text-amber-300"}`} title={q.error}>{q.failed ? t("Needs review", "تحتاج مراجعة") : t("Pending upload", "بانتظار الرفع")}</span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-700 text-slate-300">{payLabel(pt)}</span>
                   <span className="font-mono text-emerald-300 font-bold [direction:ltr] w-16 text-left">{fmt(tot)}</span>
-                  <button onClick={() => printHTML(receiptHTML(q.offlineNo as unknown as number, new Date().toISOString(), q.payload.items as SalesItem[], sub, r2(tot - sub), tot, DB.PAYTYPE_LABEL[pt as keyof typeof DB.PAYTYPE_LABEL] ?? pt))} title={t("Reprint", "إعادة طباعة")} className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20 shrink-0"><Printer size={13} /></button>
+                  <button onClick={() => printHTML(receiptHTML(q.offlineNo as unknown as number, new Date().toISOString(), q.payload.items as SalesItem[], sub, r2(tot - sub), tot, payText(pt, q.payload.tenders)))} title={t("Reprint", "إعادة طباعة")} className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20 shrink-0"><Printer size={13} /></button>
                 </div>); })}
               {todayList.length === 0 && todayQueued.length === 0 ? <div className="p-6 text-center text-slate-500 text-sm">{t("No invoices today.", "لا فواتير اليوم.")}</div> : todayList.map((inv) => (
                 <div key={inv.id} className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-800/60 text-xs">

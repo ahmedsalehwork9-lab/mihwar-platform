@@ -3,7 +3,8 @@
 // شارة الاتصال في الهيدر: «غير متصل» / «N بانتظار الرفع» + لوحة العمليات المعلّقة.
 // تظهر فقط عند الحاجة (انقطاع أو عمليات معلّقة). ثنائية اللغة و RTL.
 // =============================================================
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { WifiOff, UploadCloud, AlertTriangle, RefreshCw, X } from "lucide-react";
 import { useLang } from "../context/LanguageContext";
 import { useOfflineQueue } from "../lib/offline/useOffline";
@@ -22,6 +23,13 @@ export default function OfflineBadge() {
   const { t, isRTL } = useLang();
   const { online, ops, pending, failed, syncing, last, sync } = useOfflineQueue();
   const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 64, left: 8 });
+  const toggle = () => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) setPos({ top: r.bottom + 8, left: Math.max(8, Math.min(r.left + r.width / 2 - 160, window.innerWidth - 328)) });
+    setOpen((o) => !o);
+  };
   if (online && ops.length === 0) return null;
 
   const tone = !online ? "border-amber-500/40 bg-amber-500/10 text-amber-300" : failed ? "border-red-500/40 bg-red-500/10 text-red-300" : "border-blue-500/40 bg-blue-500/10 text-blue-300";
@@ -30,11 +38,11 @@ export default function OfflineBadge() {
 
   return (
     <div className="relative" dir={isRTL ? "rtl" : "ltr"}>
-      <button data-testid="offline-badge" onClick={() => setOpen((o) => !o)} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${tone}`}>
+      <button ref={btnRef} data-testid="offline-badge" onClick={toggle} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${tone}`}>
         <Icon size={14} className={syncing ? "animate-pulse" : ""} /> {label}{!online && pending > 0 ? ` · ${pending}` : ""}
       </button>
-      {open && (
-        <div className="absolute z-50 mt-2 end-0 w-80 max-w-[90vw] rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl p-3 space-y-2">
+      {open && createPortal(
+        <div dir={isRTL ? "rtl" : "ltr"} data-testid="offline-panel" style={{ position: "fixed", top: pos.top, left: pos.left, width: 320, maxWidth: "94vw", zIndex: 1000 }} className="rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl p-3 space-y-2">
           <div className="flex items-center justify-between">
             <b className="text-sm">{t("Offline operations", "العمليات غير المرفوعة")}</b>
             <button onClick={() => setOpen(false)} aria-label={t("Close", "إغلاق")} className="text-slate-400 hover:text-white"><X size={15} /></button>
@@ -64,7 +72,8 @@ export default function OfflineBadge() {
           <button onClick={() => void sync()} disabled={!online || syncing || pending === 0} className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold disabled:opacity-40">
             <RefreshCw size={13} className={syncing ? "animate-spin" : ""} /> {t("Sync now", "رفع الآن")}
           </button>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

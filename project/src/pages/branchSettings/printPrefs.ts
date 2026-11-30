@@ -9,7 +9,9 @@ export type Orient = "portrait" | "landscape";
 /** docLang: "ui" = لغة الواجهة الحالية، "ar"/"en" = ثابتة، "bi" = ثنائي اللغة (عربي / English) في كل تسمية. */
 export type DocLang = "ui" | "ar" | "en" | "bi";
 export const DOC_LANGS: DocLang[] = ["ui", "ar", "en", "bi"];
-export type PrintPrefs = { paper: Paper; orient: Orient; showLogo: boolean; showSignature: boolean; showBrand: boolean; docLang: DocLang };
+/** تصميم السندات: classic = الحالي (الافتراضي)، pro = المتطور. حقل اختياري فلا يتأثر أي تفضيل محفوظ. */
+export type DocStyle = "classic" | "pro";
+export type PrintPrefs = { paper: Paper; orient: Orient; showLogo: boolean; showSignature: boolean; showBrand: boolean; docLang: DocLang; docStyle?: DocStyle };
 export const DEFAULT_PREFS: PrintPrefs = { paper: "A4", orient: "portrait", showLogo: true, showSignature: false, showBrand: true, docLang: "ui" };
 export const PAPERS: Paper[] = ["A4", "A5", "80mm"];
 export const prefsKey = (branchId: number | null): string => `mihwar.print.prefs.v1:${branchId ?? 0}`;
@@ -18,7 +20,7 @@ export function validPrefs(x: unknown): PrintPrefs | null {
   if (!x || typeof x !== "object") return null; const o = x as Record<string, unknown>;
   const paper = PAPERS.includes(o.paper as Paper) ? (o.paper as Paper) : null; const orient = o.orient === "landscape" || o.orient === "portrait" ? (o.orient as Orient) : null;
   if (!paper || !orient || typeof o.showLogo !== "boolean" || typeof o.showSignature !== "boolean") return null;
-  return { paper, orient, showLogo: o.showLogo, showSignature: o.showSignature, showBrand: typeof o.showBrand === "boolean" ? o.showBrand : true, docLang: DOC_LANGS.includes(o.docLang as DocLang) ? (o.docLang as DocLang) : "ui" };
+  return { paper, orient, showLogo: o.showLogo, showSignature: o.showSignature, showBrand: typeof o.showBrand === "boolean" ? o.showBrand : true, docLang: DOC_LANGS.includes(o.docLang as DocLang) ? (o.docLang as DocLang) : "ui", ...(o.docStyle === "pro" ? { docStyle: "pro" as const } : {}) };
 }
 // نسخة الخادم (عمود shops.print_prefs): تُحمَّل مرة عند فتح التطبيق/الإعدادات وتُخزَّن في الذاكرة، وتتقدم على نسخة هذا المتصفح.
 const remote = new Map<number, PrintPrefs>();
@@ -32,7 +34,7 @@ export function loadPrintPrefs(s: Storage | null, branchId: number | null): Prin
 export function savePrintPrefs(s: Storage | null, branchId: number | null, p: PrintPrefs): boolean { try { if (!s) return false; s.setItem(prefsKey(branchId), JSON.stringify(p)); return true; } catch { return false; } }
 export function clearPrintPrefs(s: Storage | null, branchId: number | null): void { try { s?.removeItem(prefsKey(branchId)); } catch { /* ignore */ } }
 export const browserStore = (): Storage | null => { try { return typeof window !== "undefined" ? window.localStorage : null; } catch { return null; } };
-export const isDefaultPrefs = (p: PrintPrefs): boolean => p.paper === DEFAULT_PREFS.paper && p.orient === DEFAULT_PREFS.orient && p.showLogo === DEFAULT_PREFS.showLogo && p.showSignature === DEFAULT_PREFS.showSignature && p.showBrand === DEFAULT_PREFS.showBrand && p.docLang === DEFAULT_PREFS.docLang;
+export const isDefaultPrefs = (p: PrintPrefs): boolean => p.paper === DEFAULT_PREFS.paper && p.orient === DEFAULT_PREFS.orient && p.showLogo === DEFAULT_PREFS.showLogo && p.showSignature === DEFAULT_PREFS.showSignature && p.showBrand === DEFAULT_PREFS.showBrand && p.docLang === DEFAULT_PREFS.docLang && (p.docStyle ?? "classic") === "classic";
 
 /** CSS الصفحة. المستندات كلها A4 عمودي بهامش 12mm (القرار الموحّد)؛ الاستثناء الوحيد إيصال 80mm الحراري. */
 export function pageCss(p: PrintPrefs): string {

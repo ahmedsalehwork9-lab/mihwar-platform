@@ -9,6 +9,7 @@ import { esc, money, printFooterHTML, printHeaderHTML } from "./brandPrint";
 import { documentHTML, itemsTableHTML, totalsTableHTML, type CellV, type Col } from "./printCore";
 import { amountInWords, wordsCurrency } from "./tafqeet";
 import { qrAllowed, zatcaQrHTML } from "./zatca";
+import { PRO_CSS, proMainHTML } from "./voucherPro";
 
 export type DocKind = "quotation" | "sales_invoice" | "sales_return" | "receipt_voucher" | "purchase_order" | "purchase_invoice" | "purchase_return" | "payment_voucher" | "journal_voucher";
 export type DocLayout = "items" | "voucher" | "journal";
@@ -44,6 +45,12 @@ export function buildDocHTML(d: DocData, org: PrintOrg, ui: "ar" | "en", ppIn?: 
   const party = d.partyName ? `<div style="font-size:11pt;margin:2px 0 8px">${esc(T(m.partyEn, m.partyAr))}: <b>${esc(d.partyName)}</b>${d.partyTax ? ` · ${esc(T("VAT No", "الرقم الضريبي"))}: <span dir="ltr">${esc(d.partyTax)}</span>` : ""}${d.partyPhone ? ` · <span dir="ltr">${esc(d.partyPhone)}</span>` : ""}</div>` : "";
   const wordsTxt = d.total > 0 && m.layout !== "journal" ? amountInWords(d.total, wordsCurrency(d.currency), ar ? "ar" : "en") : "";
   const words = wordsTxt ? `<div class="words no-split"><b>${esc(T("Amount in words", "المبلغ كتابةً"))}:</b> ${esc(wordsTxt)}</div>` : "";
+  // التصميم المتطور للسندات: اختياري لكل فرع. الافتراضي «كلاسيكي» = المسار القديم أدناه بلا أي تغيير. الإيصال الحراري 80mm يبقى كلاسيكيًا.
+  if (pp.docStyle === "pro" && m.layout !== "items" && pp.paper !== "80mm") {
+    const main = proMainHTML({ d, m, T, ar });
+    return documentHTML({ title: `${title} ${d.number ?? ""}`, lang, ar, pp, header: printHeaderHTML({ org, pp, ar, T }), main, footer: printFooterHTML({ pp, T }), extraCss: PRO_CSS })
+      .replace("<body>", `<body data-doc="${d.kind}" data-bi="${bi ? "1" : "0"}" data-style="pro">`);
+  }
   let body = "";
   if (m.layout === "items") {
     const items = d.items ?? []; const hasDisc = items.some((i) => (i.discount ?? 0) > 0);

@@ -3,7 +3,7 @@
 // أرقام دقيقة بلا سقف 1000 صف (عدّ بالخادم + ترحيل صفحات)، أخطاء ظاهرة، وأزرار تنقّل فعلية.
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Store, Package, ShoppingCart, CheckCircle2, Plus, Users, Shield, Globe, Building2, Layers, Warehouse, GitBranch, ArrowRightLeft, RefreshCw, AlertTriangle, Inbox, UserX, KeyRound, TrendingUp, ChevronRight, Activity, Eye } from "lucide-react";
+import { Store, Package, ShoppingCart, CheckCircle2, Plus, Users, Shield, Globe, Building2, Layers, Warehouse, GitBranch, ArrowRightLeft, RefreshCw, AlertTriangle, Inbox, UserX, KeyRound, TrendingUp, ChevronRight, Activity, Eye, MonitorSmartphone, Trash2 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import { useLang } from "../context/LanguageContext";
 import { loadUsers } from "./admin/permApi";
@@ -157,13 +157,15 @@ export default function AdminDashboardPage({ onNavigate }: Props) {
             <div data-testid="ak-vis" className={`${CARD} p-4`}><span className="w-9 h-9 rounded-xl bg-slate-800/60 flex items-center justify-center text-slate-300"><Eye size={17} /></span><div className="mt-3 text-[11px] text-slate-300 space-y-0.5"><div className="flex justify-between"><span>{t("Public", "عام")}</span><b className="tabular-nums">{n(d.vis.public)}</b></div><div className="flex justify-between"><span>{t("Group", "مجموعة")}</span><b className="tabular-nums">{n(d.vis.group)}</b></div><div className="flex justify-between"><span>{t("Private", "خاص")}</span><b className="tabular-nums">{n(d.vis.priv)}</b></div></div><div className="text-[11px] text-slate-500 mt-1">{t("Product visibility", "ظهور المنتجات")} · {n(totalVis)}</div></div>
           </div></section>
 
-          <section><h2 className="text-sm font-black mb-2">{t("Quick actions", "إجراءات سريعة")}</h2><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <section><h2 className="text-sm font-black mb-2">{t("Quick actions", "إجراءات سريعة")}</h2><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-3">
             {qa("add", t("Add shop", "إضافة محل"), t("Quick form below", "نموذج سريع بالأسفل"), Plus, "text-blue-400", () => document.getElementById("create-shop-section")?.scrollIntoView({ behavior: "smooth" }))}
             {qa("shops", t("Shops", "المحلات"), t("View and edit shops", "عرض وتعديل المحلات"), Store, "text-emerald-400", () => go("shops"))}
             {qa("users", t("Users", "المستخدمون"), t("Accounts and emails", "الحسابات والإيميلات"), Users, "text-violet-400", () => go("users"))}
             {qa("perm", t("Permissions", "الصلاحيات"), t("Pages, actions, branches", "صفحات وإجراءات وفروع"), Shield, "text-rose-400", () => go("permissions"))}
             {qa("inv", t("Global inventory", "المخزون العالمي"), t("Products across shops", "منتجات كل المحلات"), Globe, "text-amber-400", () => go("global-inventory"))}
             {qa("ord", t("Global orders", "الطلبات العالمية"), t("All platform orders", "كل طلبات المنصة"), ShoppingCart, "text-pink-400", () => go("global-orders"))}
+            {qa("dev", t("Device tracking", "تتبع الأجهزة"), t("Owner-only device control", "مراقبة الأجهزة (للمالك)"), MonitorSmartphone, "text-cyan-400", () => go("owner-devices"))}
+            {qa("reset", t("Reset trial data", "تصفير بيانات التجربة"), t("By organization or branch", "بالمنشأة أو بالفرع"), Trash2, "text-red-400", () => go("trial-reset"))}
           </div></section>
 
           <section className="grid lg:grid-cols-3 gap-4">

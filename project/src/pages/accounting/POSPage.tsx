@@ -504,60 +504,62 @@ export default function POSPage() {
   };
   const printZ = (sh: DB.GLShift, sm: DB.ShiftSummary, actual: number, estimated = false) => {
     const diff = r2(actual - sm.expected);
-    const line = (k: string, v: string, b = false) => `<tr><td style="text-align:right;padding:3px 6px;${b ? "font-weight:800" : ""}">${k}</td><td style="text-align:left;padding:3px 6px;direction:ltr;${b ? "font-weight:800" : ""}">${v}</td></tr>`;
-    const html = `<html dir="rtl"><head><meta charset="UTF-8"><title>تقرير وردية</title></head><body style="font-family:'Segoe UI',Tahoma,sans-serif;width:300px;margin:0 auto;color:#111">
+    const A = isRTL ? "right" : "left", E = isRTL ? "left" : "right", loc = isRTL ? "ar-SA" : "en-GB";
+    const line = (k: string, v: string, b = false) => `<tr><td style="text-align:${A};padding:3px 6px;${b ? "font-weight:800" : ""}">${k}</td><td style="text-align:${E};padding:3px 6px;direction:ltr;${b ? "font-weight:800" : ""}">${v}</td></tr>`;
+    const html = `<html dir="${dir}"><head><meta charset="UTF-8"><title>${t("Shift report", "تقرير وردية")}</title></head><body style="font-family:'Segoe UI',Tahoma,sans-serif;width:300px;margin:0 auto;color:#111">
       <h3 style="text-align:center;margin:6px 0 2px">${shop?.shop_name || org?.name || ""}</h3>
-      <div style="text-align:center;font-size:12px;font-weight:700">تقرير إغلاق وردية (Z)${estimated ? " — تقديري" : ""}</div>${estimated ? '<div style="text-align:center;font-size:10px;color:#a60">أُغلقت بلا إنترنت؛ الأرقام تقديرية وتُسوّى عند الرفع</div>' : ""}
-      <div style="text-align:center;font-size:11px">${branchName} · الكاشير: ${sh.cashier || "—"}</div>
-      <div style="text-align:center;font-size:11px;color:#555">فتح: ${new Date(sh.opened_at).toLocaleString("ar-SA")}<br/>إغلاق: ${new Date().toLocaleString("ar-SA")}</div>
+      <div style="text-align:center;font-size:12px;font-weight:700">${t("Shift close report (Z)", "تقرير إغلاق وردية (Z)")}${estimated ? t(" — estimate", " — تقديري") : ""}</div>${estimated ? '<div style="text-align:center;font-size:10px;color:#a60">أُغلقت بلا إنترنت؛ الأرقام تقديرية وتُسوّى عند الرفع</div>' : ""}
+      <div style="text-align:center;font-size:11px">${branchName} · ${t("Cashier", "الكاشير")}: ${sh.cashier || "—"}</div>
+      <div style="text-align:center;font-size:11px;color:#555">${t("Opened", "فتح")}: <bdi dir="ltr">${new Date(sh.opened_at).toLocaleString(loc)}</bdi><br/>${t("Closed", "إغلاق")}: <bdi dir="ltr">${new Date().toLocaleString(loc)}</bdi></div>
       <hr/><table style="width:100%;font-size:12px">
-        ${line("عدد الفواتير", String(sm.count))}
-        ${line("إجمالي المبيعات", fmt(sm.salesTotal))}
-        ${line("نقدي", fmt(sm.cashCollected))}
-        ${line("شبكة", fmt(sm.cardCollected))}
-        ${line("آجل", fmt(sm.creditTotal))}
+        ${line(t("Invoices", "عدد الفواتير"), String(sm.count))}
+        ${line(t("Total sales", "إجمالي المبيعات"), fmt(sm.salesTotal))}
+        ${line(t("Cash", "نقدي"), fmt(sm.cashCollected))}
+        ${line(t("Card", "شبكة"), fmt(sm.cardCollected))}
+        ${line(t("Credit", "آجل"), fmt(sm.creditTotal))}
       </table><hr/><table style="width:100%;font-size:12px">
-        ${line("رصيد افتتاحي", fmt(sh.opening_cash))}
-        ${line("+ مبيعات نقدية", fmt(sm.cashCollected))}
-        ${line("− مصروفات نقدية", fmt(sm.expenses))}
-        ${line("النقد المتوقّع", fmt(sm.expected), true)}
-        ${line("النقد الفعلي (الجرد)", fmt(actual), true)}
-        ${line(diff === 0 ? "مطابق" : diff > 0 ? "زيادة" : "عجز", fmt(Math.abs(diff)), true)}
+        ${line(t("Opening balance", "رصيد افتتاحي"), fmt(sh.opening_cash))}
+        ${line(t("+ Cash sales", "+ مبيعات نقدية"), fmt(sm.cashCollected))}
+        ${line(t("− Cash expenses", "− مصروفات نقدية"), fmt(sm.expenses))}
+        ${line(t("Expected cash", "النقد المتوقّع"), fmt(sm.expected), true)}
+        ${line(t("Actual cash (counted)", "النقد الفعلي (الجرد)"), fmt(actual), true)}
+        ${line(diff === 0 ? t("Balanced", "مطابق") : diff > 0 ? t("Over", "زيادة") : t("Short", "عجز"), fmt(Math.abs(diff)), true)}
       </table><hr/>
-      <div style="text-align:center;font-size:11px">إعداد: المحاسب أحمد صالح</div>
+      <div style="text-align:center;font-size:11px">${t("Prepared by", "إعداد")}: ${sh.cashier || user?.email || "—"}</div>
       </body></html>`;
     printHTML(html);
   };
 
   // فاتورة ضريبية مبسّطة (إيصال حراري ~ 280px) — تبقى بالعربية (مناسبة للسوقين)
   const receiptHTML = (no: number, when: string, items: SalesItem[], sub: number, tax: number, tot: number, method: string) => {
-    const rows = items.map((it) => `<tr><td style="text-align:right;padding:2px 4px">${it.description}</td><td style="text-align:center;padding:2px 4px;direction:ltr">${it.qty}</td><td style="text-align:left;padding:2px 4px;direction:ltr">${fmt(it.line_total)}</td></tr>`).join("");
-    const when2 = (() => { try { return new Date(when.length <= 10 ? when + "T00:00:00" : when).toLocaleString("ar-SA"); } catch { return when; } })();
+    const A = isRTL ? "right" : "left", E = isRTL ? "left" : "right";
+    const rows = items.map((it) => `<tr><td style="text-align:${A};padding:2px 4px">${it.description}</td><td style="text-align:center;padding:2px 4px;direction:ltr">${it.qty}</td><td style="text-align:${E};padding:2px 4px;direction:ltr">${fmt(it.line_total)}</td></tr>`).join("");
+    const when2 = (() => { try { return new Date(when.length <= 10 ? when + "T00:00:00" : when).toLocaleString(isRTL ? "ar-SA" : "en-GB"); } catch { return when; } })();
     const logo = shop?.logo_url ? `<div style="text-align:center"><img src="${shop.logo_url}" style="max-height:46px;object-fit:contain"/></div>` : "";
-    const vatNo = shop?.tax_number ? `<div style="text-align:center;font-size:11px">الرقم الضريبي: ${shop.tax_number}</div>` : "";
-    const cr = shop?.commercial_registration ? `<div style="text-align:center;font-size:10px;color:#555">س.ت: ${shop.commercial_registration}</div>` : "";
-    return `<html dir="rtl"><head><meta charset="UTF-8"><title>فاتورة ${no}</title></head>
+    const vatNo = shop?.tax_number ? `<div style="text-align:center;font-size:11px">${t("VAT No.", "الرقم الضريبي")}: ${shop.tax_number}</div>` : "";
+    const cr = shop?.commercial_registration ? `<div style="text-align:center;font-size:10px;color:#555">${t("CR", "س.ت")}: ${shop.commercial_registration}</div>` : "";
+    return `<html dir="${dir}"><head><meta charset="UTF-8"><title>${t("Invoice", "فاتورة")} ${no}</title></head>
       <body style="font-family:'Segoe UI',Tahoma,sans-serif;width:280px;margin:0 auto;color:#111">
       ${logo}
       <h3 style="text-align:center;margin:6px 0 2px">${shop?.shop_name || org?.name || ""}</h3>
       ${vatNo}${cr}
-      <div style="text-align:center;font-size:12px;font-weight:700;margin-top:4px">فاتورة ضريبية مبسّطة</div>
-      <div style="text-align:center;font-size:11px">${branchName} · رقم #${no}</div>
+      <div style="text-align:center;font-size:12px;font-weight:700;margin-top:4px">${t("Simplified tax invoice", "فاتورة ضريبية مبسّطة")}</div>
+      <div style="text-align:center;font-size:11px">${branchName} · ${t("No.", "رقم")} #${no}</div>
       <div style="text-align:center;font-size:11px;color:#555">${when2}</div>
       <hr/>
       <table style="width:100%;font-size:12px;border-collapse:collapse">
-        <tr style="border-bottom:1px solid #ccc"><td style="text-align:right">الصنف</td><td style="text-align:center">كمية</td><td style="text-align:left">إجمالي</td></tr>
+        <tr style="border-bottom:1px solid #ccc"><td style="text-align:${A}">${t("Item", "الصنف")}</td><td style="text-align:center">${t("Qty", "كمية")}</td><td style="text-align:${E}">${t("Total", "إجمالي")}</td></tr>
         ${rows}
       </table>
       <hr/>
       <table style="width:100%;font-size:12px">
-        <tr><td style="text-align:right">الإجمالي قبل الضريبة</td><td style="text-align:left;direction:ltr">${fmt(sub)}</td></tr>
-        <tr><td style="text-align:right">ضريبة القيمة المضافة ${taxRate}%</td><td style="text-align:left;direction:ltr">${fmt(tax)}</td></tr>
-        <tr style="font-weight:800;font-size:14px"><td style="text-align:right">الإجمالي شامل الضريبة</td><td style="text-align:left;direction:ltr">${fmt(tot)}</td></tr>
+        <tr><td style="text-align:${A}">${t("Subtotal", "الإجمالي قبل الضريبة")}</td><td style="text-align:${E};direction:ltr">${fmt(sub)}</td></tr>
+        <tr><td style="text-align:${A}">${t("VAT", "ضريبة القيمة المضافة")} ${taxRate}%</td><td style="text-align:${E};direction:ltr">${fmt(tax)}</td></tr>
+        <tr style="font-weight:800;font-size:14px"><td style="text-align:${A}">${t("Total incl. VAT", "الإجمالي شامل الضريبة")}</td><td style="text-align:${E};direction:ltr">${fmt(tot)}</td></tr>
       </table>
       <hr/>
-      <div style="text-align:center;font-size:11px">طريقة الدفع: ${method}</div>
-      <div style="text-align:center;font-size:11px;margin-top:4px">شكرًا لزيارتكم</div>
+      <div style="text-align:center;font-size:11px">${t("Payment", "طريقة الدفع")}: ${method}</div>
+      <div style="text-align:center;font-size:11px;margin-top:4px">${t("Thank you for your visit", "شكرًا لزيارتكم")}</div>
       </body></html>`;
   };
   // الطباعة عبر iframe مخفي — لا تعتمد على نوافذ منبثقة (تعمل بعد الحفظ غير المتزامن)
@@ -575,9 +577,11 @@ export default function POSPage() {
   };
   // نص طريقة الدفع في الإيصال: عند التقسيم يُفصَّل كل مبلغ (نقدي/شبكة/آجل)
   const payText = (pt: string, tenders?: { method: string; amount: number }[] | null): string => {
-    const lbl = (m: string) => (m === "cash" ? "نقدي" : m === "card" ? "شبكة" : m === "credit" ? "آجل" : m);
-    if (pt === "split" && tenders && tenders.length) return "تقسيم<br/>" + tenders.map((x) => `${lbl(x.method)}: ${fmt(x.amount)}`).join("<br/>");
-    return DB.PAYTYPE_LABEL[pt as keyof typeof DB.PAYTYPE_LABEL] ?? pt;
+    const lbl = (m: string) => (m === "cash" ? t("Cash", "نقدي") : m === "card" ? t("Card", "شبكة") : m === "credit" ? t("Credit", "آجل") : m);
+    if (pt === "split" && tenders && tenders.length) return t("Split", "تقسيم") + "<br/>" + tenders.map((x) => `${lbl(x.method)}: ${fmt(x.amount)}`).join("<br/>");
+    const key = pt as keyof typeof DB.PAYTYPE_LABEL;
+    const en: Record<string, string> = { cash: "Cash", credit: "Credit", partial: "Partial", card: "Card", split: "Split" };
+    return t(en[pt] ?? pt, DB.PAYTYPE_LABEL[key] ?? pt);
   };
   const printReceipt = (no: number, items: SalesItem[]) => printHTML(receiptHTML(no, new Date().toISOString(), items, t2.net, t2.vat, t2.total, payText(payType, rcptTenders.current)));
   const reprint = async (inv: DB.GLSalesInvoice) => {
@@ -713,7 +717,7 @@ export default function POSPage() {
         <div className="flex-1">
           {(offlineMode || offNotice) && (
             <div data-testid="pos-offline" className="mb-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 px-3 py-2 text-[11px] font-bold">
-              {offlineMode && <div>{t("Offline mode — products and prices come from the last saved copy", "وضع بلا إنترنت — الأصناف والأسعار من آخر نسخة محفوظة")}{cacheAt ? ` (${new Date(cacheAt).toLocaleString(isRTL ? "ar-EG" : "en-GB")})` : ""}. {t("Shift open/close work offline; cash expenses and returns need internet.", "فتح الوردية وإغلاقها يعملان بلا إنترنت؛ المصروفات النقدية والمرتجعات تحتاجان إنترنت.")}</div>}
+              {offlineMode && <div>{t("Offline mode — products and prices come from the last saved copy", "وضع بلا إنترنت — الأصناف والأسعار من آخر نسخة محفوظة")}{cacheAt ? <> <bdi dir="ltr" className="font-mono">({new Date(cacheAt).toLocaleString("en-GB")})</bdi></> : null}. {t("Sales, shifts, cash expenses, returns and parked invoices all work offline and upload automatically when the connection returns.", "المبيعات والورديات والمصروفات النقدية والمرتجعات والفواتير المعلّقة تعمل كلها بلا إنترنت وتُرفع تلقائيًا عند عودة الاتصال.")}</div>}
               {offNotice && <div data-testid="pos-offline-notice">{offNotice}</div>}
             </div>
           )}

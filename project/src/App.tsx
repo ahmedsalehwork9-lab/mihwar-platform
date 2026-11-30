@@ -55,8 +55,6 @@ const ShopsPage = lazy(() => import('./pages/ShopsPage'));
 const CreateShopPage = lazy(() => import('./pages/CreateShopPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const PermissionsPage = lazy(() => import('./pages/PermissionsPage'));
-const GlobalInventoryPage = lazy(() => import('./pages/GlobalInventoryPage'));
-const GlobalOrdersPage = lazy(() => import('./pages/GlobalOrdersPage'));
 const OrganizationsPage = lazy(() => import('./pages/OrganizationsPage'));
 const SubscriptionRequestsPage = lazy(() => import('./pages/admin/SubscriptionRequestsPage'));
 const OwnerDevicesPage = lazy(() => import('./pages/admin/OwnerDevicesPage'));
@@ -191,12 +189,6 @@ function AppContent() {
 
           {page === 'permissions' &&
             (isAdmin ? <PermissionsPage /> : <AccessDenied />)}
-
-          {page === 'global-inventory' &&
-            (isAdmin ? <GlobalInventoryPage /> : <AccessDenied />)}
-
-          {page === 'global-orders' &&
-            (isAdmin ? <GlobalOrdersPage /> : <AccessDenied />)}
 
           {page === 'system-settings' &&
             (isAdmin

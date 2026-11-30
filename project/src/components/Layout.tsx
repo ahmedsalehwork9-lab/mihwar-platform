@@ -87,8 +87,6 @@ export type Page =
   | 'users'
   | 'permissions'
   | 'system-settings'
-  | 'global-inventory'
-  | 'global-orders'
   | 'organizations'
   | 'subscription-requests'
   | 'owner-devices'
@@ -128,13 +126,11 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'alerts':          { en: 'Alerts',           ar: 'التنبيهات'       },
   'shop-settings':   { en: 'Company & Branch Settings', ar: 'إعدادات الشركة والفروع' },
   'admin':           { en: 'Admin Dashboard',  ar: 'لوحة الأدمن'     },
-  'shops':           { en: 'Shops',            ar: 'المحلات'         },
-  'create-shop':     { en: 'Create Shop',      ar: 'إضافة محل'       },
+  'shops':           { en: 'Shops',            ar: 'المنشآت'         },
+  'create-shop':     { en: 'Create Shop',      ar: 'إضافة منشأة'       },
   'users':           { en: 'Users',            ar: 'المستخدمون'      },
   'permissions':     { en: 'Permissions',      ar: 'إدارة الصلاحيات' },
   'system-settings': { en: 'System Settings',  ar: 'إعدادات النظام'  },
-  'global-inventory':{ en: 'Global Inventory', ar: 'المخزون العام'   },
-  'global-orders':   { en: 'Global Orders',    ar: 'الطلبات العامة'  },
   'organizations':   { en: 'Organizations',    ar: 'المجموعات'       },
   'subscription-requests': { en: 'Subscription Requests', ar: 'طلبات الاشتراك' },
   'owner-devices': { en: 'Device Tracking', ar: 'تتبع الأجهزة' },
@@ -184,19 +180,38 @@ type NavSection = {
 
 const navSections: NavSection[] = [
   {
-    titleEn: 'Platform Management',
-    titleAr: 'إدارة المنصة',
+    titleEn: 'Platform',
+    titleAr: 'المنصة',
     adminOnly: true,
     items: [
       { id: 'admin',             icon: <Shield size={17} />,       label: 'Admin Dashboard',  labelAr: 'لوحة الأدمن',     adminOnly: true },
-      { id: 'shops',             icon: <Store size={17} />,        label: 'Shops',            labelAr: 'المحلات',         adminOnly: true },
-      { id: 'create-shop',       icon: <Store size={17} />,        label: 'Create Shop',      labelAr: 'إضافة محل',       adminOnly: true },
+      { id: 'subscription-requests', icon: <Inbox size={17} />,    label: 'Subscription Requests', labelAr: 'طلبات الاشتراك', adminOnly: true },
+    ],
+  },
+  {
+    titleEn: 'Tenants',
+    titleAr: 'العملاء والمنشآت',
+    adminOnly: true,
+    items: [
+      { id: 'organizations',     icon: <Building2 size={17} />,    label: 'Organizations',    labelAr: 'المجموعات',       adminOnly: true },
+      { id: 'shops',             icon: <Store size={17} />,        label: 'Shops',            labelAr: 'المنشآت',         adminOnly: true },
+      { id: 'create-shop',       icon: <Store size={17} />,        label: 'Create Shop',      labelAr: 'إضافة منشأة',       adminOnly: true },
+    ],
+  },
+  {
+    titleEn: 'Access',
+    titleAr: 'المستخدمون والصلاحيات',
+    adminOnly: true,
+    items: [
       { id: 'users',             icon: <Users size={17} />,        label: 'Users',            labelAr: 'المستخدمون',      adminOnly: true },
       { id: 'permissions',       icon: <KeyRound size={17} />,     label: 'Permissions',      labelAr: 'إدارة الصلاحيات', adminOnly: true },
-      { id: 'global-inventory',  icon: <Package size={17} />,      label: 'Global Inventory', labelAr: 'المخزون العام',   adminOnly: true },
-      { id: 'global-orders',     icon: <ShoppingCart size={17} />, label: 'Global Orders',    labelAr: 'الطلبات العامة',  adminOnly: true },
-      { id: 'organizations',     icon: <Building2 size={17} />,    label: 'Organizations',    labelAr: 'المجموعات',       adminOnly: true },
-      { id: 'subscription-requests', icon: <Inbox size={17} />,    label: 'Subscription Requests', labelAr: 'طلبات الاشتراك', adminOnly: true },
+    ],
+  },
+  {
+    titleEn: 'System',
+    titleAr: 'النظام',
+    adminOnly: true,
+    items: [
       { id: 'system-settings',   icon: <Settings size={17} />,     label: 'System Settings',  labelAr: 'إعدادات النظام',  adminOnly: true },
     ],
   },
@@ -303,8 +318,8 @@ const shopBottomItems: BottomNavItem[] = [
 
 const adminBottomItems: BottomNavItem[] = [
   { type: 'page', id: 'admin',         icon: <Shield size={22} />,        labelEn: 'Admin',  labelAr: 'الأدمن'     },
-  { type: 'page', id: 'shops',         icon: <Store size={22} />,         labelEn: 'Shops',  labelAr: 'المحلات'    },
-  { type: 'page', id: 'global-orders', icon: <ShoppingCart size={22} />,  labelEn: 'Orders', labelAr: 'الطلبات'    },
+  { type: 'page', id: 'shops',         icon: <Store size={22} />,         labelEn: 'Shops',  labelAr: 'المنشآت'    },
+  { type: 'page', id: 'organizations', icon: <Building2 size={22} />,   labelEn: 'Groups', labelAr: 'المجموعات'  },
   { type: 'page', id: 'users',         icon: <Users size={22} />,         labelEn: 'Users',  labelAr: 'المستخدمون' },
   { type: 'more',                       icon: <MoreHorizontal size={22} />,labelEn: 'More',   labelAr: 'المزيد'     },
 ];

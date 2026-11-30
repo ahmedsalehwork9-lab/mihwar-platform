@@ -69,8 +69,6 @@ export default defineConfig({
             './src/pages/CreateShopPage',
             './src/pages/UsersPage',
             './src/pages/PermissionsPage',
-            './src/pages/GlobalInventoryPage',
-            './src/pages/GlobalOrdersPage',
             './src/pages/OrganizationsPage',
           ],
           'chunk-orders': ['./src/pages/orders/OrdersPage'],

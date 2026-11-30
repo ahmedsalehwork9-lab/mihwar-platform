@@ -34,6 +34,7 @@ import {
   Calculator,
   Inbox,
   MonitorSmartphone,
+  Trash2,
 } from 'lucide-react';
 
 import { supabase } from '../pages/lib/supabase';
@@ -92,7 +93,8 @@ export type Page =
   | 'global-orders'
   | 'organizations'
   | 'subscription-requests'
-  | 'owner-devices';
+  | 'owner-devices'
+  | 'trial-reset';
 
 // ══════════════════════════════════════════════════════════════════════
 // PAGE TITLES — عناوين الصفحات بالعربي والإنجليزي
@@ -138,6 +140,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'organizations':   { en: 'Organizations',    ar: 'المجموعات'       },
   'subscription-requests': { en: 'Subscription Requests', ar: 'طلبات الاشتراك' },
   'owner-devices': { en: 'Device Tracking', ar: 'تتبع الأجهزة' },
+  'trial-reset': { en: 'Reset Trial Data', ar: 'تصفير بيانات التجربة' },
 };
 
 // ══════════════════════════════════════════════════════════════════════
@@ -197,6 +200,7 @@ const navSections: NavSection[] = [
       { id: 'organizations',     icon: <Building2 size={17} />,    label: 'Organizations',    labelAr: 'المجموعات',       adminOnly: true },
       { id: 'subscription-requests', icon: <Inbox size={17} />,    label: 'Subscription Requests', labelAr: 'طلبات الاشتراك', adminOnly: true },
       { id: 'owner-devices',     icon: <MonitorSmartphone size={17} />, label: 'Device Tracking', labelAr: 'تتبع الأجهزة', adminOnly: true },
+      { id: 'trial-reset',       icon: <Trash2 size={17} />,       label: 'Reset Trial Data', labelAr: 'تصفير بيانات التجربة', adminOnly: true },
       { id: 'system-settings',   icon: <Settings size={17} />,     label: 'System Settings',  labelAr: 'إعدادات النظام',  adminOnly: true },
     ],
   },

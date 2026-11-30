@@ -38,12 +38,12 @@ tr,.no-split{break-inside:avoid;page-break-inside:avoid}
 @media screen{body{padding:12mm;max-width:210mm;margin:0 auto}}
 `;
 
-export type ShellOpts = { title: string; lang: "ar" | "en"; ar: boolean; pp: PrintPrefs; header: string; main: string; footer: string; landscape?: boolean };
+export type ShellOpts = { title: string; lang: "ar" | "en"; ar: boolean; pp: PrintPrefs; header: string; main: string; footer: string; landscape?: boolean; extraCss?: string };
 
 /** صفحة HTML كاملة: ترويسة أولى فقط + محتوى + مسافة تحفظ مكان التذييل الثابت. */
 export function documentHTML(o: ShellOpts): string {
   return `<!doctype html><html lang="${o.lang}" dir="${o.ar ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${esc(o.title)}</title>${FONT_LINK}
-<style>${o.landscape && o.pp.paper !== "80mm" ? pageCss(o.pp).replace("size:A4", "size:A4 landscape") : pageCss(o.pp)}${UNIFIED_CSS}</style></head><body>
+<style>${o.landscape && o.pp.paper !== "80mm" ? pageCss(o.pp).replace("size:A4", "size:A4 landscape") : pageCss(o.pp)}${UNIFIED_CSS}${o.extraCss ?? ""}</style></head><body>
 <table class="shell"><tbody><tr><td>${o.header}${o.main}</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table>
 ${o.footer ? `<div class="print-footer">${o.footer}</div>` : ""}
 </body></html>`;

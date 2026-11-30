@@ -9,8 +9,10 @@ import { useLang } from "../context/LanguageContext";
 import { useOfflineQueue } from "../lib/offline/useOffline";
 import { removeOp, retryOp } from "../lib/offline/queue";
 import { registerSalesOfflineHandler } from "../pages/sales/offlineSales";
+import { registerVoucherOfflineHandler } from "../pages/accounting/treasury/offlineVoucher";
 
 registerSalesOfflineHandler();
+registerVoucherOfflineHandler();
 
 export default function OfflineBadge() {
   const { t, isRTL } = useLang();

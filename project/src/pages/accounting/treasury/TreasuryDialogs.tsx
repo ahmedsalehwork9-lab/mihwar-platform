@@ -18,6 +18,8 @@ import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
 import { printHTML } from "../../sales/salesInvoicePrint";
 import { buildDocHTML, type DocKind } from "../../print/docTemplates";
 import DatePicker from '../../../components/ui/DatePicker';
+import { newOpId, isNetworkError } from "../../../lib/offline/queue";
+import { queueVoucher } from "./offlineVoucher";
 
 // طرق الدفع تُخزَّن كما كانت (عربي) للحفاظ على اتساق بيانات الملاحظات القائمة
 const METHODS: { v: string; k: "methodCash" | "methodTransfer" | "methodCheque" | "methodCard" | "methodOther" }[] = [
@@ -44,6 +46,7 @@ export function VoucherDialog({ ctx, T, treasuries, allTreasuries, balances, ini
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement>(null);
+  const opKey = useRef<string>(newOpId());   // مفتاح تكرار ثابت لهذه المحاولة
 
   const tOpts = useMemo(() => treasuryOptions(treasuries, ctx.accById, ctx.branches, T, balances), [treasuries, ctx.accById, ctx.branches, T, balances]);
   const treasuryAccIds = useMemo(() => new Set(allTreasuries.map((x) => x.account_id).filter(Boolean) as number[]), [allTreasuries]);
@@ -71,11 +74,22 @@ export function VoucherDialog({ ctx, T, treasuries, allTreasuries, balances, ini
     const desc2 = desc.trim() || ((kind === "receipt" ? "سند قبض" : "سند صرف") + (party ? ` — ${party.name}` : ""));
     const notes = [method, party ? `الطرف: ${party.name}` : "", ref.trim() ? `ref: ${ref.trim()}` : ""].filter(Boolean).join(" · ") || null;
     setSaving(true);
-    const r = await DB.createVoucher(ctx.org.id, {
+    const vp = {
       kind, date, treasury_account_id: tr.account_id!, counter_account_id: Number(counterId), amount: amt,
       description: desc2, notes, branch_id: (costBranch !== "" ? Number(costBranch) : tr.branch_id) ?? null,
       party_id: partyId === "" ? null : Number(partyId),
-    });
+    };
+    // بلا إنترنت: يُحفظ في الطابور ويُرحَّل تلقائيًا عند عودة الاتصال (المرفقات تحتاج إنترنت)
+    const saveOffline = async (): Promise<void> => {
+      if (files.length) { setSaving(false); ctx.notify("المرفقات تحتاج إنترنت — احذفها أو احفظ السند لاحقًا / Attachments need internet — remove them or save later", "err"); return; }
+      await queueVoucher(ctx.org.id, { ...vp, idempotency_key: opKey.current });
+      setSaving(false);
+      ctx.notify("حُفظ السند محليًا وسيُرحَّل عند عودة الإنترنت / Saved offline — will post when internet returns", "ok");
+      onClose();
+    };
+    if (!navigator.onLine) { await saveOffline(); return; }
+    const r = await DB.createVoucher(ctx.org.id, vp);
+    if (!r.ok && isNetworkError(r.error)) { await saveOffline(); return; }
     if (!r.ok) { setSaving(false); ctx.notify(T.saveFailed + (r.error || ""), "err"); return; }
     if (r.id) for (const f of files) { const up = await DB.uploadAttachment(ctx.org.id, r.id, f); if (!up.ok) ctx.notify(`${T.uploadFailed}${f.name} ${up.error || ""}`, "err"); }
     setSaving(false);

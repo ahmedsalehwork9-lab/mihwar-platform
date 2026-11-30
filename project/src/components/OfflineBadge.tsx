@@ -11,11 +11,13 @@ import { useOfflineQueue } from "../lib/offline/useOffline";
 import { removeOp, retryOp } from "../lib/offline/queue";
 import { registerSalesOfflineHandler } from "../pages/sales/offlineSales";
 import { registerVoucherOfflineHandler } from "../pages/accounting/treasury/offlineVoucher";
+import { registerPurchaseOfflineHandler } from "../pages/purchases/offlinePurchase";
 import { registerPosOfflineHandler } from "../pages/accounting/pos/offlinePos";
 import { registerShiftOfflineHandlers } from "../pages/accounting/pos/offlineShift";
 
 registerSalesOfflineHandler();
 registerVoucherOfflineHandler();
+registerPurchaseOfflineHandler();
 registerPosOfflineHandler();
 registerShiftOfflineHandlers();
 

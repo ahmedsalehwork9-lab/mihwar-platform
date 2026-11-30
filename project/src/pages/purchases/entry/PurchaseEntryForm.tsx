@@ -15,6 +15,8 @@ import { fetchPrintOrg, type PrintOrg } from "../../sales/salesInvoiceApi";
 import { printHTML } from "../../sales/salesInvoicePrint";
 import { buildPurchaseInvoiceHTML, type PurchasePrintInv } from "../print/purchasePrint";
 import * as API from "./entryApi";
+import { newOpId, isNetworkError } from "../../../lib/offline/queue";
+import { postPurchaseRpc, queuePurchaseInvoice, type PurchaseRpcPayload } from "../offlinePurchase";
 import {
   addDays, addProduct, bumpKey, clearDraft, costDelta, draftKey, duplicates, emptyLine, endOfMonth, isBlank, lineErrors, loadDraft, num, r2, saveDraft, validateLines, ymd,
   type DupInv, type EntryDraft, type FLine, type LineErr, type PickedProduct,
@@ -48,6 +50,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   const [showAddSup, setShowAddSup] = useState(false); const [addingSup, setAddingSup] = useState(false); const [nsName, setNsName] = useState(""); const [nsPhone, setNsPhone] = useState(""); const [nsTax, setNsTax] = useState("");
   const [err, setErr] = useState<string | null>(null); const [showErrs, setShowErrs] = useState(false); const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ no: number; year: number; total: number; paid: number; due: number; items: DB.PurchaseItem[]; supplier: string; date: string; sub: number; tax: number; rate: number; inclusive: boolean; dueDate: string | null; supInv: string | null; notes: string | null; pay: PurchasePayType } | null>(null);
+  const opKey = useRef<string>(newOpId()); const [queuedSave, setQueuedSave] = useState(false);
   const [shop, setShop] = useState<PrintOrg | null>(null); const [showKeys, setShowKeys] = useState(false);
   // بحث الأصناف
   const [q, setQ] = useState(""); const [hits, setHits] = useState<Hit[]>([]); const [hitsQ, setHitsQ] = useState<string | null>(null); const [hi, setHi] = useState(0); const [open, setOpen] = useState(false); const [searching, setSearching] = useState(false);
@@ -165,20 +168,38 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
     if (supplierRequired && !fSupplierAcc) { setErr(t("Credit purchase requires choosing a supplier (use + to add one).", "الشراء الآجل يتطلب اختيار مورد (أضف جديدًا بزر «+»).")); return; }
     if (dupHits.length && !dupOk) { setErr(t("This supplier invoice number already exists — confirm it is a different invoice.", "رقم فاتورة المورد مسجّل سابقًا — أكّد أنها فاتورة مختلفة.")); return; }
     setSaving(true);
-    const res = await DB.createPurchaseInvoice(org.id, {
+    const body = {
       branch_id: shopId, date: fDate, due_date: supplierRequired ? fDue || null : null, party_id: null, supplier_name: supplierName, supplier_invoice_no: fSupplierInvNo.trim() || null,
       purchase_kind: fKind, debit_account_id: Number(fDebitAcc) || 0, tax_account_id: fTaxAcc ? Number(fTaxAcc) : null, payment_type: fPay, treasury_account_id: fTreasury ? Number(fTreasury) : null,
       supplier_account_id: fSupplierAcc ? Number(fSupplierAcc) : null, tax_rate: num(fRate) ?? 0, tax_inclusive: fInclusive, items: v.items, paid_amount: num(fPaid) ?? 0, notes: fNotes.trim() || null,
-    });
+    };
+    // فحوص الحسابات قبل الحفظ (كانت داخل createPurchaseInvoice)
+    if (!body.debit_account_id) { setSaving(false); setErr(t("Pick the debit account (inventory/expense/asset).", "اختر حساب المدين (مخزون/مصروف/أصل).")); return; }
+    if (paidNow > 0 && !body.treasury_account_id) { setSaving(false); setErr(t("Pick the paying treasury/bank.", "اختر خزنة/بنك الدفع للجزء النقدي.")); return; }
+    if (totals.tax > 0 && !body.tax_account_id) { setSaving(false); setErr(t("Pick the input VAT account.", "اختر حساب «ضريبة القيمة المضافة - المدخلات».")); return; }
+    const payload: PurchaseRpcPayload = { ...body, idempotency_key: opKey.current };
+    const saveOffline = async (): Promise<{ ok: boolean; error?: string; invoiceNo?: number; queued?: boolean }> => {
+      try { await queuePurchaseInvoice(org.id, payload, totals.total); return { ok: true, queued: true }; }
+      catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+    };
+    let res: { ok: boolean; error?: string; invoiceNo?: number; queued?: boolean };
+    if (!navigator.onLine) res = await saveOffline();
+    else {
+      const r = await postPurchaseRpc(org.id, payload);
+      if (r.ok) res = { ok: true, invoiceNo: r.invoiceNo ?? 0 };
+      else if (r.missing) res = await DB.createPurchaseInvoice(org.id, body);   // الدالة غير مُركَّبة بعد: المسار القديم
+      else if (isNetworkError(r.error)) res = await saveOffline();
+      else res = { ok: false, error: r.error };
+    }
     setSaving(false);
     if (!res.ok) { setErr(res.error || t("Could not save the invoice.", "تعذّر حفظ الفاتورة.")); return; }
-    clearDraft(store(), dKey); setDraftAt(null);
+    clearDraft(store(), dKey); setDraftAt(null); opKey.current = newOpId(); setQueuedSave(Boolean(res.queued));
     setSaved({ no: res.invoiceNo ?? 0, year: Number(fDate.slice(0, 4)), total: totals.total, paid: paidNow, due: dueNow, items: v.items, supplier: supplierName ?? t("Cash supplier", "مورد نقدي"), date: fDate, sub: totals.subtotal, tax: totals.tax, rate: num(fRate) ?? 0, inclusive: fInclusive, dueDate: supplierRequired ? fDue || null : null, supInv: fSupplierInvNo.trim() || null, notes: fNotes.trim() || null, pay: fPay });
     p.onChanged();
   }, [saving, saved, lines, fKind, supplierRequired, fSupplierAcc, dupHits, dupOk, org.id, shopId, fDate, fDue, supplierName, fSupplierInvNo, fDebitAcc, fTaxAcc, fPay, fTreasury, fRate, fInclusive, fPaid, fNotes, dKey, totals, paidNow, dueNow, t, p]);
 
   const reset = () => {
-    setSaved(null); setFDate(ymd(new Date())); setFSupplierAcc(""); setFSupplierName(""); setFSupplierInvNo(""); setFKind("inventory"); setFRate(String(ACTIVE.taxRate)); setFInclusive(false); setFPay("credit");
+    setSaved(null); setQueuedSave(false); setFDate(ymd(new Date())); setFSupplierAcc(""); setFSupplierName(""); setFSupplierInvNo(""); setFKind("inventory"); setFRate(String(ACTIVE.taxRate)); setFInclusive(false); setFPay("credit");
     setFPaid(""); setFDue(""); setFNotes(""); setLines([emptyLine()]); setErr(null); setShowErrs(false); setDups([]); setDupOk(false); setMsg(null); window.setTimeout(() => searchRef.current?.focus(), 50);
   };
   const doPrint = (inv: PurchasePrintInv, pay: PurchasePayType) => {
@@ -187,7 +208,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   };
   const printSaved = () => {
     if (!saved) return;
-    doPrint({ branch_id: shopId, invoice_no: saved.no, invoice_year: saved.year, date: saved.date, due_date: saved.dueDate, supplier_name: saved.supplier, supplier_invoice_no: saved.supInv, items: saved.items, subtotal: saved.sub, tax_rate: saved.rate, tax_amount: saved.tax, tax_inclusive: saved.inclusive, total: saved.total, paid_amount: saved.paid, notes: saved.notes }, saved.pay);
+    doPrint({ branch_id: shopId, invoice_no: queuedSave ? null : saved.no, invoice_year: saved.year, date: saved.date, due_date: saved.dueDate, supplier_name: saved.supplier, supplier_invoice_no: saved.supInv, items: saved.items, subtotal: saved.sub, tax_rate: saved.rate, tax_amount: saved.tax, tax_inclusive: saved.inclusive, total: saved.total, paid_amount: saved.paid, notes: saved.notes }, saved.pay);
   };
   const previewDraft = () => {
     const v = validateLines(lines, fKind);
@@ -239,7 +260,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
 
       {saved ? (
         <div className={CARD + " border-emerald-500/30 p-4"} data-testid="pe-saved">
-          <div className="flex items-center gap-2 text-base font-black text-white mb-2"><Check className="text-emerald-400" size={20} />{t("Invoice saved and posted", "تم حفظ الفاتورة وترحيلها")} <span className="font-mono text-blue-300 text-sm" dir="ltr" data-testid="pe-saved-no">PI-{saved.year}-{String(saved.no).padStart(4, "0")}</span></div>
+          <div className="flex items-center gap-2 text-base font-black text-white mb-2"><Check className="text-emerald-400" size={20} />{queuedSave ? t("Saved offline — will post when internet returns", "حُفظت بدون إنترنت — ستُرحَّل تلقائيًا عند عودة الاتصال") : t("Invoice saved and posted", "تم حفظ الفاتورة وترحيلها")} {!queuedSave && <span className="font-mono text-blue-300 text-sm" dir="ltr" data-testid="pe-saved-no">PI-{saved.year}-{String(saved.no).padStart(4, "0")}</span>}</div>
           <div className="text-sm text-slate-300 mb-3">{saved.supplier} · <span className="font-mono" dir="ltr">{fmt(saved.total)}</span> · {t("due", "مستحق")} <span className="font-mono" dir="ltr">{fmt(saved.due)}</span></div>
           <div className="flex flex-wrap gap-2"><button type="button" onClick={printSaved} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold" data-testid="pe-print"><Printer size={14} /> {t("Print", "طباعة")}</button>
             <button type="button" onClick={reset} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold" data-testid="pe-new"><Plus size={14} /> {t("New invoice", "فاتورة جديدة")}</button>

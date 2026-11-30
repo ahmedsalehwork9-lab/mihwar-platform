@@ -9,6 +9,9 @@ import * as DB from "../lib/accountingDb";
 import type { GLAccount, GLPurchaseInvoice, GLTreasury } from "../lib/accountingDb";
 import PurchaseListView from "./list/PurchaseListView";
 import PurchaseEntryForm from "./entry/PurchaseEntryForm";
+import { saveCache, loadCache } from "../../lib/offline/cache";
+import { purchaseInitKey } from "./offlinePurchase";
+import { refreshProductSnapshot } from "../sales/offlineSales";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const monthStart = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10); };
@@ -31,14 +34,25 @@ export default function PurchaseInvoicesPage() {
     let alive = true;
     (async () => {
       setLoading(true);
+      type Init = { org: { id: number; name: string }; accs: GLAccount[]; treas: GLTreasury[] };
+      const ik = purchaseInitKey(ownedShopId);
+      const fromCache = async (): Promise<boolean> => {
+        const c = await loadCache<Init>(ik); if (!c || !alive) return false;
+        setOrg(c.data.org); setAccounts(c.data.accs); setTreasuries(c.data.treas); return true;
+      };
+      // بلا إنترنت: آخر نسخة محفوظة من الحسابات والخزائن
+      if (!navigator.onLine && await fromCache()) { setLoading(false); return; }
       const o = await DB.getOrgForBranch(ownedShopId ?? null);
       if (!alive) return;
-      setOrg(o);
       if (o) {
         const [accs, treas] = await Promise.all([DB.fetchAccounts(o.id), DB.fetchTreasuries(o.id)]);
         if (!alive) return;
-        setAccounts(accs); setTreasuries(treas);
-      } else { setAccounts([]); setTreasuries([]); }
+        if (accs.length) {
+          setOrg(o); setAccounts(accs); setTreasuries(treas);
+          void saveCache<Init>(ik, { org: o, accs, treas });
+          if (shopId != null) void refreshProductSnapshot(shopId).catch(() => undefined);   // نسخة الأصناف لبحث الشراء بلا إنترنت
+        } else if (!(await fromCache())) { setOrg(o); setAccounts(accs); setTreasuries(treas); }
+      } else if (!(await fromCache())) { setOrg(null); setAccounts([]); setTreasuries([]); }
       setLoading(false);
     })();
     return () => { alive = false; };

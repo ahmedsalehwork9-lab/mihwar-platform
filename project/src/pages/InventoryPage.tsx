@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 
 import { curAr } from "./lib/orgConfig";
+import { saveCache, loadCache, cacheKey } from "../lib/offline/cache";
+import { isNetworkError } from "../lib/offline/queue";
 import { smartMatch } from "./lib/smartSearch";
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -616,6 +618,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   // ── State ──────────────────────────────────────────────────────────────────
   const [products, setProducts]         = useState<Product[]>([]);
   const [loading, setLoading]           = useState(false);
+  const [offlineAt, setOfflineAt]       = useState<number | null>(null);
   const [saving, setSaving]             = useState(false);
   const [importing, setImporting]       = useState(false);
   const [importProgress, setImportProgress] = useState<string | null>(null);
@@ -720,6 +723,8 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       }
 
       const allProducts: Product[] = [];
+      let fetchFailed = false;
+      const invCacheKey = cacheKey('inventory', scopeIds ? scopeIds.join(',') : ownedShopId);
       let from = 0;
       let keepFetching = true;
       let chunkIndex = 0;
@@ -738,6 +743,12 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
 
         if (fetchErr) {
           console.error(`[MIHWAR fetchProducts] ✖ chunk ${chunkIndex} error:`, fetchErr.message, fetchErr);
+          // بلا إنترنت: اعرض آخر نسخة محفوظة (قراءة فقط) بدل شاشة فارغة
+          const cached = await loadCache<Product[]>(invCacheKey);
+          if (cached && isNetworkError(fetchErr)) {
+            setProducts(cached.data); setPage(1); setOfflineAt(cached.savedAt); fetchFailed = true;
+            break;
+          }
           setError(fetchErr.message);
           break;
         }
@@ -767,8 +778,12 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
           : ` ← ✔ match`)
       );
 
-      setProducts(allProducts);
-      setPage(1);
+      if (!fetchFailed) {
+        setProducts(allProducts);
+        setPage(1);
+        setOfflineAt(null);
+        void saveCache(invCacheKey, allProducts);
+      }
 
       console.log(`[MIHWAR fetchProducts] setProducts(${allProducts.length} items) called`);
 
@@ -3012,6 +3027,12 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
             {bulkDeleting ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
             {t('Delete Selected', 'حذف المحدد')}
           </button>
+        </div>
+      )}
+
+      {offlineAt && (
+        <div data-testid="inv-offline" className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold" role="status">
+          {t('Offline — showing the last saved inventory (read-only). Saved:', 'غير متصل — تُعرض آخر نسخة محفوظة من المخزون (للقراءة فقط). وقت الحفظ:')} {new Date(offlineAt).toLocaleString(isRTL ? 'ar-EG-u-nu-latn' : 'en-GB')}
         </div>
       )}
 

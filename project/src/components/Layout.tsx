@@ -4,6 +4,8 @@ import { BrandLogo } from './brand/BrandLogo';
 import { useTheme } from '../context/ThemeContext';
 import {
   LayoutDashboard,
+  MonitorSmartphone,
+  Trash2,
   Package,
   Search,
   LogOut,
@@ -125,12 +127,12 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'accounting':      { en: 'Accounting',       ar: 'الحسابات'        },
   'alerts':          { en: 'Alerts',           ar: 'التنبيهات'       },
   'shop-settings':   { en: 'Company & Branch Settings', ar: 'إعدادات الشركة والفروع' },
-  'admin':           { en: 'Admin Dashboard',  ar: 'لوحة الأدمن'     },
+  'admin':           { en: 'Platform Management',  ar: 'إدارة المنصة'     },
   'shops':           { en: 'Shops',            ar: 'المنشآت'         },
   'create-shop':     { en: 'Create Shop',      ar: 'إضافة منشأة'       },
   'users':           { en: 'Users',            ar: 'المستخدمون'      },
   'permissions':     { en: 'Permissions',      ar: 'إدارة الصلاحيات' },
-  'system-settings': { en: 'System Settings',  ar: 'إعدادات النظام'  },
+  'system-settings': { en: 'Platform Settings',  ar: 'إعدادات المنصة'  },
   'organizations':   { en: 'Organizations',    ar: 'المجموعات'       },
   'subscription-requests': { en: 'Subscription Requests', ar: 'طلبات الاشتراك' },
   'owner-devices': { en: 'Device Tracking', ar: 'تتبع الأجهزة' },
@@ -184,7 +186,7 @@ const navSections: NavSection[] = [
     titleAr: 'المنصة',
     adminOnly: true,
     items: [
-      { id: 'admin',             icon: <Shield size={17} />,       label: 'Admin Dashboard',  labelAr: 'لوحة الأدمن',     adminOnly: true },
+      { id: 'admin',             icon: <Shield size={17} />,       label: 'Platform Management',  labelAr: 'إدارة المنصة',     adminOnly: true },
       { id: 'subscription-requests', icon: <Inbox size={17} />,    label: 'Subscription Requests', labelAr: 'طلبات الاشتراك', adminOnly: true },
     ],
   },
@@ -212,7 +214,9 @@ const navSections: NavSection[] = [
     titleAr: 'النظام',
     adminOnly: true,
     items: [
-      { id: 'system-settings',   icon: <Settings size={17} />,     label: 'System Settings',  labelAr: 'إعدادات النظام',  adminOnly: true },
+      { id: 'system-settings',   icon: <Settings size={17} />,     label: 'Platform Settings',  labelAr: 'إعدادات المنصة',  adminOnly: true },
+      { id: 'owner-devices',     icon: <MonitorSmartphone size={17} />, label: 'Device Tracking', labelAr: 'تتبع الأجهزة', adminOnly: true },
+      { id: 'trial-reset',       icon: <Trash2 size={17} />,       label: 'Reset Trial Data', labelAr: 'تصفير بيانات التجربة', adminOnly: true },
     ],
   },
   {
@@ -317,7 +321,7 @@ const shopBottomItems: BottomNavItem[] = [
 ];
 
 const adminBottomItems: BottomNavItem[] = [
-  { type: 'page', id: 'admin',         icon: <Shield size={22} />,        labelEn: 'Admin',  labelAr: 'الأدمن'     },
+  { type: 'page', id: 'admin',         icon: <Shield size={22} />,        labelEn: 'Platform',  labelAr: 'المنصة'     },
   { type: 'page', id: 'shops',         icon: <Store size={22} />,         labelEn: 'Shops',  labelAr: 'المنشآت'    },
   { type: 'page', id: 'organizations', icon: <Building2 size={22} />,   labelEn: 'Groups', labelAr: 'المجموعات'  },
   { type: 'page', id: 'users',         icon: <Users size={22} />,         labelEn: 'Users',  labelAr: 'المستخدمون' },
@@ -965,12 +969,12 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
               <kbd className="hidden md:inline text-[10px] text-slate-500 border border-slate-700 rounded px-1 py-0.5">Ctrl K</kbd>
             </button>
             {/* Notification Bell */}
-            <BranchSwitcher />
-            <NotificationBell onNavigate={(p) => setPage(p as Page)} />
+            {!isAdmin && <BranchSwitcher />}
+            {!isAdmin && <NotificationBell onNavigate={(p) => setPage(p as Page)} />}
             <div className="hidden md:flex items-center gap-2 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-xl text-xs text-slate-300">
               <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               {isAdmin
-                ? t('System Admin', 'مدير النظام')
+                ? t('Platform Admin', 'مدير النظام')
                 : ((branches && branches.length > 1) ? t('Group Manager', 'مدير المجموعة') : t('Shop User', 'مستخدم الفرع'))}
             </div>
           </div>

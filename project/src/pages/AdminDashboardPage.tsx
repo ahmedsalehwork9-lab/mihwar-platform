@@ -3,7 +3,7 @@
 // أرقام دقيقة بلا سقف 1000 صف (عدّ بالخادم + ترحيل صفحات)، أخطاء ظاهرة، وأزرار تنقّل فعلية.
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Store, Package, ShoppingCart, Users, Shield, Building2, Layers, Warehouse, GitBranch, ArrowRightLeft, RefreshCw, AlertTriangle, Inbox, UserX, KeyRound, TrendingUp, ChevronRight, Eye, MonitorSmartphone, Trash2 } from "lucide-react";
+import { Store, Package, ShoppingCart, Plus, Users, Shield, Building2, Layers, Warehouse, GitBranch, ArrowRightLeft, RefreshCw, AlertTriangle, Inbox, UserX, KeyRound, TrendingUp, ChevronRight, Eye, MonitorSmartphone, Trash2 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import { useLang } from "../context/LanguageContext";
 import { loadUsers } from "./admin/permApi";
@@ -75,7 +75,7 @@ export default function AdminDashboardPage({ onNavigate }: Props) {
   useEffect(() => { void load(); }, [load]);
 
   const n = (v: number | null | undefined) => (v == null ? "—" : nf.format(v));
-  const dt = (s: string | null) => (s ? new Intl.DateTimeFormat(lang === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { dateStyle: "medium" }).format(new Date(s)) : "—");
+
   const kpi = (id: string, label: string, v: number | null, Icon: typeof Store, tone: string, sub?: string) => (
     <div key={id} data-testid={`ak-${id}`} className={`${CARD} p-4`}><div className="flex items-start justify-between"><span className={`w-9 h-9 rounded-xl bg-slate-800/60 flex items-center justify-center ${tone}`}><Icon size={17} /></span>{sub && <span className="text-[11px] text-slate-400">{sub}</span>}</div>
       <div className="mt-3 text-2xl font-black text-white tabular-nums" data-testid={`ak-${id}-v`}>{n(v)}</div><div className="text-xs text-slate-400 mt-0.5">{label}</div></div>);
@@ -86,7 +86,7 @@ export default function AdminDashboardPage({ onNavigate }: Props) {
       <ChevronRight size={15} className={`text-slate-600 ${isRTL ? "rotate-180" : ""}`} /></button>);
   const qa = (id: string, label: string, desc: string, Icon: typeof Store, tone: string, onClick: () => void) => (
     <button key={id} data-testid={`qa-${id}`} onClick={onClick} className={`text-start ${CARD} p-4 hover:border-slate-600`}><span className={`w-9 h-9 rounded-xl bg-slate-800/60 flex items-center justify-center mb-2 ${tone}`}><Icon size={17} /></span><span className="block text-sm font-bold text-white">{label}</span><span className="block text-[11px] text-slate-400 mt-0.5">{desc}</span></button>);
-  const inp = "w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white";
+
   const totalVis = d ? d.vis.public + d.vis.group + d.vis.priv : 0;
   const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 

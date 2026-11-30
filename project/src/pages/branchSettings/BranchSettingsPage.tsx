@@ -4,7 +4,7 @@
 // بدون إضافة فرع/مستخدم وبدون حذف. ثنائي اللغة RTL/LTR. تفضيلات الطباعة محفوظة في هذا المتصفح.
 // =============================================================
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
-import { Building2, Check, ChevronLeft, ChevronRight, Copy, Eye, FileText, Globe, Home, Layers, Package, Printer, RotateCcw, Save, Search, Settings, Store, Users, Warehouse, Wallet, X } from "lucide-react";
+import { Building2, Check, ChevronLeft, ChevronRight, Copy, Eye, FileText, Globe, Home, Layers, MonitorSmartphone, Package, Printer, RotateCcw, Save, Search, Settings, Store, Users, Warehouse, Wallet, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { canManageLocalization, defaultTab, visibleTabs } from "./companyAccess";
 import { useLang } from "../../context/LanguageContext";
@@ -15,6 +15,7 @@ import { printHTML } from "../sales/salesInvoicePrint";
 import { fetchPrintOrg, type PrintOrg } from "../sales/salesInvoiceApi";
 import { DOC_KINDS, buildDocHTML, sampleDoc, type DocKind } from "../print/docTemplates";
 import BranchTreasuryCard from "./BranchTreasuryCard";
+import MyDevicesPanel from "./MyDevicesPanel";
 import { AUTO_ROLES, suggestRoleAccounts } from "../lib/accountRoles";
 import * as API from "./branchApi";
 import {
@@ -24,6 +25,7 @@ import {
 import { prefetchRemotePrefs, saveRemotePrefs } from "./printPrefsApi";
 import { DEFAULT_PREFS, DOC_LANGS, PAPERS, type DocLang, browserStore, clearPrintPrefs, isDefaultPrefs, loadPrintPrefs, savePrintPrefs, type PrintPrefs } from "./printPrefs";
 
+import { confirmAsync } from '../../components/ConfirmDialog';
 const PublicShopSettings = lazy(() => import("../ShopSettingsPage"));
 const CompanySettings = lazy(() => import("../CompanySettingsPage"));
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -31,13 +33,14 @@ const INP = "w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 te
 const LBL = "block text-xs font-semibold text-slate-400 mb-1";
 const BTN = "inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold disabled:opacity-40";
 const BTN_BLUE = "inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold disabled:opacity-40";
-type TabId = "company" | "basic" | "warehouses" | "accounting" | "users" | "ops" | "print" | "public";
+type TabId = "company" | "basic" | "warehouses" | "accounting" | "users" | "ops" | "print" | "public" | "devices";
 const TABS: { id: TabId; en: string; ar: string; icon: JSX.Element }[] = [
   { id: "company", en: "Company", ar: "الشركة", icon: <Building2 size={15} /> },
   { id: "basic", en: "Basic data", ar: "البيانات الأساسية", icon: <Home size={15} /> }, { id: "warehouses", en: "Warehouses", ar: "المخازن", icon: <Warehouse size={15} /> },
   { id: "accounting", en: "Accounting link", ar: "الربط المحاسبي", icon: <Layers size={15} /> }, { id: "users", en: "Users", ar: "المستخدمون", icon: <Users size={15} /> },
   { id: "ops", en: "Operations", ar: "إعدادات التشغيل", icon: <Settings size={15} /> }, { id: "print", en: "Forms & printing", ar: "النماذج والطباعة", icon: <Printer size={15} /> },
   { id: "public", en: "Public shop (QR)", ar: "المتجر العام", icon: <Store size={15} /> },
+  { id: "devices", en: "My devices", ar: "أجهزتي", icon: <MonitorSmartphone size={15} /> },
 ];
 const FIELD_ERR = { name: ["Name is required", "الاسم مطلوب"], phone: ["Invalid phone number", "رقم هاتف غير صالح"], email: ["Invalid email", "بريد إلكتروني غير صالح"], url: ["Invalid link (must start with http/https)", "رابط غير صالح (يبدأ بـ http/https)"], margin: ["Margin must be 0–1000", "الهامش بين 0 و1000"], cr: ["Commercial registration: digits only (6–15)", "السجل التجاري: أرقام فقط (6–15)"] } as const;
 const WH_ERR: Record<WhErr, [string, string]> = { name: ["Name is required", "الاسم مطلوب"], default_inactive: ["The default warehouse must stay active", "المخزن الافتراضي يجب أن يبقى نشطًا"], last_active: ["At least one warehouse must stay active", "يجب أن يبقى مخزن واحد نشط على الأقل"], dup_code: ["Code already used by another warehouse", "الكود مستخدم في مخزن آخر"] };
@@ -88,9 +91,9 @@ export default function BranchSettingsPage() {
   const previewOrg: PrintOrg = useMemo(() => ({ name: pOrg?.name ?? sh?.shop_name ?? null, tax_number: pOrg?.tax_number ?? null, commercial_registration: sh?.commercial_registration ?? pOrg?.commercial_registration ?? null, phone: sh?.phone ?? pOrg?.phone ?? null, address: sh?.address ?? pOrg?.address ?? null, logo_url: form?.logo_url?.trim() || sh?.logo_url || pOrg?.logo_url || null }), [pOrg, sh, form?.logo_url]);
   const cur = (cfg?.currency_symbol as string | undefined) ?? "";
   const pvHTML = useMemo(() => (pv && sh ? buildDocHTML({ ...sampleDoc(pv.kind, (pv.lang === "ui" ? l2 : pv.lang === "en" ? "en" : "ar") === "ar", cur), branchId: sh.id }, previewOrg, l2, { ...pp, docLang: pv.lang }) : ""), [pv, sh, previewOrg, pp, l2, cur]);
-  const guard = (): boolean => !dirty.length || window.confirm(t("You have unsaved changes. Discard them?", "لديك تغييرات غير محفوظة. تجاهلها؟"));
-  const pickShop = (id: number) => { if (id !== selId && guard()) { setSelId(id); setTab((c) => (c === "company" ? c : "basic")); } };
-  const pickTab = (id: TabId) => { if (id === "company" && !canManageLocalization(isAdmin)) return; if (id !== tab && (id === "basic" || id === "ops" || id === "company" || guard() || tab === "basic" || tab === "ops" || tab === "company")) setTab(id); };
+  const guard = async (): Promise<boolean> => !dirty.length || (await confirmAsync({ message: t("You have unsaved changes. Discard them?", "لديك تغييرات غير محفوظة. تجاهلها؟"), tone: "warn", icon: "save", confirmLabel: t("Discard changes", "تجاهل التغييرات"), cancelLabel: t("Stay here", "البقاء هنا"), chips: [t(`${dirty.length} unsaved`, `${dirty.length} غير محفوظ`)] }));
+  const pickShop = async (id: number) => { if (id !== selId && (await guard())) { setSelId(id); setTab((c) => (c === "company" ? c : "basic")); } };
+  const pickTab = async (id: TabId) => { if (id === "company" && !canManageLocalization(isAdmin)) return; if (id !== tab && (id === "basic" || id === "ops" || id === "company" || tab === "basic" || tab === "ops" || tab === "company" || (await guard()))) setTab(id); };
   const reload = async () => { if (org) await load(org); };
 
   const setF = (k: keyof BasicForm, v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
@@ -103,7 +106,7 @@ export default function BranchSettingsPage() {
   };
   const toggleActive = async () => {
     if (!sh) return; const to = !sh.is_active;
-    if (!window.confirm(to ? t("Activate this branch?", "تفعيل هذا الفرع؟") : t(`Deactivate "${sh.shop_name}"? ${sh.id === activeShop ? "This is your current branch. " : ""}Its data is kept.`, `إيقاف «${sh.shop_name}»؟ ${sh.id === activeShop ? "هذا فرعك الحالي. " : ""}بياناته تبقى محفوظة.`))) return;
+    if (!await confirmAsync(to ? t("Activate this branch?", "تفعيل هذا الفرع؟") : t(`Deactivate "${sh.shop_name}"? ${sh.id === activeShop ? "This is your current branch. " : ""}Its data is kept.`, `إيقاف «${sh.shop_name}»؟ ${sh.id === activeShop ? "هذا فرعك الحالي. " : ""}بياناته تبقى محفوظة.`))) return;
     setBusy(true); const r = await API.updateShop(sh.id, { is_active: to }); setBusy(false);
     setMsg(r.ok ? { ok: true, text: to ? t("Branch activated.", "تم تفعيل الفرع.") : t("Branch deactivated.", "تم إيقاف الفرع.") } : { ok: false, text: r.error }); if (r.ok) await reload();
   };
@@ -119,7 +122,7 @@ export default function BranchSettingsPage() {
   };
   const linkWh = async (w: Wh) => {
     if (!org || !sh) return;
-    if (!window.confirm(t(`Link warehouse "${w.name}" to branch "${sh.shop_name}"? Sales invoices of this branch will then accept it.`, `ربط المخزن «${w.name}» بالفرع «${sh.shop_name}»؟ بعدها تقبله فواتير مبيعات هذا الفرع.`))) return;
+    if (!await confirmAsync(t(`Link warehouse "${w.name}" to branch "${sh.shop_name}"? Sales invoices of this branch will then accept it.`, `ربط المخزن «${w.name}» بالفرع «${sh.shop_name}»؟ بعدها تقبله فواتير مبيعات هذا الفرع.`))) return;
     setBusy(true); const r = await API.updateWarehouse(org.id, w.id, { branch_id: sh.id }); setBusy(false);
     setWhMsg((m) => ({ ...m, [w.id]: r.ok ? { ok: true, text: t("Linked to this branch.", "تم الربط بهذا الفرع.") } : { ok: false, text: r.error } })); if (r.ok) await reload();
   };
@@ -148,7 +151,7 @@ export default function BranchSettingsPage() {
 
   const doCopy = async () => {
     if (!org || !sh || cp.from === "") return; const src = shops.find((s) => s.id === cp.from); if (!src) return;
-    if (!window.confirm(t(`Copy the selected settings from "${src.shop_name}" to "${sh.shop_name}"? This overwrites them.`, `نسخ الإعدادات المحددة من «${src.shop_name}» إلى «${sh.shop_name}»؟ سيتم استبدالها.`))) return;
+    if (!await confirmAsync(t(`Copy the selected settings from "${src.shop_name}" to "${sh.shop_name}"? This overwrites them.`, `نسخ الإعدادات المحددة من «${src.shop_name}» إلى «${sh.shop_name}»؟ سيتم استبدالها.`))) return;
     setBusy(true); const done: string[] = []; let bad: string | null = null;
     if (cp.map) { const ops = planMap(map, sh.id, Object.fromEntries(ROLES.map((r) => [r.role, branchOverride(map, src.id, r.role) ?? ""]))); const r = await API.applyMapOps(org.id, sh.id, ops); if (r.ok) done.push(t("accounting link", "الربط المحاسبي")); else bad = r.error; }
     if (!bad && cp.print) { const p = loadPrintPrefs(browserStore(), src.id); const r = await saveRemotePrefs(sh.id, isDefaultPrefs(p) ? null : p); if (r.ok) { clearPrintPrefs(browserStore(), sh.id); setPp(p); done.push(t("print settings", "إعدادات الطباعة")); } else if (r.missing) { if (isDefaultPrefs(p)) clearPrintPrefs(browserStore(), sh.id); else savePrintPrefs(browserStore(), sh.id, p); setPp(p); done.push(t("print settings (this device only)", "إعدادات الطباعة (على هذا الجهاز فقط)")); } else bad = r.denied ? t("No permission to change this branch's print settings", "لا صلاحية لتعديل طباعة هذا الفرع") : r.error; }
@@ -256,7 +259,6 @@ export default function BranchSettingsPage() {
                   <div><label className={LBL}><Globe size={11} className="inline" /> {t("Document language", "لغة المستندات")}</label><select value={pp.docLang} onChange={(e) => setPp({ ...pp, docLang: e.target.value as DocLang })} className={INP} data-testid="pp-lang">{DOC_LANGS.map((x) => <option key={x} value={x}>{x === "ui" ? t("Follow interface language", "حسب لغة الواجهة") : x === "ar" ? "العربية" : x === "en" ? "English" : t("Bilingual (Arabic / English)", "ثنائي (عربي / English)")}</option>)}</select></div></div>
                 <div className="space-y-2 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={pp.showLogo} onChange={(e) => setPp({ ...pp, showLogo: e.target.checked })} data-testid="pp-logo" />{t("Print the company logo", "طباعة شعار الشركة")}</label>
                   <label className="flex items-center gap-2"><input type="checkbox" checked={pp.showBrand} onChange={(e) => setPp({ ...pp, showBrand: e.target.checked })} data-testid="pp-brand" />{t("Show MIHWAR CLOUD ERP logo beside the company logo", "إظهار شعار MIHWAR CLOUD ERP بجانب شعار الشركة")}</label>
-                  <div><label className={LBL}>{t("Voucher design (journal / receipt / payment)", "تصميم السندات (قيد / قبض / صرف)")}</label><div className="flex gap-1.5 max-w-sm">{(["classic", "pro"] as const).map((x) => <button key={x} type="button" onClick={() => setPp({ ...pp, docStyle: x === "pro" ? "pro" : undefined })} data-testid={`pp-style-${x}`} className={`flex-1 py-2 rounded-lg text-xs font-bold border ${(pp.docStyle ?? "classic") === x ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-700 text-slate-400"}`}>{x === "classic" ? t("Classic (current)", "كلاسيكي (الحالي)") : t("Advanced", "متطور")}</button>)}</div></div>
                   <label className="flex items-center gap-2"><input type="checkbox" checked={pp.showSignature} onChange={(e) => setPp({ ...pp, showSignature: e.target.checked })} data-testid="pp-sign" />{t("Show signature lines on invoices", "إظهار خطوط التوقيع في الفواتير")}</label></div>
                 <div className="flex items-center gap-3 rounded-xl border border-slate-800 p-3 text-xs" data-testid="pp-logo-status">
                   {previewOrg.logo_url ? <img src={previewOrg.logo_url} alt="" className="h-10 max-w-[120px] object-contain rounded bg-white/5 p-1" /> : <div className="h-10 w-10 rounded bg-slate-800 flex items-center justify-center text-slate-500"><Store size={16} /></div>}
@@ -275,6 +277,7 @@ export default function BranchSettingsPage() {
                 <p className="text-[11px] text-slate-500 mt-3">{t("Sales/purchase invoices, quotations and treasury vouchers already print with these templates; other templates are ready for their pages.", "فواتير المبيعات والمشتريات وعروض الأسعار وسندات الخزينة تُطبع بهذه القوالب الآن، وباقي القوالب جاهزة لربطها بصفحاتها.")}</p></div>
             </div>}
 
+            {tab === "devices" && <MyDevicesPanel />}
             {tab === "public" && <div data-testid="bs-panel-public">{sh.id === activeShop ? <Suspense fallback={<div className="text-slate-500 text-sm p-4">{t("Loading…", "جارٍ التحميل…")}</div>}><PublicShopSettings /></Suspense> :
               <div className={`${CARD} p-6 text-sm text-slate-400`} data-testid="public-other">{t("Public shop settings apply to your current branch. Switch to this branch from the top bar first.", "إعدادات المتجر العام تخص فرعك الحالي. بدّل إلى هذا الفرع من الشريط العلوي أولًا.")}</div>}</div>}
           </>)}

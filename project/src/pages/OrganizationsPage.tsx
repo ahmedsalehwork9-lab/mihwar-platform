@@ -21,6 +21,7 @@ import {
   Trash2,
 } from 'lucide-react';
 
+import { confirmAsync } from '../components/ConfirmDialog';
 // ══════════════════════════════════════════════════════════════════════
 // TYPES
 // ══════════════════════════════════════════════════════════════════════
@@ -474,7 +475,7 @@ function DetailsDrawer({ org, allGroups, onClose, onRefresh, t, isRTL, locale }:
 
   // ── Remove branch from org ────────────────────────────────────────────
   const handleRemove = async (branchId: number, branchName: string) => {
-    if (!window.confirm(`${t('Remove', 'إزالة')} "${branchName}" ${t('from this organization?', 'من هذه المنظمة؟')}`)) return;
+    if (!await confirmAsync(`${t('Remove', 'إزالة')} "${branchName}" ${t('from this organization?', 'من هذه المنظمة؟')}`)) return;
     try {
       setRemovingId(branchId);
       const { error } = await supabase

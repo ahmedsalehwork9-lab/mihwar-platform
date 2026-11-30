@@ -31,6 +31,7 @@ import {
   Printer,
 } from 'lucide-react';
 
+import { confirmAsync } from '../components/ConfirmDialog';
 // ══════════════════════════════════════════════════════════════════════
 // TYPES
 // ══════════════════════════════════════════════════════════════════════
@@ -1005,7 +1006,7 @@ export default function TransfersPage() {
   const handleCancel = useCallback(async (t: Transfer) => {
     if (t.status === 'completed' || t.status === 'cancelled') return;
 
-    const confirmed = window.confirm(
+    const confirmed = await confirmAsync(
       L(`Cancel transfer ${t.transfer_number}?`, `هل تريد إلغاء التحويل ${t.transfer_number}؟`),
     );
     if (!confirmed) return;

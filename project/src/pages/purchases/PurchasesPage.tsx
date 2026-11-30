@@ -28,6 +28,7 @@ import { exportHtmlTablesXlsx } from "../accounting/journal/exportKit";
 import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect from '../../components/ui/SearchSelect';
 import { legacyDocumentHTML, printInWindow } from "../print/printCore";
+import { confirmAsync } from '../../components/ConfirmDialog';
 type PItem = { id: number; name: string; category: string; qty: string; unit: string; price: string };
 type Purchase = {
   id: string; internalNo?: string; branchId: number | null; branch: string; date: string;
@@ -453,7 +454,7 @@ export default function PurchasesPage() {
     setSelIds(() => (allRowsSelected ? new Set() : new Set(report.rows.map((e) => e.id))));
   const deleteSelected = async () => {
     if (!selIds.size) return;
-    if (!window.confirm(t(`Delete ${selIds.size} selected invoices? This cannot be undone.`, `حذف ${selIds.size} فاتورة محددة؟ لا يمكن التراجع.`))) return;
+    if (!await confirmAsync(t(`Delete ${selIds.size} selected invoices? This cannot be undone.`, `حذف ${selIds.size} فاتورة محددة؟ لا يمكن التراجع.`))) return;
     let ok = 0, fail = 0;
     for (const id of Array.from(selIds)) { const d = await deletePurchase(id); if (d) ok++; else fail++; }
     await reloadPurchases();
@@ -462,7 +463,7 @@ export default function PurchasesPage() {
   };
 
   const delPurchaseRow = async (id: string) => {
-    if (!window.confirm(t("Delete this invoice?", "حذف هذه الفاتورة؟"))) return;
+    if (!await confirmAsync(t("Delete this invoice?", "حذف هذه الفاتورة؟"))) return;
     const ok = await deletePurchase(id);
     if (ok) { await reloadPurchases(); setSelIds((s) => { const n = new Set(s); n.delete(id); return n; }); }
     else alert(t("Could not delete the invoice.", "تعذّر حذف الفاتورة."));

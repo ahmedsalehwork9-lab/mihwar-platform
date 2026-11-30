@@ -22,6 +22,7 @@ import {
   type ChartFilters, type Row,
 } from "./chartLogic";
 
+import { confirmAsync } from '../../../components/ConfirmDialog';
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
 const SELECT = INPUT;
@@ -173,7 +174,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
   };
   const del = async (a: GLAccount) => {
     if ((children.get(a.id) || []).length > 0) { alert(t("This account has sub-accounts; delete or move them first.", "هذا الحساب يحتوي على حسابات فرعية؛ احذفها أو انقلها أولًا.")); return; }
-    if (!window.confirm(t(`Delete account "${a.code} - ${displayName(a)}"?`, `حذف الحساب «${a.code} - ${a.name}»؟`))) return;
+    if (!await confirmAsync(t(`Delete account "${a.code} - ${displayName(a)}"?`, `حذف الحساب «${a.code} - ${a.name}»؟`))) return;
     const r = await DB.deleteAccount(a.id);
     if (!r.ok) { alert(t("Could not delete (the account may have transactions): ", "تعذّر الحذف (قد يحتوي على حركات): ") + (r.error || "")); return; }
     await reload();
@@ -184,7 +185,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
     const msg = cInfo.supported
       ? t(`Initialize the standard chart of accounts for ${cName} (${n} accounts)? Existing codes are kept.`, `تهيئة دليل الحسابات القياسي لدولة ${cName} (${n} حساب)؟ الأكواد الموجودة تبقى كما هي.`)
       : t(`The company country (${cInfo.code}) has no dedicated chart yet. Initialize the general chart (${n} accounts)? Existing codes are kept.`, `دولة الشركة (${cInfo.code}) ليس لها دليل مخصّص بعد. تهيئة الدليل العام (${n} حساب)؟ الأكواد الموجودة تبقى كما هي.`);
-    if (!window.confirm(msg)) return;
+    if (!await confirmAsync(msg)) return;
     setBusy(true); const r = await DB.seedStandardChart(org.id, orgCountry); setBusy(false);
     if (!r.ok) { alert(t("Initialization failed: ", "تعذّرت التهيئة: ") + (r.error || "")); return; }
     await reload(); alert(t(`✓ ${r.added} accounts added`, `✓ تم إضافة ${r.added} حساب`) + (r.linked ? t(` · ${r.linked} account links set automatically`, ` · وتم ربط ${r.linked} إعدادًا تلقائيًا (المبيعات/الضريبة/المخزون/التكلفة)`) : "") + (r.linkError ? t(` · Auto-link incomplete: ${r.linkError} — use Branch settings → Accounting link`, ` · تعذّر إكمال الربط التلقائي: ${r.linkError} — استخدم إعدادات الفرع ← الربط المحاسبي`) : ""));

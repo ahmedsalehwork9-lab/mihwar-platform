@@ -21,6 +21,7 @@ import {
 import type { PrintStatementFn } from "../ledger/LedgerTab";
 import DatePicker from '../../../components/ui/DatePicker';
 
+import { confirmAsync } from '../../../components/ConfirmDialog';
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
 const DATE = INPUT + " [color-scheme:dark]";
@@ -128,7 +129,7 @@ export default function PartiesTab({ org, postable, accById, branches, shop, pri
   };
   const delP = async (p: GLParty) => {
     if (parties.some((x) => x.parent_id === p.id)) { alert(t("This party has sub-parties; delete or re-assign them first.", "لهذا الطرف أطراف فرعية؛ احذفها أو انقلها أولًا.")); return; }
-    if (!window.confirm(t(`Delete "${p.name}"?`, `حذف «${p.name}»؟`))) return;
+    if (!await confirmAsync(t(`Delete "${p.name}"?`, `حذف «${p.name}»؟`))) return;
     const r = await DB.deleteParty(p.id);
     if (!r.ok) { alert(t("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; }
     await reload();

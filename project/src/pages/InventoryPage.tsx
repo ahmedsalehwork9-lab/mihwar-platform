@@ -20,6 +20,7 @@ import { curAr } from "./lib/orgConfig";
 import { saveCache, loadCache, cacheKey } from "../lib/offline/cache";
 import { isNetworkError } from "../lib/offline/queue";
 import { smartMatch } from "./lib/smartSearch";
+import { confirmAsync } from '../components/ConfirmDialog';
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 type VisibilityScope = 'public' | 'group' | 'specific' | 'private';
@@ -1134,7 +1135,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm(t('Delete item?', 'حذف المنتج؟'))) return;
+    if (!await confirmAsync(t('Delete item?', 'حذف المنتج؟'))) return;
     const { error } = await supabase.from('products').delete().eq('id', id);
     if (!error) { fetchProducts(); showSuccess(t('Deleted', 'تم الحذف')); }
   };
@@ -1145,7 +1146,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     if (!ids.length || bulkWh === '') return;
     const target = bulkWh === 'none' ? null : Number(bulkWh);
     const nm = target == null ? t('No warehouse', 'بدون مستودع') : (warehouses.find(w => w.id === target)?.name ?? '');
-    if (!confirm(t(`Assign ${ids.length} selected items to "${nm}"? Quantities and costs are not changed.`, `نقل ${ids.length} صنف محدد إلى «${nm}»؟ لا تتغير الكميات ولا التكلفة.`))) return;
+    if (!await confirmAsync(t(`Assign ${ids.length} selected items to "${nm}"? Quantities and costs are not changed.`, `نقل ${ids.length} صنف محدد إلى «${nm}»؟ لا تتغير الكميات ولا التكلفة.`))) return;
     setBulkMoving(true);
     const r = await DB.assignProductsWarehouse(ids, target);
     setBulkMoving(false);
@@ -1158,7 +1159,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   const handleBulkDelete = useCallback(async () => {
     const ids = Array.from(selected);
     if (ids.length === 0) return;
-    if (!confirm(t(
+    if (!await confirmAsync(t(
       `Delete ${ids.length} selected products? This cannot be undone.`,
       `حذف ${ids.length} منتج محدد؟ لا يمكن التراجع.`
     ))) return;
@@ -3115,7 +3116,7 @@ function WarehousesModal({ orgId, branchId, warehouses, t, isRTL, onClose, onCha
   };
   const del = async (id: number) => {
     if (!orgId) return;
-    if (!window.confirm(t('Delete this warehouse? Items will be unassigned.', 'حذف المستودع؟ ستُفصل أصنافه (بدون مستودع).'))) return;
+    if (!await confirmAsync(t('Delete this warehouse? Items will be unassigned.', 'حذف المستودع؟ ستُفصل أصنافه (بدون مستودع).'))) return;
     setBusy(true); setErr(null);
     const res = await DB.deleteWarehouse(orgId, id);
     setBusy(false);

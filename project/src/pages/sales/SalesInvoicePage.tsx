@@ -34,6 +34,7 @@ import { appendToCachedList, appendToCachedArray } from "../lib/offlineEntities"
 import { localSearch, localExact } from "./offlineSalesLogic";
 import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect from '../../components/ui/SearchSelect';
+import { confirmAsync, confirmChoice } from '../../components/ConfirmDialog';
 const today = (): string => new Date().toISOString().slice(0, 10);
 const monthStart = (): string => `${today().slice(0, 8)}01`;
 const fmt = (n: number): string => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -351,14 +352,27 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     else if (e.key === "Delete" && e.ctrlKey) { e.preventDefault(); removeLine(totals.lines[rowIdx].key); searchRef.current?.focus(); }
   };
 
-  const changeBranch = (id: number): void => {
+  // إلغاء الفاتورة: تأكيد مع سياق ما سيُفقد + خيار «حفظ كمسودة» (حقيقي: يستدعي saveDraftClick)
+  const cancelInvoice = async (): Promise<void> => {
+    if (!lines.length) { resetForm(); return; }
+    const sum = totals.total;
+    const r = await confirmChoice({
+      title: t("Cancel this invoice?", "إلغاء هذه الفاتورة؟"),
+      message: t("The whole invoice will be cleared and this can't be undone. You can save it as a draft and finish later.", "سيتم تفريغ الفاتورة بالكامل، ولا يمكن التراجع بعد التأكيد. يمكنك حفظها كمسودة لتكمل لاحقًا."),
+      tone: "danger", icon: "trash", confirmLabel: t("Yes, cancel invoice", "نعم، إلغاء الفاتورة"), draftLabel: t("Save as draft", "حفظ كمسودة"), cancelLabel: t("Keep editing", "متابعة التعديل"),
+      chips: [t(`${lines.length} item(s)`, `${lines.length} صنف`), `${t("Total", "الإجمالي")} ${fmt(sum)}`],
+    });
+    if (r === "yes") resetForm();
+    else if (r === "draft") { if (await saveDraftClick()) { resetForm(); setMsg({ kind: "ok", text: t("Draft saved. You can reopen it from the drafts list.", "تم حفظ المسودة. يمكنك فتحها من قائمة المسودات.") }); } }
+  };
+  const changeBranch = async (id: number): Promise<void> => {
     if (id === branchId) return;
-    if (lines.length && !window.confirm(t("Changing the branch clears the lines (stock is per branch). Continue?", "تغيير الفرع يمسح الأصناف (المخزون لكل فرع). متابعة؟"))) return;
+    if (lines.length && !await confirmAsync(t("Changing the branch clears the lines (stock is per branch). Continue?", "تغيير الفرع يمسح الأصناف (المخزون لكل فرع). متابعة؟"))) return;
     setLines([]); setBranchId(id); setTreasuryId(""); setWarehouseId("");
   };
-  const changeWarehouse = (id: number | ""): void => {
+  const changeWarehouse = async (id: number | ""): Promise<void> => {
     if (id === warehouseId) return;
-    if (lines.length && !window.confirm(t("Changing the warehouse clears the lines. Continue?", "تغيير المستودع يمسح الأصناف. متابعة؟"))) return;
+    if (lines.length && !await confirmAsync(t("Changing the warehouse clears the lines. Continue?", "تغيير المستودع يمسح الأصناف. متابعة؟"))) return;
     setLines([]); setWarehouseId(id);
   };
 
@@ -378,15 +392,16 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
 
   const snapshot = (): DraftPayload => ({ v: 2, branchId, date, dueDate, saleType, payMethod, treasuryId, paidNow, partyId, customerRef, salesperson, warehouseId, notes, taxInclusive, lines });
 
-  const saveDraftClick = async (): Promise<void> => {
-    if (!org) return;
-    if (!lines.length) { setMsg({ kind: "err", text: t("Add at least one item before saving a draft.", "أضف صنفًا واحدًا على الأقل قبل حفظ المسودة.") }); return; }
+  const saveDraftClick = async (): Promise<boolean> => {
+    if (!org) return false;
+    if (!lines.length) { setMsg({ kind: "err", text: t("Add at least one item before saving a draft.", "أضف صنفًا واحدًا على الأقل قبل حفظ المسودة.") }); return false; }
     const title = `${customer?.name ?? t("Cash customer", "عميل نقدي")} — ${fmt(totals.total)}`;
     const r = await API.saveDraft(org.id, branchId, draftId, title, snapshot());
-    if (!r.ok) { setMsg({ kind: "err", text: draftsMissing || /does not exist|schema cache/i.test(r.error || "") ? t("Drafts table is not installed yet.", "جدول المسودات غير مُركَّب بعد.") : (r.error || "") }); return; }
+    if (!r.ok) { setMsg({ kind: "err", text: draftsMissing || /does not exist|schema cache/i.test(r.error || "") ? t("Drafts table is not installed yet.", "جدول المسودات غير مُركَّب بعد.") : (r.error || "") }); return false; }
     setDraftId(r.id ?? null);
     setMsg({ kind: "ok", text: t("Draft saved. No stock or ledger impact.", "تم حفظ المسودة. لا أثر على المخزون أو الدفتر.") });
     void refreshDrafts();
+    return true;
   };
 
   const openDraft = (d: DraftRow): void => {
@@ -811,7 +826,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
               <button className={`px-4 py-2 rounded-lg border text-sm flex items-center gap-2 ${showMargin ? "bg-sky-600/20 border-sky-500 text-sky-200" : "bg-slate-800 border-slate-700"}`} onClick={() => setShowMargin((v) => !v)} data-testid="margin-toggle"><TrendingUp size={15} />{t("Profit margin", "هامش الربح")} <span className={kbd}>F4</span></button>
             </div>
             <div className="flex gap-2">
-              <button className="px-4 py-2 rounded-lg border border-red-500/40 text-red-300 text-sm flex items-center gap-2" onClick={() => { if (!lines.length || window.confirm(t("Discard this invoice?", "إلغاء هذه الفاتورة؟"))) resetForm(); }} data-testid="cancel"><X size={15} />{t("Cancel", "إلغاء")}</button>
+              <button className="px-4 py-2 rounded-lg border border-red-500/40 text-red-300 text-sm flex items-center gap-2" onClick={() => void cancelInvoice()} data-testid="cancel"><X size={15} />{t("Cancel", "إلغاء")}</button>
               <button className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-sm font-bold flex items-center gap-2" onClick={() => void post()} disabled={!canPost} data-testid="post"><Check size={16} />{saving ? t("Posting…", "جارٍ الترحيل…") : t("Post invoice", "ترحيل الفاتورة")} <span className={kbd}>F10</span></button>
             </div>
           </div>

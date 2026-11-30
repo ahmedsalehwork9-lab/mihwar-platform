@@ -40,6 +40,7 @@ import {
   Building2,
 } from 'lucide-react';
 
+import { confirmAsync } from '../components/ConfirmDialog';
 // ══════════════════════════════════════════════════════════════════════
 // PHASE 1 — I18N: CENTRALIZED TRANSLATION OBJECT
 // All UI strings live here. No hardcoded labels anywhere else in the file.
@@ -788,7 +789,7 @@ export default function ShopsPage() {
 
   const toggleStatus = async (shop: Shop) => {
     const msg = shop.is_active ? t.confirmDeactivate(shop.shop_name) : t.confirmActivate(shop.shop_name);
-    if (!window.confirm(msg)) return;
+    if (!await confirmAsync(msg)) return;
     try {
       const { error } = await supabase.from('shops').update({ is_active: !shop.is_active }).eq('id', shop.id);
       if (error) throw error;

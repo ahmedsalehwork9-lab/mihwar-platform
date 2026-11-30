@@ -21,6 +21,7 @@ import { curAr } from "../lib/orgConfig";
 import { exportHtmlTablesXlsx } from "../accounting/journal/exportKit";
 import DatePicker from '../../components/ui/DatePicker';
 import { legacyDocumentHTML, printInWindow } from "../print/printCore";
+import { confirmAsync } from '../../components/ConfirmDialog';
 type ShiftId = "am" | "pm";
 type Channel = { id: string; icon: string; nm: string; base?: boolean; sign?: number };
 
@@ -281,7 +282,7 @@ export default function SalesReconciliationPage() {
     const reDating = editingDate != null && editingDate !== date;
     // تنبيه لو التاريخ الجديد له تسوية محفوظة بالفعل
     if (reDating && allEntries.some((x) => x.date === date)) {
-      if (!window.confirm(t(`A reconciliation is already saved for ${date} — replace it with this one?`, `يوجد تسوية محفوظة بالفعل بتاريخ ${date} — هل تريد استبدالها بهذه؟`))) return;
+      if (!await confirmAsync(t(`A reconciliation is already saved for ${date} — replace it with this one?`, `يوجد تسوية محفوظة بالفعل بتاريخ ${date} — هل تريد استبدالها بهذه؟`))) return;
     }
     const entry: SavedEntry = {
       branchId: ownedShopId ?? null, branch, date, channels: activeIds, customChannels, vals, reasons, note,

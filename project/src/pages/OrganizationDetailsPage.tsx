@@ -27,6 +27,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
+import { confirmAsync } from '../components/ConfirmDialog';
 // ══════════════════════════════════════════════════════════════════════
 // TYPES
 // ══════════════════════════════════════════════════════════════════════
@@ -710,7 +711,7 @@ export default function OrganizationDetailsPage({ organizationId, onBack }: Prop
   // FIX 5: calls fetchData() after deletion to refresh branch counters.
 
   const handleDeleteGroup = useCallback(async (groupId: number, groupName: string) => {
-    const confirmed = window.confirm(
+    const confirmed = await confirmAsync(
       `${t('Remove group', 'هل تريد حذف مجموعة')} "${groupName}"?\n${t('Branches will be unassigned but not deleted.', 'سيتم إلغاء ربط الفروع دون حذفها.')}`,
     );
     if (!confirmed) return;
@@ -733,7 +734,7 @@ export default function OrganizationDetailsPage({ organizationId, onBack }: Prop
   // FIX 5: optimistic removal from local state; re-fetch for counters.
 
   const handleRemoveBranch = useCallback(async (branchId: number, branchName: string) => {
-    const confirmed = window.confirm(
+    const confirmed = await confirmAsync(
       `${t('Remove', 'هل تريد إزالة')} "${branchName}" ${t('from this organization?', 'من هذه المنظمة؟')}\n${t('The shop will not be deleted, only unlinked.', 'لن يتم حذف المحل، فقط إلغاء ارتباطه.')}`,
     );
     if (!confirmed) return;

@@ -25,6 +25,7 @@ import {
   KeyRound
 } from 'lucide-react';
 
+import { confirmAsync } from '../components/ConfirmDialog';
 // تعريف أنواع البيانات بدقة
 interface Profile {
   id: string;
@@ -125,7 +126,7 @@ export default function UsersPage() {
       return;
     }
 
-    const confirmed = window.confirm(
+    const confirmed = await confirmAsync(
       t(
         `Change the login email to:\n${email}\n\nThe same account, password and permissions will be kept.`,
         `هل تريد تغيير إيميل تسجيل الدخول إلى:\n${email}\n\nسيبقى نفس الحساب وكلمة المرور والصلاحيات.`,

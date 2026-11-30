@@ -15,7 +15,7 @@ type Row = { id: number; cashier: string | null; opened_at: string; closed_at: s
 const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 const fmt = (n: number) => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const d10 = (s: string | null) => (s ? s.slice(0, 10) : "");
-const dt = (s: string | null) => { if (!s) return "—"; try { return new Date(s).toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" }); } catch { return s; } };
+const dtL = (s: string | null, loc: string) => { if (!s) return "—"; try { return new Date(s).toLocaleString(loc, { dateStyle: "short", timeStyle: "short" }); } catch { return s; } };
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 export function ShiftsReport({ orgId, branchId, branchName, t, dir, onClose }: { orgId: number; branchId: number; branchName: string; t: (en: string, ar: string) => string; dir: "rtl" | "ltr"; onClose: () => void }) {
@@ -28,6 +28,9 @@ export function ShiftsReport({ orgId, branchId, branchName, t, dir, onClose }: {
   const [loading, setLoading] = useState(true);
   const [sel, setSel] = useState<Row | null>(null);
   const key = cacheKey("pos-shifts-report", branchId);
+  const loc = dir === "rtl" ? "ar-EG" : "en-GB";
+  const dt = (s: string | null) => dtL(s, loc);
+  const stTxt = (r: Row) => (r.pending ? t("Pending upload", "بانتظار الرفع") : r.status === "open" ? t("Open", "مفتوحة") : t("Closed", "مغلقة"));
 
   useEffect(() => {
     let alive = true;
@@ -73,15 +76,16 @@ export function ShiftsReport({ orgId, branchId, branchName, t, dir, onClose }: {
   const tot = useMemo(() => shown.reduce((a, r) => { const d = diffOf(r); return { sales: a.sales + r.sales, inv: a.inv + r.invoices, over: a.over + (d && d > 0 ? d : 0), short: a.short + (d && d < 0 ? -d : 0) }; }, { sales: 0, inv: 0, over: 0, short: 0 }), [shown]);
 
   const exportCsv = () => {
-    const head = ["#", "الكاشير", "الفتح", "الإغلاق", "افتتاحي", "المتوقع", "الفعلي", "الفرق", "الفواتير", "المبيعات", "الحالة"];
-    const lines = shown.map((r) => [r.id, r.cashier ?? "", r.opened_at, r.closed_at ?? "", r.opening_cash, r.expected_cash ?? "", r.closing_cash ?? "", diffOf(r) ?? "", r.invoices, r.sales, r.pending ? "بانتظار الرفع" : r.status === "open" ? "مفتوحة" : "مغلقة"]);
+    const head = ["#", t("Cashier", "الكاشير"), t("Opened", "الفتح"), t("Closed", "الإغلاق"), t("Opening", "افتتاحي"), t("Expected", "المتوقّع"), t("Actual", "الفعلي"), t("Diff", "الفرق"), t("Invoices", "الفواتير"), t("Sales", "المبيعات"), t("Status", "الحالة")];
+    const lines = shown.map((r) => [r.id, r.cashier ?? "", r.opened_at, r.closed_at ?? "", r.opening_cash, r.expected_cash ?? "", r.closing_cash ?? "", diffOf(r) ?? "", r.invoices, r.sales, stTxt(r)]);
     const csv = "﻿" + [head, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `shifts-${from}_${to}.csv`; a.click(); URL.revokeObjectURL(a.href);
   };
   const doPrint = () => {
     const w = window.open("", "_blank", "width=900,height=700"); if (!w) return;
-    const tr = shown.map((r) => { const d = diffOf(r); return `<tr><td>${r.id || "—"}</td><td>${r.cashier ?? "—"}</td><td>${dt(r.opened_at)}</td><td>${dt(r.closed_at)}</td><td>${fmt(r.opening_cash)}</td><td>${r.expected_cash == null ? "—" : fmt(r.expected_cash)}</td><td>${r.closing_cash == null ? "—" : fmt(r.closing_cash)}</td><td>${d == null ? "—" : fmt(d)}</td><td>${r.invoices}</td><td>${fmt(r.sales)}</td><td>${r.pending ? "بانتظار الرفع" : r.status === "open" ? "مفتوحة" : "مغلقة"}</td></tr>`; }).join("");
-    w.document.write(`<html dir="rtl"><head><meta charset="UTF-8"><title>تقرير الإغلاقات</title><style>body{font-family:Tahoma,sans-serif;color:#111}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:4px 6px;text-align:center}th{background:#eee}</style></head><body><h3>تقرير الإغلاقات — ${branchName}</h3><div>من ${from} إلى ${to}</div><table><tr><th>#</th><th>الكاشير</th><th>الفتح</th><th>الإغلاق</th><th>افتتاحي</th><th>المتوقع</th><th>الفعلي</th><th>الفرق</th><th>الفواتير</th><th>المبيعات</th><th>الحالة</th></tr>${tr}</table><p>إجمالي المبيعات: ${fmt(tot.sales)} — زيادة: ${fmt(tot.over)} — عجز: ${fmt(tot.short)}</p></body></html>`);
+    const tr = shown.map((r) => { const d = diffOf(r); return `<tr><td>${r.id || "—"}</td><td>${r.cashier ?? "—"}</td><td>${dt(r.opened_at)}</td><td>${dt(r.closed_at)}</td><td>${fmt(r.opening_cash)}</td><td>${r.expected_cash == null ? "—" : fmt(r.expected_cash)}</td><td>${r.closing_cash == null ? "—" : fmt(r.closing_cash)}</td><td>${d == null ? "—" : fmt(d)}</td><td>${r.invoices}</td><td>${fmt(r.sales)}</td><td>${stTxt(r)}</td></tr>`; }).join("");
+    const th = [ "#", t("Cashier", "الكاشير"), t("Opened", "الفتح"), t("Closed", "الإغلاق"), t("Opening", "افتتاحي"), t("Expected", "المتوقّع"), t("Actual", "الفعلي"), t("Diff", "الفرق"), t("Invoices", "الفواتير"), t("Sales", "المبيعات"), t("Status", "الحالة") ].map((h) => `<th>${h}</th>`).join("");
+    w.document.write(`<html dir="${dir}"><head><meta charset="UTF-8"><title>${t("Shift closings report", "تقرير الإغلاقات")}</title><style>body{font-family:Tahoma,Arial,sans-serif;color:#111}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:4px 6px;text-align:center}th{background:#eee}</style></head><body><h3>${t("Shift closings report", "تقرير الإغلاقات")} — ${branchName}</h3><div>${t("From", "من")} ${from} ${t("to", "إلى")} ${to}</div><table><tr>${th}</tr>${tr}</table><p>${t("Total sales", "إجمالي المبيعات")}: ${fmt(tot.sales)} — ${t("Over", "زيادة")}: ${fmt(tot.over)} — ${t("Short", "عجز")}: ${fmt(tot.short)}</p></body></html>`);
     w.document.close(); w.focus(); w.print();
   };
 
@@ -97,7 +101,7 @@ export function ShiftsReport({ orgId, branchId, branchName, t, dir, onClose }: {
           <button onClick={doPrint} title={t("Print", "طباعة")} className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Printer size={14} /></button>
           <button onClick={onClose} className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><X size={14} /></button>
         </div>
-        {fromCache && <div className="px-3 py-1.5 text-[11px] font-bold text-amber-400 bg-amber-500/10 border-b border-amber-500/30">{t("Offline — showing the last saved copy", "بلا إنترنت — آخر نسخة محفوظة")}{savedAt ? ` (${new Date(savedAt).toLocaleString("ar-EG")})` : ""}</div>}
+        {fromCache && <div className="px-3 py-1.5 text-[11px] font-bold text-amber-400 bg-amber-500/10 border-b border-amber-500/30">{t("Offline — showing the last saved copy", "بلا إنترنت — آخر نسخة محفوظة")}{savedAt ? ` (${new Date(savedAt).toLocaleString(loc)})` : ""}</div>}
         <div className="overflow-auto flex-1">
           {loading ? <div className="p-8 text-center text-slate-500 text-sm">{t("Loading…", "جارٍ التحميل…")}</div> : shown.length === 0 ? <div className="p-8 text-center text-slate-500 text-sm">{t("No shifts in this period.", "لا ورديات في هذه الفترة.")}</div> : (
             <table className="w-full text-xs text-center">

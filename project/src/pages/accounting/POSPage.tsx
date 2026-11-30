@@ -662,7 +662,7 @@ export default function POSPage() {
         <div className="flex-1">
           {(offlineMode || offNotice) && (
             <div data-testid="pos-offline" className="mb-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 px-3 py-2 text-[11px] font-bold">
-              {offlineMode && <div>{t("Offline mode — products and prices come from the last saved copy", "وضع بلا إنترنت — الأصناف والأسعار من آخر نسخة محفوظة")}{cacheAt ? ` (${new Date(cacheAt).toLocaleString("ar-EG")})` : ""}. {t("Shift open/close work offline; cash expenses and returns need internet.", "فتح الوردية وإغلاقها يعملان بلا إنترنت؛ المصروفات النقدية والمرتجعات تحتاجان إنترنت.")}</div>}
+              {offlineMode && <div>{t("Offline mode — products and prices come from the last saved copy", "وضع بلا إنترنت — الأصناف والأسعار من آخر نسخة محفوظة")}{cacheAt ? ` (${new Date(cacheAt).toLocaleString(isRTL ? "ar-EG" : "en-GB")})` : ""}. {t("Shift open/close work offline; cash expenses and returns need internet.", "فتح الوردية وإغلاقها يعملان بلا إنترنت؛ المصروفات النقدية والمرتجعات تحتاجان إنترنت.")}</div>}
               {offNotice && <div data-testid="pos-offline-notice">{offNotice}</div>}
             </div>
           )}

@@ -22,6 +22,7 @@ import { fetchPurchasesWithMigration, upsertPurchase, deletePurchase } from "../
 import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "../lib/reportChrome";
 
 import { curAr } from "../lib/orgConfig";
+import { useOrgConfig } from "../../context/OrgConfigContext";
 import { smartMatch } from "../lib/smartSearch";
 import { exportHtmlTablesXlsx } from "../accounting/journal/exportKit";
 import DatePicker from '../../components/ui/DatePicker';
@@ -53,7 +54,6 @@ type PriceChange = {
 const CAT_OPTS = ["مواد خام", "مشروبات", "مخبوزات", "سلطة", "سندوتشات", "تغليف وتعبئة", "مستهلكات", "صيانة", "أخرى"];
 const UNIT_OPTS = ["قطعة", "كجم", "جرام", "لتر", "مل", "كرتون", "علبة", "كيس", "حبة", "باكت", "صينية"];
 const PAY_OPTS = ["نقدي", "شبكة (مدى)", "آجل (على الحساب)", "تحويل بنكي"];
-const VAT_RATE = 15;
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const num = (v: string) => parseFloat(v) || 0;
@@ -62,6 +62,8 @@ const newItem = (): PItem => ({ id: Date.now() + Math.random(), name: "", catego
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
 export default function PurchasesPage() {
+  const { cfg: orgCfg } = useOrgConfig();
+  const VAT_RATE = Number(orgCfg?.default_tax_rate ?? 15); // نسبة الضريبة حسب إعداد المنشأة (14 مصر / 15 السعودية …)
   const { t, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
   const { ownedShopId } = (useAuth() as any) ?? {};

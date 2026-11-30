@@ -9,7 +9,8 @@ import { useLang } from "../context/LanguageContext";
 import { useOrgConfig } from "../context/OrgConfigContext";
 import { useAuth } from "../context/AuthContext";
 import { canManageLocalization } from "./branchSettings/companyAccess";
-import { OrgConfig, COUNTRY_PRESETS, saveOrgConfig } from "./lib/orgConfig";
+import { OrgConfig, COUNTRY_PRESETS, saveOrgConfig, fetchOrgConfig } from "./lib/orgConfig";
+import { supabase } from "./lib/supabase";
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 
@@ -21,7 +22,24 @@ export default function CompanySettingsPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ t: "ok" | "err"; x: string } | null>(null);
 
-  useEffect(() => { setForm(cfg); }, [cfg]);
+  const [orgs, setOrgs] = useState<{ id: number; name: string }[]>([]);
+  const [orgId, setOrgId] = useState<number>(0);
+
+  // قائمة المنشآت (المنظمات) — أدمن المنصة يختار المنشأة التي يعدّل إعداداتها
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase.from("organizations").select("id, name").order("name");
+      const list = (data ?? []) as { id: number; name: string }[];
+      setOrgs(list);
+      setOrgId((cur) => cur || cfg.orgId || list[0]?.id || 0);
+    })();
+  }, [cfg.orgId]);
+  useEffect(() => {
+    if (!orgId) return;
+    let live = true;
+    void fetchOrgConfig(orgId).then((c) => { if (live) setForm(c); });
+    return () => { live = false; };
+  }, [orgId]);
   const set = (p: Partial<OrgConfig>) => setForm((f) => ({ ...f, ...p }));
 
   const applyCountry = (c: string) => {
@@ -32,11 +50,11 @@ export default function CompanySettingsPage() {
 
   const save = async () => {
     if (!canManageLocalization(isAdmin)) { setMsg({ t: "err", x: t("Only the platform administrator can change these settings.", "تغيير هذه الإعدادات لمالك المنصة فقط.") }); return; }
-    if (!form.orgId) { setMsg({ t: "err", x: t("Current branch is not linked to a company.", "الفرع الحالي غير مرتبط بشركة.") }); return; }
+    if (!orgId) { setMsg({ t: "err", x: t("Select an establishment first.", "اختر المنشأة أولًا.") }); return; }
     setBusy(true); setMsg(null);
-    const r = await saveOrgConfig(form.orgId, form);
+    const r = await saveOrgConfig(orgId, form);
     setBusy(false);
-    if (r.ok) { setMsg({ t: "ok", x: t("Saved. Currency and formats now follow this company.", "تم الحفظ. العملة والتنسيقات تتبع هذه الشركة الآن.") }); reload(); }
+    if (r.ok) { setMsg({ t: "ok", x: t("Saved. Currency and formats now follow this establishment.", "تم الحفظ. العملة والتنسيقات تتبع هذه المنشأة الآن.") }); reload(); }
     else setMsg({ t: "err", x: (r.error || "").includes("column") ? t("Run the SQL migration first (09_org_country_config).", "شغّل هجرة SQL أولًا (09_org_country_config).") : t("Save failed: ", "فشل الحفظ: ") + r.error });
   };
 
@@ -51,8 +69,8 @@ export default function CompanySettingsPage() {
       <header className="flex items-center gap-3 mb-5">
         <span className="w-11 h-11 rounded-2xl bg-blue-500/10 flex items-center justify-center text-blue-400"><Globe size={22} /></span>
         <div>
-          <h1 className="text-2xl font-black text-white leading-tight">{t("Company Settings", "إعدادات الشركة")}</h1>
-          <p className="text-slate-500 text-xs mt-0.5">{t("Country, currency, timezone, language and tax — per company.", "الدولة والعملة والتوقيت واللغة والضريبة — لكل شركة.")}</p>
+          <h1 className="text-2xl font-black text-white leading-tight">{t("Platform Settings", "إعدادات المنصة")}</h1>
+          <p className="text-slate-500 text-xs mt-0.5">{t("Country, currency, timezone, language and tax — per establishment.", "الدولة والعملة والتوقيت واللغة والضريبة — لكل منشأة.")}</p>
         </div>
       </header>
 
@@ -60,6 +78,12 @@ export default function CompanySettingsPage() {
 
       <div className={`${CARD} p-4 max-w-3xl space-y-4`}>
         <div className="flex items-center gap-2 text-sm font-bold text-slate-200 pb-2 border-b border-slate-800"><Building2 size={16} className="text-blue-400" /> {t("Localization", "التوطين")}</div>
+
+        <Field label={t("Establishment", "المنشأة")}>
+          <select data-testid="ps-org" value={orgId} onChange={(e) => setOrgId(Number(e.target.value))} className={inp}>
+            {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        </Field>
 
         {/* الدولة presets */}
         <Field label={t("Country (applies a preset)", "الدولة (تطبّق إعدادًا جاهزًا)")}>
@@ -82,7 +106,7 @@ export default function CompanySettingsPage() {
 
         <label className="flex items-center gap-2 text-sm text-slate-300 bg-slate-950/40 rounded-xl p-3 cursor-pointer">
           <input type="checkbox" checked={form.is_internal} onChange={(e) => set({ is_internal: e.target.checked })} className="accent-blue-500 w-4 h-4" />
-          <span>{t("Internal pilot company", "شركة تجريبية داخلية")}</span>
+          <span>{t("Internal pilot establishment", "منشأة تجريبية داخلية")}</span>
           <span className="text-[11px] text-slate-500">— {t("excluded from commercial customer/subscription KPIs", "تُستبعَد من مؤشرات العملاء والاشتراكات التجارية")}</span>
         </label>
 

@@ -7,6 +7,7 @@
 import { saveCache, loadCache, cacheKey } from "../../lib/offline/cache";
 import { enqueue, registerOfflineHandler, isNetworkError } from "../../lib/offline/queue";
 import * as API from "./salesInvoiceApi";
+import { remapInvoiceIds } from "../lib/offlineEntities";
 import { deductLocal, offlineNumber, negativeStockWarnings } from "./offlineSalesLogic";
 
 export const SALES_OP = "sales_invoice";
@@ -51,7 +52,9 @@ export function registerSalesOfflineHandler(): void {
   if (registered) return;
   registered = true;
   registerOfflineHandler<SalesOpPayload>(SALES_OP, async (op) => {
-    const res = await API.postSalesInvoice(op.payload.orgId, op.payload.invoice);
+    const mapped = await remapInvoiceIds(op.payload.invoice);
+    if (!mapped.ok) return { ok: false, error: `${op.payload.offlineNo}: ${mapped.error}`, retry: false };
+    const res = await API.postSalesInvoice(op.payload.orgId, mapped.payload);
     if (res.ok) {
       const w = negativeStockWarnings(res.negativeStock);
       if (res.duplicate) w.push("رُفعت سابقًا — لم تتكرر");

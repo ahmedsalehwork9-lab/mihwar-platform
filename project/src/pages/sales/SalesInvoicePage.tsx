@@ -27,7 +27,10 @@ import { smartMatch } from "../lib/smartSearch";
 import { saveCache, loadCache } from "../../lib/offline/cache";
 import { isNetworkError } from "../../lib/offline/queue";
 import { useOnline } from "../../lib/offline/useOffline";
-import { initKey, whKey, queueSalesInvoice, refreshProductSnapshot, loadProductSnapshot } from "./offlineSales";
+import { initKey, whKey, productsKey, queueSalesInvoice, refreshProductSnapshot, loadProductSnapshot } from "./offlineSales";
+import PartyQuickEditor from "../lib/PartyQuickEditor";
+import QuickProductDialog, { type NewProduct } from "../../components/QuickProductDialog";
+import { appendToCachedList, appendToCachedArray } from "../lib/offlineEntities";
 import { localSearch, localExact } from "./offlineSalesLogic";
 import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect from '../../components/ui/SearchSelect';
@@ -113,6 +116,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   // ── العميل ──
   const [custQ, setCustQ] = useState("");
   const [custOpen, setCustOpen] = useState(false);
+  const [showNewParty, setShowNewParty] = useState(false); const [showNewProd, setShowNewProd] = useState(false);
   const [custHi, setCustHi] = useState(0);
   const [balance, setBalance] = useState<number | null>(null);
 
@@ -497,6 +501,12 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
 
   const custList = useMemo(() => API.filterCustomers(parties, custQ), [parties, custQ]);
   const pickCustomer = (id: number | ""): void => { setPartyId(id); setCustOpen(false); setCustQ(""); };
+  const onPartyCreated = (p: GLParty): void => { setParties((prev) => [...prev.filter((x) => x.id !== p.id), p]); setPartyId(p.id); void appendToCachedList(initKey(ownedShopId), "pps", p); };
+  const onProductCreated = (np: NewProduct): void => {
+    const sp: API.SaleProduct = { id: np.id, product_code: np.product_code, product_name: np.product_name, brand: np.brand, model: np.model, barcode: np.barcode, cost: np.cost, selling_price: np.selling_price, quantity: np.quantity, unit: null, warehouse_id: np.warehouse_id, image: null };
+    if (branchId != null) void appendToCachedArray(productsKey(branchId), sp);
+    setShowNewProd(false); setProdQ(np.product_code); setProdOpen(true); searchRef.current?.focus();
+  };
 
   // ── اختصارات لوحة المفاتيح العامة ──
   const postRef = useRef(post); postRef.current = post;
@@ -589,7 +599,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
               </div>
             </div>
             <div className="md:col-span-2 relative">
-              <label className={labelCls}>{t("Customer", "العميل")} {isCredit ? "*" : ""} <span className={kbd}>F2</span></label>
+              <div className="flex items-center justify-between"><label className={labelCls}>{t("Customer", "العميل")} {isCredit ? "*" : ""} <span className={kbd}>F2</span></label><button type="button" onClick={() => setShowNewParty(true)} className="text-[11px] text-blue-400 hover:text-blue-300 font-bold mb-1" data-testid="new-customer">+ {t("New customer", "عميل جديد")}</button></div>
               <div className="relative">
                 <User size={15} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" />
                 <input ref={custRef} className={`${inputCls} ps-9`} data-testid="cust-input" placeholder={t("Name, phone, tax no. or id…", "الاسم أو الجوال أو الرقم الضريبي أو الرقم…")}
@@ -658,6 +668,9 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
               <input ref={searchRef} className={`${inputCls} ps-10 pe-10 py-3 text-base`} data-testid="prod-search" placeholder={t("F1 · Search by code, name (Arabic/English) or barcode…", "F1 · ابحث بالكود أو الاسم (عربي/إنجليزي) أو الباركود…")}
                 value={prodQ} onFocus={() => setProdOpen(true)} onChange={(e) => { setProdQ(e.target.value); setProdOpen(true); }} onKeyDown={(e) => void onSearchKey(e)} />
             </div>
+            <div className="mt-1 text-end"><button type="button" onClick={() => setShowNewProd(true)} className="text-[11px] text-blue-400 hover:text-blue-300 font-bold" data-testid="new-product">+ {t("New item", "صنف جديد")}</button></div>
+            {showNewParty && org && <PartyQuickEditor open onClose={() => setShowNewParty(false)} orgId={org.id} branchId={branchId} type="customer" accounts={accounts} onSaved={onPartyCreated} />}
+            {showNewProd && org && branchId != null && <QuickProductDialog orgId={org.id} shopId={branchId} warehouseId={warehouseId === "" ? null : warehouseId} onClose={() => setShowNewProd(false)} onCreated={onProductCreated} />}
 
             {!online && (
               <div data-testid="snap-info" role="status" className={`rounded-xl px-3 py-1.5 text-[11px] font-bold border ${snapInfo ? "border-amber-500/30 bg-amber-500/10 text-amber-300" : "border-red-500/40 bg-red-500/10 text-red-300"}`}>

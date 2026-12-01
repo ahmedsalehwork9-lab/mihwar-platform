@@ -9,6 +9,7 @@ import * as XLSX from "xlsx";
 import { Plus, Link2, Pencil, Trash2, Download, Printer, Upload, Save, X, Search, Layers, ChevronDown, ChevronRight, ChevronLeft, Network, Keyboard, RotateCcw, Scale, ListTree, List } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
 import LinkedAccountDialog from "./LinkedAccountDialog";
+import { formatIssues } from "./chartImportPlan";
 import { checkParent, makeGroup } from "./linkedAccountApi";
 import { blockedMessage, LINKED_KINDS, resolveParent, type LinkedKind } from "./linkedAccountLogic";
 import { fetchOrgConfig, curAr, curEn } from "../../lib/orgConfig";
@@ -233,7 +234,21 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
         });
         if (errs.length) { alert(t("Import failed:\n", "تعذّر الاستيراد:\n") + errs.slice(0, 12).join("\n")); return; }
         if (!mapped.length) { alert(t("No valid accounts found. Check the column names in the template.", "لم يتم العثور على حسابات صالحة. تأكد من أسماء الأعمدة في النموذج.")); return; }
-        setBusy(true); const res = await DB.importChart(org.id, mapped); setBusy(false);
+        setBusy(true);
+        let pre: Awaited<ReturnType<typeof DB.previewChartImport>>;
+        try { pre = await DB.previewChartImport(org.id, mapped); } catch (e) { setBusy(false); alert(t("Check failed: ", "تعذّر فحص الملف: ") + (e instanceof Error ? e.message : "")); return; }
+        if (!pre.ok) {
+          setBusy(false);
+          await confirmAsync({ title: t("Import blocked — nothing was saved", "تم إيقاف الاستيراد — لم يُحفظ شيء"), message: t(`${pre.errors.length} problem(s) would corrupt the chart:\n`, `${pre.errors.length} مشكلة ستُفسد دليل الحسابات:\n`) + formatIssues(pre.errors, lang === "en", 12) + t("\n\nFix the file (or clear the old chart first) and retry.", "\n\nصحّح الملف (أو فرّغ الدليل القديم أولًا) ثم أعد المحاولة."), tone: "danger", confirmLabel: t("OK", "حسنًا"), cancelLabel: t("Close", "إغلاق") });
+          return;
+        }
+        if (pre.warnings.length) {
+          setBusy(false);
+          const go = await confirmAsync({ title: t("Duplicate names found", "أسماء مكررة"), message: formatIssues(pre.warnings, lang === "en", 10) + t("\n\nAdd anyway?", "\n\nهل تضيفها رغم ذلك؟"), confirmLabel: t("Add anyway", "أضف رغم ذلك") });
+          if (!go) return;
+          setBusy(true);
+        }
+        const res = await DB.importChart(org.id, mapped); setBusy(false);
         if (!res.ok) { alert(t("Save failed: ", "تعذّر الحفظ: ") + (res.error || "")); return; }
         await reload();
         alert(t(`✓ ${res.added} accounts added${res.skipped ? ` · ${res.skipped} already existed` : ""}`, `✓ تم إضافة ${res.added} حساب${res.skipped ? ` · تخطّي ${res.skipped} موجود مسبقًا` : ""}`));

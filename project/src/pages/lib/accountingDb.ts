@@ -11,6 +11,7 @@
 
 
 import { buildCountryChart } from "./chartCountries";
+import { planChartImport, type ImportPlan } from "../accounting/chart/chartImportPlan";
 import { supabase } from "./supabase";
 
 
@@ -389,44 +390,51 @@ export async function seedStandardChart(orgId: number, country: string | null | 
 
 export type ImportAccRow = { code: string; name: string; type: AccType; parent?: string | null; is_group?: boolean };
 
-export async function importChart(orgId: number, rows: ImportAccRow[]): Promise<{ ok: boolean; error?: string; added: number; skipped: number }> {
+export async function fetchPostedAccountIds(orgId: number, ids: number[]): Promise<Set<number>> {
+  const out = new Set<number>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase.from("gl_journal_lines").select("account_id").in("account_id", ids.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const r of (data as { account_id: number }[]) || []) out.add(Number(r.account_id));
+  }
+  void orgId;
+  return out;
+}
 
-  const existing = await fetchAccounts(orgId);
+/** فحص مسبق للاستيراد دون أي كتابة: يُرجع الأخطاء (تمنع الاستيراد) والتحذيرات. */
+export async function previewChartImport(orgId: number, rows: ImportAccRow[]): Promise<ImportPlan> {
+  const existing = await fetchAccounts(orgId);
+  const clean = rows
+    .filter((r) => r.code && String(r.code).trim() && r.name && String(r.name).trim())
+    .map((r) => ({ ...r, code: String(r.code).trim(), name: String(r.name).trim(), parent: r.parent ? String(r.parent).trim() : null }));
+  const parentIds = existing.filter((a) => a.is_group && clean.some((r) => r.parent === a.code)).map((a) => a.id);
+  const posted = parentIds.length ? await fetchPostedAccountIds(orgId, parentIds) : new Set<number>();
+  return planChartImport(existing, clean, posted);
+}
 
-  const have = new Set(existing.map((a) => a.code));
-
-  const clean = rows.filter((r) => r.code && String(r.code).trim() && r.name && String(r.name).trim());
-
-  const toAdd = clean.filter((r) => !have.has(String(r.code).trim()));
-
-  if (!toAdd.length) return { ok: true, added: 0, skipped: clean.length };
-
-  const { error: e1 } = await supabase.from("gl_accounts").insert(
-
-    toAdd.map((r) => ({ organization_id: orgId, code: String(r.code).trim(), name: String(r.name).trim(), type: r.type, is_group: !!r.is_group, parent_id: null }))
-
-  );
-
-  if (e1) { console.error("importChart insert", e1); return { ok: false, error: e1.message, added: 0, skipped: 0 }; }
-
-  const all = await fetchAccounts(orgId);
-
-  const byCode = new Map(all.map((a) => [a.code, a.id] as const));
-
-  for (const r of toAdd) {
-
-    const p = r.parent ? String(r.parent).trim() : "";
-
-    if (!p) continue;
-
-    const pid = byCode.get(p); const cid = byCode.get(String(r.code).trim());
-
-    if (pid && cid) await supabase.from("gl_accounts").update({ parent_id: pid }).eq("id", cid);
-
-  }
-
-  return { ok: true, added: toAdd.length, skipped: clean.length - toAdd.length };
-
+export async function importChart(orgId: number, rows: ImportAccRow[]): Promise<{ ok: boolean; error?: string; added: number; skipped: number; plan?: ImportPlan }> {
+  let plan: ImportPlan;
+  try { plan = await previewChartImport(orgId, rows); } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e), added: 0, skipped: 0 }; }
+  if (!plan.ok) return { ok: false, error: "preflight", added: 0, skipped: 0, plan };
+  if (!plan.toAdd.length) return { ok: true, added: 0, skipped: plan.same.length, plan };
+  // الإدراج مع الآباء المحلولين مسبقًا؛ الأب لا يُربط إلا بحساب وُجد بنفس الكود (تحقق الفحص أنه مجموعة وبلا قيود)
+  const { error: e1 } = await supabase.from("gl_accounts").insert(
+    plan.toAdd.map((r) => ({ organization_id: orgId, code: r.code, name: r.name, type: r.type, is_group: !!r.is_group, parent_id: null }))
+  );
+  if (e1) { console.error("importChart insert", e1); return { ok: false, error: e1.message, added: 0, skipped: 0 }; }
+  const all = await fetchAccounts(orgId);
+  const byCode = new Map(all.map((a) => [a.code, a.id] as const));
+  let linkFail = 0;
+  for (const r of plan.toAdd) {
+    const p = r.parent ? String(r.parent).trim() : "";
+    if (!p) continue;
+    const pid = byCode.get(p); const cid = byCode.get(r.code);
+    if (!pid || !cid) { linkFail++; continue; }
+    const u = await supabase.from("gl_accounts").update({ parent_id: pid }).eq("id", cid);
+    if (u.error) linkFail++;
+  }
+  if (linkFail) return { ok: false, error: `تم إدراج الحسابات لكن فشل ربط ${linkFail} حساب بآبائهم`, added: plan.toAdd.length, skipped: plan.same.length, plan };
+  return { ok: true, added: plan.toAdd.length, skipped: plan.same.length, plan };
 }
 
 

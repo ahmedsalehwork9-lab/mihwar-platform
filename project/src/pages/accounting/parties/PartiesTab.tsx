@@ -23,6 +23,9 @@ import DatePicker from '../../../components/ui/DatePicker';
 
 import { confirmAsync } from '../../../components/ConfirmDialog';
 import { notify } from '../../../components/Toaster';
+import { supabase } from "../../lib/supabase";
+import { accountPayload, resolveParent, suggestCode, type LinkedInput } from "../chart/linkedAccountLogic";
+import { checkParent, makeGroup } from "../chart/linkedAccountApi";
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
 const DATE = INPUT + " [color-scheme:dark]";
@@ -43,7 +46,7 @@ type Props = {
 };
 type Stmt = { party: GLParty; lines: LedgerLine[]; loading: boolean };
 
-export default function PartiesTab({ org, postable, accById, branches, shop, printStatement }: Props) {
+export default function PartiesTab({ org, accounts, postable, accById, branches, shop, printStatement }: Props) {
   const { t, lang, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
   const multiBranch = !!branches && branches.length > 1;
@@ -124,8 +127,32 @@ export default function PartiesTab({ org, postable, accById, branches, shop, pri
       parent_id: edit.parent_id ?? null, notes: (edit.notes || "").trim() || null, is_active: edit.is_active !== false,
     };
     if (edit.id) payload.id = edit.id;
-    setBusy(true); const r = await DB.upsertParty(payload); setBusy(false);
-    if (!r.ok) { notify(t("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
+    setBusy(true);
+    // عميل/مورد جديد بلا حساب وبلا أب: ننشئ له حسابًا فرعيًا تحت حساب الموردين/العملاء حتى يظهر في دليل الحسابات.
+    // إن تعذّر (لا يوجد حساب أب، أو عليه حركة) يُحفظ الطرف كما كان مع تنبيه واضح — لا نغيّر أي حساب موجود.
+    let createdAcc: number | null = null; let convertParent: number | null = null; let autoNote = "";
+    if (!edit.id && payload.account_id == null && payload.parent_id == null && (type === "customer" || type === "supplier")) {
+      const par = resolveParent(type, accounts);
+      if (!par) autoNote = t("no parent account for customers/suppliers was found in the chart", "لم يُعثر على حساب الموردين/العملاء في دليل الحسابات");
+      else {
+        const chk = await checkParent(org.id, par);
+        if ("error" in chk) autoNote = chk.error;
+        else if (!chk.decision.ok) autoNote = t(`the parent account ${par.code} already has postings, so it cannot take sub-accounts`, `حساب ${par.code} عليه حركة فلا يقبل حسابات فرعية`);
+        else {
+          const input: LinkedInput = { kind: type, name, nameEn: "", parent: par, code: suggestCode(accounts, par), phone: "", tax: "", creditDays: "", branchId: null, openingBalance: "", bankName: "", accountNumber: "", iban: "" };
+          const ins = await supabase.from("gl_accounts").insert(accountPayload(input, org.id)).select("id").single();
+          if (ins.error || !ins.data) autoNote = ins.error?.message || "insert failed";
+          else { createdAcc = Number((ins.data as { id: number }).id); payload.account_id = createdAcc; if (chk.decision.convert) convertParent = par.id; }
+        }
+      }
+    }
+    const r = await DB.upsertParty(payload);
+    if (!r.ok && createdAcc != null) await DB.deleteAccount(createdAcc);   // الحساب أُنشئ للتو وفارغ: نزيله حتى لا يبقى يتيمًا
+    if (r.ok && convertParent != null) await makeGroup(org.id, convertParent);
+    setBusy(false);
+    if (!r.ok) { notify.error(t("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
+    if (autoNote) notify.warn(t("Saved without a ledger account: ", "حُفظ الطرف بلا حساب في الدليل: ") + autoNote + t(". Link an account from the party's edit form.", ". اربطه بحساب من تعديل الطرف."));
+    else if (createdAcc != null) notify.success(t("Saved and a ledger account was created for it", "تم الحفظ وإنشاء حساب له في دليل الحسابات"));
     setEdit(null); await reload();
   };
   const delP = async (p: GLParty) => {

@@ -23,7 +23,7 @@ import { curAr, curEn } from "../../lib/orgConfig";
 import DatePicker from '../../../components/ui/DatePicker';
 import { confirmAsync } from '../../../components/ConfirmDialog';
 import { notify } from '../../../components/Toaster';
-export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md" }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
+export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
 export type Period = { from: string; to: string; branch: string; setFrom: (v: string) => void; setTo: (v: string) => void; setBranch: (v: string) => void };
 export type JCmd = { nonce: number; kind: "new" | "copy" | "reverse" | "status" | "template" | "open"; id?: number; status?: StatusFilter; template?: API.Template } | null;
 type Draft = { account_id: number | ""; debit: string; credit: string; branch_id: number | ""; note: string; party_id: number | null };
@@ -187,8 +187,26 @@ export default function JournalTab(P: Props) {
 
   // تنقل لوحة المفاتيح
   const focusId = (id: string) => window.setTimeout(() => (document.querySelector(`[data-nav="${id}"]`) as HTMLElement | null)?.focus(), 30);
-  const onAmtKey = (i: number, field: "debit" | "credit" | "note") => (ev: React.KeyboardEvent) => {
-    if (ev.key !== "Enter" || ev.ctrlKey || ev.metaKey) return; ev.preventDefault();
+  // الأسهم: ↑/↓ بين الأسطر في نفس العمود، ←/→ بين الأعمدة (حسب اتجاه الواجهة). Enter كما كان.
+  const NAV_COLS = ["account", "note", "debit", "credit"] as const;
+  const focusNow = (id: string) => (document.querySelector(`[data-nav="${id}"]`) as HTMLElement | null)?.focus();
+  const onAmtKey = (i: number, field: "account" | "debit" | "credit" | "note") => (ev: React.KeyboardEvent) => {
+    const tgt = ev.target as HTMLElement;
+    if (tgt.dataset?.nav === undefined) return;            // أحداث قائمة اختيار الحساب نفسها لا تُعالَج هنا
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+      ev.preventDefault(); const ni = i + (ev.key === "ArrowDown" ? 1 : -1);
+      if (ni >= 0 && ni < lines.length) focusNow(`${ni}-${field}`);
+      return;
+    }
+    if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+      if (field === "note" && (tgt as HTMLInputElement).value) return;   // لا نسرق الأسهم من مؤشر النص
+      const fwd = ar ? "ArrowLeft" : "ArrowRight"; const idx = NAV_COLS.indexOf(field); const ni = ev.key === fwd ? idx + 1 : idx - 1;
+      if (ni < 0 || ni >= NAV_COLS.length) return;
+      ev.preventDefault(); focusNow(`${i}-${NAV_COLS[ni]}`);
+      return;
+    }
+    if (field === "account" || ev.key !== "Enter") return; ev.preventDefault();
     if (field === "debit") focusId(`${i}-credit`); else if (field === "credit") focusId(`${i}-note`);
     else if (i === lines.length - 1) { setLines((p) => [...p, emptyLine()]); focusId(`${i + 1}-debit`); } else focusId(`${i + 1}-debit`);
   };
@@ -250,7 +268,7 @@ export default function JournalTab(P: Props) {
                   return (
                     <tr key={i} data-testid={`je-row-${i}`} className={`border-t border-slate-800 align-top ${iss ? "bg-red-500/5" : ""}`}>
                       <td className="px-2 py-2 text-center text-[11px] text-slate-600 font-mono">{i + 1}</td>
-                      <td className="px-2 py-1.5" style={{ minWidth: 250 }}><div className={iss && (iss.code === "no_account" || iss.code === "parent_account") ? "rounded-xl ring-1 ring-red-500/60" : ""}><ui.AccountPicker value={l.account_id} onChange={(v) => setLine(i, { account_id: v })} options={postable} size="sm" placeholder={T("— Select account", "— اختر حساب")} /></div>{hint(l.account_id)}{iss && <div className="text-[10px] text-red-400 mt-0.5" data-testid="je-row-issue">{ISSUE[iss.code]}</div>}</td>
+                      <td className="px-2 py-1.5" style={{ minWidth: 250 }}><div onKeyDown={onAmtKey(i, "account")} className={iss && (iss.code === "no_account" || iss.code === "parent_account") ? "rounded-xl ring-1 ring-red-500/60" : ""}><ui.AccountPicker navId={`${i}-account`} value={l.account_id} onChange={(v) => setLine(i, { account_id: v })} options={postable} size="sm" placeholder={T("— Select account", "— اختر حساب")} /></div>{hint(l.account_id)}{iss && <div className="text-[10px] text-red-400 mt-0.5" data-testid="je-row-issue">{ISSUE[iss.code]}</div>}</td>
                       <td className="px-2 py-1.5"><div className="flex items-center gap-1"><ui.PartyPicker parties={parties} compact onPick={(p) => { const acc = ui.resolvePartyAccount(p, parties); if (!acc) { notify(T("This party has no receivable/payable account. Set it in Customers & Suppliers first.", "هذا الطرف غير مرتبط بحساب ذمة (ولا مركزه). حدّد حساب الذمة في «العملاء والموردين» أولًا.")); return; } setLine(i, { account_id: acc, note: p.name, party_id: p.id }); }} /><input data-nav={`${i}-note`} value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} onKeyDown={onAmtKey(i, "note")} placeholder={T("Line description", "بيان السطر")} aria-label={T("Line description", "بيان السطر")} className="w-full min-w-[140px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs outline-none focus:border-blue-500" /></div></td>
                       {multiBranch && <td className="px-2 py-1.5"><select value={l.branch_id} onChange={(e) => setLine(i, { branch_id: e.target.value ? Number(e.target.value) : "" })} aria-label={T("Cost center", "مركز التكلفة")} className="w-full min-w-[120px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs outline-none focus:border-blue-500"><option value="">{T("Default", "افتراضي")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></td>}
                       <td className="px-2 py-1.5"><input data-nav={`${i}-debit`} data-testid="je-debit" inputMode="decimal" value={l.debit} onChange={(e) => { const v = normalizeDigits(e.target.value); setLine(i, { debit: v, credit: v ? "" : l.credit }); }} onKeyDown={onAmtKey(i, "debit")} placeholder="0.00" aria-label={`${T("Debit", "مدين")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>

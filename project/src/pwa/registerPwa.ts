@@ -1,5 +1,5 @@
 import { registerSW } from 'virtual:pwa-register';
-import { attachInstallListeners, setNeedRefresh, setUpdateHandler } from './pwaStore';
+import { attachInstallListeners, setNeedRefresh, setRegistration, setUpdateHandler } from './pwaStore';
 
 const CHECK_EVERY_MS = 60 * 60 * 1000; // فحص تحديث كل ساعة
 
@@ -14,6 +14,7 @@ export function registerPwa(): void {
     },
     onRegisteredSW(_url, registration) {
       if (!registration) return;
+      setRegistration(registration);
       const check = () => { registration.update().catch(() => { /* أوفلاين: تجاهل */ }); };
       window.setInterval(check, CHECK_EVERY_MS);
       // لما المستخدم يرجع للتبويب/التطبيق بعد فترة، نفحص فورًا حتى لا يعلق على نسخة قديمة

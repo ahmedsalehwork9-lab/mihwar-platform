@@ -25,13 +25,29 @@ function set(patch: Partial<PwaState>) {
 export function setNeedRefresh(v: boolean) { set({ needRefresh: v }); }
 export function setUpdateHandler(fn: (reloadPage?: boolean) => Promise<void>) { updateSW = fn; }
 
-export async function applyUpdate(): Promise<void> {
-  // workbox-window أحيانًا ما بيعملش reload بعد التفعيل، فنضمن إعادة التحميل بأنفسنا
-  // أول ما الـ service worker الجديد يستلم الصفحة (controllerchange).
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true });
-  }
-  if (updateSW) await updateSW(true);
+let swReg: ServiceWorkerRegistration | null = null;
+export function setRegistration(r: ServiceWorkerRegistration | null) { swReg = r; }
+
+const wait = (ms: number) => new Promise<void>((res) => window.setTimeout(res, ms));
+
+// يطبّق التحديث ويعيد true لو بدأت إعادة التحميل. لا يترك الزر معلّقًا: له مهلة وحل بديل.
+export async function applyUpdate(): Promise<boolean> {
+  if (!('serviceWorker' in navigator)) { window.location.reload(); return true; }
+  const reloaded = new Promise<boolean>((res) => {
+    navigator.serviceWorker.addEventListener('controllerchange', () => { window.location.reload(); res(true); }, { once: true });
+  });
+  try { if (updateSW) void updateSW(true); } catch { /* نكمل بالطريقة المباشرة */ }
+  try { swReg?.waiting?.postMessage({ type: 'SKIP_WAITING' }); } catch { /* ignore */ }
+  if (await Promise.race([reloaded, wait(4000).then(() => false)])) return true;
+  // لم يتفعّل (نافذة/تبويب آخر يمسك النسخة القديمة): أزل الـ service worker والكاشات ثم أعد التحميل.
+  // لا يمسّ هذا بيانات IndexedDB ولا الطابور الأوفلاين.
+  try {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+    if ('caches' in window) { const keys = await caches.keys(); await Promise.all(keys.map((k) => caches.delete(k))); }
+  } catch { /* ignore */ }
+  window.location.reload();
+  return true;
 }
 
 export async function promptInstall(): Promise<void> {

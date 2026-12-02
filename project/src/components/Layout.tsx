@@ -93,6 +93,7 @@ export type Page =
   | 'system-settings'
   | 'organizations'
   | 'subscription-requests'
+  | 'branch-requests'
   | 'owner-devices'
   | 'trial-reset';
 
@@ -137,6 +138,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'system-settings': { en: 'Platform Settings',  ar: 'إعدادات المنصة'  },
   'organizations':   { en: 'Organizations',    ar: 'المجموعات'       },
   'subscription-requests': { en: 'Subscription Requests', ar: 'طلبات الاشتراك' },
+  'branch-requests': { en: 'Branch Requests', ar: 'طلبات الفروع' },
   'owner-devices': { en: 'Device Tracking', ar: 'تتبع الأجهزة' },
   'trial-reset': { en: 'Reset Trial Data', ar: 'تصفير بيانات التجربة' },
 };
@@ -239,6 +241,7 @@ const navSections: NavSection[] = [
       { id: 'accounting', icon: <Calculator size={17} />, label: 'Accounting', labelAr: 'الحسابات', adminOnly: false },
       { id: 'alerts',        icon: <Bell size={17} />,            label: 'Alerts',         labelAr: 'التنبيهات',      adminOnly: false },
       { id: 'shop-settings', icon: <QrCode size={17} />,          label: 'Company & Branch Settings',  labelAr: 'إعدادات الشركة والفروع',  adminOnly: false },
+      { id: 'branch-requests', icon: <Inbox size={17} />,           label: 'Branch Requests',            labelAr: 'طلبات الفروع',            adminOnly: false },
     ],
   },
 ];

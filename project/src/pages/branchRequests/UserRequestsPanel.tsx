@@ -99,6 +99,10 @@ export function MyUserRequests({ org, branches }: { org: { id: number; name: str
                 ))}
               </div>{fe("pages")}
             </fieldset>
+            <label className={`flex items-start gap-2 rounded-xl border p-3 text-sm cursor-pointer ${d.readOnly ? P.sel : P.selOff}`} data-testid="ur-readonly">
+              <input type="checkbox" className="mt-1" checked={d.readOnly} onChange={(e) => setD({ ...d, readOnly: e.target.checked })} />
+              <span><b>{t("Read-only access", "صلاحية قراءة فقط")}</b><span className={`block text-xs ${P.muted}`}>{t("The employee can view the selected pages but cannot add, edit or delete anything.", "يستطيع الموظف عرض الصفحات المحددة فقط، دون إضافة أو تعديل أو حذف.")}</span></span>
+            </label>
             <p className={`text-xs ${P.muted}`}>{t("The account stays disabled until the platform owner approves. The password is never stored in our tables.", "يبقى الحساب معطّلًا حتى يعتمد صاحب المنصة. كلمة المرور لا تُخزَّن في جداولنا.")}</p>
             <div className="flex gap-2 justify-end pt-1">
               <button type="button" onClick={() => { setOpen(false); setTouched(false); }} className={`h-11 px-5 rounded-xl border ${P.line2} text-sm`}>{t("Cancel", "إلغاء")}</button>
@@ -147,7 +151,7 @@ export function UserInbox({ query }: { query: string }) {
     <div className={`flex flex-col gap-3 ${P.root}`} data-testid="ur-inbox">
       <div className="flex gap-2 flex-wrap" role="tablist">
         {(["pending", "approved", "rejected", "cancelled"] as UserReqStatus[]).map((s) => (
-          <button key={s} type="button" role="tab" aria-selected={filter === s} onClick={() => setFilter(s)} className={`h-9 px-4 rounded-full text-sm border ${filter === s ? "bg-blue-600 border-blue-600 text-white font-bold" : "${P.line} ${P.soft} ${P.hover}"}`}>{t(META[s].en, META[s].ar)} {count(s)}</button>
+          <button key={s} type="button" role="tab" aria-selected={filter === s} onClick={() => setFilter(s)} className={`h-9 px-4 rounded-full text-sm border ${filter === s ? "bg-blue-600 border-blue-600 text-white font-bold" : `${P.line} ${P.soft} ${P.hover}`}`}>{t(META[s].en, META[s].ar)} {count(s)}</button>
         ))}
       </div>
       {msg && <div role={msg.ok ? "status" : "alert"} className={`rounded-xl border p-3 text-sm flex justify-between gap-2 ${msg.ok ? "border-emerald-500/40 bg-emerald-500/10" : "border-red-500/40 bg-red-500/10"}`}><span>{msg.text}</span><button type="button" onClick={() => setMsg(null)} aria-label={t("Close", "إغلاق")}>✕</button></div>}
@@ -160,7 +164,7 @@ export function UserInbox({ query }: { query: string }) {
             <div className="flex items-center gap-2"><span className={`text-xs ${P.muted}`}>{new Date(r.created_at).toLocaleDateString(lang === "en" ? "en-GB" : "ar-SA-u-nu-latn")}</span><Chip s={r.status} /></div>
           </div>
           {r.status === "rejected" && <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 text-sm"><b>{t("Reason:", "سبب الرفض:")}</b> {r.reject_reason}</div>}
-          <div className={`text-xs ${P.muted}`}>{t("Branch", "الفرع")} #{r.payload.branch_id} · {t("Pages", "الصفحات")}: {(r.payload.pages ?? []).map((id) => { const p = ASSIGNABLE_PAGES.find((x) => x.id === id); return p ? t(p.en, p.ar) : id; }).join("، ") || "—"}</div>
+          <div className={`text-xs ${P.muted}`}>{t("Branch", "الفرع")} #{r.payload.branch_id} · {r.payload.read_only && <b className={P.amber}>{t("Read-only", "قراءة فقط")} · </b>}{t("Pages", "الصفحات")}: {(r.payload.pages ?? []).map((id) => { const p = ASSIGNABLE_PAGES.find((x) => x.id === id); return p ? t(p.en, p.ar) : id; }).join("، ") || "—"}</div>
           {r.status === "pending" && (
             <div className="flex flex-col gap-2">
               <label className="flex flex-col gap-1 text-sm font-medium">{t("Rejection reason", "سبب الرفض")}<input className={inp} value={reason[r.id] ?? ""} onChange={(e) => setReason({ ...reason, [r.id]: e.target.value })} /></label>

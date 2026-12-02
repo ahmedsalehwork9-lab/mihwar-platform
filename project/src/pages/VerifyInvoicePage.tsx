@@ -223,14 +223,11 @@ export default function VerifyInvoicePage() {
   useEffect(() => {
     if (!orderId) { setNotFound(true); setLoading(false); return; }
     const oid = Number(orderId);
-    Promise.all([
-      supabase.from("orders").select("id, status, total_amount, created_at, notes").eq("id", oid).single(),
-      supabase.rpc("get_order_public_shops", { p_order: oid }),
-    ]).then(([o, sh]) => {
-      if (o.error || !o.data) setNotFound(true);
+    supabase.rpc("get_order_public", { p_order: oid }).then(({ data, error }) => {
+      if (error || !data) setNotFound(true);
       else {
-        const shops = (sh.data ?? {}) as { from_shop?: ShopProfile | null; to_shop?: ShopProfile | null };
-        setOrder({ ...(o.data as object), from_shop: shops.from_shop ?? null, to_shop: shops.to_shop ?? null } as VerifiedOrder);
+        const o = data as { from_shop?: ShopProfile | null; to_shop?: ShopProfile | null };
+        setOrder({ ...o, from_shop: o.from_shop ?? null, to_shop: o.to_shop ?? null } as unknown as VerifiedOrder);
       }
       setLoading(false);
     });

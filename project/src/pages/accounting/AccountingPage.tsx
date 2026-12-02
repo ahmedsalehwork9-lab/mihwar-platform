@@ -123,8 +123,21 @@ function printStatement(shop: any, o: {
 }
 
 // منتقي حساب قابل للبحث (بالاسم أو رقم الحساب) — يحل محل select الطويل
-function AccountPicker({ value, onChange, options, placeholder = "— اختر حساب", size = "sm" }: {
-  value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md";
+// تنقل بالأسهم داخل قوائم الاختيار: ↓ من حقل البحث إلى أول عنصر، ↑/↓ بين العناصر، ↑ من أول عنصر يرجع للبحث. Enter يختار (زر أصلي).
+function navPickerList(e: React.KeyboardEvent<HTMLElement>) {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const root = e.currentTarget;
+  const opts = Array.from(root.querySelectorAll<HTMLElement>(".max-h-60 button:not([data-ph])"));
+  if (!opts.length) return;
+  e.preventDefault();
+  const i = opts.indexOf(document.activeElement as HTMLElement);
+  if (e.key === "ArrowDown") { const n = opts[Math.min(opts.length - 1, i + 1)]; n.focus(); n.scrollIntoView({ block: "nearest" }); }
+  else if (i <= 0) root.querySelector<HTMLElement>("input")?.focus();
+  else { const n = opts[i - 1]; n.focus(); n.scrollIntoView({ block: "nearest" }); }
+}
+
+function AccountPicker({ value, onChange, options, placeholder = "— اختر حساب", size = "sm", navId }: {
+  value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string;
 }) {
   const { lang } = useLang(); const en = lang === "en";
   const nm = (a: GLAccount) => (en && a.name_en ? a.name_en : a.name);
@@ -143,28 +156,29 @@ function AccountPicker({ value, onChange, options, placeholder = "— اختر �
     if (r) setRect({ top: r.bottom + 4, left: r.left, width: r.width });
     setQ(""); setOpen(true);
   };
-  const pick = (id: number | "") => { onChange(id); setOpen(false); };
+  const closeIt = () => { setOpen(false); window.setTimeout(() => btnRef.current?.focus(), 0); };
+  const pick = (id: number | "") => { onChange(id); closeIt(); };
   const btnCls = size === "sm"
     ? "w-full min-w-[180px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs outline-none focus:border-blue-500"
     : "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500";
   return (
     <>
-      <button ref={btnRef} type="button" onClick={openIt} className={btnCls + " text-right flex items-center gap-1"}>
+      <button ref={btnRef} type="button" data-nav={navId} onClick={openIt} className={btnCls + " text-right flex items-center gap-1"}>
         <span className={`flex-1 truncate ${selected ? "" : "text-slate-500"}`}>{selected ? `${selected.code} - ${nm(selected)}` : placeholder}</span>
         <ChevronLeft size={12} className="text-slate-500 -rotate-90 shrink-0" />
       </button>
       {open && rect && (
-        <div className="fixed inset-0 z-[95]" onClick={() => setOpen(false)}>
-          <div className="absolute bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden" style={{ top: rect.top, left: rect.left, width: Math.max(rect.width, 240), maxWidth: "90vw" }} onClick={(e) => e.stopPropagation()} dir={en ? "ltr" : "rtl"}>
+        <div className="fixed inset-0 z-[95]" onClick={() => closeIt()}>
+          <div className="absolute bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden" style={{ top: rect.top, left: rect.left, width: Math.max(rect.width, 240), maxWidth: "90vw" }} onClick={(e) => e.stopPropagation()} onKeyDown={navPickerList} dir={en ? "ltr" : "rtl"}>
             <div className="flex items-center gap-2 px-2.5 py-2 border-b border-slate-800">
               <Search size={13} className="text-slate-500 shrink-0" />
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (filtered[0]) pick(filtered[0].id); } else if (e.key === "Escape") setOpen(false); }} placeholder={en ? "Search by name or code…" : "ابحث بالاسم أو رقم الحساب…"} className="flex-1 bg-transparent text-white text-xs outline-none placeholder:text-slate-600" />
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (filtered[0]) pick(filtered[0].id); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeIt(); } }} placeholder={en ? "Search by name or code…" : "ابحث بالاسم أو رقم الحساب…"} className="flex-1 bg-transparent text-white text-xs outline-none placeholder:text-slate-600" />
             </div>
             <div className="max-h-60 overflow-y-auto py-1">
-              {placeholder && <button type="button" onClick={() => pick("")} className="w-full text-right px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-800/60">{placeholder}</button>}
+              {placeholder && <button type="button" data-ph onClick={() => pick("")} className="w-full text-right px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-800/60 focus:bg-blue-500/25 focus:outline-none">{placeholder}</button>}
               {filtered.length === 0 ? <div className="px-3 py-3 text-center text-slate-500 text-xs">{en ? "No results" : "لا نتائج"}</div> : (
                 filtered.map((a) => (
-                  <button key={a.id} type="button" onClick={() => pick(a.id)} className={`w-full flex items-center gap-2 px-3 py-1.5 text-right text-xs hover:bg-slate-800/60 ${a.id === value ? "bg-blue-500/10" : ""}`}>
+                  <button key={a.id} type="button" onClick={() => pick(a.id)} className={`w-full flex items-center gap-2 px-3 py-1.5 text-right text-xs hover:bg-slate-800/60 focus:bg-blue-500/25 focus:outline-none ${a.id === value ? "bg-blue-500/10" : ""}`}>
                     <span className="font-mono text-slate-400 [direction:ltr] shrink-0">{a.code}</span>
                     <span className="flex-1 text-slate-200 truncate">{nm(a)}</span>
                   </button>
@@ -209,7 +223,8 @@ function PartyPicker({ parties, onPick, value, placeholder = "— اختر طر�
   }, [q, actives]);
   const selected = value ? parties.find((p) => p.id === value) : null;
   const openIt = () => { const r = btnRef.current?.getBoundingClientRect(); if (r) setRect({ top: r.bottom + 4, left: r.left, width: r.width }); setQ(""); setDrill(null); setOpen(true); };
-  const pick = (p: DB.GLParty) => { onPick(p); setOpen(false); };
+  const closeIt = () => { setOpen(false); window.setTimeout(() => btnRef.current?.focus(), 0); };
+  const pick = (p: DB.GLParty) => { onPick(p); closeIt(); };
   const nameOf = (id: number | null) => (id == null ? "" : parties.find((x) => x.id === id)?.name || "");
   const leaf = (p: DB.GLParty, hint: string) => (
     <button key={p.id} type="button" onClick={() => pick(p)} className={`w-full flex items-center gap-2 px-3 py-1.5 text-right text-xs hover:bg-slate-800/60 ${p.id === value ? "bg-blue-500/10" : ""}`}>
@@ -229,10 +244,10 @@ function PartyPicker({ parties, onPick, value, placeholder = "— اختر طر�
       )}
       {open && rect && (
         <div className="fixed inset-0 z-[95]" onClick={() => setOpen(false)}>
-          <div className="absolute bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden" style={{ top: rect.top, left: compact ? Math.max(8, rect.left - 220) : rect.left, width: compact ? 270 : Math.max(rect.width, 250), maxWidth: "90vw" }} onClick={(e) => e.stopPropagation()} dir="rtl">
+          <div className="absolute bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden" style={{ top: rect.top, left: compact ? Math.max(8, rect.left - 220) : rect.left, width: compact ? 270 : Math.max(rect.width, 250), maxWidth: "90vw" }} onClick={(e) => e.stopPropagation()} onKeyDown={navPickerList} dir="rtl">
             <div className="flex items-center gap-2 px-2.5 py-2 border-b border-slate-800">
               <Search size={13} className="text-slate-500 shrink-0" />
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (searchResults[0]) pick(searchResults[0]); } else if (e.key === "Escape") setOpen(false); }} placeholder={en ? "Search name, phone or tax no…" : "ابحث بالاسم أو الجوال أو الرقم الضريبي…"} className="flex-1 bg-transparent text-white text-xs outline-none placeholder:text-slate-600" />
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (searchResults[0]) pick(searchResults[0]); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeIt(); } }} placeholder={en ? "Search name, phone or tax no…" : "ابحث بالاسم أو الجوال أو الرقم الضريبي…"} className="flex-1 bg-transparent text-white text-xs outline-none placeholder:text-slate-600" />
             </div>
             <div className="max-h-60 overflow-y-auto py-1">
               {searching ? (

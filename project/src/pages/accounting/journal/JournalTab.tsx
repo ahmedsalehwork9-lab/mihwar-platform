@@ -9,6 +9,7 @@ import { Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send, Papercl
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
 import { supabase } from "../../lib/supabase";
+import { smartMatch } from "../../lib/smartSearch";
 import { ShiftEntryDialog, type ShiftEntryRow } from "../pos/ShiftEntryDialog";
 import type { GLAccount, GLLine } from "../../lib/accountingDb";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
@@ -48,10 +49,19 @@ export default function JournalTab(P: Props) {
 
   // ── بيانات الدفتر ──
   const [entries, setEntries] = useState<JEntry[]>([]); const [attMap, setAttMap] = useState<Record<number, number>>({}); const [loading, setLoading] = useState(true); const [truncated, setTruncated] = useState(false); const [loadErr, setLoadErr] = useState("");
+  const [endByEntry, setEndByEntry] = useState<Record<number, { name: string; center: string | null }>>({});
   const [shiftByEntry, setShiftByEntry] = useState<Record<number, ShiftEntryRow>>({}); const [shiftOpen, setShiftOpen] = useState<{ row: ShiftEntryRow; jv: string } | null>(null);
   const reload = useCallback(async () => {
     setLoading(true); const r = await API.fetchEntriesPaged(org.id, from, to, fBranch ? Number(fBranch) : null);
     setEntries(r.rows as unknown as JEntry[]); setTruncated(r.truncated); setLoadErr(r.error || ""); const am = await DB.countAttachments(r.rows.map((e) => e.id)); setAttMap(am);
+    // عميل مركز الصيانة المرتبط بفاتورة المبيعات (يُتجاهل الخطأ قبل تركيب جدول العملاء)
+    try {
+      const sIds = r.rows.filter((x) => (x as unknown as JEntry).entry_type === "sales").map((x) => x.id);
+      if (sIds.length) {
+        const { data: ei, error: eie } = await supabase.from("gl_sales_invoices").select("entry_id, customer_name, end:gl_end_customers(name)").in("entry_id", sIds).not("end_customer_id", "is", null);
+        if (!eie && ei) { const m: Record<number, { name: string; center: string | null }> = {}; for (const row of ei as unknown as { entry_id: number; customer_name: string | null; end: { name: string } | null }[]) if (row.end?.name) m[row.entry_id] = { name: row.end.name, center: row.customer_name }; setEndByEntry(m); } else setEndByEntry({});
+      } else setEndByEntry({});
+    } catch { setEndByEntry({}); }
     // قيود ورديات نقطة البيع (العمود sales_entry_id يوجد بعد تطبيق ترحيل الورديات؛ قبله يُتجاهل الخطأ)
     try { const ids = r.rows.filter((x) => (x as unknown as JEntry).entry_type === "sales").map((x) => x.id); if (ids.length) { const { data: sh, error: she } = await supabase.from("gl_pos_shifts").select("id,sales_entry_id,cashier,opened_at,closed_at,status,opening_cash,closing_cash,expected_cash,branch_id").eq("organization_id", org.id).in("sales_entry_id", ids); const m: Record<number, ShiftEntryRow> = {}; if (!she) for (const x of (sh as unknown as ShiftEntryRow[]) || []) if (x.sales_entry_id != null) m[x.sales_entry_id] = x; setShiftByEntry(m); } else setShiftByEntry({}); } catch { setShiftByEntry({}); }
     setLoading(false);
@@ -63,7 +73,14 @@ export default function JournalTab(P: Props) {
   const [flt, setFlt] = useState<EntryFilters>({ text: "", type: "", status: "", account: "", user: "", amountFromC: null, amountToC: null, accountText: "" });
   const [amtFrom, setAmtFrom] = useState(""); const [amtTo, setAmtTo] = useState(""); const [sortKey, setSortKey] = useState<"no" | "date" | "debit">("date"); const [sortDir, setSortDir] = useState<"asc" | "desc">("desc"); const [page, setPage] = useState(0); const [size, setSize] = useState(20);
   const accName = useCallback((id: number): string => { const a = accById.get(id); return a ? `${a.code} ${a.name} ${a.name_en || ""}` : String(id); }, [accById]);
-  const filtered = useMemo(() => filterEntries(entries as unknown as JEntry[], { ...flt, amountFromC: amtFrom.trim() ? toCents(amtFrom) : null, amountToC: amtTo.trim() ? toCents(amtTo) : null }, accName, jvOf), [entries, flt, amtFrom, amtTo, accName]);
+  const filteredBase = useMemo(() => filterEntries(entries as unknown as JEntry[], { ...flt, amountFromC: amtFrom.trim() ? toCents(amtFrom) : null, amountToC: amtTo.trim() ? toCents(amtTo) : null }, accName, jvOf), [entries, flt, amtFrom, amtTo, accName]);
+  // بحث ذكي يشمل اسم عميل المركز أيضًا
+  const filtered = useMemo(() => {
+    if (!flt.text.trim() || !Object.keys(endByEntry).length) return filteredBase;
+    const have = new Set(filteredBase.map((e) => e.id));
+    const extra = filterEntries(entries as unknown as JEntry[], { ...flt, text: "", amountFromC: amtFrom.trim() ? toCents(amtFrom) : null, amountToC: amtTo.trim() ? toCents(amtTo) : null }, accName, jvOf).filter((e) => !have.has(e.id) && endByEntry[e.id] && smartMatch(flt.text, endByEntry[e.id].name, endByEntry[e.id].center));
+    return extra.length ? [...filteredBase, ...extra] : filteredBase;
+  }, [filteredBase, entries, flt, endByEntry, amtFrom, amtTo, accName]);
   const sorted = useMemo(() => { const dd = sortDir === "asc" ? 1 : -1; return [...filtered].sort((a, b) => sortKey === "no" ? ((a.entry_year * 1e6 + a.entry_no) - (b.entry_year * 1e6 + b.entry_no)) * dd : sortKey === "debit" ? (sumCents(a).d - sumCents(b).d) * dd : ((a.date || "").localeCompare(b.date || "") || (a.entry_no - b.entry_no)) * dd); }, [filtered, sortKey, sortDir]);
   const pg = paginate(sorted, page, size); useEffect(() => setPage(0), [flt, amtFrom, amtTo, size, from, to, fBranch]);
   const toggleSort = (k: "no" | "date" | "debit") => { if (sortKey === k) setSortDir((d) => (d === "asc" ? "desc" : "asc")); else { setSortKey(k); setSortDir("desc"); } };
@@ -317,7 +334,7 @@ export default function JournalTab(P: Props) {
                       <tr key={e.id} data-testid="ledger-row" data-state={st} onClick={() => setDrawer(e)} className="text-xs hover:bg-slate-800/30 cursor-pointer transition-colors">
                         <td className="px-3 py-2.5 font-mono font-bold text-blue-400 [direction:ltr] whitespace-nowrap">{shiftByEntry[e.id] ? <button onClick={() => setShiftOpen({ row: shiftByEntry[e.id], jv: jvOf(e) })} data-testid="je-open-shift" title={T("Open the POS shift", "فتح وردية نقطة البيع")} className="underline decoration-dotted hover:text-blue-300">{jvOf(e)}<span className="ms-1.5 px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] no-underline">{T("Shift", "وردية")} #{shiftByEntry[e.id].id}</span></button> : jvOf(e)}{attMap[e.id] ? <Paperclip size={10} className="inline ms-1 text-slate-400" /> : null}</td>
                         <td className="px-3 py-2.5 font-mono text-slate-400 [direction:ltr] whitespace-nowrap">{e.date}</td>
-                        <td className="px-3 py-2.5 text-slate-200 max-w-[260px] truncate">{e.description || "—"}{isReversal(e) && <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 ms-1">{T("Reversal", "قيد عكسي")}</span>}</td>
+                        <td className="px-3 py-2.5 text-slate-200 max-w-[260px] truncate">{e.description || "—"}{endByEntry[e.id] && <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/30 ms-1" title={endByEntry[e.id].center ?? undefined}>{T("Center customer", "عميل المركز")}: {endByEntry[e.id].name}</span>}{isReversal(e) && <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 ms-1">{T("Reversal", "قيد عكسي")}</span>}</td>
                         <td className="px-3 py-2.5"><span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-700/40 text-slate-300 whitespace-nowrap">{typeLabel(e.entry_type || "general")}</span></td>
                         {multiBranch && <td className="px-3 py-2.5 text-slate-400 whitespace-nowrap">{e.branch_id != null ? branchName(e.branch_id) : "—"}</td>}
                         {caps.applied && <td className="px-3 py-2.5 text-slate-400 font-mono">{e.currency_code || curEn()}</td>}

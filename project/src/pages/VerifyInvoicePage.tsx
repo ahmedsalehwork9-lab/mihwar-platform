@@ -222,26 +222,18 @@ export default function VerifyInvoicePage() {
 
   useEffect(() => {
     if (!orderId) { setNotFound(true); setLoading(false); return; }
-    supabase
-      .from("orders")
-      .select(`
-        id, status, total_amount, created_at, notes,
-        from_shop:shops!orders_from_shop_id_fkey(
-          shop_name, logo_url, whatsapp, city,
-          commercial_registration, website
-        ),
-        to_shop:shops!orders_to_shop_id_fkey(
-          shop_name, logo_url, whatsapp, city,
-          commercial_registration, website
-        )
-      `)
-      .eq("id", Number(orderId))
-      .single()
-      .then(({ data, error }) => {
-        if (error || !data) setNotFound(true);
-        else setOrder(data as VerifiedOrder);
-        setLoading(false);
-      });
+    const oid = Number(orderId);
+    Promise.all([
+      supabase.from("orders").select("id, status, total_amount, created_at, notes").eq("id", oid).single(),
+      supabase.rpc("get_order_public_shops", { p_order: oid }),
+    ]).then(([o, sh]) => {
+      if (o.error || !o.data) setNotFound(true);
+      else {
+        const shops = (sh.data ?? {}) as { from_shop?: ShopProfile | null; to_shop?: ShopProfile | null };
+        setOrder({ ...(o.data as object), from_shop: shops.from_shop ?? null, to_shop: shops.to_shop ?? null } as VerifiedOrder);
+      }
+      setLoading(false);
+    });
   }, [orderId]);
 
   const poNumber = order ? `PO-${String(order.id).padStart(6, "0")}` : "";

@@ -189,18 +189,7 @@ export default function ShopPublicPage() {
     (async () => {
       try {
         // Support both /shop/:shopId and /s/:slug
-        let shopQuery = supabase
-          .from('shops')
-          .select('id, shop_name, phone, whatsapp, google_maps_url, logo_url, visibility_mode, default_margin_percent, slug')
-          .eq('is_active', true);
-
-        if (slug) {
-          shopQuery = shopQuery.eq('slug', slug);
-        } else {
-          shopQuery = shopQuery.eq('id', id!);
-        }
-
-        const { data: shopData, error: shopErr } = await shopQuery.single();
+        const { data: shopData, error: shopErr } = await supabase.rpc('get_public_shop', slug ? { p_slug: slug } : { p_id: Number(id) });
 
         if (shopErr || !shopData) throw new Error('not-found');
         setShop(shopData as Shop);

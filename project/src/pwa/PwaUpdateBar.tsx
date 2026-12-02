@@ -33,7 +33,7 @@ export default function PwaUpdateBar() {
         <button
           type="button"
           disabled={busy}
-          onClick={async () => { setBusy(true); await applyUpdate(); }}
+          onClick={async () => { setBusy(true); try { await applyUpdate(); } finally { setBusy(false); } }}
           className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-white text-sm font-bold"
         >
           {busy ? t('Updating…', 'جارٍ التحديث…') : t('Update', 'تحديث')}

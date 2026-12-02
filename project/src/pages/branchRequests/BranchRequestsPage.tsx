@@ -9,6 +9,7 @@ import { useLang } from "../../context/LanguageContext";
 import { confirmAsync } from "../../components/ConfirmDialog";
 import * as DB from "../lib/accountingDb";
 import BranchWizard from "./BranchWizard";
+import { MyUserRequests, UserInbox } from "./UserRequestsPanel";
 import {
   approveRequest, cancelRequest, fetchOrgBranches, fetchOrgNames, fetchOrgUsers, fetchUsage, listRequests, rejectRequest,
   type OrgUser,
@@ -25,6 +26,20 @@ function Bar({ pct, label }: { pct: number; label: string }) {
   return <div role="img" aria-label={label} className="h-2.5 rounded-full bg-slate-700/60 overflow-hidden"><div className="h-full bg-blue-500" style={{ width: `${pct}%` }} /></div>;
 }
 const fmt = (iso: string, lang: string) => { try { return new Date(iso).toLocaleDateString(lang === "en" ? "en-GB" : "ar-SA-u-nu-latn", { day: "2-digit", month: "short", year: "numeric" }); } catch { return iso; } };
+
+function Tabs({ v, set }: { v: "branches" | "users"; set: (x: "branches" | "users") => void }) {
+  const { t } = useLang();
+  return (
+    <div className="flex gap-2" role="tablist">
+      {(["branches", "users"] as const).map((k) => (
+        <button key={k} type="button" role="tab" aria-selected={v === k} onClick={() => set(k)} data-testid={`br-tab-${k}`}
+          className={`h-10 px-5 rounded-xl text-sm border ${v === k ? "bg-blue-600 border-blue-600 text-white font-bold" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>
+          {k === "branches" ? t("Add-branch requests", "طلبات إضافة فرع") : t("Add-employee requests", "طلبات إضافة موظف")}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function BranchRequestsPage() {
   const { isAdmin } = useAuth() as { isAdmin: boolean };
@@ -44,6 +59,7 @@ function MyRequests() {
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
+  const [tab, setTab] = useState<"branches" | "users">("branches");
 
   const load = useCallback(async (o: { id: number; name: string }) => {
     setLoading(true); setErr(null);
@@ -68,9 +84,12 @@ function MyRequests() {
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto flex flex-col gap-4" dir={isRTL ? "rtl" : "ltr"} data-testid="br-mine">
       <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div><h1 className="text-2xl font-black">{t("Branch requests", "طلبات الفروع")}</h1><p className="text-xs text-slate-400 mt-1">{org.name}</p></div>
-        <button type="button" onClick={() => setOpen(true)} disabled={!!lim?.blocked} className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-sm inline-flex items-center gap-2" data-testid="br-add"><Plus size={18} />{t("Add a branch", "إضافة فرع")}</button>
+        <div><h1 className="text-2xl font-black">{t("Add-branch & employee requests", "طلبات إضافة فرع وموظف")}</h1><p className="text-xs text-slate-400 mt-1">{org.name}</p></div>
+        {tab === "branches" && <button type="button" onClick={() => setOpen(true)} disabled={!!lim?.blocked} className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-sm inline-flex items-center gap-2" data-testid="br-add"><Plus size={18} />{t("Add a branch", "إضافة فرع")}</button>}
       </div>
+      <Tabs v={tab} set={setTab} />
+      {tab === "users" && <MyUserRequests org={org} branches={branches} />}
+      {tab === "branches" && <>
       {usage && lim && (
         <div className="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 flex flex-col gap-2">
           <div className="flex justify-between text-sm"><span>{t("Branches in your plan", "الفروع المستخدمة في اشتراكك")}</span><b>{t(`${usage.used} of ${usage.max}`, `${usage.used} من ${usage.max}`)}{usage.pending ? ` ${t(`(+${usage.pending} pending)`, `(+${usage.pending} معلّق)`)}` : ""}</b></div>
@@ -95,6 +114,7 @@ function MyRequests() {
           </article>
         ))}
       </div>
+      </>}
       {open && usage && (
         <BranchWizard org={org} branches={branches} users={users} usage={usage} takenNames={taken}
           onClose={() => { setOpen(false); void load(org); }} onSubmitted={() => void load(org)} />
@@ -116,6 +136,7 @@ function Inbox() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<"branches" | "users">("branches");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -160,6 +181,9 @@ function Inbox() {
           <button type="button" onClick={() => void load()} aria-label={t("Refresh", "تحديث")} className="h-11 w-11 rounded-xl border border-slate-700 flex items-center justify-center hover:bg-slate-800"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button>
         </div>
       </div>
+      <Tabs v={tab} set={setTab} />
+      {tab === "users" && <UserInbox query={q} />}
+      {tab === "branches" && <>
       <div className="flex gap-2 flex-wrap" role="tablist">
         {(["pending", "approved", "rejected", "failed", "cancelled"] as BranchReqStatus[]).map((s) => (
           <button key={s} type="button" role="tab" aria-selected={filter === s} onClick={() => { setFilter(s); setSel(null); }} className={`h-9 px-4 rounded-full text-sm border ${filter === s ? "bg-blue-600 border-blue-600 text-white font-bold" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>{t(STATUS_META[s].en, STATUS_META[s].ar)} {counts[s] || 0}</button>
@@ -211,6 +235,7 @@ function Inbox() {
           </section>
         )}
       </div>
+      </>}
     </div>
   );
 }

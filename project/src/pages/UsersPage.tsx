@@ -64,6 +64,7 @@ export default function UsersPage() {
   };
   const [showCreate, setShowCreate] = useState(false);
   const [newEmail, setNewEmail] = useState('');
+  const [newName, setNewName] = useState('');
   const [savingEmail, setSavingEmail] = useState(false);
 
   // حساب الإحصائيات
@@ -108,6 +109,7 @@ export default function UsersPage() {
   const handleEditEmail = (user: Profile) => {
     setEditingUser(user);
     setNewEmail(user.email || '');
+    setNewName(user.full_name || '');
   };
 
   const handleSaveEmail = async () => {
@@ -120,9 +122,40 @@ export default function UsersPage() {
       return;
     }
 
-    if (email === (editingUser.email || '').trim().toLowerCase()) {
+    const name = newName.trim().replace(/\s+/g, ' ');
+    const nameChanged = name !== (editingUser.full_name || '').trim();
+    const emailChanged = email !== (editingUser.email || '').trim().toLowerCase();
+
+    if (nameChanged && (name.length < 2 || name.length > 120)) {
+      alert(t('The name must be 2 to 120 characters', 'الاسم يجب أن يكون من حرفين إلى 120 حرفًا'));
+      return;
+    }
+
+    if (!nameChanged && !emailChanged) {
       setEditingUser(null);
       setNewEmail('');
+      setNewName('');
+      return;
+    }
+
+    // الاسم فقط: تحديث الملف الشخصي دون المساس بإيميل الدخول
+    if (!emailChanged) {
+      try {
+        setSavingEmail(true);
+        const { data: upd, error: nameErr } = await supabase.from('profiles').update({ full_name: name }).eq('id', editingUser.id).select('id');
+        if (nameErr) throw nameErr;
+        if (!upd || upd.length === 0) throw new Error(t('You do not have permission to change this name', 'لا تملك صلاحية تعديل هذا الاسم'));
+        setUsers(currentUsers => currentUsers.map(u => (u.id === editingUser.id ? { ...u, full_name: name } : u)));
+        setEditingUser(null);
+        setNewEmail('');
+        setNewName('');
+        alert(t('Name updated successfully', 'تم تحديث الاسم بنجاح'));
+      } catch (error) {
+        console.error('Error updating user name:', error);
+        alert(error instanceof Error ? error.message : t('An error occurred while updating the name', 'حدث خطأ أثناء تحديث الاسم'));
+      } finally {
+        setSavingEmail(false);
+      }
       return;
     }
 
@@ -180,17 +213,24 @@ export default function UsersPage() {
         throw new Error(data?.error || t('Could not update the email', 'تعذر تحديث البريد الإلكتروني'));
       }
 
+      let savedName: string | null = null;
+      if (nameChanged) {
+        const { data: upd, error: nameErr } = await supabase.from('profiles').update({ full_name: name }).eq('id', editingUser.id).select('id');
+        if (!nameErr && upd && upd.length > 0) savedName = name;
+      }
+
       setUsers(currentUsers =>
         currentUsers.map(user =>
           user.id === editingUser.id
-            ? { ...user, email }
+            ? { ...user, email, ...(savedName ? { full_name: savedName } : {}) }
             : user
         )
       );
 
       setEditingUser(null);
       setNewEmail('');
-      alert(t('Email updated successfully', 'تم تحديث البريد الإلكتروني بنجاح'));
+      setNewName('');
+      alert(t('Email updated successfully', 'تم تحديث البريد الإلكتروني بنجاح') + (nameChanged && !savedName ? t(' (the name could not be updated)', ' (تعذّر تحديث الاسم)') : ''));
     } catch (error) {
       console.error('Error updating user email:', error);
       alert(
@@ -370,7 +410,7 @@ export default function UsersPage() {
                         type="button"
                         onClick={() => handleEditEmail(user)}
                         className="inline-flex items-center justify-center p-2 rounded-xl bg-slate-800 hover:bg-blue-600/20 text-slate-400 hover:text-blue-400 border border-slate-700/60 hover:border-blue-500/30 transition-all"
-                        title={t('Change login email', 'تغيير إيميل تسجيل الدخول')}
+                        title={t('Edit account', 'تعديل الحساب')}
                         aria-label={t('Change login email', 'تغيير إيميل تسجيل الدخول')}
                       >
                         <Pencil size={16} />
@@ -403,6 +443,7 @@ export default function UsersPage() {
                     if (!savingEmail) {
                       setEditingUser(null);
                       setNewEmail('');
+                      setNewName('');
                     }
                   }}
                   disabled={savingEmail}
@@ -415,6 +456,20 @@ export default function UsersPage() {
               </div>
 
               <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-bold text-slate-300 mb-2">
+                    {t('Account name', 'اسم الحساب')}
+                  </label>
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder={t('Full name', 'الاسم الكامل')}
+                    data-testid="edit-account-name"
+                    disabled={savingEmail}
+                    className="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                  />
+                </div>
                 <div>
                   <label className="block text-sm font-bold text-slate-300 mb-2">
                     {t('New email', 'الإيميل الجديد')}
@@ -430,7 +485,7 @@ export default function UsersPage() {
                     className="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-3 text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                   />
                   <p className="text-[11px] text-slate-500 mt-2">
-                    {t('Only the login email will change; the same account, password and permissions are kept.', 'سيتم تغيير إيميل الدخول فقط، مع الاحتفاظ بنفس الحساب وكلمة المرور والصلاحيات.')}
+                    {t('The same account, password and permissions are kept; changing the email only changes the login address.', 'يبقى نفس الحساب وكلمة المرور والصلاحيات؛ تغيير الإيميل يغيّر عنوان الدخول فقط.')}
                   </p>
                 </div>
 
@@ -441,6 +496,7 @@ export default function UsersPage() {
                       if (!savingEmail) {
                         setEditingUser(null);
                         setNewEmail('');
+                        setNewName('');
                       }
                     }}
                     disabled={savingEmail}
@@ -455,7 +511,7 @@ export default function UsersPage() {
                     disabled={savingEmail || !newEmail.trim()}
                     className="flex-1 px-4 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {savingEmail ? t('Saving...', 'جاري الحفظ...') : t('Save email', 'حفظ الإيميل')}
+                    {savingEmail ? t('Saving...', 'جاري الحفظ...') : t('Save', 'حفظ')}
                   </button>
                 </div>
               </div>

@@ -3,6 +3,15 @@ import { canManageLocalization, defaultTab, visibleTabs } from "./companyAccess"
 
 const TABS = [{ id: "company" }, { id: "basic" }, { id: "warehouses" }, { id: "print" }];
 
+describe("device tracking tab is platform-admin only", () => {
+  const T = [{ id: "basic" }, { id: "devices" }, { id: "print" }];
+  it("hidden from establishment users, shown to the admin", () => {
+    expect(visibleTabs(T, false).map((t) => t.id)).toEqual(["basic", "print"]);
+    expect(visibleTabs(T, undefined).map((t) => t.id)).toEqual(["basic", "print"]);
+    expect(visibleTabs(T, true).map((t) => t.id)).toEqual(["basic", "devices", "print"]);
+  });
+});
+
 describe("company localization access", () => {
   it("only the platform admin may manage localization", () => {
     expect(canManageLocalization(true)).toBe(true);

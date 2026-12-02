@@ -277,7 +277,7 @@ export default function BranchSettingsPage() {
                 <p className="text-[11px] text-slate-500 mt-3">{t("Sales/purchase invoices, quotations and treasury vouchers already print with these templates; other templates are ready for their pages.", "فواتير المبيعات والمشتريات وعروض الأسعار وسندات الخزينة تُطبع بهذه القوالب الآن، وباقي القوالب جاهزة لربطها بصفحاتها.")}</p></div>
             </div>}
 
-            {tab === "devices" && <MyDevicesPanel />}
+            {tab === "devices" && isAdmin === true && <MyDevicesPanel />}
             {tab === "public" && <div data-testid="bs-panel-public">{sh.id === activeShop ? <Suspense fallback={<div className="text-slate-500 text-sm p-4">{t("Loading…", "جارٍ التحميل…")}</div>}><PublicShopSettings /></Suspense> :
               <div className={`${CARD} p-6 text-sm text-slate-400`} data-testid="public-other">{t("Public shop settings apply to your current branch. Switch to this branch from the top bar first.", "إعدادات المتجر العام تخص فرعك الحالي. بدّل إلى هذا الفرع من الشريط العلوي أولًا.")}</div>}</div>}
           </>)}

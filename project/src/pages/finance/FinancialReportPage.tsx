@@ -20,6 +20,7 @@ import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "../lib/reportCh
 import { curAr, curEn } from "../lib/orgConfig";
 import { exportHtmlTablesXlsx } from "../accounting/journal/exportKit";
 import { legacyDocumentHTML, printInWindow } from "../print/printCore";
+import { notify } from '../../components/Toaster';
 const VAT_DIV = 1.15;
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -277,7 +278,7 @@ export default function FinancialReportPage() {
     return `<div dir="${dir}" style="font-family:Tahoma,Arial,sans-serif;color:#1f2937;background:#fff;">${header}${cards}<div style="padding:8px 22px;">${sec(t("1. Profit & loss statement", "أولاً: قائمة الربح والخسارة"))}${plHead}${appTable}${sec(t("2. Break-even point", "ثانياً: نقطة التعادل"))}${beTable}${sec(t("3. Monthly fixed expenses", "ثالثاً: المصروفات الثابتة الشهرية"))}${feTable}${salTable ? sec(t("4. Employees & salaries", "رابعاً: بيانات الموظفين والرواتب")) + salTable : ""}</div>${footer}</div>`;
   };
   const exportPDF = () => {
-    if (!printInWindow(legacyDocumentHTML({ title: `${t("Financial report —", "التقرير المالي —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: buildHTML(), landscape: false }))) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!printInWindow(legacyDocumentHTML({ title: `${t("Financial report —", "التقرير المالي —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: buildHTML(), landscape: false }))) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
   const exportExcel = () => {
     exportHtmlTablesXlsx(`${t("Financial_report", "التقرير_المالي")}_${branch || t("branch", "فرع")}_${month}.xlsx`, buildHTML(), {

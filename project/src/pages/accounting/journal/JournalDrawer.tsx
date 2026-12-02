@@ -15,6 +15,7 @@ import type { Caps } from "./journalApi";
 
 import { curEn } from "../../lib/orgConfig";
 import DatePicker from '../../../components/ui/DatePicker';
+import { notify } from '../../../components/Toaster';
 export const stateBadge = (tr: Tr): Record<string, { label: string; cls: string }> => ({
   draft: { label: tr("Draft", "مسودة"), cls: "bg-amber-500/15 text-amber-400" },
   pending: { label: tr("Awaiting approval", "بانتظار الاعتماد"), cls: "bg-purple-500/15 text-purple-400" },
@@ -60,7 +61,7 @@ export function JournalDrawer(p: DrawerProps) {
   const { tr, entry: e } = p; const st = stateOf(e); const badge = stateBadge(tr)[st]; const { d, c } = sumCents(e);
   const [atts, setAtts] = useState<DB.GLAttachment[]>([]); const [showAudit, setShowAudit] = useState(false);
   useEffect(() => { let a = true; DB.fetchAttachments(e.id).then((r) => { if (a) setAtts(r); }); return () => { a = false; }; }, [e.id]);
-  const openAtt = async (att: DB.GLAttachment) => { const url = await DB.signedUrl(att.file_path); if (url) window.open(url, "_blank"); else alert(tr("Could not open the attachment", "تعذّر فتح المرفق")); };
+  const openAtt = async (att: DB.GLAttachment) => { const url = await DB.signedUrl(att.file_path); if (url) window.open(url, "_blank"); else notify(tr("Could not open the attachment", "تعذّر فتح المرفق")); };
   const Info = ({ label, value }: { label: string; value: React.ReactNode }) => (<div><div className="text-[10px] text-slate-400 font-bold">{label}</div><div className="text-sm text-slate-200 break-words">{value}</div></div>);
   const ts = (v?: string | null) => (v ? <span className="font-mono [direction:ltr] inline-block text-xs">{String(v).slice(0, 16).replace("T", " ")}</span> : "—");
   const kb = (n?: number | null) => (n ? (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB") : "");

@@ -15,6 +15,7 @@ import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "./reportChrome"
 
 import { curAr, curEn } from "./orgConfig";
 import { legacyDocumentHTML, printInWindow } from "../print/printCore";
+import { notify } from '../../components/Toaster';
 export type ExportMode = "pdf" | "excel";
 export type ExportResult = { ok: boolean; rows: number; msg?: string };
 
@@ -55,10 +56,10 @@ async function fetchOrders(branchId: number | null): Promise<any[]> {
 // ── فتح نافذة طباعة (PDF) أو تنزيل Excel ──
 function emit(mode: ExportMode, title: string, filename: string, html: string) {
   if (mode === "pdf") {
-    if (!printInWindow(legacyDocumentHTML({ title, dir: "rtl", lang: "ar", body: html, landscape: true }))) { alert("فضلًا اسمح بالنوافذ المنبثقة (pop-ups) لتصدير الـ PDF."); }
+    if (!printInWindow(legacyDocumentHTML({ title, dir: "rtl", lang: "ar", body: html, landscape: true }))) { notify("فضلًا اسمح بالنوافذ المنبثقة (pop-ups) لتصدير الـ PDF."); }
   } else {
     if (!exportHtmlTablesXlsx(filename + ".xlsx", html, { rtl: true, meta: [title], sheetNames: [title] })) {
-      alert("لا توجد جداول للتصدير في هذا التقرير.");
+      notify("لا توجد جداول للتصدير في هذا التقرير.");
     }
   }
 }

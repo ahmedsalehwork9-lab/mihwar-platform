@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 
 import { confirmAsync } from '../components/ConfirmDialog';
+import { notify } from '../components/Toaster';
 // ══════════════════════════════════════════════════════════════════════
 // TYPES
 // ══════════════════════════════════════════════════════════════════════
@@ -723,7 +724,7 @@ export default function OrganizationDetailsPage({ organizationId, onBack }: Prop
       // FIX 5: full re-fetch keeps branch group_id fields accurate
       await fetchData();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : t('Failed to delete group', 'فشل حذف المجموعة'));
+      notify.error(err instanceof Error ? err.message : t('Failed to delete group', 'فشل حذف المجموعة'));
     } finally {
       setDeletingGroupId(null);
     }
@@ -751,7 +752,7 @@ export default function OrganizationDetailsPage({ organizationId, onBack }: Prop
       // Full re-fetch: keeps KPI counters and structure panel accurate
       await fetchData();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : t('Failed to remove branch', 'فشل إزالة الفرع'));
+      notify.error(err instanceof Error ? err.message : t('Failed to remove branch', 'فشل إزالة الفرع'));
     } finally {
       setRemovingId(null);
     }

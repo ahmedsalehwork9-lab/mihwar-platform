@@ -21,9 +21,10 @@ export type ConfirmOptions = {
   draftLabel?: string;       // يظهر زر «حفظ كمسودة» فقط عند تمريره
   chips?: string[];          // شرائح تلخّص ما سيُفقد (مثلًا: «3 أصناف»)
   icon?: 'warn' | 'trash' | 'check' | 'save';
+  input?: { placeholder?: string; initial?: string };   // يظهر حقل نص (يُستخدم عبر promptAsync)
 };
 
-type Pending = { opts: ConfirmOptions; resolve: (c: ConfirmChoice) => void };
+type Pending = { opts: ConfirmOptions; resolve: (c: ConfirmChoice, text?: string) => void };
 
 let hostMounted = 0;
 let listener: ((p: Pending) => void) | null = null;
@@ -36,7 +37,22 @@ export function confirmChoice(opts: ConfirmOptions): Promise<ConfirmChoice> {
     return Promise.resolve(typeof window !== 'undefined' && window.confirm(txt) ? 'yes' : 'no');
   }
   return new Promise<ConfirmChoice>((resolve) => {
-    const p: Pending = { opts, resolve };
+    const p: Pending = { opts, resolve: (c) => resolve(c) };
+    if (listener) listener(p); else backlog.push(p);
+  });
+}
+
+/** بديل window.prompt: يرجع النص المكتوب، أو null عند الإلغاء. */
+export function promptAsync(opts: { title?: string; message?: string; placeholder?: string; initial?: string; confirmLabel?: string }): Promise<string | null> {
+  if (!hostMounted || !listener) {
+    const txt = [opts.title, opts.message].filter(Boolean).join('\n');
+    return Promise.resolve(typeof window !== 'undefined' ? window.prompt(txt, opts.initial ?? '') : null);
+  }
+  return new Promise<string | null>((resolve) => {
+    const p: Pending = {
+      opts: { title: opts.title, message: opts.message, tone: 'primary', icon: 'save', confirmLabel: opts.confirmLabel, input: { placeholder: opts.placeholder, initial: opts.initial } },
+      resolve: (c, text) => resolve(c === 'yes' ? (text ?? '') : null),
+    };
     if (listener) listener(p); else backlog.push(p);
   });
 }
@@ -86,14 +102,21 @@ export function ConfirmHost() {
     return () => { hostMounted -= 1; if (!hostMounted) listener = null; };
   }, []);
 
+  const [text, setText] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
   const done = (c: ConfirmChoice) => {
     const p = cur; if (!p) return;
-    p.resolve(c);
+    p.resolve(c, text);
     const next = queue.current.shift();
     setCur(next ?? null);
   };
 
-  useEffect(() => { if (cur) box.current?.focus(); }, [cur]);
+  useEffect(() => {
+    if (!cur) return;
+    setText(cur.opts.input?.initial ?? '');
+    if (cur.opts.input) window.setTimeout(() => inputRef.current?.focus(), 0); else box.current?.focus();
+  }, [cur]);
 
   if (!cur) return null;
   const o = cur.opts;
@@ -143,6 +166,10 @@ export function ConfirmHost() {
           <div id="cfm-title" style={{ fontSize: 19, fontWeight: 900, lineHeight: 1.35 }}>{sp.title}</div>
         </div>
         {sp.message && <div id="cfm-desc" style={{ fontSize: 14, lineHeight: 1.7, color: c.mu, whiteSpace: 'pre-line' }}>{sp.message}</div>}
+        {o.input && (
+          <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder={o.input.placeholder} data-testid="confirm-input"
+            style={{ width: '100%', boxSizing: 'border-box', minHeight: 46, padding: '0 14px', borderRadius: 12, fontSize: 15, fontFamily: 'inherit', background: c.kbd, color: c.tx, border: `1px solid ${c.secbd}`, outline: 'none' }} />
+        )}
         {o.chips && o.chips.length > 0 && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {o.chips.map((x, i) => <span key={i} style={{ padding: '5px 10px', borderRadius: 999, background: c.chip, color: c.tx, fontSize: 12, fontWeight: 700 }}>{x}</span>)}

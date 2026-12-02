@@ -29,6 +29,7 @@ import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect from '../../components/ui/SearchSelect';
 import { legacyDocumentHTML, printInWindow } from "../print/printCore";
 import { confirmAsync } from '../../components/ConfirmDialog';
+import { notify } from '../../components/Toaster';
 type PItem = { id: number; name: string; category: string; qty: string; unit: string; price: string };
 type Purchase = {
   id: string; internalNo?: string; branchId: number | null; branch: string; date: string;
@@ -252,26 +253,26 @@ export default function PurchasesPage() {
         const rows = XLSX.utils.sheet_to_json<any>(ws, { defval: "" });
 
         const groups = parseGroups(rows).filter((g) => g.items.length > 0);
-        if (!groups.length) { alert(t("No valid items found in the file. Check the column names in the template.", "لم يتم العثور على أصناف صالحة في الملف. تأكد من أسماء الأعمدة في النموذج.")); return; }
+        if (!groups.length) { notify(t("No valid items found in the file. Check the column names in the template.", "لم يتم العثور على أصناف صالحة في الملف. تأكد من أسماء الأعمدة في النموذج.")); return; }
 
         // فاتورة واحدة فقط → تُعبّأ في الفورم للمراجعة والحفظ اليدوي (السلوك الحالي)
         if (groups.length === 1) {
           const g = groups[0];
-          if (g.dup) { alert(t(`Invoice no. “${g.invoiceNo}” already exists for the same branch — it will not be imported.`, `رقم الفاتورة «${g.invoiceNo}» مسجّل من قبل لنفس الفرع — لن يتم الاستيراد.`)); return; }
+          if (g.dup) { notify(t(`Invoice no. “${g.invoiceNo}” already exists for the same branch — it will not be imported.`, `رقم الفاتورة «${g.invoiceNo}» مسجّل من قبل لنفس الفرع — لن يتم الاستيراد.`)); return; }
           if (g.supplier) setSupplier(g.supplier);
           if (g.invoiceNo) setInvoiceNo(g.invoiceNo);
           if (g.date) setDate(g.date);
           setTaxable(g.taxable);
           if (g.payment) setPayment(g.payment);
           setItems((p) => [...p.filter((r) => r.name.trim() || num(r.qty) > 0), ...g.items]);
-          alert(`${t("✓ Imported", "✓ تم استيراد")} ${g.items.length} ${t("items", "صنف")}${g.invoiceNo ? ` (${t("invoice", "فاتورة")} ${g.invoiceNo})` : ""}${g.taxable ? t(" · Taxable", " · ضريبية") : t(" · Non-taxable", " · غير ضريبية")}`);
+          notify(`${t("✓ Imported", "✓ تم استيراد")} ${g.items.length} ${t("items", "صنف")}${g.invoiceNo ? ` (${t("invoice", "فاتورة")} ${g.invoiceNo})` : ""}${g.taxable ? t(" · Taxable", " · ضريبية") : t(" · Non-taxable", " · غير ضريبية")}`);
           return;
         }
 
         // عدة فواتير → نافذة معاينة وتأكيد
         setImportGroups(groups);
       } catch {
-        alert(t("Could not read the file. Use the provided Excel template.", "تعذّر قراءة الملف. استخدم نموذج الإكسيل المرفق."));
+        notify(t("Could not read the file. Use the provided Excel template.", "تعذّر قراءة الملف. استخدم نموذج الإكسيل المرفق."));
       }
     };
     reader.readAsArrayBuffer(file);
@@ -295,7 +296,7 @@ export default function PurchasesPage() {
   const confirmImport = async () => {
     if (!importGroups) return;
     const chosen = importGroups.filter((g) => g.selected && !g.dup && g.items.length > 0);
-    if (!chosen.length) { alert(t("You have not selected any invoice to save.", "لم تختر أي فاتورة للحفظ.")); return; }
+    if (!chosen.length) { notify(t("You have not selected any invoice to save.", "لم تختر أي فاتورة للحفظ.")); return; }
     setSavingImport(true);
     let ok = 0, fail = 0;
     const seqByYear: Record<string, number> = {};
@@ -320,7 +321,7 @@ export default function PurchasesPage() {
     setSavingImport(false);
     await reloadPurchases();
     setImportGroups(null);
-    alert(`${t("✓ Saved", "✓ تم حفظ")} ${ok} ${t("invoices", "فاتورة")}${fail ? ` · ${t("failed", "فشل")} ${fail}` : ""}`);
+    notify(`${t("✓ Saved", "✓ تم حفظ")} ${ok} ${t("invoices", "فاتورة")}${fail ? ` · ${t("failed", "فشل")} ${fail}` : ""}`);
   };
 
   // تحميل فاتورة محفوظة للتعديل (من سجل التقرير أو البحث)
@@ -341,11 +342,11 @@ export default function PurchasesPage() {
 
   const canSave = supplier.trim() !== "" && filledItems.length > 0;
   const save = async () => {
-    if (!supplier.trim()) { alert(t("Enter the supplier name first", "اكتب اسم المورّد أولًا")); return; }
-    if (filledItems.length === 0) { alert(t("Add at least one item (item name + quantity)", "أضف صنفًا واحدًا على الأقل (اسم الصنف + الكمية)")); return; }
+    if (!supplier.trim()) { notify(t("Enter the supplier name first", "اكتب اسم المورّد أولًا")); return; }
+    if (filledItems.length === 0) { notify(t("Add at least one item (item name + quantity)", "أضف صنفًا واحدًا على الأقل (اسم الصنف + الكمية)")); return; }
     // منع التكرار على مرجع المورد مع استثناء الفاتورة الجاري تعديلها
     const dupOther = invoiceNo.trim() !== "" && allPurchases.some((p) => p.id !== editingId && (p.invoiceNo || "").trim() === invoiceNo.trim());
-    if (dupOther) { alert(t(`Supplier ref “${invoiceNo.trim()}” is already used by another invoice. Change the ref or delete the old invoice.`, `مرجع المورد «${invoiceNo.trim()}» مسجّل من قبل لفاتورة أخرى. غيّر المرجع أو احذف الفاتورة القديمة.`)); return; }
+    if (dupOther) { notify(t(`Supplier ref “${invoiceNo.trim()}” is already used by another invoice. Change the ref or delete the old invoice.`, `مرجع المورد «${invoiceNo.trim()}» مسجّل من قبل لفاتورة أخرى. غيّر المرجع أو احذف الفاتورة القديمة.`)); return; }
     const sub = filledItems.reduce((s, r) => s + lineTotal(r), 0);
     const v = taxable ? sub * (VAT_RATE / 100) : 0;
     const entry: Purchase = {
@@ -359,12 +360,12 @@ export default function PurchasesPage() {
     setSaving(true);
     const ok = await upsertPurchase(ownedShopId ?? null, entry);
     setSaving(false);
-    if (!ok) { alert(t("Could not save the invoice — check your internet connection and your permission on the branch.", "تعذّر حفظ الفاتورة — تأكد من اتصالك بالإنترنت وصلاحيتك على الفرع.")); return; }
+    if (!ok) { notify(t("Could not save the invoice — check your internet connection and your permission on the branch.", "تعذّر حفظ الفاتورة — تأكد من اتصالك بالإنترنت وصلاحيتك على الفرع.")); return; }
     const wasEditing = !!editingId;
     setEditingId(null); setEditingInternalNo(undefined);
     await reloadPurchases();
     clearForm();
-    alert(wasEditing ? t("✓ Invoice updated", "✓ تم تحديث الفاتورة") : t("✓ Invoice saved", "✓ تم حفظ الفاتورة"));
+    notify(wasEditing ? t("✓ Invoice updated", "✓ تم تحديث الفاتورة") : t("✓ Invoice saved", "✓ تم حفظ الفاتورة"));
   };
   const clearForm = () => { setSupplier(""); setInvoiceNo(""); setNote(""); setPayment(PAY_OPTS[0]); setTaxable(true); setItems([newItem()]); };
 
@@ -459,14 +460,14 @@ export default function PurchasesPage() {
     for (const id of Array.from(selIds)) { const d = await deletePurchase(id); if (d) ok++; else fail++; }
     await reloadPurchases();
     setSelIds(new Set());
-    if (fail) alert(t(`Deleted ${ok} invoices · ${fail} failed`, `تم حذف ${ok} فاتورة · فشل ${fail}`));
+    if (fail) notify(t(`Deleted ${ok} invoices · ${fail} failed`, `تم حذف ${ok} فاتورة · فشل ${fail}`));
   };
 
   const delPurchaseRow = async (id: string) => {
     if (!await confirmAsync(t("Delete this invoice?", "حذف هذه الفاتورة؟"))) return;
     const ok = await deletePurchase(id);
     if (ok) { await reloadPurchases(); setSelIds((s) => { const n = new Set(s); n.delete(id); return n; }); }
-    else alert(t("Could not delete the invoice.", "تعذّر حذف الفاتورة."));
+    else notify(t("Could not delete the invoice.", "تعذّر حذف الفاتورة."));
   };
 
   // ── تصدير (بتصميم تقارير محور) ──
@@ -581,7 +582,7 @@ export default function PurchasesPage() {
 
   const exportHTML = () => (reportView === "items" ? buildItemsExportHTML() : buildExportHTML());
   const exportPDF = () => {
-    if (!printInWindow(legacyDocumentHTML({ title: `${t("Purchases report —", "تقرير المشتريات —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: exportHTML(), landscape: true }))) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!printInWindow(legacyDocumentHTML({ title: `${t("Purchases report —", "تقرير المشتريات —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: exportHTML(), landscape: true }))) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
   const exportExcel = () => {
     const isItems = reportView === "items";

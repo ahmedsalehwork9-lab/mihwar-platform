@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 import { supabase } from "../pages/lib/supabase";
+import { notify } from './Toaster';
 
 type Shop = { id: number; shop_name: string };
 
@@ -39,7 +40,7 @@ export default function CreateUserModal({ isAr = true, onClose, onCreated }: Pro
   const valid = fullName.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && password.length >= 6 && shopId;
 
   const create = async () => {
-    if (!valid) { alert(T("أكمل البيانات: الاسم، إيميل صحيح، باسورد 6 أحرف على الأقل، والفرع.", "Fill all fields correctly (password ≥ 6).")); return; }
+    if (!valid) { notify(T("أكمل البيانات: الاسم، إيميل صحيح، باسورد 6 أحرف على الأقل، والفرع.", "Fill all fields correctly (password ≥ 6).")); return; }
     setSaving(true);
     try {
       // عميل مؤقت حتى لا يتأثر تسجيل دخول الأدمن
@@ -73,11 +74,11 @@ export default function CreateUserModal({ isAr = true, onClose, onCreated }: Pro
 
       try { await tmp.auth.signOut(); } catch { /* ignore */ }
 
-      alert(T("تم إنشاء الموظف وربطه بالفرع. اضبط صلاحياته من زر المفتاح 🔑.", "Employee created. Set permissions from the key button."));
+      notify(T("تم إنشاء الموظف وربطه بالفرع. اضبط صلاحياته من زر المفتاح 🔑.", "Employee created. Set permissions from the key button."));
       onCreated();
       onClose();
     } catch (e: any) {
-      alert(T("تعذّر الإنشاء: ", "Create failed: ") + (e?.message || e));
+      notify(T("تعذّر الإنشاء: ", "Create failed: ") + (e?.message || e));
     } finally {
       setSaving(false);
     }

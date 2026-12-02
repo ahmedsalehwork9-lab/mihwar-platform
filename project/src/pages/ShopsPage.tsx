@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 
 import { confirmAsync } from '../components/ConfirmDialog';
+import { notify } from '../components/Toaster';
 // ══════════════════════════════════════════════════════════════════════
 // PHASE 1 — I18N: CENTRALIZED TRANSLATION OBJECT
 // All UI strings live here. No hardcoded labels anywhere else in the file.
@@ -795,7 +796,7 @@ export default function ShopsPage() {
       if (error) throw error;
       setShops(shops.map(s => s.id === shop.id ? { ...s, is_active: !s.is_active } : s));
     } catch {
-      alert(t.toastStatusError);
+      notify.error(t.toastStatusError);
     }
   };
 

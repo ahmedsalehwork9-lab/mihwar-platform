@@ -24,6 +24,7 @@ import PartyQuickEditor from "../lib/PartyQuickEditor";
 import QuickProductDialog, { type NewProduct } from "../../components/QuickProductDialog";
 import { appendToCachedList } from "../lib/offlineEntities";
 import { queueOpenShift, queueCloseShift, shiftSummaryKey, type LocalShift } from "./pos/offlineShift";
+import { notify } from '../../components/Toaster';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fmt = (n: number) => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -434,23 +435,23 @@ export default function POSPage() {
     if (!org) return;
     const args = { branch_id: ownedShopId ? Number(ownedShopId) : null, cashier: user?.email ?? null, opening_cash: Number(openCash) || 0 };
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      if (shift) { alert(t("A shift is already open.", "توجد وردية مفتوحة بالفعل.")); return; }
+      if (shift) { notify(t("A shift is already open.", "توجد وردية مفتوحة بالفعل.")); return; }
       const ls = await queueOpenShift(org.id, args);
       setShift(ls); saveCache(posInitKey(Number(ownedShopId)) + ":shift", ls).catch(() => {});
       setShiftModal(null); setOpenCash(""); setOffNotice(t("Shift opened offline — it will be created on the server when the connection returns.", "فُتحت الوردية بلا إنترنت — ستُنشأ في الخادم عند عودة الاتصال."));
       return;
     }
     const res = await DB.openShift(org.id, args);
-    if (!res.ok) { alert(res.error || ""); return; }
+    if (!res.ok) { notify.error(res.error || ""); return; }
     setShift(res.shift ?? null); saveCache(posInitKey(Number(ownedShopId)) + ":shift", res.shift ?? null).catch(() => {}); setShiftModal(null); setOpenCash("");
   };
   const doExpense = async () => {
     if (!org || !shift) return;
     const cashAcc = treasAccOf(cashTreas);
-    if (!cashAcc) { alert(t("Cash account is not set for this branch.", "حساب الصندوق غير محدد لهذا الفرع.")); return; }
-    if (expAcc === "") { alert(t("Select the expense account.", "اختر حساب المصروف.")); return; }
+    if (!cashAcc) { notify(t("Cash account is not set for this branch.", "حساب الصندوق غير محدد لهذا الفرع.")); return; }
+    if (expAcc === "") { notify(t("Select the expense account.", "اختر حساب المصروف.")); return; }
     const amount = Math.round((Number(expAmount) || 0) * 100) / 100;
-    if (amount <= 0) { alert(t("Enter a valid amount.", "أدخل مبلغًا صحيحًا.")); return; }
+    if (amount <= 0) { notify(t("Enter a valid amount.", "أدخل مبلغًا صحيحًا.")); return; }
     const payload: ShiftExpenseRpcPayload = {
       idempotency_key: expKey.current, shift_id: shift.id > 0 ? shift.id : null, shift_local_key: shift.id > 0 ? null : (shift as LocalShift).local_key ?? null,
       branch_id: ownedShopId ? Number(ownedShopId) : null, date: today(), amount, reason: expReason || null, expense_account_id: Number(expAcc), cash_account_id: cashAcc,
@@ -465,10 +466,10 @@ export default function POSPage() {
       else if (isNetworkError(r.error)) res = await queueIt();
       else res = { ok: false, error: r.error };
     }
-    if (!res.ok) { alert(res.error || ""); return; }
+    if (!res.ok) { notify.error(res.error || ""); return; }
     expKey.current = newOpId();
-    if (res.queued) { alert(t("Saved offline — will post when internet returns.", "حُفظ المصروف بدون إنترنت — سيُرحَّل تلقائيًا عند عودة الاتصال.")); setShiftModal(null); setExpAmount(""); setExpReason(""); return; }
-    alert(t("Expense recorded and deducted from the drawer.", "تم تسجيل المصروف وخصمه من الصندوق.")); setShiftModal(null); setExpAmount(""); setExpReason("");
+    if (res.queued) { notify(t("Saved offline — will post when internet returns.", "حُفظ المصروف بدون إنترنت — سيُرحَّل تلقائيًا عند عودة الاتصال.")); setShiftModal(null); setExpAmount(""); setExpReason(""); return; }
+    notify(t("Expense recorded and deducted from the drawer.", "تم تسجيل المصروف وخصمه من الصندوق.")); setShiftModal(null); setExpAmount(""); setExpReason("");
   };
   const [summaryEst, setSummaryEst] = useState(false);   // الملخص تقديري (بلا إنترنت)
   const offlineSummary = async (sh: LocalShift): Promise<DB.ShiftSummary> => {
@@ -497,7 +498,7 @@ export default function POSPage() {
       return;
     }
     const res = await DB.closeShift(org.id, shift.id, actual, summary.expected);
-    if (!res.ok) { alert(res.error || ""); return; }
+    if (!res.ok) { notify.error(res.error || ""); return; }
     printZ(shift, summary, actual);
     saveCache(posInitKey(Number(ownedShopId)) + ":shift", null).catch(() => {});
     setShift(null); setShiftModal(null); setSummary(null);

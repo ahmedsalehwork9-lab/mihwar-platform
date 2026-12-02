@@ -11,6 +11,7 @@ import { useLang } from "../../../context/LanguageContext";
 import { jvLabel } from "../ledger/ledgerLogic";
 import type { DrillRow } from "./statementsLogic";
 import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
+import { notify } from '../../../components/Toaster';
 
 const fmt = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const BTN = "inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-bold text-xs transition-colors disabled:opacity-50";
@@ -38,7 +39,7 @@ export default function AccountDrill({ detail, head, data, accById, typeLabel, n
       return [r.date, jvLabel(r.entryYear, r.entryNo ?? 0), ...(data.multi ? [a ? `${a.code} ${nameOf(a)}` : ""] : []), typeLabel(r.type) + (r.status === "draft" ? ` (${t("draft", "مسودة")})` : ""), r.description || "", r.debit || "", r.credit || "", r.running]; });
     const totals = [t("Totals", "الإجماليات"), ...Array(cols.length - 4).fill(""), data.totalDebit, data.totalCredit, ""];
     const ok = openPrint(buildReportHTML({ title: `${data.code ? data.code + " · " : ""}${data.title}`, subtitle: `${data.periodTxt} · ${t("Net movement", "صافي الحركة")} ${fmt(data.net)}`, orgName: head?.orgName || "", taxNumber: head?.taxNumber, logoUrl: head?.logoUrl, address: head?.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows, totals }));
-    if (!ok) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" dir={isRTL ? "rtl" : "ltr"} onClick={onClose} data-testid="drill">

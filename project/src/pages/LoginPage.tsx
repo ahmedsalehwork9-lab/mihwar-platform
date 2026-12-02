@@ -5,6 +5,7 @@ import { BrandLogo } from "../components/brand/BrandLogo";
 import { supabase } from "./lib/supabase";
 import { useLang } from "../context/LanguageContext";
 import { deviceMessage, peekDeviceNotice, takeDeviceNotice } from "./lib/deviceModel";
+import { notify } from '../components/Toaster';
 
 export default function LoginPage() {
 
@@ -77,7 +78,7 @@ export default function LoginPage() {
           return;
         }
 
-        alert(
+        notify(
           "تم إنشاء الحساب بنجاح، تحقق من بريدك الإلكتروني لتأكيد الحساب"
         );
 

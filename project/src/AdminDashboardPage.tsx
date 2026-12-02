@@ -9,6 +9,7 @@ import {
   CheckCircle,
   Plus,
 } from 'lucide-react';
+import { notify } from './components/Toaster';
 
 export default function AdminDashboardPage() {
 
@@ -63,7 +64,7 @@ export default function AdminDashboardPage() {
   const createShop = async () => {
 
     if (!newShop.shop_name || !newShop.phone) {
-      alert(t('Please enter the required data', 'أدخل البيانات'));
+      notify(t('Please enter the required data', 'أدخل البيانات'));
       return;
     }
 
@@ -82,11 +83,11 @@ export default function AdminDashboardPage() {
 
       if (error) {
         console.error(error);
-        alert(t('An error occurred', 'حدث خطأ'));
+        notify(t('An error occurred', 'حدث خطأ'));
         return;
       }
 
-      alert(t('Shop created successfully', 'تم إنشاء المحل'));
+      notify(t('Shop created successfully', 'تم إنشاء المحل'));
 
       setNewShop({
         shop_name: '',
@@ -99,7 +100,7 @@ export default function AdminDashboardPage() {
     } catch (error) {
 
       console.error(error);
-      alert(t('An error occurred', 'حدث خطأ'));
+      notify(t('An error occurred', 'حدث خطأ'));
 
     } finally {
 

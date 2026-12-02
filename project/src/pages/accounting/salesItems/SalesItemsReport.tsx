@@ -13,6 +13,7 @@ import { buildReportHTML, openPrint, type ReportCol } from "../shared/printRepor
 import { fetchSalesData } from "./salesItemsApi";
 import { buildLines, enrichLines, filterLines, groupLines, totalsOf, type GroupDim, type GroupRow, type SaleLine } from "./salesItemsLogic";
 import DatePicker from '../../../components/ui/DatePicker';
+import { notify } from '../../../components/Toaster';
 
 type Branch = { id: number; name: string };
 type Props = {
@@ -145,7 +146,7 @@ export default function SalesItemsReport({ org, branches, head, from: pFrom, to:
       : [lt, ...dimHeads.slice(1).map(() => ""), ...activeM.map((m) => totalCell(m.k))];
     const ok = openPrint(buildReportHTML({ title, subtitle: `${period}${branch ? ` · ${bName(Number(branch))}` : ""}`, orgName: org.name, taxNumber: head?.taxNumber, logoUrl: head?.logoUrl, address: head?.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "ar" ? "ar" : "en", cols: rc, rows, totals,
       note: tot.uncostedLines ? L(`${tot.uncostedLines} سطر بلا تكلفة مسجّلة (فواتير أقدم) ولا تدخل في التكلفة والربح.`, `${tot.uncostedLines} line(s) have no recorded cost (older invoices) and are excluded from cost/profit.`) : null }));
-    if (!ok) alert(L("فعّل النوافذ المنبثقة للطباعة.", "Allow pop-ups to print."));
+    if (!ok) notify(L("فعّل النوافذ المنبثقة للطباعة.", "Allow pop-ups to print."));
   };
 
   const th = "text-[10px] px-2 py-2.5 bg-slate-950 text-slate-300 whitespace-nowrap border-b border-slate-700 font-bold sticky top-0 z-10";

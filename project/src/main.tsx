@@ -6,11 +6,13 @@ import './components/styles/theme.css';
 import './components/styles/light-tokens.css';
 import { ThemeProvider } from './context/ThemeContext';
 import { registerPwa } from './pwa/registerPwa';
+import { ToastHost } from './components/Toaster';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
       <App />
+      <ToastHost />
     </ThemeProvider>
   </StrictMode>
 );

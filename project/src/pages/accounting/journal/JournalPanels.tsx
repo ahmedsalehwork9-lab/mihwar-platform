@@ -12,6 +12,7 @@ import { exportXlsx, printTable, type TableSpec } from "./exportKit";
 import DatePicker from '../../../components/ui/DatePicker';
 
 import { confirmAsync } from '../../../components/ConfirmDialog';
+import { notify } from '../../../components/Toaster';
 export type Tr = (en: string, ar: string) => string;
 export const PCARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 export const PIN = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -26,7 +27,7 @@ type Common = { tr: Tr; lang: "ar" | "en"; entries: JEntry[]; jv: (e: JEntry) =>
 export const ToolBar = ({ spec, file, info, tr }: { spec: TableSpec; file: string; info: PrintInfo; tr: Tr }) => (
   <div className="flex items-center gap-2">
     <button type="button" className={PBTN} data-testid="exp-excel" disabled={!spec.rows.length} onClick={() => exportXlsx(file, spec, info.dir === "rtl")}><Download size={14} /> Excel</button>
-    <button type="button" className={PBTN} data-testid="exp-print" disabled={!spec.rows.length} onClick={() => { if (!printTable(spec, info)) alert(tr("Allow pop-ups to print", "اسمح بالنوافذ المنبثقة للطباعة")); }}><Printer size={14} /> {tr("Print / PDF", "طباعة / PDF")}</button>
+    <button type="button" className={PBTN} data-testid="exp-print" disabled={!spec.rows.length} onClick={() => { if (!printTable(spec, info)) notify(tr("Allow pop-ups to print", "اسمح بالنوافذ المنبثقة للطباعة")); }}><Printer size={14} /> {tr("Print / PDF", "طباعة / PDF")}</button>
   </div>
 );
 const Empty = ({ children }: { children: ReactNode }) => <div className="p-8 text-center text-sm text-slate-400">{children}</div>;
@@ -163,7 +164,7 @@ export function TemplatesPanel(p: { tr: Tr; lang: "ar" | "en"; orgId: number; ca
             <div key={t.id} className="flex items-center gap-3 px-4 py-2.5 text-xs" data-testid="tpl-row"><div className="min-w-0 flex-1"><div className="font-bold text-slate-100 truncate">{p.lang === "en" && t.name_en ? t.name_en : t.name}</div><div className="text-[11px] text-slate-400 truncate">{p.typeOpts.find((o) => o.value === t.entry_type)?.label} · {t.lines.map((l) => p.accName(l.account_id)).join(" / ")}{t.keep_amounts ? " · " + tr("with amounts", "بمبالغ ثابتة") : ""}</div></div>
               <button type="button" className={PBTN_BLUE} onClick={() => p.onUse(t)} data-testid="tpl-use"><Play size={13} /> {tr("Use", "استخدام")}</button>
               <button type="button" className={PBTN} aria-label={tr("Edit", "تعديل")} onClick={() => open(t)}><Pencil size={13} /></button>
-              <button type="button" className={PBTN + " !text-red-400"} aria-label={tr("Delete", "حذف")} data-testid="tpl-del" onClick={async () => { if (!await confirmAsync(tr("Delete this template?", "حذف هذا القالب؟"))) return; const r = await API.deleteTemplate(t.id!); if (!r.ok) alert(r.error); await load(); }}><Trash2 size={13} /></button></div>))}</div>)}
+              <button type="button" className={PBTN + " !text-red-400"} aria-label={tr("Delete", "حذف")} data-testid="tpl-del" onClick={async () => { if (!await confirmAsync(tr("Delete this template?", "حذف هذا القالب؟"))) return; const r = await API.deleteTemplate(t.id!); if (!r.ok) notify.error(r.error); await load(); }}><Trash2 size={13} /></button></div>))}</div>)}
       </div>
       {edit && (
         <div className={`${PCARD} p-4 space-y-3`} data-testid="tpl-form">
@@ -211,7 +212,7 @@ export function RecurringPanel(p: { tr: Tr; lang: "ar" | "en"; orgId: number; ca
           <div className="divide-y divide-slate-800/60">{rows.map((r) => (<div key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-xs" data-testid="rec-row"><div className="min-w-0 flex-1"><div className="font-bold text-slate-100 truncate">{r.name} {!r.is_active && <span className="text-[10px] text-slate-400">({tr("inactive", "موقوف")})</span>}</div>
             <div className="text-[11px] text-slate-400">{tr(...(FREQ.find((f) => f[0] === r.frequency)!.slice(1) as [string, string]))} ×{r.interval_n} · {tr("next", "التالي")} <span className="font-mono [direction:ltr] inline-block">{r.next_run}</span>{r.last_run ? <> · {tr("last", "آخر")} <span className="font-mono [direction:ltr] inline-block">{r.last_run}</span></> : null}</div></div>
             <button type="button" className={PBTN} aria-label={tr("Edit", "تعديل")} onClick={() => open(r)}><Pencil size={13} /></button>
-            <button type="button" className={PBTN + " !text-red-400"} aria-label={tr("Delete", "حذف")} onClick={async () => { if (!await confirmAsync(tr("Delete this recurring entry? Generated drafts are kept.", "حذف هذا القيد المتكرر؟ المسودات المولّدة تبقى."))) return; const x = await API.deleteRecurring(r.id!); if (!x.ok) alert(x.error); await load(); }}><Trash2 size={13} /></button></div>))}</div>)}
+            <button type="button" className={PBTN + " !text-red-400"} aria-label={tr("Delete", "حذف")} onClick={async () => { if (!await confirmAsync(tr("Delete this recurring entry? Generated drafts are kept.", "حذف هذا القيد المتكرر؟ المسودات المولّدة تبقى."))) return; const x = await API.deleteRecurring(r.id!); if (!x.ok) notify(x.error); await load(); }}><Trash2 size={13} /></button></div>))}</div>)}
       </div>
       {edit && (
         <div className={`${PCARD} p-4 space-y-3`} data-testid="rec-form">

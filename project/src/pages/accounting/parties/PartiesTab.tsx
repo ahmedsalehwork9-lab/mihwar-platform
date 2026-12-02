@@ -22,6 +22,7 @@ import type { PrintStatementFn } from "../ledger/LedgerTab";
 import DatePicker from '../../../components/ui/DatePicker';
 
 import { confirmAsync } from '../../../components/ConfirmDialog';
+import { notify } from '../../../components/Toaster';
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
 const DATE = INPUT + " [color-scheme:dark]";
@@ -101,7 +102,7 @@ export default function PartiesTab({ org, postable, accById, branches, shop, pri
   const openStmt = useCallback(async (p: GLParty) => {
     const row = rows.find((r) => r.party.id === p.id);
     const acc = row?.holderAccId ?? null;
-    if (!acc) { alert(t("This party has no receivable/payable account, and neither does its parent. Link an account or give it a parent that has one.", "هذا الطرف غير مرتبط بحساب ذمة، ولا مركزه. اربطه بحساب أو اجعل له أباً صاحب حساب.")); return; }
+    if (!acc) { notify(t("This party has no receivable/payable account, and neither does its parent. Link an account or give it a parent that has one.", "هذا الطرف غير مرتبط بحساب ذمة، ولا مركزه. اربطه بحساب أو اجعل له أباً صاحب حساب.")); return; }
     const my = ++stmtSeq.current;
     setStmt({ party: p, lines: [], loading: true });
     const ls = await DB.fetchLedgerMulti(org.id, [acc], "2000-01-01", asOf, fBranch ? Number(fBranch) : null, p.account_id ? null : p.id);
@@ -111,12 +112,12 @@ export default function PartiesTab({ org, postable, accById, branches, shop, pri
   const saveP = async () => {
     if (!edit) return;
     const name = String(edit.name || "").trim();
-    if (!name) { alert(t("Enter the party name", "أدخل اسم الطرف")); return; }
+    if (!name) { notify(t("Enter the party name", "أدخل اسم الطرف")); return; }
     const days = Number(edit.credit_days) || 0;
-    if (days < 0) { alert(t("Credit days cannot be negative", "مدة السداد لا تكون سالبة")); return; }
+    if (days < 0) { notify(t("Credit days cannot be negative", "مدة السداد لا تكون سالبة")); return; }
     const type = edit.type || ptype;
     const dup = parties.find((p) => p.id !== edit.id && p.type === type && normalizeText(p.name) === normalizeText(name));
-    if (dup) { alert(t(`A ${type === "customer" ? "customer" : "supplier"} named "${dup.name}" already exists`, `يوجد ${type === "customer" ? "عميل" : "مورد"} بنفس الاسم «${dup.name}»`)); return; }
+    if (dup) { notify(t(`A ${type === "customer" ? "customer" : "supplier"} named "${dup.name}" already exists`, `يوجد ${type === "customer" ? "عميل" : "مورد"} بنفس الاسم «${dup.name}»`)); return; }
     const payload: Partial<GLParty> = {
       organization_id: org.id, branch_id: edit.branch_id ?? (fBranch ? Number(fBranch) : null), type, name, account_id: edit.account_id ?? null,
       credit_days: days, phone: (edit.phone || "").trim() || null, address: (edit.address || "").trim() || null, tax_number: (edit.tax_number || "").trim() || null,
@@ -124,14 +125,14 @@ export default function PartiesTab({ org, postable, accById, branches, shop, pri
     };
     if (edit.id) payload.id = edit.id;
     setBusy(true); const r = await DB.upsertParty(payload); setBusy(false);
-    if (!r.ok) { alert(t("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
+    if (!r.ok) { notify(t("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
     setEdit(null); await reload();
   };
   const delP = async (p: GLParty) => {
-    if (parties.some((x) => x.parent_id === p.id)) { alert(t("This party has sub-parties; delete or re-assign them first.", "لهذا الطرف أطراف فرعية؛ احذفها أو انقلها أولًا.")); return; }
+    if (parties.some((x) => x.parent_id === p.id)) { notify(t("This party has sub-parties; delete or re-assign them first.", "لهذا الطرف أطراف فرعية؛ احذفها أو انقلها أولًا.")); return; }
     if (!await confirmAsync(t(`Delete "${p.name}"?`, `حذف «${p.name}»؟`))) return;
     const r = await DB.deleteParty(p.id);
-    if (!r.ok) { alert(t("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; }
+    if (!r.ok) { notify(t("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; }
     await reload();
   };
   const closeStmt = useCallback(() => { stmtSeq.current++; setStmt(null); }, []);
@@ -155,7 +156,7 @@ export default function PartiesTab({ org, postable, accById, branches, shop, pri
       return [r.party.name, r.party.phone || "", r.party.credit_days || 0, r.holderAccId != null ? r.balance : "", g?.current ?? "", g?.d30 ?? "", g?.d60 ?? "", g?.d90 ?? "", g?.d90p ?? "", r.lastDate || ""]; });
     const totals = [t("Totals", "الإجماليات"), "", "", shownTot.balance, shownTot.current, shownTot.d30, shownTot.d60, shownTot.d90, shownTot.d90p, ""];
     const ok = openPrint(buildReportHTML({ title: ptype === "customer" ? t("Customers", "العملاء") : t("Suppliers", "الموردون"), subtitle: `${t("As of", "حتى")} ${asOf} · ${filtered.length}`, orgName: sh.shop_name || org.name, taxNumber: sh.tax_number, logoUrl: sh.logo_url, address: sh.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows, totals }));
-    if (!ok) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   // ── لوحة المفاتيح ──

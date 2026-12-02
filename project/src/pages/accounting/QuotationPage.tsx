@@ -17,6 +17,7 @@ import { exportXlsx } from "./journal/exportKit";
 import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect from '../../components/ui/SearchSelect';
 import { confirmAsync } from '../../components/ConfirmDialog';
+import { notify } from '../../components/Toaster';
 const today = () => new Date().toISOString().slice(0, 10);
 const firstDay = () => `${today().slice(0, 8)}01`;
 const money = (v: number) => (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -98,13 +99,13 @@ export default function QuotationPage() {
   const save=async()=>{
     if(!org)return;
     const clean:SalesItem[]=items.map(i=>({description:i.description.trim(),qty:Number(i.qty)||0,unit_price:Number(i.unit_price)||0,line_total:Math.round((Number(i.qty)||0)*(Number(i.unit_price)||0)*100)/100})).filter(i=>i.description&&i.qty>0&&i.line_total>0);
-    if(!clean.length){alert(t("Enter at least one item with quantity and price.", "أدخل صنفًا واحدًا على الأقل مع الكمية والسعر."));return;}
-    if(branches?.length>1&&!branch){alert(t("Select a branch.", "اختر الفرع."));return;}
+    if(!clean.length){notify(t("Enter at least one item with quantity and price.", "أدخل صنفًا واحدًا على الأقل مع الكمية والسعر."));return;}
+    if(branches?.length>1&&!branch){notify(t("Select a branch.", "اختر الفرع."));return;}
     setSaving(true);
     const r=await DB.createQuotation(org.id,{branch_id:branchId,date,valid_until:validUntil||null,party_id:partyId?Number(partyId):null,customer_name:customerName.trim()||null,items:clean,discount_amount:totals.discount,tax_rate:Number(taxRate)||0,tax_inclusive:taxInclusive,notes:notes.trim()||null});
     setSaving(false);
-    if(!r.ok){alert(t("Could not save the quotation: ", "تعذر حفظ العرض: ")+r.error);return;}
-    alert(t(`Quotation no. ${r.quotationNo} saved`, `تم حفظ عرض السعر رقم ${r.quotationNo}`));
+    if(!r.ok){notify(t("Could not save the quotation: ", "تعذر حفظ العرض: ")+r.error);return;}
+    notify(t(`Quotation no. ${r.quotationNo} saved`, `تم حفظ عرض السعر رقم ${r.quotationNo}`));
     setShowForm(false);reset();await reload();
   };
 
@@ -117,13 +118,13 @@ export default function QuotationPage() {
 
   const convert=async()=>{
     if(!org||!convertRow)return;
-    if(convertRow.invoice_id||convertRow.status==="converted"){alert(t("This quotation has already been converted.", "هذا العرض تم تحويله بالفعل."));return;}
+    if(convertRow.invoice_id||convertRow.status==="converted"){notify(t("This quotation has already been converted.", "هذا العرض تم تحويله بالفعل."));return;}
     const paid=payType==="cash"?convertRow.total:payType==="credit"?0:Math.min(convertRow.total,Number((document.getElementById("quotation-paid") as HTMLInputElement)?.value)||0);
     const due=convertRow.total-paid;
-    if(paid>0&&!treasuryAcc){alert(t("Select the collection cash account.", "اختر خزنة التحصيل."));return;}
-    if(due>0&&!customerAcc){alert(t("Select the customer/receivables account.", "اختر حساب العميل/الذمم."));return;}
-    if(!revenueAcc){alert(t("Select the sales revenue account.", "اختر حساب إيراد المبيعات."));return;}
-    if(convertRow.tax_amount>0&&!taxAcc){alert(t("Select the output tax account.", "اختر حساب ضريبة المخرجات."));return;}
+    if(paid>0&&!treasuryAcc){notify(t("Select the collection cash account.", "اختر خزنة التحصيل."));return;}
+    if(due>0&&!customerAcc){notify(t("Select the customer/receivables account.", "اختر حساب العميل/الذمم."));return;}
+    if(!revenueAcc){notify(t("Select the sales revenue account.", "اختر حساب إيراد المبيعات."));return;}
+    if(convertRow.tax_amount>0&&!taxAcc){notify(t("Select the output tax account.", "اختر حساب ضريبة المخرجات."));return;}
     if(!await confirmAsync(t("An invoice will be created and a journal entry posted. Continue?", "سيتم إنشاء فاتورة وترحيل قيد محاسبي. هل تريد المتابعة؟")))return;
     setSaving(true);
     const inv=await DB.createSalesInvoice(org.id,{
@@ -134,11 +135,11 @@ export default function QuotationPage() {
       items:convertRow.items.map(i=>{const unit=convertRow.subtotal>0?i.unit_price*convertRow.subtotal/Math.max(0.01,convertRow.items.reduce((s,x)=>s+x.line_total,0)):i.unit_price;return {...i,unit_price:unit,line_total:Math.round(i.qty*unit*100)/100};}),
       paid_amount:paid,notes:t(`Converted from quotation no. ${convertRow.quotation_no}. ${convertRow.notes||""}`, `تحويل من عرض السعر رقم ${convertRow.quotation_no}. ${convertRow.notes||""}`).trim()
     });
-    if(!inv.ok||!inv.id){setSaving(false);alert(t("Could not create the invoice: ", "تعذر إنشاء الفاتورة: ")+inv.error);return;}
+    if(!inv.ok||!inv.id){setSaving(false);notify(t("Could not create the invoice: ", "تعذر إنشاء الفاتورة: ")+inv.error);return;}
     const marked=await DB.markQuotationConverted(convertRow.id,inv.id);
     setSaving(false);setConvertRow(null);
-    if(!marked.ok){alert(t("Invoice created, no. ", "تم إنشاء الفاتورة رقم ")+inv.invoiceNo+t(" but updating the quotation status failed: ", " لكن تعذر تحديث حالة العرض: ")+marked.error+t(". Review the invoice before retrying to avoid duplicates.", ". راجع الفاتورة قبل إعادة المحاولة لتجنب التكرار."));}
-    else alert(t("Quotation converted to invoice no. ", "تم تحويل العرض إلى فاتورة رقم ")+inv.invoiceNo);
+    if(!marked.ok){notify(t("Invoice created, no. ", "تم إنشاء الفاتورة رقم ")+inv.invoiceNo+t(" but updating the quotation status failed: ", " لكن تعذر تحديث حالة العرض: ")+marked.error+t(". Review the invoice before retrying to avoid duplicates.", ". راجع الفاتورة قبل إعادة المحاولة لتجنب التكرار."));}
+    else notify(t("Quotation converted to invoice no. ", "تم تحويل العرض إلى فاتورة رقم ")+inv.invoiceNo);
     await reload();
   };
 
@@ -175,7 +176,7 @@ export default function QuotationPage() {
     <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
       <div className="flex items-center justify-between border-b border-slate-800 p-4"><b className="text-sm">{t("Quotations log", "سجل عروض الأسعار")}</b><div className="flex gap-2"><button className={`${btn} bg-emerald-500/10 text-emerald-400`} disabled={!filtered.length} onClick={exportExcel}><Download size={14}/> Excel</button><button className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>void reload()}><RefreshCw size={14}/> {t("Refresh", "تحديث")}</button></div></div>
       <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-right text-xs"><thead className="bg-slate-950 text-slate-400"><tr>{[t("Quotation no.", "رقم العرض"),t("Date", "التاريخ"),t("Customer", "العميل"),t("Total", "الإجمالي"),t("Validity", "الصلاحية"),t("Status", "الحالة"),t("Actions", "الإجراءات")].map(x=><th className="p-3" key={x}>{x}</th>)}</tr></thead><tbody>
-        {filtered.map(q=><tr className="border-t border-slate-800" key={q.id}><td className="p-3 font-bold">QT-{q.quotation_year}-{String(q.quotation_no).padStart(4,"0")}</td><td className="p-3">{q.date}</td><td className="p-3">{q.customer_name||parties.find(p=>p.id===q.party_id)?.name||"—"}</td><td className="p-3 font-bold">{money(q.total)} {curAr()}</td><td className="p-3">{q.valid_until||"—"}</td><td className="p-3"><span className="rounded-lg bg-slate-800 px-2 py-1">{q.status==="converted"?t("Converted", "تم التحويل"):q.status==="accepted"?t("Accepted", "مقبول"):q.status==="rejected"?t("Rejected", "مرفوض"):q.status==="sent"?t("Sent", "مرسل"):t("Draft", "مسودة")}</span></td><td className="p-3"><div className="flex gap-2"><button title={t("Print", "طباعة")} className="rounded-lg bg-slate-800 p-2 text-blue-300" onClick={()=>print(q)}><Printer size={15}/></button>{!q.invoice_id&&q.status!=="converted"&&<><button title={t("Convert to invoice", "تحويل إلى فاتورة")} className="rounded-lg bg-emerald-500/10 p-2 text-emerald-300" onClick={()=>{setConvertRow(q);setPayType("cash");setTreasuryAcc("");setCustomerAcc(String(parties.find(p=>p.id===q.party_id)?.account_id||""));setRevenueAcc("");setTaxAcc("");}}><ArrowRightLeft size={15}/></button><button title={t("Delete", "حذف")} className="rounded-lg bg-red-500/10 p-2 text-red-300" onClick={async()=>{if(await confirmAsync(t("Delete this quotation?", "حذف عرض السعر؟"))){const r=await DB.deleteQuotation(q.id);if(!r.ok)alert(r.error);await reload();}}}><Trash2 size={15}/></button></>}</div></td></tr>)}
+        {filtered.map(q=><tr className="border-t border-slate-800" key={q.id}><td className="p-3 font-bold">QT-{q.quotation_year}-{String(q.quotation_no).padStart(4,"0")}</td><td className="p-3">{q.date}</td><td className="p-3">{q.customer_name||parties.find(p=>p.id===q.party_id)?.name||"—"}</td><td className="p-3 font-bold">{money(q.total)} {curAr()}</td><td className="p-3">{q.valid_until||"—"}</td><td className="p-3"><span className="rounded-lg bg-slate-800 px-2 py-1">{q.status==="converted"?t("Converted", "تم التحويل"):q.status==="accepted"?t("Accepted", "مقبول"):q.status==="rejected"?t("Rejected", "مرفوض"):q.status==="sent"?t("Sent", "مرسل"):t("Draft", "مسودة")}</span></td><td className="p-3"><div className="flex gap-2"><button title={t("Print", "طباعة")} className="rounded-lg bg-slate-800 p-2 text-blue-300" onClick={()=>print(q)}><Printer size={15}/></button>{!q.invoice_id&&q.status!=="converted"&&<><button title={t("Convert to invoice", "تحويل إلى فاتورة")} className="rounded-lg bg-emerald-500/10 p-2 text-emerald-300" onClick={()=>{setConvertRow(q);setPayType("cash");setTreasuryAcc("");setCustomerAcc(String(parties.find(p=>p.id===q.party_id)?.account_id||""));setRevenueAcc("");setTaxAcc("");}}><ArrowRightLeft size={15}/></button><button title={t("Delete", "حذف")} className="rounded-lg bg-red-500/10 p-2 text-red-300" onClick={async()=>{if(await confirmAsync(t("Delete this quotation?", "حذف عرض السعر؟"))){const r=await DB.deleteQuotation(q.id);if(!r.ok)notify.error(r.error);await reload();}}}><Trash2 size={15}/></button></>}</div></td></tr>)}
         {!filtered.length&&<tr><td colSpan={7} className="p-10 text-center text-slate-500">{loading?t("Loading…", "جارٍ التحميل…"):t("No quotations in the selected period.", "لا توجد عروض أسعار خلال الفترة المحددة.")}</td></tr>}
       </tbody></table></div>
     </div>

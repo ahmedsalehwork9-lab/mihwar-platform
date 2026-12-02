@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 
 import { confirmAsync } from '../components/ConfirmDialog';
+import { notify } from '../components/Toaster';
 // تعريف أنواع البيانات بدقة
 interface Profile {
   id: string;
@@ -118,7 +119,7 @@ export default function UsersPage() {
     const email = newEmail.trim().toLowerCase();
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      alert(t('Please enter a valid email address', 'يرجى إدخال بريد إلكتروني صحيح'));
+      notify(t('Please enter a valid email address', 'يرجى إدخال بريد إلكتروني صحيح'));
       return;
     }
 
@@ -127,7 +128,7 @@ export default function UsersPage() {
     const emailChanged = email !== (editingUser.email || '').trim().toLowerCase();
 
     if (nameChanged && (name.length < 2 || name.length > 120)) {
-      alert(t('The name must be 2 to 120 characters', 'الاسم يجب أن يكون من حرفين إلى 120 حرفًا'));
+      notify(t('The name must be 2 to 120 characters', 'الاسم يجب أن يكون من حرفين إلى 120 حرفًا'));
       return;
     }
 
@@ -149,10 +150,10 @@ export default function UsersPage() {
         setEditingUser(null);
         setNewEmail('');
         setNewName('');
-        alert(t('Name updated successfully', 'تم تحديث الاسم بنجاح'));
+        notify(t('Name updated successfully', 'تم تحديث الاسم بنجاح'));
       } catch (error) {
         console.error('Error updating user name:', error);
-        alert(error instanceof Error ? error.message : t('An error occurred while updating the name', 'حدث خطأ أثناء تحديث الاسم'));
+        notify.error(error instanceof Error ? error.message : t('An error occurred while updating the name', 'حدث خطأ أثناء تحديث الاسم'));
       } finally {
         setSavingEmail(false);
       }
@@ -230,10 +231,10 @@ export default function UsersPage() {
       setEditingUser(null);
       setNewEmail('');
       setNewName('');
-      alert(t('Email updated successfully', 'تم تحديث البريد الإلكتروني بنجاح') + (nameChanged && !savedName ? t(' (the name could not be updated)', ' (تعذّر تحديث الاسم)') : ''));
+      notify(t('Email updated successfully', 'تم تحديث البريد الإلكتروني بنجاح') + (nameChanged && !savedName ? t(' (the name could not be updated)', ' (تعذّر تحديث الاسم)') : ''));
     } catch (error) {
       console.error('Error updating user email:', error);
-      alert(
+      notify.error(
         error instanceof Error
           ? error.message
           : t('An error occurred while updating the email', 'حدث خطأ أثناء تحديث البريد الإلكتروني')

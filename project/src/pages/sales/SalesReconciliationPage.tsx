@@ -21,7 +21,8 @@ import { curAr } from "../lib/orgConfig";
 import { exportHtmlTablesXlsx } from "../accounting/journal/exportKit";
 import DatePicker from '../../components/ui/DatePicker';
 import { legacyDocumentHTML, printInWindow } from "../print/printCore";
-import { confirmAsync } from '../../components/ConfirmDialog';
+import { confirmAsync, promptAsync } from '../../components/ConfirmDialog';
+import { notify } from '../../components/Toaster';
 type ShiftId = "am" | "pm";
 type Channel = { id: string; icon: string; nm: string; base?: boolean; sign?: number };
 
@@ -174,10 +175,10 @@ export default function SalesReconciliationPage() {
   const setAct = (sh: ShiftId, c: string, v: string) => setVals((p) => ({ ...p, [`${sh}-${c}-act`]: v }));
   const persistChannels = (ids: string[], customs: Channel[]) =>
     setSetting(ownedShopId ?? null, SETTING_KEYS.salesChannels, { activeIds: ids, customChannels: customs });
-  const addChannel = (id: string) => {
+  const addChannel = async (id: string) => {
     if (!id) return;
     if (id === "__custom__") {
-      const name = (window.prompt(t("New channel name (e.g. Mrsool, Noon, own app):", "اسم القناة الجديدة (مثال: مرسول، نون، تطبيق خاص):")) || "").trim();
+      const name = ((await promptAsync({ title: t("New sales channel", "قناة بيع جديدة"), message: t("New channel name (e.g. Mrsool, Noon, own app):", "اسم القناة الجديدة (مثال: مرسول، نون، تطبيق خاص):") })) || "").trim();
       if (!name) return;
       const cid = "custom-" + Date.now();
       const nc = [...customChannels, { id: cid, icon: "🏷️", nm: name }];
@@ -293,10 +294,10 @@ export default function SalesReconciliationPage() {
     // عند إعادة التأريخ: احذف صف التاريخ القديم بعد نجاح الحفظ على التاريخ الجديد
     if (ok && reDating) { await deleteSale(ownedShopId ?? null, editingDate as string); }
     setSaving(false);
-    if (!ok) { alert(t("Could not save the reconciliation — check your internet connection and that you have permission on this branch.", "تعذّر حفظ التسوية — تأكد من اتصالك بالإنترنت وأن لديك صلاحية على هذا الفرع.")); return; }
+    if (!ok) { notify(t("Could not save the reconciliation — check your internet connection and that you have permission on this branch.", "تعذّر حفظ التسوية — تأكد من اتصالك بالإنترنت وأن لديك صلاحية على هذا الفرع.")); return; }
     setEditingDate(null);
     await reloadEntries();
-    alert(reDating ? t(`✓ Reconciliation moved to ${date}`, `✓ تم نقل التسوية إلى ${date}`) : t("✓ Day reconciliation saved", "✓ تم حفظ تسوية اليوم"));
+    notify(reDating ? t(`✓ Reconciliation moved to ${date}`, `✓ تم نقل التسوية إلى ${date}`) : t("✓ Day reconciliation saved", "✓ تم حفظ تسوية اليوم"));
   };
   const clearForm = () => { setVals({}); setReasons([newReason()]); setNote(""); };
 
@@ -430,7 +431,7 @@ export default function SalesReconciliationPage() {
     return `<div dir="${dir}" style="font-family:Tahoma,Arial,sans-serif;color:#1f2937;background:#fff;">${header}${cards}${table}${footer}</div>`;
   };
   const exportPDF = () => {
-    if (!printInWindow(legacyDocumentHTML({ title: `${t("Reconciliation report —", "تقرير تسوية —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: buildExportHTML(), landscape: true }))) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!printInWindow(legacyDocumentHTML({ title: `${t("Reconciliation report —", "تقرير تسوية —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: buildExportHTML(), landscape: true }))) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
   const exportExcel = () => {
     exportHtmlTablesXlsx(`${t("Reconciliation", "تسوية")}_${branch || t("branch", "فرع")}_${from}_${to}.xlsx`, buildExportHTML(), {

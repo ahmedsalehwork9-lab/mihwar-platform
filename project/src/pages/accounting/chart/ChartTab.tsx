@@ -24,6 +24,7 @@ import {
 } from "./chartLogic";
 
 import { confirmAsync } from '../../../components/ConfirmDialog';
+import { notify } from '../../../components/Toaster';
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
 const SELECT = INPUT;
@@ -148,9 +149,9 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
   const saveAcc = async () => {
     if (!edit) return;
     const code = (edit.code || "").trim(); const name = (edit.name || "").trim();
-    if (!code) { alert(t("Enter the account code", "أدخل كود الحساب")); return; }
-    if (!name) { alert(t("Enter the account name", "أدخل اسم الحساب")); return; }
-    if (accounts.some((a) => a.code === code && a.id !== edit.id)) { alert(t(`Code ${code} already exists`, `الكود ${code} مستخدم مسبقًا`)); return; }
+    if (!code) { notify(t("Enter the account code", "أدخل كود الحساب")); return; }
+    if (!name) { notify(t("Enter the account name", "أدخل اسم الحساب")); return; }
+    if (accounts.some((a) => a.code === code && a.id !== edit.id)) { notify(t(`Code ${code} already exists`, `الكود ${code} مستخدم مسبقًا`)); return; }
     const payload: Partial<GLAccount> & { organization_id: number } = {
       organization_id: org.id, code, name, name_en: (edit.name_en || "").trim() || null,
       type: edit.type || "asset", is_group: !!edit.is_group, is_active: edit.is_active !== false, parent_id: edit.parent_id ?? null,
@@ -162,22 +163,22 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
     const par = !edit.id && edit.parent_id != null ? byId.get(edit.parent_id) : undefined;
     if (par) {
       const chk = await checkParent(org.id, par);
-      if ("error" in chk) { setBusy(false); alert(t("Could not check the parent account: ", "تعذّر فحص الحساب الأب: ") + chk.error); return; }
-      if (!chk.decision.ok) { setBusy(false); alert(blockedMessage(chk.decision.reason, chk.usage, lang !== "en")); return; }
+      if ("error" in chk) { setBusy(false); notify(t("Could not check the parent account: ", "تعذّر فحص الحساب الأب: ") + chk.error); return; }
+      if (!chk.decision.ok) { setBusy(false); notify(blockedMessage(chk.decision.reason, chk.usage, lang !== "en")); return; }
       if (chk.decision.convert) convertParent = par.id;
     }
     const r = await DB.upsertAccount(payload);
-    if (r.ok && convertParent != null && !(await makeGroup(org.id, convertParent))) alert(t("The account was saved, but converting the parent to a group failed. Edit the parent and tick \"Group account\".", "تم حفظ الحساب لكن تعذّر تحويل الأب إلى تجميعي. عدّل الأب وفعّل «حساب تجميعي»."));
+    if (r.ok && convertParent != null && !(await makeGroup(org.id, convertParent))) notify(t("The account was saved, but converting the parent to a group failed. Edit the parent and tick \"Group account\".", "تم حفظ الحساب لكن تعذّر تحويل الأب إلى تجميعي. عدّل الأب وفعّل «حساب تجميعي»."));
     setBusy(false);
-    if (!r.ok) { alert(t("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
+    if (!r.ok) { notify(t("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
     setEdit(null);
     await reload();
   };
   const del = async (a: GLAccount) => {
-    if ((children.get(a.id) || []).length > 0) { alert(t("This account has sub-accounts; delete or move them first.", "هذا الحساب يحتوي على حسابات فرعية؛ احذفها أو انقلها أولًا.")); return; }
+    if ((children.get(a.id) || []).length > 0) { notify(t("This account has sub-accounts; delete or move them first.", "هذا الحساب يحتوي على حسابات فرعية؛ احذفها أو انقلها أولًا.")); return; }
     if (!await confirmAsync(t(`Delete account "${a.code} - ${displayName(a)}"?`, `حذف الحساب «${a.code} - ${a.name}»؟`))) return;
     const r = await DB.deleteAccount(a.id);
-    if (!r.ok) { alert(t("Could not delete (the account may have transactions): ", "تعذّر الحذف (قد يحتوي على حركات): ") + (r.error || "")); return; }
+    if (!r.ok) { notify(t("Could not delete (the account may have transactions): ", "تعذّر الحذف (قد يحتوي على حركات): ") + (r.error || "")); return; }
     await reload();
   };
   const seed = async () => {
@@ -188,8 +189,8 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
       : t(`The company country (${cInfo.code}) has no dedicated chart yet. Initialize the general chart (${n} accounts)? Existing codes are kept.`, `دولة الشركة (${cInfo.code}) ليس لها دليل مخصّص بعد. تهيئة الدليل العام (${n} حساب)؟ الأكواد الموجودة تبقى كما هي.`);
     if (!await confirmAsync(msg)) return;
     setBusy(true); const r = await DB.seedStandardChart(org.id, orgCountry); setBusy(false);
-    if (!r.ok) { alert(t("Initialization failed: ", "تعذّرت التهيئة: ") + (r.error || "")); return; }
-    await reload(); alert(t(`✓ ${r.added} accounts added`, `✓ تم إضافة ${r.added} حساب`) + (r.linked ? t(` · ${r.linked} account links set automatically`, ` · وتم ربط ${r.linked} إعدادًا تلقائيًا (المبيعات/الضريبة/المخزون/التكلفة)`) : "") + (r.linkError ? t(` · Auto-link incomplete: ${r.linkError} — use Branch settings → Accounting link`, ` · تعذّر إكمال الربط التلقائي: ${r.linkError} — استخدم إعدادات الفرع ← الربط المحاسبي`) : ""));
+    if (!r.ok) { notify(t("Initialization failed: ", "تعذّرت التهيئة: ") + (r.error || "")); return; }
+    await reload(); notify(t(`✓ ${r.added} accounts added`, `✓ تم إضافة ${r.added} حساب`) + (r.linked ? t(` · ${r.linked} account links set automatically`, ` · وتم ربط ${r.linked} إعدادًا تلقائيًا (المبيعات/الضريبة/المخزون/التكلفة)`) : "") + (r.linkError ? t(` · Auto-link incomplete: ${r.linkError} — use Branch settings → Accounting link`, ` · تعذّر إكمال الربط التلقائي: ${r.linkError} — استخدم إعدادات الفرع ← الربط المحاسبي`) : ""));
   };
 
   // ── Excel ──
@@ -232,11 +233,11 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
           if (!type) { errs.push(t(`Row ${i + 2}: unknown type`, `صف ${i + 2}: نوع غير معروف`)); return; }
           mapped.push({ code, name, type, parent: parent || null, is_group: /نعم|yes|true|^1$|^y$/.test(grp) });
         });
-        if (errs.length) { alert(t("Import failed:\n", "تعذّر الاستيراد:\n") + errs.slice(0, 12).join("\n")); return; }
-        if (!mapped.length) { alert(t("No valid accounts found. Check the column names in the template.", "لم يتم العثور على حسابات صالحة. تأكد من أسماء الأعمدة في النموذج.")); return; }
+        if (errs.length) { notify(t("Import failed:\n", "تعذّر الاستيراد:\n") + errs.slice(0, 12).join("\n")); return; }
+        if (!mapped.length) { notify(t("No valid accounts found. Check the column names in the template.", "لم يتم العثور على حسابات صالحة. تأكد من أسماء الأعمدة في النموذج.")); return; }
         setBusy(true);
         let pre: Awaited<ReturnType<typeof DB.previewChartImport>>;
-        try { pre = await DB.previewChartImport(org.id, mapped); } catch (e) { setBusy(false); alert(t("Check failed: ", "تعذّر فحص الملف: ") + (e instanceof Error ? e.message : "")); return; }
+        try { pre = await DB.previewChartImport(org.id, mapped); } catch (e) { setBusy(false); notify(t("Check failed: ", "تعذّر فحص الملف: ") + (e instanceof Error ? e.message : "")); return; }
         if (!pre.ok) {
           setBusy(false);
           await confirmAsync({ title: t("Import blocked — nothing was saved", "تم إيقاف الاستيراد — لم يُحفظ شيء"), message: t(`${pre.errors.length} problem(s) would corrupt the chart:\n`, `${pre.errors.length} مشكلة ستُفسد دليل الحسابات:\n`) + formatIssues(pre.errors, lang === "en", 12) + t("\n\nFix the file (or clear the old chart first) and retry.", "\n\nصحّح الملف (أو فرّغ الدليل القديم أولًا) ثم أعد المحاولة."), tone: "danger", confirmLabel: t("OK", "حسنًا"), cancelLabel: t("Close", "إغلاق") });
@@ -249,10 +250,10 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
           setBusy(true);
         }
         const res = await DB.importChart(org.id, mapped); setBusy(false);
-        if (!res.ok) { alert(t("Save failed: ", "تعذّر الحفظ: ") + (res.error || "")); return; }
+        if (!res.ok) { notify(t("Save failed: ", "تعذّر الحفظ: ") + (res.error || "")); return; }
         await reload();
-        alert(t(`✓ ${res.added} accounts added${res.skipped ? ` · ${res.skipped} already existed` : ""}`, `✓ تم إضافة ${res.added} حساب${res.skipped ? ` · تخطّي ${res.skipped} موجود مسبقًا` : ""}`));
-      } catch { alert(t("Could not read the file. Use the Excel template.", "تعذّر قراءة الملف. استخدم نموذج الإكسيل المرفق.")); }
+        notify(t(`✓ ${res.added} accounts added${res.skipped ? ` · ${res.skipped} already existed` : ""}`, `✓ تم إضافة ${res.added} حساب${res.skipped ? ` · تخطّي ${res.skipped} موجود مسبقًا` : ""}`));
+      } catch { notify(t("Could not read the file. Use the Excel template.", "تعذّر قراءة الملف. استخدم نموذج الإكسيل المرفق.")); }
     };
     reader.readAsArrayBuffer(file);
   };
@@ -277,7 +278,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
       return r;
     });
     const ok = openPrint(buildReportHTML({ title: t("Chart of accounts", "دليل الحسابات"), subtitle: `${t("Accounts", "عدد الحسابات")}: ${sorted.length}`, orgName: shop?.shop_name || org.name, taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows }));
-    if (!ok) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   // ── لوحة المفاتيح ──

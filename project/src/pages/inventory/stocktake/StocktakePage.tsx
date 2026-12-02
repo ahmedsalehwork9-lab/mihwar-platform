@@ -19,6 +19,7 @@ import {
   type CountItem, type CountScope, type Draft, type DiffKind, type DiffRow, type HistMove, type Step, type Uncounted,
 } from "./stocktakeLogic";
 import DatePicker from '../../../components/ui/DatePicker';
+import { notify } from '../../../components/Toaster';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -164,7 +165,7 @@ export default function StocktakePage() {
   const printX = () => {
     const cols: ReportCol[] = [{ label: heads[0], mono: true }, { label: heads[1] }, ...[2, 3, 4].map((i) => ({ label: heads[i], mono: true, align: "end" as const })), { label: heads[5] }, ...[6, 7].map((i) => ({ label: heads[i], mono: true, align: "end" as const }))];
     const ok = openPrint(buildReportHTML({ title, subtitle: sub, orgName: shop?.shop_name || org?.name || "", taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: isRTL ? "rtl" : "ltr", lang: l2, cols, rows: revRows.map(cell), totals: [t("Net", "الصافي"), "", "", "", tot.netQty, "", "", tot.netValue] }));
-    if (!ok) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   const th = "text-[10px] px-2 py-2.5 bg-slate-950 text-slate-400 whitespace-nowrap border-b border-slate-700 font-bold sticky top-0 z-10 text-start";

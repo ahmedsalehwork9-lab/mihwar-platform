@@ -304,6 +304,7 @@ const OPERATIONS: OpEntry[] = [
   ] },
   { type: 'item', id: 'alerts',        icon: <Bell size={17} />,   labelEn: 'Alerts',        labelAr: 'التنبيهات' },
   { type: 'item', id: 'shop-settings', icon: <QrCode size={17} />, labelEn: 'Company & Branch Settings', labelAr: 'إعدادات الشركة والفروع' },
+  { type: 'item', id: 'branch-requests', icon: <Inbox size={17} />, labelEn: 'Branch & Employee Requests', labelAr: 'طلبات الفروع والموظفين' },
 ];
 
 // صفحات «قريبًا» — مسموح بها للجميع دون صلاحية خاصة (حتى لا يعيد التوجيه طردها)
@@ -745,6 +746,12 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
         labelEn: 'Company & Branch Settings',
         labelAr: 'إعدادات الشركة والفروع',
         onPress: () => { setShowMore(false); setPage('shop-settings'); },
+      },
+      {
+        icon: <Inbox size={18} />,
+        labelEn: 'Branch & Employee Requests',
+        labelAr: 'طلبات الفروع والموظفين',
+        onPress: () => { setShowMore(false); setPage('branch-requests'); },
       },
     ] : [];
 

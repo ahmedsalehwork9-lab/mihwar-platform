@@ -15,6 +15,8 @@ export const COUNT_LABELS: { key: string; ar: string; en: string }[] = [
   { key: "gl_price_history", ar: "سجل الأسعار", en: "Price history" },
   { key: "gl_journal_entry_counters", ar: "عدّادات ترقيم القيود", en: "Entry counters" },
   { key: "gl_sales_return_sequences", ar: "عدّادات ترقيم المرتجعات", en: "Return sequences" },
+  { key: "orders", ar: "الطلبات الداخلية (مع بنودها)", en: "Internal orders (with items)" },
+  { key: "inventory_transfers", ar: "التحويلات المخزنية الداخلية", en: "Internal stock transfers" },
   { key: "products_with_stock", ar: "أصناف بكمية (ستُصفَّر)", en: "Products with stock (to zero)" },
 ];
 /** قيود الفرع التي فيها أسطر لفرع آخر: يرفض الخادم التنفيذ إن وُجدت. */
@@ -25,3 +27,6 @@ export const normalizeCounts = (raw: unknown): ResetCounts => {
   if (raw && typeof raw === "object") for (const [k, v] of Object.entries(raw as Record<string, unknown>)) out[k] = Number(v) || 0;
   return out;
 };
+
+/** طلبات مع منشآت خارج النطاق: لا تُحذف. */
+export const externalKept = (c: ResetCounts): number => Number(c.orders_external_kept) || 0;

@@ -12,6 +12,7 @@ import { exportXlsx, printTable, type TableSpec } from "../accounting/journal/ex
 import { fetchPrintOrg } from "../sales/salesInvoiceApi";
 import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect from '../../components/ui/SearchSelect';
+import { notify } from '../../components/Toaster';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -82,7 +83,7 @@ export default function SupplierPaymentsPage() {
     if (!org) return;
     const po = await fetchPrintOrg(org.id, ownedShopId ? Number(ownedShopId) : null).catch(() => null);
     const ok = printTable(tableSpec(), { orgName: po?.name || org.name, taxNumber: po?.tax_number ?? null, logoUrl: po?.logo_url ?? null, address: po?.address ?? null, dir, lang: isRTL ? "ar" : "en" });
-    if (!ok) alert(t("Allow pop-ups to print", "اسمح بالنوافذ المنبثقة للطباعة"));
+    if (!ok) notify(t("Allow pop-ups to print", "اسمح بالنوافذ المنبثقة للطباعة"));
   };
 
   const byCode = useCallback((c: string) => accounts.find((a) => a.code === c && !a.is_group), [accounts]);

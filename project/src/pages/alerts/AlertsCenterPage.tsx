@@ -22,6 +22,7 @@ import {
   sortViews, stateKey, stockAlerts, supplierAlerts, thresholdKey, withStatus, ymd,
   type AFilter, type Alert, type AlertState, type Cat, type Prio, type SalesInv, type Status, type View,
 } from "./alertsLogic";
+import { notify } from '../../components/Toaster';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INP = "w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-blue-500";
@@ -125,7 +126,7 @@ export default function AlertsCenterPage({ onNavigate, onSection }: AlertsCenter
   const printX = async () => {
     const o = org ? await fetchPrintOrg(org.id, shopId).catch(() => null) : null;
     const ok = openPrint(buildReportHTML({ title: t("Alerts center", "مركز التنبيهات"), subtitle: `${today} · ${rows.length}`, orgName: o?.name || org?.name || "", taxNumber: o?.tax_number, logoUrl: o?.logo_url, address: o?.address, dir: isRTL ? "rtl" : "ltr", lang: l2, cols: cols(), rows: toRows(rows) }));
-    if (!ok) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   const kpi = (id: string, label: string, n: number, tone: string, onClick?: () => void, active = false) => (

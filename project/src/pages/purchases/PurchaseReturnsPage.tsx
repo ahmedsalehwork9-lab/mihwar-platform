@@ -17,6 +17,7 @@ import SearchSelect from '../../components/ui/SearchSelect';
 import { saveCache, loadCache } from "../../lib/offline/cache";
 import { newOpId, isNetworkError } from "../../lib/offline/queue";
 import { buildReturnedMap, pendingReturnedQty, postReturnRpc, queueReturn, returnedQtyOffline, returnsInitKey, returnsInvoicesKey, saveReturnedMap, type ReturnRpcPayload } from "./offlineReturns";
+import { notify } from '../../components/Toaster';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -101,7 +102,7 @@ export default function PurchaseReturnsPage() {
     if (!org) return;
     const po = await fetchPrintOrg(org.id, ownedShopId ? Number(ownedShopId) : null).catch(() => null);
     const ok = printTable(tableSpec(), { orgName: po?.name || org.name, taxNumber: po?.tax_number ?? null, logoUrl: po?.logo_url ?? null, address: po?.address ?? null, dir, lang: isRTL ? "ar" : "en" });
-    if (!ok) alert(t("Allow pop-ups to print", "اسمح بالنوافذ المنبثقة للطباعة"));
+    if (!ok) notify(t("Allow pop-ups to print", "اسمح بالنوافذ المنبثقة للطباعة"));
   };
 
   const cashTreasuries = useMemo(() => treasuries.filter((x) => x.account_id && x.kind === "cash"), [treasuries]);

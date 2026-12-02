@@ -21,6 +21,7 @@ import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "../lib/reportCh
 import { curAr } from "../lib/orgConfig";
 import DatePicker from '../../components/ui/DatePicker';
 import { legacyDocumentHTML, printInWindow } from "../print/printCore";
+import { notify } from '../../components/Toaster';
 type SalType = "daily" | "weekly" | "monthly";
 type Salary = { id: number; name: string; title: string; type: SalType; amount: string; count: string; note: string };
 type FEItem = { id: number; name: string; amount: string; dueDate: string; payment: string; inBE: boolean; note: string };
@@ -191,7 +192,7 @@ export default function FixedExpensesPage() {
     return `<div dir="${dir}" style="font-family:Tahoma,Arial,sans-serif;color:#1f2937;background:#fff;">${header}${cards}${metrics}${scen}${footer}</div>`;
   };
   const exportPDF = () => {
-    if (!printInWindow(legacyDocumentHTML({ title: `${t("Break-even —", "نقطة التعادل —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: buildBEHTML(), landscape: false }))) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!printInWindow(legacyDocumentHTML({ title: `${t("Break-even —", "نقطة التعادل —")} ${branch}`, dir: isRTL ? "rtl" : "ltr", lang: isRTL ? "ar" : "en", body: buildBEHTML(), landscape: false }))) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   const upliftNum = num(targetUplift);

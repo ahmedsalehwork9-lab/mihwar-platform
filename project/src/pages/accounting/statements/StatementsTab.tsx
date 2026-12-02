@@ -22,6 +22,7 @@ import {
 } from "./statementsLogic";
 import DatePicker from '../../../components/ui/DatePicker';
 import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
+import { notify } from '../../../components/Toaster';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -271,7 +272,7 @@ export default function StatementsTab({ org, accounts, branches, shop }: Props) 
       cols: head.map((h, k) => ({ label: h, align: k === 0 ? "start" : "end", pre: k === 0 } as ReportCol)),
       rows: data.map((r) => r.slice(0, head.length)), sectionRows, strongRows,
     });
-    if (!openPrint(html)) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!openPrint(html)) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   useEffect(() => {

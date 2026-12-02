@@ -10,6 +10,7 @@ import {
   MessageCircle, Navigation, Camera, Upload, ImageIcon,
   Layers, LayoutGrid, Globe, Shield, Lock as LockIcon,
 } from 'lucide-react';
+import { notify } from '../components/Toaster';
 
 // ─────────────────────────────────────────────────────────────
 // TRANSLATIONS SYSTEM
@@ -522,7 +523,7 @@ export default function CreateShopPage() {
     }
 
     if (form.shop_type === 'branch' && !form.organization_id) {
-      alert(t('org_required_for_branch'));
+      notify(t('org_required_for_branch'));
       return;
     }
 

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { supabase } from "../pages/lib/supabase";
 import { PERM_PAGES } from "../pages/lib/permPages";
+import { notify } from './Toaster';
 
 type Props = {
   userId: string;
@@ -32,7 +33,7 @@ export default function PagePermissionsModal({ userId, userName, initial, isAr =
     const value = fullAccess ? null : [...sel];
     const { error } = await supabase.from("profiles").update({ page_permissions: value }).eq("id", userId);
     setSaving(false);
-    if (error) { alert(T("تعذّر حفظ الصلاحيات: ", "Failed to save: ") + error.message); return; }
+    if (error) { notify(T("تعذّر حفظ الصلاحيات: ", "Failed to save: ") + error.message); return; }
     onSaved(value);
     onClose();
   };

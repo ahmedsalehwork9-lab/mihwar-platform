@@ -19,6 +19,7 @@ import {
   type DocKind, type LedgerFilter, type LinePt, type Move, type RawDoc,
 } from "./movementLogic";
 import DatePicker from '../../../components/ui/DatePicker';
+import { notify } from '../../../components/Toaster';
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -149,7 +150,7 @@ export default function ItemMovementPage() {
     const cols: ReportCol[] = [{ label: heads[0], mono: true }, { label: heads[1] }, { label: heads[2], mono: true }, { label: heads[3] }, ...[4, 5, 6, 7, 8].map((i) => ({ label: heads[i], mono: true, align: "end" as const })), { label: heads[9] }];
     const rows = [[t("Opening balance", "رصيد أول الفترة"), "", "", "", "", "", ledger.periodOpening, "", "", ""] as (string | number)[], ...ledger.rows.map(cells)];
     const ok = openPrint(buildReportHTML({ title, subtitle: sub, orgName: shop?.shop_name || org?.name || "", taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: isRTL ? "rtl" : "ltr", lang: l2, cols, rows, totals: [t("Totals", "الإجماليات"), "", "", "", ledger.totalIn, ledger.totalOut, ledger.closing, "", ledger.valueIn - ledger.valueOut, ""] }));
-    if (!ok) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   useEffect(() => {

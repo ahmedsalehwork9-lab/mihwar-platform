@@ -14,6 +14,7 @@ import {
   LINKED_KINDS, blockedMessage, isTreasuryKind, parentCandidates, resolveParent, suggestCode, validateLinked,
   type LinkedErr, type LinkedInput, type LinkedKind, type ParentDecision,
 } from "./linkedAccountLogic";
+import { notify } from '../../../components/Toaster';
 
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
 const LABEL = "text-[11px] text-slate-400 font-bold mb-1 block";
@@ -86,8 +87,8 @@ export default function LinkedAccountDialog({ org, accounts, initialKind = "supp
       const r = await createLinkedAccount(input(), org.id, { moveOpening: moveOpen && openNet !== 0 });
       if (!r.ok && r.blocked) { setErr(blockedMessage(r.blocked.reason, r.blocked.usage, !isEn)); return; }
       if (!r.ok) { setErr(t("Could not save: ", "تعذّر الحفظ: ") + r.error + (r.rolledBack ? t(" (nothing was created)", " (لم يُنشأ شيء)") : "")); return; }
-      if (r.moveFailed) window.alert(t("The account was created, but moving the opening balance failed: ", "تم إنشاء الحساب لكن تعذّر نقل الرصيد الافتتاحي: ") + r.moveFailed + t(" — move it from Opening balances.", " — انقله من «الأرصدة الافتتاحية»."));
-      if (r.convertFailed) window.alert(t("The account was created, but converting the parent to a group failed. Edit the parent and tick \"Group account\".", "تم إنشاء الحساب لكن تعذّر تحويل الحساب الأب إلى تجميعي. عدّل الأب وفعّل «حساب تجميعي».")); onCreated(r.accountId, parent!.id, r.converted);
+      if (r.moveFailed) notify(t("The account was created, but moving the opening balance failed: ", "تم إنشاء الحساب لكن تعذّر نقل الرصيد الافتتاحي: ") + r.moveFailed + t(" — move it from Opening balances.", " — انقله من «الأرصدة الافتتاحية»."));
+      if (r.convertFailed) notify(t("The account was created, but converting the parent to a group failed. Edit the parent and tick \"Group account\".", "تم إنشاء الحساب لكن تعذّر تحويل الحساب الأب إلى تجميعي. عدّل الأب وفعّل «حساب تجميعي».")); onCreated(r.accountId, parent!.id, r.converted);
     } finally { setBusy(false); }
   };
 

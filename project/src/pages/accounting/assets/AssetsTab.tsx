@@ -21,6 +21,7 @@ import {
 import DatePicker from '../../../components/ui/DatePicker';
 
 import { confirmAsync } from '../../../components/ConfirmDialog';
+import { notify } from '../../../components/Toaster';
 type Branch = { id: number; name: string };
 type Shop = { shop_name?: string; logo_url?: string; tax_number?: string; address?: string } | null | undefined;
 type Props = { org: { id: number; name: string }; accounts: GLAccount[]; postable: GLAccount[]; branches: Branch[] | undefined; shop: Shop };
@@ -115,11 +116,11 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
   const save = async () => {
     if (!edit) return;
     const cost = numOf(edit.cost); const salv = numOf(edit.salvage_value); const life = numOf(edit.useful_life_years);
-    if (!edit.name.trim()) { alert(t("Enter the asset name.", "أدخل اسم الأصل.")); return; }
-    if (!edit.acquire_date) { alert(t("Enter the acquisition date.", "أدخل تاريخ الاقتناء.")); return; }
-    if (!(cost > 0)) { alert(t("Cost must be greater than zero.", "يجب أن تكون التكلفة أكبر من صفر.")); return; }
-    if (salv < 0 || salv > cost) { alert(t("Salvage value must be between 0 and the cost.", "القيمة التخريدية يجب أن تكون بين صفر والتكلفة.")); return; }
-    if (!(life >= 1)) { alert(t("Useful life must be at least 1 year.", "العمر الإنتاجي سنة واحدة على الأقل.")); return; }
+    if (!edit.name.trim()) { notify(t("Enter the asset name.", "أدخل اسم الأصل.")); return; }
+    if (!edit.acquire_date) { notify(t("Enter the acquisition date.", "أدخل تاريخ الاقتناء.")); return; }
+    if (!(cost > 0)) { notify(t("Cost must be greater than zero.", "يجب أن تكون التكلفة أكبر من صفر.")); return; }
+    if (salv < 0 || salv > cost) { notify(t("Salvage value must be between 0 and the cost.", "القيمة التخريدية يجب أن تكون بين صفر والتكلفة.")); return; }
+    if (!(life >= 1)) { notify(t("Useful life must be at least 1 year.", "العمر الإنتاجي سنة واحدة على الأقل.")); return; }
     const payload: Partial<GLAsset> = {
       organization_id: org.id, branch_id: edit.branch_id ?? (fBranch ? Number(fBranch) : null), name: edit.name.trim(), category: edit.category.trim() || null, acquire_date: edit.acquire_date,
       cost, salvage_value: salv, useful_life_years: life, account_id: edit.account_id, expense_account_id: edit.expense_account_id, accum_account_id: edit.accum_account_id,
@@ -127,13 +128,13 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
     };
     if (edit.id) payload.id = edit.id;
     setBusy(true); const r = await DB.upsertAsset(payload); setBusy(false);
-    if (!r.ok) { alert(t("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
+    if (!r.ok) { notify(t("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
     setEdit(null); await reload();
   };
   const del = async (a: { id: number; name: string }) => {
     if (!await confirmAsync(t(`Delete asset "${a.name}"?`, `حذف الأصل «${a.name}»؟`))) return;
     const r = await DB.deleteAsset(a.id);
-    if (!r.ok) { alert(t("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; }
+    if (!r.ok) { notify(t("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; }
     await reload();
   };
 
@@ -151,7 +152,7 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
   const printX = () => {
     const cols: ReportCol[] = headLabels.map((l, i) => (i === 2 ? { label: l, mono: true } : i >= 3 && i <= 10 ? { label: l, mono: true, align: "end" as const } : { label: l }));
     const ok = openPrint(buildReportHTML({ title: titleTxt, subtitle: subTxt, orgName: shop?.shop_name || org.name, taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows: shown.map(rowCells), totals: totalCells() }));
-    if (!ok) alert(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   // ── لوحة المفاتيح ──
@@ -408,14 +409,14 @@ function PostDialog({ org, assets, accounts, postable, nameOf, branches, multiBr
   const accName = (id: number | null): string => { if (id == null) return ""; const a = accounts.find((x) => x.id === id); return a ? `${a.code} ${nameOf(a)}` : `#${id}`; };
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
   const doPost = async () => {
-    if (!rows.length) { alert(t("No depreciation is due up to this date.", "لا يوجد إهلاك مستحق للترحيل حتى هذا التاريخ.")); return; }
-    if (missing) { alert(t("Some assets have no expense/accumulated account. Pick the defaults above or set them on the asset.", "بعض الأصول بلا حساب مصروف/مجمع. حدّد الحسابين الافتراضيين أو على الأصل نفسه.")); return; }
+    if (!rows.length) { notify(t("No depreciation is due up to this date.", "لا يوجد إهلاك مستحق للترحيل حتى هذا التاريخ.")); return; }
+    if (missing) { notify(t("Some assets have no expense/accumulated account. Pick the defaults above or set them on the asset.", "بعض الأصول بلا حساب مصروف/مجمع. حدّد الحسابين الافتراضيين أو على الأصل نفسه.")); return; }
     setPosting(true);
     const items = rows.map((r) => ({ assetId: r.a.id, name: r.a.name, amount: r.due, expAcc: r.expAcc as number, accAcc: r.accAcc as number, branch: r.a.branch_id ?? null, priorPosted: r.prior }));
     const res = await DB.postDepreciation(org.id, { date, branch_id: pBranch ? Number(pBranch) : fBranch ? Number(fBranch) : null, notes: null }, items);
     setPosting(false);
-    if (!res.ok) { alert(t("Posting failed: ", "تعذّر الترحيل: ") + (res.error || "")); return; }
-    alert(t(`Depreciation entry posted: ${fmt(res.total || 0)} (internal id ${res.id}).`, `تم ترحيل قيد إهلاك بإجمالي ${fmt(res.total || 0)} — رقم القيد الداخلي ${res.id}.`));
+    if (!res.ok) { notify(t("Posting failed: ", "تعذّر الترحيل: ") + (res.error || "")); return; }
+    notify(t(`Depreciation entry posted: ${fmt(res.total || 0)} (internal id ${res.id}).`, `تم ترحيل قيد إهلاك بإجمالي ${fmt(res.total || 0)} — رقم القيد الداخلي ${res.id}.`));
     await onDone();
   };
   return (

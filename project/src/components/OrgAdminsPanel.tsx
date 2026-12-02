@@ -9,6 +9,7 @@ import { supabase } from "../pages/lib/supabase";
 import { Shield, UserPlus, Trash2, Search, RefreshCw, AlertCircle, X } from "lucide-react";
 
 import { confirmAsync } from './ConfirmDialog';
+import { notify } from './Toaster';
 type Member = { id: number; user_id: string; role: string; name: string; email: string };
 type UserRow = { id: string; full_name: string | null; email: string | null; is_admin: boolean };
 type Props = { organizationId: number; t: (en: string, ar: string) => string; isRTL: boolean };
@@ -73,7 +74,7 @@ export default function OrgAdminsPanel({ organizationId, t, isRTL }: Props) {
     setRemoving(id);
     const { error } = await supabase.from("organization_members").delete().eq("id", id);
     setRemoving(null);
-    if (error) { alert(error.message); return; }
+    if (error) { notify.error(error.message); return; }
     await loadMembers();
   };
 

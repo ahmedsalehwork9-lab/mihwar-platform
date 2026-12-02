@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 
 import { confirmAsync } from '../components/ConfirmDialog';
+import { notify } from '../components/Toaster';
 // ══════════════════════════════════════════════════════════════════════
 // TYPES
 // ══════════════════════════════════════════════════════════════════════
@@ -487,7 +488,7 @@ function DetailsDrawer({ org, allGroups, onClose, onRefresh, t, isRTL, locale }:
       setBranches(prev => prev.filter(b => b.id !== branchId));
       await onRefresh();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : t('Failed to remove branch', 'فشل إزالة الفرع'));
+      notify.error(err instanceof Error ? err.message : t('Failed to remove branch', 'فشل إزالة الفرع'));
     } finally {
       setRemovingId(null);
     }

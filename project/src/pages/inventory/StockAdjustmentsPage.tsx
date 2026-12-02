@@ -12,7 +12,7 @@ import type { GLAccount, GLWarehouse } from "../lib/accountingDb";
 
 import { curAr, curEn } from "../lib/orgConfig";
 import DatePicker from '../../components/ui/DatePicker';
-import { confirmAsync } from '../../components/ConfirmDialog';
+import { confirmAsync, promptAsync } from '../../components/ConfirmDialog';
 type SessionStatus = "draft" | "in_review" | "approved" | "rejected";
 type CountSession = {
   id: number; organization_id: number; branch_id: number; warehouse_id: number;
@@ -232,7 +232,7 @@ export default function StockAdjustmentsPage() {
 
   const rejectSession = async () => {
     if (!selected) return;
-    const reason = window.prompt(t("Enter the rejection reason:", "اكتب سبب الرفض:"));
+    const reason = await promptAsync({ title: t("Reject count session", "رفض جلسة الجرد"), message: t("Enter the rejection reason:", "اكتب سبب الرفض:"), confirmLabel: t("Reject", "رفض") });
     if (!reason?.trim()) return;
     setBusy(true);
     const { data, error } = await supabase.rpc("reject_inventory_count", { p_session_id: selected.id, p_reason: reason.trim() });

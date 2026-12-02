@@ -5,6 +5,7 @@ import { useLang } from "../../context/LanguageContext";
 import type { GLAccount, GLParty, PartyType } from "./accountingDb";
 import { createPartyRpc, queueNewParty, newOpId, type PartyRpcPayload } from "./offlineEntities";
 import { isNetworkError } from "../../lib/offline/queue";
+import { notify } from '../../components/Toaster';
 
 type Props = {
   open: boolean;
@@ -99,12 +100,12 @@ export default function PartyQuickEditor({
   const save = async (andNew = false) => {
     if (!name.trim()) {
       setTab("contacts");
-      alert(t(`Enter the ${isCustomer ? "customer" : "supplier"} name.`, `أدخل اسم ${isCustomer ? "العميل" : "المورد"}.`));
+      notify(t(`Enter the ${isCustomer ? "customer" : "supplier"} name.`, `أدخل اسم ${isCustomer ? "العميل" : "المورد"}.`));
       return;
     }
     if (!parentAccount) {
       setTab("accounting");
-      alert(t(`Parent account "${parentLabel}" was not found in the chart of accounts.`, `تعذر العثور على حساب الأب «${parentLabel}» في دليل الحسابات.`));
+      notify(t(`Parent account "${parentLabel}" was not found in the chart of accounts.`, `تعذر العثور على حساب الأب «${parentLabel}» في دليل الحسابات.`));
       return;
     }
 
@@ -140,16 +141,16 @@ export default function PartyQuickEditor({
         const all2 = await DB.fetchParties(orgId); const created = all2.find((x) => x.id === rr.id);
         opKey.current = newOpId(); setBusy(false);
         if (created) { onSaved(created); if (andNew) { setName(""); setPhone(""); setAddress(""); setTaxNumber(""); setNotes(""); } else onClose(); return; }
-        alert(t("Saved, but the party could not be reloaded. Refresh the parties list.", "تم الحفظ، لكن تعذر استرجاع الطرف. حدّث قائمة الأطراف.")); if (!andNew) onClose(); return;
+        notify(t("Saved, but the party could not be reloaded. Refresh the parties list.", "تم الحفظ، لكن تعذر استرجاع الطرف. حدّث قائمة الأطراف.")); if (!andNew) onClose(); return;
       }
       if (isNetworkError(rr.error)) { await asLocal(); return; }
-      if (!rr.missing) { setBusy(false); alert(t("Could not save the party: ", "تعذر حفظ الطرف: ") + rr.error); return; }
+      if (!rr.missing) { setBusy(false); notify(t("Could not save the party: ", "تعذر حفظ الطرف: ") + rr.error); return; }
       // الدالة غير مُركَّبة: المسار القديم أدناه
     }
     const result = await DB.upsertParty(payload);
     if (!result.ok) {
       setBusy(false);
-      alert(t("Could not save the party: ", "تعذر حفظ الطرف: ") + (result.error || t("Unknown error", "حدث خطأ غير معروف")));
+      notify(t("Could not save the party: ", "تعذر حفظ الطرف: ") + (result.error || t("Unknown error", "حدث خطأ غير معروف")));
       return;
     }
 
@@ -165,7 +166,7 @@ export default function PartyQuickEditor({
 
     setBusy(false);
     if (!saved) {
-      alert(t("Saved, but the party could not be reloaded. Refresh the parties list.", "تم الحفظ، لكن تعذر استرجاع الطرف. حدّث قائمة الأطراف."));
+      notify(t("Saved, but the party could not be reloaded. Refresh the parties list.", "تم الحفظ، لكن تعذر استرجاع الطرف. حدّث قائمة الأطراف."));
       if (!andNew) onClose();
       return;
     }

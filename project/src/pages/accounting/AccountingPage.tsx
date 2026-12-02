@@ -51,6 +51,7 @@ import { newOpId, isNetworkError } from "../../lib/offline/queue";
 import { pendingReturnedQty, postReturnRpc, queueReturn, returnsInvoicesKey, type ReturnRpcPayload } from "../purchases/offlineReturns";
 
 import { confirmAsync } from '../../components/ConfirmDialog';
+import { notify } from '../../components/Toaster';
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
 const monthStart = () => new Date().toISOString().slice(0, 8) + "01";
@@ -118,7 +119,7 @@ function printStatement(shop: any, o: {
     taxNumber: shop?.tax_number ?? null, logoUrl: shop?.logo_url ?? null, address: shop?.address ?? null, dir: "rtl", lang: "ar", cols, rows,
     totals: ["", "", ...(acc ? [""] : []), "الإجمالي", o.totalDebit, o.totalCredit, o.finalBalance],
   });
-  if (!openPrint(html)) alert("فضلاً اسمح بالنوافذ المنبثقة لهذا الموقع لتفعيل الطباعة.");
+  if (!openPrint(html)) notify("فضلاً اسمح بالنوافذ المنبثقة لهذا الموقع لتفعيل الطباعة.");
 }
 
 // منتقي حساب قابل للبحث (بالاسم أو رقم الحساب) — يحل محل select الطويل
@@ -445,7 +446,7 @@ function TrialTab({ org, shop, accById, branches }: any) {
       cols: [{ label: t("Code", "الكود"), mono: true }, { label: t("Account", "الحساب") }, { label: t("Debit", "مدين"), align: "end" }, { label: t("Credit", "دائن"), align: "end" }, { label: t("Balance", "الرصيد"), align: "end" }],
       rows: rows.map((r) => [r.code, r.name, r.debit, r.credit, r.debit - r.credit]), totals: [t("Total", "الإجمالي"), "", totD, totC, totD - totC],
     }));
-    if (!ok) alert(t("Enable pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+    if (!ok) notify(t("Enable pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
   const diff = Math.abs(totD - totC) < 0.01;
@@ -584,14 +585,14 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
   }, [balances, postable]);
 
   const save = async () => {
-    if (totals.D === 0 && totals.C === 0) { alert(t("Enter at least one opening balance.", "أدخل رصيدًا افتتاحيًا واحدًا على الأقل.")); return; }
-    if (Math.abs(totals.diff) > 0.009 && balAcc === "") { alert(t(`There is a difference of ${fmt(totals.diff)}. Choose a “Balancing account” to close it, or adjust the balances.`, `هناك فرق ${fmt(totals.diff)}. اختر «حساب الموازنة» ليُقفَل فيه الفرق، أو عدّل الأرصدة لتتوازن.`)); return; }
+    if (totals.D === 0 && totals.C === 0) { notify(t("Enter at least one opening balance.", "أدخل رصيدًا افتتاحيًا واحدًا على الأقل.")); return; }
+    if (Math.abs(totals.diff) > 0.009 && balAcc === "") { notify(t(`There is a difference of ${fmt(totals.diff)}. Choose a “Balancing account” to close it, or adjust the balances.`, `هناك فرق ${fmt(totals.diff)}. اختر «حساب الموازنة» ليُقفَل فيه الفرق، أو عدّل الأرصدة لتتوازن.`)); return; }
     if (existing && !await confirmAsync(t("Saving posts an adjustment entry for the differences only — previous opening entries stay untouched. Continue?", "سيُنشأ قيد تعديل بالفروقات فقط — القيود الافتتاحية السابقة تبقى كما هي. متابعة؟"))) return;
     setSaving(true);
     const res = await saveOpeningDelta(org.id, { date, branchId: fBranch ? Number(fBranch) : null, balances, natureOf: (id) => natureById.get(id) ?? "debit", balancingId: balAcc === "" ? null : Number(balAcc) });
     setSaving(false);
-    if (!res.ok) { alert(t("Could not save: ", "تعذّر الحفظ: ") + res.error); return; }
-    alert(!res.changed ? t("No changes to save.", "لا توجد تغييرات للحفظ.") : t(`Opening balances saved (${res.lines} adjustment lines)`, `تم حفظ الأرصدة الافتتاحية (${res.lines} سطر تعديل)`) + (Math.abs(res.plug) > 0.009 ? t(` — a difference of ${fmt(res.plug)} was closed to the balancing account`, ` — أُقفل فرق ${fmt(res.plug)} في حساب الموازنة`) : ""));
+    if (!res.ok) { notify(t("Could not save: ", "تعذّر الحفظ: ") + res.error); return; }
+    notify(!res.changed ? t("No changes to save.", "لا توجد تغييرات للحفظ.") : t(`Opening balances saved (${res.lines} adjustment lines)`, `تم حفظ الأرصدة الافتتاحية (${res.lines} سطر تعديل)`) + (Math.abs(res.plug) > 0.009 ? t(` — a difference of ${fmt(res.plug)} was closed to the balancing account`, ` — أُقفل فرق ${fmt(res.plug)} في حساب الموازنة`) : ""));
     await load();
   };
 
@@ -731,7 +732,7 @@ function SalesTab({ org, postable, accById, branches, branchName, parties, shop,
   const del = async (inv: DB.GLSalesInvoice) => {
     if (!await confirmAsync(t(`Delete invoice no. ${inv.invoice_no}? Its journal entry will also be deleted.`, `حذف الفاتورة رقم ${inv.invoice_no}؟ سيُحذف قيدها المحاسبي أيضًا.`))) return;
     const r = await DB.deleteSalesInvoice(inv);
-    if (!r.ok) { alert(t("Could not delete: ", "تعذّر الحذف: ") + (r.error || "")); return; }
+    if (!r.ok) { notify(t("Could not delete: ", "تعذّر الحذف: ") + (r.error || "")); return; }
     await reload();
   };
 
@@ -991,19 +992,19 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
   const customerAccount = party?.account_id || null;
   const cashOptions = treasuryAccounts.filter((a: GLAccount) => a.is_active !== false);
   const save = async () => {
-    if (!selected) { alert("اختر فاتورة المبيعات الأصلية."); return; }
-    if (!picked.length) { alert("أدخل كمية مرتجعة واحدة على الأقل."); return; }
-    if (picked.some((it) => it.qty > Number(selected.items[it.original_item_index]?.qty || 0) - (usedByIndex[it.original_item_index] || 0) + 0.000001)) { alert("الكمية تتجاوز المتاح للإرجاع."); return; }
+    if (!selected) { notify("اختر فاتورة المبيعات الأصلية."); return; }
+    if (!picked.length) { notify("أدخل كمية مرتجعة واحدة على الأقل."); return; }
+    if (picked.some((it) => it.qty > Number(selected.items[it.original_item_index]?.qty || 0) - (usedByIndex[it.original_item_index] || 0) + 0.000001)) { notify("الكمية تتجاوز المتاح للإرجاع."); return; }
     if (!autoReturnAccount) {
-      alert(returnAccountMatches.length > 1
+      notify(returnAccountMatches.length > 1
         ? "يوجد أكثر من حساب مطابق لمردودات المبيعات. احتفظ بحساب واحد مخصص باسم واضح «مردودات المبيعات»."
         : "لم يتم العثور على حساب «مردودات المبيعات». أضف الحساب ضمن مجموعة الإيرادات ثم أعد فتح المرتجع.");
       return;
     }
     // حساب الضريبة: من قيد الفاتورة إن أمكن، وإلا يحدده الخادم من إعدادات المنشأة (قيد وردية نقطة البيع مجمّع)
     if (totals.tax > 0 && taxAccountStatus === "loading") return;
-    if (refundMode === "cash" && refundAccount === "") { alert("اختر خزنة/بنك رد المبلغ."); return; }
-    if (refundMode === "credit" && !customerAccount) { alert("الفاتورة لا تحتوي على حساب عميل؛ اختر ردًا نقديًا أو اربط العميل بحساب ذمم."); return; }
+    if (refundMode === "cash" && refundAccount === "") { notify("اختر خزنة/بنك رد المبلغ."); return; }
+    if (refundMode === "credit" && !customerAccount) { notify("الفاتورة لا تحتوي على حساب عميل؛ اختر ردًا نقديًا أو اربط العميل بحساب ذمم."); return; }
     const rpcPayload: ReturnRpcPayload = {
       idempotency_key: retKey.current, original_invoice_id: selected.id, date: returnDate, refund_mode: refundMode,
       refund_account_id: refundMode === "cash" ? Number(refundAccount) : null, notes: reason.trim() || null,
@@ -1032,10 +1033,10 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
       else result = { ok: false, error: r.error };
     }
     setSaving(false);
-    if (!result.ok) { alert("تعذّر إنشاء المرتجع: " + (result.error || "")); return; }
+    if (!result.ok) { notify("تعذّر إنشاء المرتجع: " + (result.error || "")); return; }
     retKey.current = newOpId();
-    if (result.queued) { alert("حُفظ المرتجع بدون إنترنت — سيُرحَّل تلقائيًا عند عودة الاتصال."); setOpen(false); await reload(); return; }
-    alert(`تم إنشاء مرتجع ${result.returnLabel} وربطه بالفاتورة ${selected.invoice_no}.` + (result.warning ? `\n\nتنبيه: لم يُعَد المخزون/التكلفة: ${result.warning}` : ""));
+    if (result.queued) { notify("حُفظ المرتجع بدون إنترنت — سيُرحَّل تلقائيًا عند عودة الاتصال."); setOpen(false); await reload(); return; }
+    notify(`تم إنشاء مرتجع ${result.returnLabel} وربطه بالفاتورة ${selected.invoice_no}.` + (result.warning ? `\n\nتنبيه: لم يُعَد المخزون/التكلفة: ${result.warning}` : ""));
     setOpen(false); await reload(); await reloadInvoices?.();
   };
   const [rq, setRq] = useState("");
@@ -1058,7 +1059,7 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
     const ok = openPrint(buildReportHTML({ title: ren ? "Sales returns" : "مرتجعات المبيعات", subtitle: branchName ? String(branchName) : undefined, orgName: shop?.shop_name || org.name, taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: ren ? "ltr" : "rtl", lang: ren ? "en" : "ar",
       cols: retHeads.map((h, i) => ({ label: h, mono: i === 0 || i === 1, align: i === 5 ? "end" as const : "start" as const })),
       rows: retRows().map((r) => r.map((v, i) => (i === 5 ? fmt(Number(v)) : v as any))), totals: [ren ? "Total" : "الإجمالي", "", "", "", "", fmt(retTotal()), ""] }));
-    if (!ok) alert(ren ? "Allow pop-ups to print." : "اسمح بالنوافذ المنبثقة للطباعة.");
+    if (!ok) notify(ren ? "Allow pop-ups to print." : "اسمح بالنوافذ المنبثقة للطباعة.");
   };
   return <>
     {!open && <div className={`${CARD} overflow-hidden ${returnsMode ? "" : "mt-4"}`} data-testid="returns-list">

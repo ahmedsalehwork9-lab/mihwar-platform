@@ -24,6 +24,7 @@ import { saveCache, loadCache, cacheKey } from "../lib/offline/cache";
 import { isNetworkError } from "../lib/offline/queue";
 import { smartMatch } from "./lib/smartSearch";
 import { confirmAsync } from '../components/ConfirmDialog';
+import { notify } from '../components/Toaster';
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 type VisibilityScope = 'public' | 'group' | 'specific' | 'private';
@@ -3209,7 +3210,7 @@ function CategoryBars({ data, t }: { data: { name: string; value: number }[]; t:
 // ─── Print helper (shared) ───────────────────────────────────────────────────
 function printDoc(title: string, bodyHtml: string) {
   const win = window.open('', '_blank');
-  if (!win) { alert('من فضلك اسمح بالنوافذ المنبثقة للطباعة.'); return; }
+  if (!win) { notify('من فضلك اسمح بالنوافذ المنبثقة للطباعة.'); return; }
   const now = new Date();
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${title}</title>
   <style>

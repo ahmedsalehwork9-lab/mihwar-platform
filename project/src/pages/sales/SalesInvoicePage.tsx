@@ -55,7 +55,7 @@ const cardCls = "bg-slate-900 border border-slate-800 rounded-2xl";
 const kbd = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300";
 
 export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
-  const { ownedShopId, branches, user } = (useAuth() as unknown as { ownedShopId: number | null; branches: { id: number; name: string }[]; user: { email?: string | null } | null }) ?? { ownedShopId: null, branches: [], user: null };
+  const { ownedShopId, branches, user, branchFilter } = (useAuth() as unknown as { ownedShopId: number | null; branches: { id: number; name: string }[]; user: { email?: string | null } | null; branchFilter?: number | null }) ?? { ownedShopId: null, branches: [], user: null, branchFilter: null };
   const { cfg } = useOrgConfig();
   const { t, lang, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
@@ -485,9 +485,9 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const loadHistory = useCallback(async () => {
     if (!org) return;
     setHLoading(true);
-    setHistory(await API.fetchHistory(org.id, hFrom, hTo, branchId));
+    setHistory(await API.fetchHistory(org.id, hFrom, hTo, branchFilter ?? null));
     setHLoading(false);
-  }, [org, hFrom, hTo, branchId]);
+  }, [org, hFrom, hTo, branchFilter]);
   useEffect(() => { if (tab === "history") void loadHistory(); }, [tab, loadHistory]);
 
   const payLabel = (pt: string): string => pt === "cash" ? t("Cash", "نقدي") : pt === "bank_transfer" ? t("Bank transfer", "تحويل بنكي") : pt === "pos" ? t("POS / Card", "شبكة") : pt === "card" ? t("Card/Bank", "شبكة/بنك") : pt === "credit" ? t("Credit", "آجل") : pt === "partial" ? t("Partial", "جزئي") : t("Split", "مقسّم");

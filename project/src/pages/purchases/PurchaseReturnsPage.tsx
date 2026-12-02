@@ -26,7 +26,7 @@ const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 type RetLine = { qty: string; max: number };
 
 export default function PurchaseReturnsPage() {
-  const { ownedShopId } = (useAuth() as any) ?? {};
+  const { ownedShopId, branchFilter } = (useAuth() as any) ?? {};
   const { t, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
   const KIND_LABEL: Record<PurchaseKind, string> = { inventory: t("Inventory", "مخزون"), expense: t("Expense", "مصروف"), asset: t("Fixed asset", "أصل ثابت") };
@@ -81,8 +81,8 @@ export default function PurchaseReturnsPage() {
 
   const loadList = useCallback(async () => {
     if (!org) return;
-    setList(await DB.fetchPurchaseReturns(org.id, from, to, ownedShopId ? Number(ownedShopId) : null));
-  }, [org, from, to, ownedShopId]);
+    setList(await DB.fetchPurchaseReturns(org.id, from, to, branchFilter ?? null));
+  }, [org, from, to, branchFilter]);
   useEffect(() => { loadList(); }, [loadList]);
 
   const returnNo = (r: GLPurchaseReturn) => `PR-${r.return_year}-${String(r.return_no).padStart(4, "0")}`;
@@ -115,7 +115,7 @@ export default function PurchaseReturnsPage() {
     const ivk = returnsInvoicesKey("purchase", org.id, ownedShopId);
     let invs: GLPurchaseInvoice[] = [];
     if (navigator.onLine) {
-      invs = await DB.fetchPurchaseInvoices(org.id, daysAgo(120), today(), ownedShopId ? Number(ownedShopId) : null);
+      invs = await DB.fetchPurchaseInvoices(org.id, daysAgo(120), today(), branchFilter ?? null);
       if (invs.length) void saveCache(ivk, invs);
       // نسخة الكميات المرتجعة سابقًا لكل الفواتير لاستعمالها بلا إنترنت
       void DB.fetchPurchaseReturns(org.id).then((rs) => saveReturnedMap("purchase", org.id, buildReturnedMap(rs)));

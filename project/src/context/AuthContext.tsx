@@ -24,6 +24,9 @@ type AuthType = {
   ownedShopId: number | null;          // = الفرع النشط حاليًا
   branches: Branch[];                  // كل الفروع التي يصل إليها المستخدم
   setActiveBranchId: (id: number) => void;
+  /** فلتر العرض: null = بيانات كل الفروع/المنشأة (الافتراضي)، رقم = فرع محدد اختاره المستخدم صراحةً */
+  branchFilter: number | null;
+  setBranchFilter: (id: number | null) => void;
   role: string | null;
   isAdmin: boolean;
   permissions: string[] | null; // null = وصول كامل لكل الصفحات؛ قائمة = الصفحات المسموحة فقط
@@ -59,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [ownedShopId, setOwnedShopId] = useState<number | null>(null);
+  const [branchFilter, setBranchFilter] = useState<number | null>(null); // الافتراضي: كل الفروع، ولا يُحفظ بين الجلسات
   const [branches, setBranches] = useState<Branch[]>([]);
   const [role, setRole] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -140,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setActiveBranchId = (id: number) => {
     setOwnedShopId(id);
+    setBranchFilter(id);
     try { localStorage.setItem(ACTIVE_KEY, String(id)); } catch (e) {}
   };
 
@@ -230,7 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
-        user, session, ownedShopId, branches, setActiveBranchId,
+        user, session, ownedShopId, branches, setActiveBranchId, branchFilter, setBranchFilter,
         role, isAdmin, permissions, actionPermissions, loading: loading || (!!user && !deviceReady), signOut,
         can: (page: string, action: Action) => canDo({ pages: permissions, actions: actionPermissions, isAdmin }, page, action),
       }}

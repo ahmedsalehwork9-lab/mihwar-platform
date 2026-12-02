@@ -84,7 +84,7 @@ function MyRequests() {
   if (loading) return <div className={`p-6 flex items-center gap-2 ${P.muted} text-sm`}><Loader2 className="animate-spin" size={16} />{t("Loading…", "جارٍ التحميل…")}</div>;
   if (!org) return <div className={`p-6 ${P.amber} text-sm`}>{t("The current branch is not linked to a company.", "الفرع الحالي غير مرتبط بشركة.")}</div>;
   return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto flex flex-col gap-4" dir={isRTL ? "rtl" : "ltr"} data-testid="br-mine">
+    <div className={`p-4 sm:p-6 max-w-4xl mx-auto flex flex-col gap-4 ${P.root}`} dir={isRTL ? "rtl" : "ltr"} data-testid="br-mine">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div><h1 className="text-2xl font-black">{t("Add-branch & employee requests", "طلبات إضافة فرع وموظف")}</h1><p className={`text-xs ${P.muted} mt-1`}>{org.name}</p></div>
         {tab === "branches" && <button type="button" onClick={() => setOpen(true)} disabled={!!lim?.blocked} className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-sm inline-flex items-center gap-2" data-testid="br-add"><Plus size={18} />{t("Add a branch", "إضافة فرع")}</button>}
@@ -175,7 +175,7 @@ function Inbox() {
   const overLimit = !!lim && u != null && u.used + 1 > u.max;
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto flex flex-col gap-4" dir={isRTL ? "rtl" : "ltr"} data-testid="br-inbox">
+    <div className={`p-4 sm:p-6 max-w-6xl mx-auto flex flex-col gap-4 ${P.root}`} dir={isRTL ? "rtl" : "ltr"} data-testid="br-inbox">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div><h1 className="text-2xl font-black">{t("Incoming branch requests", "الطلبات الواردة — الفروع")}</h1><p className={`text-xs ${P.muted} mt-1`}>{t("Platform management", "إدارة المنصة")}</p></div>
         <div className="flex items-center gap-2">

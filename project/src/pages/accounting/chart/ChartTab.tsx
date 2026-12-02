@@ -144,7 +144,13 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
   // الحماية (أب عليه حركة يرفض / أب نظيف يتحوّل تجميعيًا) تتم في النافذة وفي saveAcc.
   const addUnder = (a: GLAccount) => {
     const k = LINKED_KINDS.find((x) => resolveParent(x, accounts)?.id === a.id);
-    if (k) { setLinkedInit({ kind: k, parentId: a.id }); setLinkedOpen(true); } else openNew(a.id);
+    if (k) { setLinkedInit({ kind: k, parentId: a.id }); setLinkedOpen(true); return; }
+    // نفحص الأب قبل فتح النموذج: حساب عليه حركة لا يقبل أبناء، فنخبره فورًا بدل أن يملأ النموذج ثم يُرفض
+    void (async () => {
+      const chk = await checkParent(org.id, a);
+      if (!("error" in chk) && !chk.decision.ok) { notify.warn(blockedMessage(chk.decision.reason, chk.usage, lang !== "en")); return; }
+      openNew(a.id);
+    })();
   };
   const saveAcc = async () => {
     if (!edit) return;
@@ -492,6 +498,9 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
                     setEdit(patch);
                   }}>
                   <option value="">{t("— Root account —", "— حساب رئيسي (جذر) —")}</option>
+                  {edit.parent_id != null && !parentOptions.some((p) => p.id === edit.parent_id) && byId.get(edit.parent_id) && (
+                    <option value={edit.parent_id}>{byId.get(edit.parent_id)!.code} — {displayName(byId.get(edit.parent_id)!)}</option>
+                  )}
                   {parentOptions.map((p) => <option key={p.id} value={p.id}>{p.code} — {displayName(p)}</option>)}
                 </select></div>
               <div className="flex items-center gap-4 flex-wrap">

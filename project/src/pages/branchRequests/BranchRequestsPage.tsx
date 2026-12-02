@@ -35,7 +35,7 @@ function Tabs({ v, set }: { v: "branches" | "users"; set: (x: "branches" | "user
     <div className="flex gap-2" role="tablist">
       {(["branches", "users"] as const).map((k) => (
         <button key={k} type="button" role="tab" aria-selected={v === k} onClick={() => set(k)} data-testid={`br-tab-${k}`}
-          className={`h-10 px-5 rounded-xl text-sm border ${v === k ? "bg-blue-600 border-blue-600 text-white font-bold" : "${P.line} ${P.soft} ${P.hover}"}`}>
+          className={`h-10 px-5 rounded-xl text-sm border ${v === k ? "bg-blue-600 border-blue-600 text-white font-bold" : `${P.line} ${P.soft} ${P.hover}`}`}>
           {k === "branches" ? t("Add-branch requests", "طلبات إضافة فرع") : t("Add-employee requests", "طلبات إضافة موظف")}
         </button>
       ))}
@@ -188,7 +188,7 @@ function Inbox() {
       {tab === "branches" && <>
       <div className="flex gap-2 flex-wrap" role="tablist">
         {(["pending", "approved", "rejected", "failed", "cancelled"] as BranchReqStatus[]).map((s) => (
-          <button key={s} type="button" role="tab" aria-selected={filter === s} onClick={() => { setFilter(s); setSel(null); }} className={`h-9 px-4 rounded-full text-sm border ${filter === s ? "bg-blue-600 border-blue-600 text-white font-bold" : "${P.line} ${P.soft} ${P.hover}"}`}>{t(STATUS_META[s].en, STATUS_META[s].ar)} {counts[s] || 0}</button>
+          <button key={s} type="button" role="tab" aria-selected={filter === s} onClick={() => { setFilter(s); setSel(null); }} className={`h-9 px-4 rounded-full text-sm border ${filter === s ? "bg-blue-600 border-blue-600 text-white font-bold" : `${P.line} ${P.soft} ${P.hover}`}`}>{t(STATUS_META[s].en, STATUS_META[s].ar)} {counts[s] || 0}</button>
         ))}
       </div>
       {msg && <div role={msg.ok ? "status" : "alert"} className={`rounded-xl border p-3 text-sm flex justify-between gap-2 ${msg.ok ? "border-emerald-500/40 bg-emerald-500/10" : "border-red-500/40 bg-red-500/10"}`}><span>{msg.text}</span><button type="button" onClick={() => setMsg(null)} aria-label={t("Close", "إغلاق")}>✕</button></div>}
@@ -196,7 +196,7 @@ function Inbox() {
         <div className="flex flex-col gap-2" data-testid="br-list">
           {!shown.length && <p className={`text-sm ${P.muted} py-8 text-center`}>{loading ? t("Loading…", "جارٍ التحميل…") : t("No requests here.", "لا طلبات هنا.")}</p>}
           {shown.map((r) => (
-            <button key={r.id} type="button" onClick={() => setSel(r.id)} className={`text-start rounded-2xl border-2 p-4 flex flex-col gap-1 ${cur?.id === r.id ? "border-blue-500 bg-blue-500/10" : "${P.line} ${P.card} ${P.hover}"}`}>
+            <button key={r.id} type="button" onClick={() => setSel(r.id)} className={`text-start rounded-2xl border-2 p-4 flex flex-col gap-1 ${cur?.id === r.id ? "border-blue-500 bg-blue-500/10" : `${P.line} ${P.card} ${P.hover}`}`}>
               <div className="flex justify-between gap-2"><b>{orgNames[r.organization_id] ?? `#${r.organization_id}`}</b><span className={`text-xs ${P.muted}`}>{fmt(r.created_at, lang)}</span></div>
               <span className="text-sm">{r.payload.name}{r.payload.city ? ` — ${r.payload.city}` : ""}</span>
             </button>
@@ -209,10 +209,10 @@ function Inbox() {
               <Chip s={cur.status} />
             </div>
             {u && lim && (
-              <div className={`rounded-xl border p-4 flex flex-col gap-2 ${overLimit ? "border-amber-500/50 bg-amber-500/10" : "${P.line}"}`}>
+              <div className={`rounded-xl border p-4 flex flex-col gap-2 ${overLimit ? "border-amber-500/50 bg-amber-500/10" : `${P.line}`}`}>
                 <div className="flex justify-between text-sm"><b>{t("Limit check", "فحص الحد")}</b><span>{t(`${u.used} of ${u.max} → ${u.used + 1}`, `${u.used} من ${u.max} ← ${u.used + 1}`)}</span></div>
                 <Bar pct={lim.pctWithRequest} label={t(`${u.used + 1} of ${u.max}`, `${u.used + 1} من ${u.max}`)} />
-                <span className={`text-xs font-bold ${overLimit ? "${P.amber}" : "${P.green}"}`}>{overLimit ? t("⚠ Exceeds the allowed limit", "⚠ يتجاوز الحد المسموح") : t("✓ Within the allowed limit", "✓ ضمن الحد المسموح")}</span>
+                <span className={`text-xs font-bold ${overLimit ? `${P.amber}` : `${P.green}`}`}>{overLimit ? t("⚠ Exceeds the allowed limit", "⚠ يتجاوز الحد المسموح") : t("✓ Within the allowed limit", "✓ ضمن الحد المسموح")}</span>
               </div>
             )}
             <div className={`rounded-xl border ${P.line} p-4 text-sm leading-7`}>

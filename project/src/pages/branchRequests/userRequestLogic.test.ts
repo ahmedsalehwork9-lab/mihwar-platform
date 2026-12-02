@@ -2,6 +2,12 @@ import { describe, it, expect } from "vitest";
 import { ASSIGNABLE_PAGES, EMPTY_USER_DRAFT, buildUserPayload, matchesUserRequest, validateTempPassword, validateUserDraft, type UserRequest } from "./userRequestLogic";
 
 const d = (p: Partial<typeof EMPTY_USER_DRAFT> = {}) => ({ ...EMPTY_USER_DRAFT, ...p });
+describe("read-only", () => {
+  it("قراءة فقط تُمرَّر في الحمولة وافتراضيًا false", () => {
+    expect(buildUserPayload(d({ readOnly: true }), "u1").read_only).toBe(true);
+    expect(buildUserPayload(d(), "u1").read_only).toBe(false);
+  });
+});
 describe("validateUserDraft", () => {
   it("يطلب الاسم والبريد والفرع", () => {
     const e = validateUserDraft(d({ pages: [] }), []);
@@ -18,7 +24,7 @@ describe("validateUserDraft", () => {
 describe("payload/password/search", () => {
   it("يبني الحمولة منظّفة", () => {
     const p = buildUserPayload(d({ fullName: " سعد ", email: " A@B.COM ", phone: " ", branchId: 3, password: "secret-pass", pages: ["dashboard", "dashboard", "users", "pos"] }), "u1");
-    expect(p).toEqual({ full_name: "سعد", email: "a@b.com", phone: null, branch_id: 3, user_id: "u1", pages: ["dashboard", "pos"] });
+    expect(p).toEqual({ full_name: "سعد", email: "a@b.com", phone: null, branch_id: 3, user_id: "u1", pages: ["dashboard", "pos"], read_only: false });
     expect(JSON.stringify(p)).not.toContain("secret-pass");
   });
   it("كلمة المرور المؤقتة", () => {

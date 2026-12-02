@@ -1,0 +1,68 @@
+// =============================================================
+// src/pages/branchRequests/branchRequestApi.ts
+// استدعاءات الخادم لطلبات الفروع. كل الكتابة عبر دوال RPC (لا كتابة مباشرة في الجداول).
+// =============================================================
+import { supabase } from "../lib/supabase";
+import type { BranchReqPayload, BranchRequest, Usage } from "./branchRequestLogic";
+
+export type ApiRes<T = unknown> = { ok: true; data: T } | { ok: false; error: string };
+const err = (e: { message?: string } | null | undefined, fb: string): { ok: false; error: string } => ({ ok: false, error: e?.message || fb });
+
+export async function fetchUsage(orgId: number): Promise<ApiRes<Usage>> {
+  const { data, error } = await supabase.rpc("org_branch_usage", { p_org: orgId });
+  if (error || !data) return err(error, "usage failed");
+  const d = data as { used: number; pending: number; max: number };
+  return { ok: true, data: { used: Number(d.used), pending: Number(d.pending), max: Number(d.max) } };
+}
+
+export async function listRequests(orgId: number | null): Promise<ApiRes<BranchRequest[]>> {
+  let q = supabase.from("branch_requests").select("id, organization_id, requested_by, status, payload, reject_reason, error, decided_at, result_shop_id, created_at").order("created_at", { ascending: false }).limit(300);
+  if (orgId != null) q = q.eq("organization_id", orgId);
+  const { data, error } = await q;
+  if (error) return err(error, "load failed");
+  return { ok: true, data: ((data as unknown) as BranchRequest[]) || [] };
+}
+
+type RpcOut = { ok?: boolean; error?: string; status?: string; id?: number; shop_id?: number };
+async function rpc(name: string, args: Record<string, unknown>): Promise<ApiRes<RpcOut>> {
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) return err(error, "request failed");
+  const d = (data ?? {}) as RpcOut;
+  if (d.ok === false) return { ok: false, error: d.error || "failed" };
+  return { ok: true, data: d };
+}
+
+export const submitRequest = (orgId: number, payload: BranchReqPayload) => rpc("submit_branch_request", { p_org: orgId, p_payload: payload });
+export const approveRequest = (id: number) => rpc("approve_branch_request", { p_id: id });
+export const rejectRequest = (id: number, reason: string) => rpc("reject_branch_request", { p_id: id, p_reason: reason });
+export const cancelRequest = (id: number) => rpc("cancel_branch_request", { p_id: id });
+
+export type OrgUser = { id: string; full_name: string | null; email: string | null; role: string | null };
+
+/** مستخدمو المنشأة (قراءة فقط). قد يرى غير المدير جزءًا فقط بحسب RLS على profiles. */
+export async function fetchOrgUsers(shopIds: number[]): Promise<OrgUser[]> {
+  if (!shopIds.length) return [];
+  const rows = new Map<string, OrgUser>();
+  const p1 = await supabase.from("profiles").select("id, full_name, email, role").in("store_id", shopIds);
+  for (const r of ((p1.data as unknown) as OrgUser[]) || []) rows.set(r.id, r);
+  const ub = await supabase.from("user_branches").select("user_id").in("branch_id", shopIds);
+  const missing = [...new Set(((ub.data as { user_id: string }[] | null) || []).map((r) => r.user_id))].filter((i) => !rows.has(i));
+  if (missing.length) {
+    const p2 = await supabase.from("profiles").select("id, full_name, email, role").in("id", missing);
+    for (const r of ((p2.data as unknown) as OrgUser[]) || []) rows.set(r.id, r);
+  }
+  return [...rows.values()];
+}
+
+export async function fetchOrgNames(ids: number[]): Promise<Record<number, string>> {
+  if (!ids.length) return {};
+  const { data } = await supabase.from("organizations").select("id, name").in("id", ids);
+  const out: Record<number, string> = {};
+  for (const r of ((data as { id: number; name: string }[] | null) || [])) out[Number(r.id)] = r.name;
+  return out;
+}
+
+export async function fetchOrgBranches(orgId: number): Promise<{ id: number; shop_name: string }[]> {
+  const { data } = await supabase.from("shops").select("id, shop_name").eq("organization_id", orgId).eq("shop_type", "branch").order("id");
+  return ((data as unknown) as { id: number; shop_name: string }[]) || [];
+}

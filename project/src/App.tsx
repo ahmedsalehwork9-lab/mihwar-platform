@@ -57,6 +57,7 @@ const UsersPage = lazy(() => import('./pages/UsersPage'));
 const PermissionsPage = lazy(() => import('./pages/PermissionsPage'));
 const OrganizationsPage = lazy(() => import('./pages/OrganizationsPage'));
 const SubscriptionRequestsPage = lazy(() => import('./pages/admin/SubscriptionRequestsPage'));
+const BranchRequestsPage = lazy(() => import('./pages/branchRequests/BranchRequestsPage'));
 const OwnerDevicesPage = lazy(() => import('./pages/admin/OwnerDevicesPage'));
 const TrialResetPage = lazy(() => import('./pages/admin/TrialResetPage'));
 
@@ -153,6 +154,8 @@ function AppContent() {
           {page === 'reports' && <ReportsPage onNavigate={setPage} />}
           {page === 'alerts' && <AlertsPage onNavigate={(p) => setPage(p as Page)} onSection={setAccSection} />}
           {page === 'shop-settings' && <ShopSettingsPage />}
+
+          {page === 'branch-requests' && <BranchRequestsPage />}
           {page === 'sales-reconciliation' && <SalesReconciliationPage />}
           {page === 'purchases' && <PurchasesPage />}
           {page === 'fixed-expenses' && <FixedExpensesPage />}

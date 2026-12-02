@@ -5,7 +5,7 @@ import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
 import { useLang } from "../../context/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../lib/supabase";
-import { COUNT_LABELS, confirmOk, confirmPhrase, hasMixed, normalizeCounts, totalToDelete, type ResetCounts } from "../lib/trialResetLogic";
+import { COUNT_LABELS, confirmOk, confirmPhrase, externalKept, hasMixed, normalizeCounts, totalToDelete, type ResetCounts } from "../lib/trialResetLogic";
 
 type Org = { id: number; name: string; subscription_status?: string | null };
 type Branch = { id: number; shop_name: string };
@@ -101,6 +101,7 @@ export default function TrialResetPage() {
               ))}
             </ul>
             {mixed && <p className="text-xs text-red-300" data-testid="tr-mixed">{t("Some of this branch's entries also touch other branches — nothing can be deleted at branch scope. Use the whole organization or clean those entries first.", "بعض قيود هذا الفرع تمس فروعًا أخرى — لا يمكن الحذف بنطاق الفرع. استخدم نطاق المجموعة كلها أو عالج هذه القيود أولًا.")}</p>}
+            {externalKept(counts) > 0 && <p className="text-xs text-amber-300" data-testid="orders-external-kept">{t(`${externalKept(counts)} order(s) with establishments outside this scope will NOT be touched.`, `${externalKept(counts)} طلبًا مع منشآت خارج هذا النطاق لن تُمسّ.`)}</p>}
             <p className="text-xs text-slate-400">{t(`Total rows to delete: ${totalToDelete(counts)}`, `إجمالي الصفوف التي ستُحذف: ${totalToDelete(counts)}`)}</p>
             <div className="flex flex-wrap items-center gap-2">
               <input value={typed} onChange={(e) => setTyped(e.target.value)} dir="ltr" placeholder={phrase} data-testid="tr-typed" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-sm w-44" />

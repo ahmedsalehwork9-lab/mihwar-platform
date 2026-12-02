@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { confirmOk, confirmPhrase, hasMixed, normalizeCounts, totalToDelete } from "./trialResetLogic";
+import { externalKept, confirmOk, confirmPhrase, hasMixed, normalizeCounts, totalToDelete } from "./trialResetLogic";
 describe("trialResetLogic", () => {
   it("confirmation must name the exact org", () => {
     expect(confirmPhrase(10)).toBe("RESET 10");
@@ -20,5 +20,9 @@ describe("trialResetLogic", () => {
     const c = normalizeCounts({ gl_journal_entries: "18", gl_journal_lines: 40, products_with_stock: 2, x: "bad" });
     expect(totalToDelete(c)).toBe(58);
     expect(normalizeCounts(null)).toEqual({});
+  });
+  it("orders count in the total and external ones are only reported", () => {
+    const c = normalizeCounts({ orders: 3, inventory_transfers: 1, orders_external_kept: 2 });
+    expect(totalToDelete(c)).toBe(4); expect(externalKept(c)).toBe(2); expect(externalKept({})).toBe(0);
   });
 });

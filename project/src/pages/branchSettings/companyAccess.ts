@@ -6,8 +6,11 @@
 // =============================================================
 export const canManageLocalization = (isAdmin: boolean | null | undefined): boolean => isAdmin === true;
 
-/** التبويبات الظاهرة: تبويب «الشركة» (التوطين) للأدمن فقط. */
+/** تبويبات لمالك المنصة فقط: «الشركة» (التوطين) و«أجهزتي» (تتبع الأجهزة). */
+export const ADMIN_ONLY_TABS: readonly string[] = ["company", "devices"];
+
+/** التبويبات الظاهرة: التبويبات الخاصة بمالك المنصة تُخفى عن غيره. */
 export function visibleTabs<T extends { id: string }>(tabs: readonly T[], isAdmin: boolean | null | undefined): T[] {
-  return canManageLocalization(isAdmin) ? [...tabs] : tabs.filter((x) => x.id !== "company");
+  return canManageLocalization(isAdmin) ? [...tabs] : tabs.filter((x) => !ADMIN_ONLY_TABS.includes(x.id));
 }
 export const defaultTab = (isAdmin: boolean | null | undefined): "company" | "basic" => (canManageLocalization(isAdmin) ? "company" : "basic");

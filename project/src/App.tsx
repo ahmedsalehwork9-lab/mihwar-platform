@@ -40,6 +40,7 @@ const CompanySettingsPage = lazy(() => import('./pages/CompanySettingsPage'));
 const AddCustomerWizard = lazy(() => import('./pages/AddCustomerWizard'));
 const AccountingPage = lazy(() => import('./pages/accounting/AccountingPage'));
 const QuotationPage = lazy(() => import('./pages/accounting/QuotationPage'));
+const EndCustomersPage = lazy(() => import('./pages/sales/endCustomers/EndCustomersPage'));
 const SalesInvoicePage = lazy(() => import('./pages/sales/SalesInvoicePage'));
 const POSPage = lazy(() => import('./pages/accounting/POSPage'));
 const PurchaseInvoicesPage = lazy(() => import('./pages/purchases/PurchaseInvoicesPage'));
@@ -157,6 +158,7 @@ function AppContent() {
 
           {page === 'branch-requests' && <BranchRequestsPage />}
           {page === 'sales-reconciliation' && <SalesReconciliationPage />}
+          {page === 'end-customers' && <EndCustomersPage />}
           {page === 'purchases' && <PurchasesPage />}
           {page === 'fixed-expenses' && <FixedExpensesPage />}
           {page === 'financial-report' && <FinancialReportPage />}

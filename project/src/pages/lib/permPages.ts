@@ -15,6 +15,7 @@ export const PERM_PAGES: PermPage[] = [
   { id: "orders", ar: "الطلبات", en: "Orders" },
   { id: "reports", ar: "التقارير", en: "Reports" },
   { id: "sales-reconciliation", ar: "تسوية المبيعات", en: "Sales Reconciliation" },
+  { id: "end-customers", ar: "عملاء مراكز الصيانة", en: "Service-center customers" },
   { id: "purchases", ar: "المشتريات", en: "Purchases" },
   { id: "fixed-expenses", ar: "المصروفات الثابتة", en: "Fixed Expenses" },
   { id: "financial-report", ar: "التقرير المالي", en: "Financial Report" },

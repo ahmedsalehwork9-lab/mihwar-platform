@@ -20,6 +20,7 @@ export const ASSIGNABLE_PAGES: { id: string; ar: string; en: string; group: "ops
   { id: "sales-invoice", ar: "فاتورة مبيعات", en: "Sales invoice", group: "ops" },
   { id: "quotation", ar: "عروض الأسعار", en: "Quotations", group: "ops" },
   { id: "sales-reconciliation", ar: "تسوية المبيعات", en: "Sales reconciliation", group: "ops" },
+  { id: "end-customers", ar: "عملاء مراكز الصيانة", en: "Service-center customers", group: "ops" },
   { id: "purchases", ar: "المشتريات", en: "Purchases", group: "ops" },
   { id: "purchase-invoices", ar: "فواتير المشتريات", en: "Purchase invoices", group: "ops" },
   { id: "purchase-returns", ar: "مرتجعات المشتريات", en: "Purchase returns", group: "ops" },

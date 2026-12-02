@@ -24,6 +24,8 @@ import { buildInvoiceHTML, printHTML } from "./salesInvoicePrint";
 
 import { curAr, curEn } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
+import EndCustomerPicker from "./endCustomers/EndCustomerPicker";
+import { setInvoiceEndCustomer } from "./endCustomers/endCustomerApi";
 import { saveCache, loadCache } from "../../lib/offline/cache";
 import { isNetworkError } from "../../lib/offline/queue";
 import { useOnline } from "../../lib/offline/useOffline";
@@ -83,6 +85,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const [paidNow, setPaidNow] = useState("");
   const [partyId, setPartyId] = useState<number | "">("");
   const [customerRef, setCustomerRef] = useState("");
+  const [endCustomerId, setEndCustomerId] = useState<number | "">("");
   const [salesperson, setSalesperson] = useState("");
   const [warehouseId, setWarehouseId] = useState<number | "">("");
   const [notes, setNotes] = useState("");
@@ -377,7 +380,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   };
 
   const resetForm = (): void => {
-    setLines([]); setPartyId(""); setCustQ(""); setCustomerRef(""); setSalesperson(""); setNotes(""); setPaidNow("");
+    setLines([]); setPartyId(""); setEndCustomerId(""); setCustQ(""); setCustomerRef(""); setSalesperson(""); setNotes(""); setPaidNow("");
     setDate(today()); setDueDate(""); setDueTouched(false); setSaleType("cash"); setDraftId(null); setTaxInclusive(false);
     idemKey.current = API.newIdempotencyKey(); setMsg(null);
   };
@@ -468,9 +471,12 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
       setMsg({ kind: "err", text }); return;
     }
     if (draftId) await API.deleteDraft(org.id, draftId);
+    const linkEnd = endCustomerId === "" ? null : endCustomerId;
+    let linkFailed = false;
+    if (linkEnd != null && !res.duplicate) { const lr = await setInvoiceEndCustomer(res.id, linkEnd); linkFailed = !lr.ok; }
     resetForm();
     setLastPosted({ id: res.id, no: res.invoiceNo, year: res.invoiceYear, duplicate: res.duplicate });
-    setMsg({ kind: "ok", text: res.duplicate ? t(`This invoice was already posted as #${res.invoiceNo}. No duplicate was created.`, `هذه الفاتورة رُحّلت سابقًا برقم ${res.invoiceNo}. لم تُنشأ نسخة مكررة.`) : t(`Invoice #${res.invoiceNo}/${res.invoiceYear} posted.`, `تم ترحيل الفاتورة رقم ${res.invoiceNo}/${res.invoiceYear}.`) });
+    setMsg({ kind: "ok", text: res.duplicate ? t(`This invoice was already posted as #${res.invoiceNo}. No duplicate was created.`, `هذه الفاتورة رُحّلت سابقًا برقم ${res.invoiceNo}. لم تُنشأ نسخة مكررة.`) : t(`Invoice #${res.invoiceNo}/${res.invoiceYear} posted.`, `تم ترحيل الفاتورة رقم ${res.invoiceNo}/${res.invoiceYear}.`) + (linkFailed ? t(" The invoice was posted but linking the center's customer failed.", " تم الترحيل لكن تعذّر ربط عميل المركز بالفاتورة.") : "") });
     void refreshDrafts();
     if (tab === "history") void loadHistory();
   };
@@ -515,7 +521,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   }, [history, hQ]);
 
   const custList = useMemo(() => API.filterCustomers(parties, custQ), [parties, custQ]);
-  const pickCustomer = (id: number | ""): void => { setPartyId(id); setCustOpen(false); setCustQ(""); };
+  const pickCustomer = (id: number | ""): void => { setPartyId(id); setEndCustomerId(""); setCustOpen(false); setCustQ(""); };
   const onPartyCreated = (p: GLParty): void => { setParties((prev) => [...prev.filter((x) => x.id !== p.id), p]); setPartyId(p.id); void appendToCachedList(initKey(ownedShopId), "pps", p); };
   const onProductCreated = (np: NewProduct): void => {
     const sp: API.SaleProduct = { id: np.id, product_code: np.product_code, product_name: np.product_name, brand: np.brand, model: np.model, barcode: np.barcode, cost: np.cost, selling_price: np.selling_price, quantity: np.quantity, unit: null, warehouse_id: np.warehouse_id, image: null };
@@ -663,6 +669,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
             </div>
             {!warehouses.length && !whMissing && <div className="md:col-span-6 text-xs text-amber-300" data-testid="wh-link-hint">{t("No warehouse is linked to this branch. Open Company & Branch Settings → Warehouses and link one to this branch.", "لا يوجد مستودع مرتبط بهذا الفرع. افتح «إعدادات الشركة والفروع» ← «المخازن» واربط مستودعًا بهذا الفرع.")}</div>}
             <div><label className={labelCls}>{t("Salesperson", "مندوب المبيعات")}</label><input className={inputCls} value={salesperson} onChange={(e) => setSalesperson(e.target.value)} /></div>
+            {org && customer && <EndCustomerPicker orgId={org.id} partyId={customer.id} value={endCustomerId} onChange={setEndCustomerId} disabled={!navigator.onLine} inputCls={inputCls} labelCls={labelCls} />}
             <div><label className={labelCls}>{t("Customer reference", "مرجع العميل")}</label><input className={inputCls} dir="ltr" value={customerRef} onChange={(e) => setCustomerRef(e.target.value)} /></div>
             <div className="flex items-end"><label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={taxInclusive} onChange={(e) => setTaxInclusive(e.target.checked)} data-testid="tax-inclusive" />{t("Prices include VAT", "الأسعار شاملة الضريبة")}</label></div>
             {customer && (

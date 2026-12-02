@@ -79,7 +79,19 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
   const now = new Date();
   const g = greetingKey(now.getHours());
   const greet = g === "morning" ? t("Good morning", "صباح الخير") : g === "afternoon" ? t("Good afternoon", "طاب يومك") : t("Good evening", "مساء الخير");
-  const person = user?.user_metadata?.full_name || (user?.email ? user.email.split("@")[0] : "");
+  // الاسم المعروض: الاسم الكامل من الملف الشخصي، ثم من بيانات الحساب، وأخيرًا بداية البريد كحل أخير
+  const [profileName, setProfileName] = useState<string>("");
+  const uid = (user as { id?: string } | null)?.id;
+  useEffect(() => {
+    if (!uid) return;
+    let alive = true;
+    void supabase.from("profiles").select("full_name").eq("id", uid).maybeSingle().then(({ data }) => {
+      const n = String((data as { full_name?: string | null } | null)?.full_name ?? "").trim();
+      if (alive && n) setProfileName(n);
+    });
+    return () => { alive = false; };
+  }, [uid]);
+  const person = profileName || user?.user_metadata?.full_name || (user?.email ? user.email.split("@")[0] : "");
   const dateTxt = new Intl.DateTimeFormat(lang === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
 
   const ACTIONS = useMemo(() => ([

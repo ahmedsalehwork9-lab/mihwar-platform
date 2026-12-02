@@ -41,12 +41,12 @@ const fmt = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("e
 
 type Branch = { id: number; name: string };
 type Props = {
-  org: { id: number; name: string }; accounts: GLAccount[]; postable: GLAccount[]; accById: Map<number, GLAccount>;
+  org: { id: number; name: string }; accounts: GLAccount[]; onAccountsChanged?: () => void; postable: GLAccount[]; accById: Map<number, GLAccount>;
   branches: Branch[] | undefined; shop: unknown; printStatement: PrintStatementFn;
 };
 type Stmt = { party: GLParty; lines: LedgerLine[]; loading: boolean };
 
-export default function PartiesTab({ org, accounts, postable, accById, branches, shop, printStatement }: Props) {
+export default function PartiesTab({ org, accounts, onAccountsChanged, postable, accById, branches, shop, printStatement }: Props) {
   const { t, lang, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
   const multiBranch = !!branches && branches.length > 1;
@@ -128,10 +128,10 @@ export default function PartiesTab({ org, accounts, postable, accById, branches,
     };
     if (edit.id) payload.id = edit.id;
     setBusy(true);
-    // عميل/مورد جديد بلا حساب وبلا أب: ننشئ له حسابًا فرعيًا تحت حساب الموردين/العملاء حتى يظهر في دليل الحسابات.
+    // عميل/مورد (جديد أو معدَّل) بلا حساب وبلا أب: ننشئ له حسابًا فرعيًا تحت حساب الموردين/العملاء حتى يظهر في دليل الحسابات.
     // إن تعذّر (لا يوجد حساب أب، أو عليه حركة) يُحفظ الطرف كما كان مع تنبيه واضح — لا نغيّر أي حساب موجود.
     let createdAcc: number | null = null; let convertParent: number | null = null; let autoNote = "";
-    if (!edit.id && payload.account_id == null && payload.parent_id == null && (type === "customer" || type === "supplier")) {
+    if (payload.account_id == null && payload.parent_id == null && (type === "customer" || type === "supplier")) {
       const par = resolveParent(type, accounts);
       if (!par) autoNote = t("no parent account for customers/suppliers was found in the chart", "لم يُعثر على حساب الموردين/العملاء في دليل الحسابات");
       else {
@@ -150,6 +150,7 @@ export default function PartiesTab({ org, accounts, postable, accById, branches,
     if (!r.ok && createdAcc != null) await DB.deleteAccount(createdAcc);   // الحساب أُنشئ للتو وفارغ: نزيله حتى لا يبقى يتيمًا
     if (r.ok && convertParent != null) await makeGroup(org.id, convertParent);
     setBusy(false);
+    if (r.ok && (createdAcc != null || convertParent != null)) onAccountsChanged?.();   // يحدّث دليل الحسابات المفتوح في تبويب آخر
     if (!r.ok) { notify.error(t("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
     if (autoNote) notify.warn(t("Saved without a ledger account: ", "حُفظ الطرف بلا حساب في الدليل: ") + autoNote + t(". Link an account from the party's edit form.", ". اربطه بحساب من تعديل الطرف."));
     else if (createdAcc != null) notify.success(t("Saved and a ledger account was created for it", "تم الحفظ وإنشاء حساب له في دليل الحسابات"));

@@ -400,7 +400,7 @@ export default function AccountingPage({ section, onSection, onNavigate }: { sec
       {tab === "sales-items" && org && <SalesItemsReport org={org} branches={branches || []} head={{ taxNumber: shopInfo?.tax_number, logoUrl: shopInfo?.logo_url, address: shopInfo?.address }} />}
       {tab === "statements" && <StatementsTab org={org} accounts={accounts} branches={branches} shop={shopInfo} />}
       {tab === "assets" && <AssetsTab org={org} accounts={accounts} postable={postable} branches={branches} shop={shopInfo} />}
-      {tab === "parties" && <PartiesTab org={org} accounts={accounts} postable={postable} accById={accById} branches={branches} shop={shopInfo} printStatement={printStatement} />}
+      {tab === "parties" && <PartiesTab org={org} accounts={accounts} onAccountsChanged={reloadAccounts} postable={postable} accById={accById} branches={branches} shop={shopInfo} printStatement={printStatement} />}
     </div>
   );
 }

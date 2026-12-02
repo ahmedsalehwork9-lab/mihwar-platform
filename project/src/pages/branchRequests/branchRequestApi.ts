@@ -68,7 +68,7 @@ export async function fetchOrgBranches(orgId: number): Promise<{ id: number; sho
 }
 
 /* ───────── طلبات إضافة موظف ───────── */
-import type { UserReqPayload, UserRequest } from "./userRequestLogic";
+import { buildUserPayload, type UserDraft, type UserRequest } from "./userRequestLogic";
 
 export async function listUserRequests(orgId: number | null): Promise<ApiRes<UserRequest[]>> {
   let q = supabase.from("user_requests").select("id, organization_id, requested_by, status, payload, reject_reason, decided_at, result_user_id, created_at").order("created_at", { ascending: false }).limit(300);
@@ -77,20 +77,24 @@ export async function listUserRequests(orgId: number | null): Promise<ApiRes<Use
   if (error) return err(error, "load failed");
   return { ok: true, data: ((data as unknown) as UserRequest[]) || [] };
 }
-export const submitUserRequest = (orgId: number, payload: UserReqPayload) => rpc("submit_user_request", { p_org: orgId, p_payload: payload });
-export const rejectUserRequest = (id: number, reason: string) => rpc("reject_user_request", { p_id: id, p_reason: reason });
-export const cancelUserRequest = (id: number) => rpc("cancel_user_request", { p_id: id });
-
-/** صاحب المنصة: إنشاء حساب الدخول بعميل مؤقت (نفس مسار CreateUserModal، بلا Service Role) ثم تثبيت الاعتماد على الخادم. */
-export async function approveUserRequest(id: number, p: UserReqPayload, password: string): Promise<ApiRes<{ userId: string }>> {
+/** المالك: ينشئ حساب الدخول بكلمة مروره (عميل مؤقت بلا Service Role) ثم يرسل الطلب. الحساب يبقى محظورًا حتى اعتماد صاحب المنصة. */
+export async function submitUserRequestWithAccount(orgId: number, draft: UserDraft): Promise<ApiRes<{ id: number }>> {
   const { createClient } = await import("@supabase/supabase-js");
   const tmp = createClient(import.meta.env.VITE_SUPABASE_URL as string, import.meta.env.VITE_SUPABASE_ANON_KEY as string, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await tmp.auth.signUp({ email: p.email, password });
+  const email = draft.email.trim().toLowerCase();
+  const { data, error } = await tmp.auth.signUp({ email, password: draft.password });
   if (error) return err(error, "signup failed");
   const uid = data.user?.id;
   try { await tmp.auth.signOut(); } catch { /* ignore */ }
   if (!uid) return { ok: false, error: "تعذّر إنشاء الحساب" };
-  const r = await rpc("approve_user_request", { p_id: id, p_user_id: uid });
-  if (!r.ok) return { ok: false, error: `${r.error} (تم إنشاء الحساب ${uid}؛ أعد المحاولة أو اربطه يدويًا)` };
-  return { ok: true, data: { userId: uid } };
+  // بريد مسجّل مسبقًا: Supabase يرجع مستخدمًا بلا identities بدل خطأ
+  if (Array.isArray(data.user?.identities) && data.user.identities.length === 0) return { ok: false, error: "هذا البريد مسجّل مسبقًا" };
+  const r = await rpc("submit_user_request", { p_org: orgId, p_payload: buildUserPayload(draft, uid) });
+  if (!r.ok) return r;
+  return { ok: true, data: { id: Number(r.data.id) } };
 }
+export const rejectUserRequest = (id: number, reason: string) => rpc("reject_user_request", { p_id: id, p_reason: reason });
+export const cancelUserRequest = (id: number) => rpc("cancel_user_request", { p_id: id });
+
+/** صاحب المنصة: يعتمد فيُفعَّل الحساب ويُربط بالفرع وتُطبَّق صفحات المالك (كل ذلك على الخادم). */
+export const approveUserRequest = (id: number) => rpc("approve_user_request", { p_id: id });

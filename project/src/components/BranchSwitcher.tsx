@@ -1,24 +1,30 @@
 // =============================================================
 // src/components/BranchSwitcher.tsx
-// مبدّل الفرع — يظهر فقط لو المستخدم يصل لأكثر من فرع.
-// يغيّر الفرع النشط (ownedShopId) فتتبعه كل الصفحات والتقارير تلقائيًا.
+// مبدّل/فلتر الفرع — يظهر فقط لو المستخدم يصل لأكثر من فرع.
+// الافتراضي «كل الفروع»: الصفحات تعرض بيانات المنشأة كاملة، ولا تُفلتر إلا إذا اختار المستخدم فرعًا.
+// اختيار فرع يجعله فرع العمل (للإضافة) وفلتر العرض معًا؛ «كل الفروع» يُبقي فرع العمل كما هو ويُلغي الفلترة فقط.
 // =============================================================
 
 import { useAuth } from "../context/AuthContext";
+import { useLang } from "../context/LanguageContext";
 
 export default function BranchSwitcher() {
-  const { branches, ownedShopId, setActiveBranchId } = (useAuth() as any) ?? {};
+  const { t } = useLang();
+  const { branches, branchFilter, setBranchFilter, setActiveBranchId } = (useAuth() as any) ?? {};
   if (!branches || branches.length < 2) return null;
 
   return (
     <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5">
       <span className="text-[13px]">🏪</span>
       <select
-        value={ownedShopId ?? ""}
-        onChange={(e) => setActiveBranchId(Number(e.target.value))}
-        title="تبديل الفرع"
-        className="bg-transparent text-white text-sm font-bold focus:outline-none cursor-pointer [direction:rtl] max-w-[160px]"
+        value={branchFilter ?? ""}
+        onChange={(e) => (e.target.value === "" ? setBranchFilter(null) : setActiveBranchId(Number(e.target.value)))}
+        title={t("Filter by branch", "فلترة بالفرع")}
+        aria-label={t("Filter by branch", "فلترة بالفرع")}
+        data-testid="branch-filter"
+        className="bg-transparent text-white text-sm font-bold focus:outline-none cursor-pointer max-w-[160px]"
       >
+        <option value="" className="bg-slate-900 text-white">{t("All branches", "كل الفروع")}</option>
         {branches.map((b: any) => (
           <option key={b.id} value={b.id} className="bg-slate-900 text-white">{b.name}</option>
         ))}

@@ -591,7 +591,7 @@ function MobileProductCard({ p, selected, onToggle, onEdit, onDelete, t }: Mobil
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) => void } = {}) {
-  const { ownedShopId, user, branches } = (useAuth() as any) ?? {};
+  const { ownedShopId, user, branches, branchFilter } = (useAuth() as any) ?? {};
   const [showMovesReport, setShowMovesReport] = useState(false);
   const { t, isRTL }   = useLang();
   const [orgId, setOrgId] = useState<number | null>(null);
@@ -636,7 +636,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   const [filterBrand, setFilterBrand]   = useState<string>('');
   const [filterWarehouse, setFilterWarehouse] = useState<string>('');
   const [filterBranch, setFilterBranch] = useState<string>('');   // عمود/فلتر «الفرع» (shop_id كنص) في وضع كل الفروع
-  const [allBranches, setAllBranches]   = useState(false);        // عرض أصناف كل فروع المجموعة معًا
+  const [allBranches, setAllBranches]   = useState<boolean>(branchFilter == null && Array.isArray(branches) && branches.length > 1); // الافتراضي: كل الفروع إلا إذا فلتر المستخدم فرعًا        // عرض أصناف كل فروع المجموعة معًا
   const [warehouses, setWarehouses]     = useState<DB.GLWarehouse[]>([]);
   const [showWhModal, setShowWhModal]   = useState(false);
   const reloadWarehouses = useCallback(async () => {

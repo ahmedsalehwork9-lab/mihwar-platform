@@ -19,7 +19,7 @@ const fmt = (n: number) => (Number(n) || 0).toLocaleString("en-US", { minimumFra
 const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
 export default function SupplierPaymentsPage() {
-  const { ownedShopId } = (useAuth() as any) ?? {};
+  const { ownedShopId, branchFilter } = (useAuth() as any) ?? {};
   const { t, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
   const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
@@ -63,8 +63,8 @@ export default function SupplierPaymentsPage() {
 
   const loadList = useCallback(async () => {
     if (!org) return;
-    setList(await DB.fetchSupplierPayments(org.id, from, to, ownedShopId ? Number(ownedShopId) : null));
-  }, [org, from, to, ownedShopId]);
+    setList(await DB.fetchSupplierPayments(org.id, from, to, branchFilter ?? null));
+  }, [org, from, to, branchFilter]);
   useEffect(() => { loadList(); }, [loadList]);
 
   const voucherNo = (p: GLSupplierPayment) => `PV-${p.payment_year}-${String(p.payment_no).padStart(4, "0")}`;
@@ -103,12 +103,12 @@ export default function SupplierPaymentsPage() {
     let alive = true;
     (async () => {
       if (!org || !pSupplier) { setOpenInvs([]); setAlloc({}); return; }
-      const invs = await DB.fetchSupplierOpenInvoices(org.id, Number(pSupplier), ownedShopId ? Number(ownedShopId) : null);
+      const invs = await DB.fetchSupplierOpenInvoices(org.id, Number(pSupplier), branchFilter ?? null);
       if (!alive) return;
       setOpenInvs(invs); setAlloc({});
     })();
     return () => { alive = false; };
-  }, [org, pSupplier, ownedShopId]);
+  }, [org, pSupplier, branchFilter]);
 
   const outstanding = (i: GLPurchaseInvoice) => r2((Number(i.total) || 0) - (Number(i.paid_amount) || 0));
   const allocTotal = useMemo(() => r2(Object.values(alloc).reduce((s, v) => s + (Number(v) || 0), 0)), [alloc]);

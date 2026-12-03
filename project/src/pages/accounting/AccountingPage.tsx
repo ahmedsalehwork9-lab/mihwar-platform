@@ -533,22 +533,22 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
   // النطاق: فرع محدّد من فلتر الترويسة، وإلا كل فروع المنشأة. المقارنة بالدفتر تستخدم نفس النطاق.
   const scopeBranch: number | null = bFilter != null ? Number(bFilter) : null;
   const scopeName = scopeBranch != null ? ((branches || []).find((b: any) => Number(b.id) === scopeBranch)?.name ?? `#${scopeBranch}`) : null;
-  const [stock, setStock] = useState<{ value: number; items: number } | null>(null);
+  const [stock, setStock] = useState<{ value: number; items: number; byShop: { shop: number; value: number; items: number }[] } | null>(null);
   const invAcc = useMemo(() => postable.find((x: GLAccount) => x.code === "1104") ?? postable.find((x: GLAccount) => x.type === "asset" && /مخزون|inventory/i.test(x.name)), [postable]);
   useEffect(() => {
     let off = false;
     (async () => {
       const ids = scopeBranch != null ? [scopeBranch] : Array.from(new Set([...(branches || []).map((b: any) => Number(b.id)), ...(ownShop ? [Number(ownShop)] : [])].filter((n) => Number.isFinite(n))));
-      if (!ids.length) { setStock({ value: 0, items: 0 }); return; }
-      let value = 0, items = 0;
+      if (!ids.length) { setStock({ value: 0, items: 0, byShop: [] }); return; }
+      let value = 0, items = 0; const per = new Map<number, { value: number; items: number }>();
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("products").select("id,quantity,price").in("shop_id", ids).order("id").range(from, from + 999);
+        const { data, error } = await supabase.from("products").select("id,shop_id,quantity,price").in("shop_id", ids).order("id").range(from, from + 999);
         if (error || off) { if (!off) setStock(null); return; }
         const rows = (data as any[]) || [];
-        rows.forEach((r) => { const q = Number(r.quantity) || 0; if (q > 0) { value += q * (Number(r.price) || 0); items++; } });
+        rows.forEach((r) => { const q = Number(r.quantity) || 0; if (q > 0) { const v = q * (Number(r.price) || 0); value += v; items++; const k = Number(r.shop_id); const c = per.get(k) ?? { value: 0, items: 0 }; c.value += v; c.items++; per.set(k, c); } });
         if (rows.length < 1000) break;
       }
-      if (!off) setStock({ value: Math.round(value * 100) / 100, items });
+      if (!off) setStock({ value: Math.round(value * 100) / 100, items, byShop: Array.from(per, ([shop, c]) => ({ shop, value: Math.round(c.value * 100) / 100, items: c.items })).sort((a, b) => b.value - a.value) });
     })();
     return () => { off = true; };
   }, [branches, ownShop, scopeBranch]);
@@ -650,6 +650,11 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
               {sHint.kind === "matched" && <>✓ المخزون مسجَّل محاسبيًا ({scopeName ?? "كل الفروع"}): رصيد حسابات المخزون ({invIds.length > 1 ? "1104 وفروعه" : invAcc.code}) في الدفتر <b className="[direction:ltr] inline-block">{fmt(sHint.ledger)}</b> ≈ قيمة وحدة المخزون <b className="[direction:ltr] inline-block">{fmt(sHint.stock)}</b>{Math.abs(sHint.diff) >= 0.01 ? <> (فرق تقييم {fmt(sHint.diff)} — يعود عادةً لتكلفة المبيعات)</> : null}. لا حاجة لأي تعبئة.</>}
               {sHint.kind === "gap" && <>[{scopeName ?? "كل الفروع"}] رصيد حسابات المخزون ({invIds.length > 1 ? "1104 وفروعه" : invAcc.code}) في الدفتر <b className="[direction:ltr] inline-block">{fmt(sHint.ledger)}</b> مقابل قيمة وحدة المخزون <b className="[direction:ltr] inline-block">{fmt(sHint.stock)}</b> — الفرق {fmt(sHint.diff)}. راجع قيود المشتريات والجرد قبل أي تعديل؛ لا يُقترح التعبئة لأن الحساب عليه حركة (تفاديًا للازدواج).</>}
               {sHint.kind === "empty" && <>[{scopeName ?? "كل الفروع"}] قيمة المخزون في وحدة المخزون: <b className="[direction:ltr] inline-block">{fmt(sHint.stock)}</b> ({stock.items} صنف بالتكلفة) ولا يوجد أي قيد على حساب «{invAcc.name}» ({invAcc.code}) — لذلك لا تظهر في الميزانية. يمكنك تعبئتها كرصيد افتتاحي.</>}
+              {sHint.kind !== "matched" && stock.byShop.length > 0 && (
+                <span className="block mt-1.5 text-[11px] opacity-90" data-testid="open-stock-breakdown">
+                  أين المخزون؟ {stock.byShop.slice(0, 6).map((x) => `${(branches || []).find((b: any) => Number(b.id) === x.shop)?.name ?? `#${x.shop}`}: ${fmt(x.value)} (${x.items} صنف)`).join(" · ")} — افتح «المخزون» لهذا الفرع للتأكد من الكميات.
+                </span>
+              )}
             </p>
             {sHint.canFill && (
               <button type="button" data-testid="open-stock-fill" onClick={() => setBalances((p) => ({ ...p, [invAcc.id]: String(stock.value) }))} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 border border-amber-500/40 text-amber-100 hover:bg-amber-500/30">

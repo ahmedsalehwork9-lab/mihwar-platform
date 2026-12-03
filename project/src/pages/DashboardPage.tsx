@@ -41,7 +41,7 @@ type Counts = { orders: number | null; drafts: number | null };
 type Setup = { accounts: number; products: number; invoices: number; entries: number };
 
 export default function DashboardPage({ onNavigate, onSection }: Props) {
-  const { user, ownedShopId, isAdmin, permissions } = (useAuth() as unknown as { user: { email?: string; user_metadata?: { full_name?: string } } | null; ownedShopId: number | null; isAdmin: boolean; permissions: string[] | null }) ?? ({} as never);
+  const { user, ownedShopId, isAdmin, permissions, branchFilter, branches } = (useAuth() as unknown as { user: { email?: string; user_metadata?: { full_name?: string } } | null; ownedShopId: number | null; isAdmin: boolean; permissions: string[] | null; branchFilter: number | null; branches: { id: number; name: string }[] }) ?? ({} as never);
   const { t, lang, isRTL } = useLang();
   const [shopName, setShopName] = useState<string>("");
   const [org, setOrg] = useState<Org | undefined>(undefined);
@@ -76,6 +76,8 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
   }, [ownedShopId]);
   useEffect(() => { void load(); }, [load]);
 
+  // العنوان الفرعي تحت الترحيب: كل الفروع → اسم المجموعة، وفرع محدّد من الفلتر → اسم ذلك الفرع، وإلا فرعك الحالي
+  const scopeLabel = branchFilter == null ? (org?.name || shopName) : ((branches || []).find((b) => Number(b.id) === Number(branchFilter))?.name || shopName);
   const now = new Date();
   const g = greetingKey(now.getHours());
   const greet = g === "morning" ? t("Good morning", "صباح الخير") : g === "afternoon" ? t("Good afternoon", "طاب يومك") : t("Good evening", "مساء الخير");
@@ -134,7 +136,7 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
             <div className="w-12 h-12 rounded-2xl bg-[#002B5B]/40 border border-[#002B5B]/60 flex items-center justify-center shrink-0"><Store size={24} className="text-[#00A86B]" /></div>
             <div className="min-w-0">
               <h1 data-testid="home-greeting" className="text-2xl lg:text-3xl font-black text-white tracking-tight truncate">{greet}{person ? `${lang === "ar" ? "،" : ","} ${person}` : ""}</h1>
-              <p className="text-slate-500 text-xs font-medium mt-1 truncate"><span data-testid="home-shop">{shopName || t("My store", "متجري")}</span> · <span data-testid="home-date">{dateTxt}</span></p>
+              <p className="text-slate-500 text-xs font-medium mt-1 truncate"><span data-testid="home-shop">{scopeLabel || t("My store", "متجري")}</span> · <span data-testid="home-date">{dateTxt}</span></p>
             </div>
           </div>
           <button data-testid="home-refresh" onClick={() => void load()} disabled={loading} className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 border border-slate-700/50 rounded-xl px-4 py-2.5 active:scale-95 group self-start md:self-auto disabled:opacity-50">

@@ -63,6 +63,22 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
   const today = todayStr();
 
   const [accId, setAccId] = useState<number | null>(null);
+  const byIdRef = useRef<Map<number, unknown>>(new Map());
+  // فتح حساب محدد قادم من البحث العام (Ctrl K)
+  useEffect(() => {
+    const take = () => {
+      try {
+        const raw = sessionStorage.getItem("mihwar.ledger.pending");
+        if (!raw) return;
+        sessionStorage.removeItem("mihwar.ledger.pending");
+        const v = JSON.parse(raw) as { accId?: number };
+        if (v.accId != null && byIdRef.current.has(v.accId)) setAccId(v.accId);
+      } catch { /* */ }
+    };
+    take();
+    window.addEventListener("mihwar:ledger-open-account", take);
+    return () => window.removeEventListener("mihwar:ledger-open-account", take);
+  }, []);
   const [from, setFrom] = useState(() => datePreset("thisMonth", todayStr()).from);
   const [to, setTo] = useState(todayStr);
   const [fBranch, setFBranch] = useState("");
@@ -88,6 +104,9 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a] as const)), [accounts]);
+  byIdRef.current = byId;
+  // الحساب المعلّق قد يصل قبل تحميل الحسابات
+  useEffect(() => { if (byId.size) window.dispatchEvent(new Event("mihwar:ledger-open-account")); }, [byId]);
   const partyById = useMemo(() => new Map(parties.map((p) => [p.id, p] as const)), [parties]);
   const nameOf = useCallback((a: GLAccount | undefined): string => (!a ? "" : lang === "en" && a.name_en ? a.name_en : a.name), [lang]);
   const typeLabel = useCallback((k: string | null | undefined): string => { const key = k || "general"; return lang === "ar" ? DB.ENTRY_TYPE_LABEL[key] || key : ENTRY_TYPE_EN[key] || key; }, [lang]);

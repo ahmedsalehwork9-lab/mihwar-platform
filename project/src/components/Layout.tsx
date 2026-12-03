@@ -388,7 +388,9 @@ const NavButton = ({
 // ══════════════════════════════════════════════════════════════════════
 type Cmd = { id: string; labelAr: string; labelEn: string; group: string; run: () => void };
 
-function CommandPalette({ commands, onClose, lang }: { commands: Cmd[]; onClose: () => void; lang: 'ar' | 'en' }) {
+type PalAcc = { id: number; code: string; name: string; name_en?: string | null; is_group?: boolean };
+
+function CommandPalette({ commands, onClose, lang, accounts = [], onPickAccount }: { commands: Cmd[]; onClose: () => void; lang: 'ar' | 'en'; accounts?: PalAcc[]; onPickAccount?: (a: PalAcc) => void }) {
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -399,8 +401,17 @@ function CommandPalette({ commands, onClose, lang }: { commands: Cmd[]; onClose:
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return commands;
-    return commands.filter((c) => smartMatch(s, c.labelAr, c.labelEn, c.group));
-  }, [q, commands]);
+    const pages = commands.filter((c) => smartMatch(s, c.labelAr, c.labelEn, c.group));
+    // أي حساب في دليل الحسابات (يفتح كشف حسابه)
+    const grp = lang === 'ar' ? 'حساب' : 'Account';
+    const accs: Cmd[] = onPickAccount
+      ? accounts.filter((a) => smartMatch(s, a.code, a.name, a.name_en ?? '')).slice(0, 30).map((a) => ({
+          id: `acc:${a.id}`, labelAr: `${a.code} — ${a.name}`, labelEn: `${a.code} — ${a.name_en || a.name}`, group: grp,
+          run: () => onPickAccount(a),
+        }))
+      : [];
+    return [...pages, ...accs];
+  }, [q, commands, accounts, onPickAccount, lang]);
 
   useEffect(() => { setIdx(0); }, [q]);
   useEffect(() => { activeRef.current?.scrollIntoView({ block: 'nearest' }); }, [idx]);
@@ -418,7 +429,7 @@ function CommandPalette({ commands, onClose, lang }: { commands: Cmd[]; onClose:
       <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800">
           <Search size={16} className="text-slate-500 flex-shrink-0" />
-          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder={lang === 'ar' ? 'ابحث عن صفحة أو قسم…' : 'Search for a page or section…'} className="flex-1 bg-transparent text-white text-sm outline-none placeholder:text-slate-600" />
+          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder={lang === 'ar' ? 'ابحث عن صفحة أو قسم أو حساب…' : 'Search for a page or section…'} className="flex-1 bg-transparent text-white text-sm outline-none placeholder:text-slate-600" />
           <kbd className="text-[10px] text-slate-500 border border-slate-700 rounded px-1.5 py-0.5 flex-shrink-0">Esc</kbd>
         </div>
         <div className="max-h-[52vh] overflow-y-auto py-1">
@@ -496,6 +507,8 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
   const [sidebarOpen, setSidebarOpen]     = useState(false);
   const [showMore,    setShowMore]         = useState(false);
   const [cmdOpen,     setCmdOpen]          = useState(false);
+  const [palAccounts, setPalAccounts]      = useState<PalAcc[]>([]);
+  const palLoaded = useRef<number | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
   // فتح/إغلاق البحث العام بـ Ctrl/⌘ + K
@@ -506,6 +519,28 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // تحميل دليل الحسابات عند أول فتح للبحث العام (لمن لديه صلاحية كشف الحساب)
+  const canLedger = !!ownedShopId && (isAdmin || ((!permissions || permissions.includes('accounting')) && sectionAllowed(permissions, 'ledger')));
+  useEffect(() => {
+    if (!cmdOpen || !canLedger || palLoaded.current === ownedShopId) return;
+    palLoaded.current = ownedShopId as number;
+    void (async () => {
+      try {
+        const DBm = await import('../pages/lib/accountingDb');
+        const org = await DBm.getOrgForBranch(ownedShopId as number);
+        if (!org) return;
+        const list = await DBm.fetchAccounts(org.id);
+        setPalAccounts(list.filter((a: any) => a.is_active !== false).map((a: any) => ({ id: a.id, code: String(a.code), name: a.name, name_en: a.name_en, is_group: a.is_group })));
+        sessionStorage.setItem('mihwar.pal.org', String(org.id));
+      } catch { palLoaded.current = null; }
+    })();
+  }, [cmdOpen, canLedger, ownedShopId]);
+  const pickAccount = (a: PalAcc) => {
+    try { sessionStorage.setItem('mihwar.ledger.pending', JSON.stringify({ accId: a.id, org: sessionStorage.getItem('mihwar.pal.org') })); } catch { /* */ }
+    setAccSection?.('ledger'); setPage('accounting'); setSidebarOpen(false);
+    window.setTimeout(() => window.dispatchEvent(new Event('mihwar:ledger-open-account')), 0);
+  };
 
   // قائمة وجهات البحث العام (صفحات + أقسام الحسابات) حسب الصلاحيات
   const commands: Cmd[] = useMemo(() => {
@@ -932,7 +967,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
       <InspirationSettingsHost />
 
       {/* البحث العام Ctrl+K */}
-      {cmdOpen && <CommandPalette commands={commands} onClose={() => setCmdOpen(false)} lang={lang} />}
+      {cmdOpen && <CommandPalette commands={commands} onClose={() => setCmdOpen(false)} lang={lang} accounts={canLedger ? palAccounts : []} onPickAccount={canLedger ? pickAccount : undefined} />}
 
       {/* Sidebar overlay */}
       {sidebarOpen && (

@@ -13,6 +13,8 @@ export type PrepaidLike = {
   id: number; name: string; total_amount: number; start_date: string; months: number;
   prepaid_account_id: number; expense_account_id: number; branch_id: number | null;
   is_active: boolean; notes?: string | null; initial_entry_id?: number | null; stop_reason?: string | null;
+  /** أشهر مستثناة: "YYYY-MM" لشهر بعينه أو "*-MM" لكل سنة */
+  excluded_months?: string[];
 };
 
 const dim = (y: number, m: number): number => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m = 1..12
@@ -24,20 +26,62 @@ export function endOfMonthPlus(iso: string, k: number): string {
   return `${y}-${pad(m)}-${pad(dim(y, m))}`;
 }
 
-/** القسط = المبلغ ÷ الأشهر مقرّبًا لخانتين، وآخر قسط يأخذ الباقي فيتطابق المجموع مع المبلغ تمامًا. */
-export function buildSchedule(total: number, startDate: string, months: number): PrepaidPeriod[] {
+/** صيغ الاستثناء: "YYYY-MM" شهر بعينه، أو "*-MM" نفس الشهر من كل سنة. */
+export const EXCL_RE = /^(\d{4}|\*)-(0[1-9]|1[0-2])$/;
+const monthKeyOf = (iso: string): string => iso.slice(0, 7);
+export function isExcludedMonth(key: string, excluded: string[]): boolean {
+  if (!excluded.length) return false;
+  const mm = key.slice(5, 7);
+  return excluded.includes(key) || excluded.includes(`*-${mm}`);
+}
+const SCAN_LIMIT = 240;
+
+/** آخر يوم في الشهر الفعّال رقم k (يتخطى الأشهر المستثناة). يعيد null إن تجاوز الحد. */
+function nthActiveMonthEnd(startIso: string, n: number, excluded: string[]): string | null {
+  let found = -1;
+  for (let k = 0; k < SCAN_LIMIT; k++) {
+    const d = endOfMonthPlus(startIso, k);
+    if (!isExcludedMonth(monthKeyOf(d), excluded)) { found++; if (found === n) return d; }
+  }
+  return null;
+}
+
+/**
+ * القسط = المبلغ ÷ عدد الأقساط مقرّبًا لخانتين، وآخر قسط يأخذ الباقي فيتطابق المجموع مع المبلغ تمامًا.
+ * الأشهر المستثناة لا يُولَّد لها قسط، فيتحرك تاريخ النهاية للأمام (عدد الأقساط ثابت).
+ */
+export function buildSchedule(total: number, startDate: string, months: number, excluded: string[] = []): PrepaidPeriod[] {
   const n = Math.trunc(months); const totalC = toC(total);
   if (!(n >= 1) || !(totalC > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return [];
+  const ex = excluded.filter((e) => EXCL_RE.test(e));
   const per = Math.round(totalC / n); const out: PrepaidPeriod[] = []; let used = 0;
   for (let i = 0; i < n; i++) {
+    const due = nthActiveMonthEnd(startDate, i, ex); if (!due) return [];
     const c = i === n - 1 ? totalC - used : per; used += c;
-    out.push({ period_no: i + 1, due_date: endOfMonthPlus(startDate, i), amount: fromC(c), entry_id: null });
+    out.push({ period_no: i + 1, due_date: due, amount: fromC(c), entry_id: null });
   }
   return out;
 }
 
-export type PrepaidInput = { name: string; total: number; start_date: string; months: number; prepaid_account_id: number | null; expense_account_id: number | null };
-export type PrepaidIssue = "name" | "total" | "date" | "months" | "prepaid_acc" | "expense_acc" | "same_acc" | "too_small";
+/** تخطي شهر: يزيح كل قسط غير مُرحَّل من رقم معيّن فصاعدًا إلى الشهر الفعّال التالي (المبالغ كما هي). المُرحَّل لا يُمس. */
+export function shiftAfterSkip(periods: PrepaidPeriod[], fromPeriodNo: number, excluded: string[] = []): { id?: number; period_no: number; due_date: string }[] | null {
+  const ex = excluded.filter((e) => EXCL_RE.test(e));
+  const target = periods.find((p) => p.period_no === fromPeriodNo);
+  if (!target || target.entry_id != null) return null;
+  const out: { id?: number; period_no: number; due_date: string }[] = [];
+  let prev: string | null = null; // آخر تاريخ جديد، حتى لا يلتقي قسطان في شهر واحد عند تجاوز شهر مستثنى
+  for (const p of [...periods].sort((a, b) => a.period_no - b.period_no)) {
+    if (p.period_no < fromPeriodNo || p.entry_id != null) continue;
+    let k = 1; let d = endOfMonthPlus(p.due_date, k);
+    while ((isExcludedMonth(monthKeyOf(d), ex) || (prev != null && d <= prev)) && k < SCAN_LIMIT) { k++; d = endOfMonthPlus(p.due_date, k); }
+    if (k >= SCAN_LIMIT) return null;
+    out.push({ id: p.id, period_no: p.period_no, due_date: d }); prev = d;
+  }
+  return out.length ? out : null;
+}
+
+export type PrepaidInput = { name: string; total: number; start_date: string; months: number; prepaid_account_id: number | null; expense_account_id: number | null; excluded_months?: string[] };
+export type PrepaidIssue = "name" | "total" | "date" | "months" | "prepaid_acc" | "expense_acc" | "same_acc" | "too_small" | "excluded_bad" | "excluded_range";
 export function validatePrepaid(i: PrepaidInput): PrepaidIssue | null {
   if (i.name.trim().length < 2) return "name";
   if (!(toC(i.total) > 0)) return "total";
@@ -47,6 +91,10 @@ export function validatePrepaid(i: PrepaidInput): PrepaidIssue | null {
   if (!i.expense_account_id) return "expense_acc";
   if (i.prepaid_account_id === i.expense_account_id) return "same_acc";
   if (toC(i.total) < i.months) return "too_small"; // أقل من هللة للقسط
+  const ex = i.excluded_months || [];
+  if (ex.some((e) => !EXCL_RE.test(e))) return "excluded_bad";
+  if (ex.some((e) => !e.startsWith("*") && e < monthKeyOf(i.start_date))) return "excluded_range"; // شهر قبل البداية
+  if (!buildSchedule(i.total, i.start_date, i.months, ex).length) return "excluded_range"; // الاستثناء يمنع اكتمال الأقساط
   return null;
 }
 

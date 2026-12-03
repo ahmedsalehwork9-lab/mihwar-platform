@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildSchedule, dueItems, endOfMonthPlus, groupByDate, summarize, totalOf, validatePrepaid, type PrepaidLike, type PrepaidPeriod } from "./prepaidLogic";
+import { buildSchedule, dueItems, endOfMonthPlus, groupByDate, shiftAfterSkip, summarize, totalOf, validatePrepaid, type PrepaidLike, type PrepaidPeriod } from "./prepaidLogic";
 
 const sum = (p: PrepaidPeriod[]) => Math.round(p.reduce((s, x) => s + x.amount * 100, 0)) / 100;
 const PP = (id: number, over: Partial<PrepaidLike> = {}): PrepaidLike => ({ id, name: `p${id}`, total_amount: 1200, start_date: "2026-12-03", months: 12, prepaid_account_id: 1105, expense_account_id: 5201, branch_id: null, is_active: true, ...over });
@@ -60,4 +60,43 @@ describe("المستحق والتجميع ومنع الازدواج", () => {
     expect(g[0].items).toHaveLength(2); expect(g[0].total).toBe(300); expect(totalOf(items)).toBe(600);
   });
   it("اكتمال التوزيع", () => { expect(summarize(periods.map((p) => ({ ...p, entry_id: 1 })), "2030-01-01").done).toBe(true); });
+});
+
+describe("استثناء الأشهر", () => {
+  it("يتخطى الأشهر المستثناة ويُبقي عدد الأقساط والمجموع", () => {
+    const s = buildSchedule(1200, "2026-12-03", 6, ["2027-02", "2027-04"]);
+    expect(s.map((p) => p.due_date)).toEqual(["2026-12-31", "2027-01-31", "2027-03-31", "2027-05-31", "2027-06-30", "2027-07-31"]);
+    expect(s).toHaveLength(6); expect(sum(s)).toBe(1200); expect(s.map((p) => p.period_no)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+  it("استثناء الشهر الأول يؤجّل البداية", () => {
+    expect(buildSchedule(300, "2026-12-03", 3, ["2026-12"]).map((p) => p.due_date)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
+  });
+  it("استثناء شهر من كل سنة (*-MM) عبر أكثر من سنة", () => {
+    const s = buildSchedule(1400, "2026-06-01", 14, ["*-07"]);
+    expect(s.some((p) => p.due_date.slice(5, 7) === "07")).toBe(false); expect(s).toHaveLength(14); expect(sum(s)).toBe(1400);
+    expect(s[0].due_date).toBe("2026-06-30"); expect(s[1].due_date).toBe("2026-08-31");
+  });
+  it("لا استثناء = السلوك السابق، واستثناءات غير صالحة تُتجاهل في الحساب", () => {
+    expect(buildSchedule(1200, "2026-12-03", 12, [])).toEqual(buildSchedule(1200, "2026-12-03", 12));
+    expect(buildSchedule(300, "2026-12-03", 3, ["bad", "2026-13"])).toEqual(buildSchedule(300, "2026-12-03", 3));
+  });
+  it("رفض استثناء كل الأشهر أو شهر قبل البداية أو صيغة خاطئة", () => {
+    const ok = { name: "تأمين", total: 1200, start_date: "2026-12-03", months: 6, prepaid_account_id: 1105, expense_account_id: 5201 };
+    expect(validatePrepaid({ ...ok, excluded_months: ["2027-02"] })).toBeNull();
+    expect(validatePrepaid({ ...ok, excluded_months: ["2026-10"] })).toBe("excluded_range");
+    expect(validatePrepaid({ ...ok, excluded_months: ["x"] })).toBe("excluded_bad");
+    const all = Array.from({ length: 12 }, (_, i) => `*-${String(i + 1).padStart(2, "0")}`);
+    expect(validatePrepaid({ ...ok, excluded_months: all })).toBe("excluded_range");
+  });
+  it("تخطي قسط قادم يزيح غير المُرحَّل فقط ولا يمس المُرحَّل", () => {
+    const base = buildSchedule(600, "2026-10-01", 6).map((p, i) => ({ ...p, id: 100 + i, entry_id: i < 2 ? 7 : null })); // أكتوبر…مارس، أول قسطين مُرحَّلان
+    const moved = shiftAfterSkip(base, 3, []);
+    expect(moved).not.toBeNull(); expect(moved!.map((m) => m.period_no)).toEqual([3, 4, 5, 6]);
+    expect(moved!.map((m) => m.due_date)).toEqual(["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"]);
+  });
+  it("لا يتخطى قسطًا مُرحَّلًا، ويتجاوز الأشهر المستثناة عند الإزاحة", () => {
+    const base = buildSchedule(300, "2026-10-01", 3).map((p, i) => ({ ...p, id: i + 1, entry_id: i === 0 ? 9 : null }));
+    expect(shiftAfterSkip(base, 1, [])).toBeNull();
+    expect(shiftAfterSkip(base, 2, ["2026-12"])!.map((m) => m.due_date)).toEqual(["2027-01-31", "2027-02-28"]);
+  });
 });

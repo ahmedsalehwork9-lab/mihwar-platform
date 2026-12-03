@@ -4,12 +4,13 @@
 // بحث وتصفية داخل الحركات، رقم القيد JV ونوعه، رصيد جارٍ بمدين/دائن، تصدير Excel وطباعة.
 // ثنائي اللغة (RTL/LTR) وتنقّل بلوحة المفاتيح. يقرأ فقط ولا يكتب في قاعدة البيانات.
 // =============================================================
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { ArrowDownUp, Download, FileText, Keyboard, Printer, RotateCcw, Search, X } from "lucide-react";
+import { ArrowDownUp, Download, ExternalLink, FileText, Keyboard, Paperclip, Printer, RotateCcw, Search, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
 import type { GLAccount, GLParty } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
+import { notify } from "../../../components/Toaster";
 import { splitHighlight, normalizeText } from "../chart/chartLogic";
 import AccountCombo from "./AccountCombo";
 import {
@@ -66,6 +67,9 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
   const [limit, setLimit] = useState(PAGE);
   const [sel, setSel] = useState<number | null>(null);
   const [showKeys, setShowKeys] = useState(false);
+  const [atts, setAtts] = useState<Record<number, DB.GLAttachment[]>>({});
+  const [attOpen, setAttOpen] = useState<number | null>(null);
+  const [onlyAtt, setOnlyAtt] = useState(false);
   const seqRef = useRef(0);
   const acctRef = useRef<HTMLInputElement>(null);
   const moveRef = useRef<HTMLInputElement>(null);
@@ -108,8 +112,18 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
   const isGroup = !!res?.acc.is_group;
   const hasParty = useMemo(() => !!stmt && stmt.rows.some((r) => r.party_id != null), [stmt]);
   const types = useMemo(() => Array.from(new Set((stmt?.rows ?? []).map((r) => r.entry_type || "general"))).sort(), [stmt]);
-  const filtering = isMoveFiltering(mf);
-  const filtered: StmtRow[] = useMemo(() => (stmt ? filterRows(stmt.rows, mf, { accountText: accText, partyName }) : []), [stmt, mf, accText, partyName]);
+  // مرفقات قيود الحركات المعروضة (قراءة فقط)
+  useEffect(() => {
+    setAttOpen(null);
+    if (!stmt) { setAtts({}); return; }
+    let live = true;
+    void DB.fetchAttachmentsMany(stmt.rows.map((r) => r.entry_id).filter((x): x is number => x != null)).then((m) => { if (live) setAtts(m); });
+    return () => { live = false; };
+  }, [stmt]);
+  const openFile = async (a: DB.GLAttachment) => { const url = await DB.signedUrl(a.file_path); if (url) window.open(url, "_blank", "noopener"); else notify.error(t("Could not open the attachment", "تعذّر فتح المرفق")); };
+  const filtering = isMoveFiltering(mf) || onlyAtt;
+  const filteredBase: StmtRow[] = useMemo(() => (stmt ? filterRows(stmt.rows, mf, { accountText: accText, partyName }) : []), [stmt, mf, accText, partyName]);
+  const filtered: StmtRow[] = useMemo(() => (onlyAtt ? filteredBase.filter((r) => r.entry_id != null && (atts[r.entry_id]?.length ?? 0) > 0) : filteredBase), [filteredBase, onlyAtt, atts]);
   const shown: StmtRow[] = useMemo(() => (sort === "asc" ? filtered : [...filtered].reverse()), [filtered, sort]);
   const page = shown.slice(0, limit);
   const sub = useMemo(() => sumRows(filtered), [filtered]);
@@ -180,7 +194,7 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
     thisMonth: t("This month", "هذا الشهر"), lastMonth: t("Last month", "الشهر الماضي"), thisQuarter: t("This quarter", "هذا الربع"),
     thisYear: t("This year", "هذه السنة"), lastYear: t("Last year", "السنة الماضية"), all: t("All time", "كل الفترات"),
   };
-  const colCount = 7 + (isGroup ? 1 : 0) + (hasParty ? 1 : 0);
+  const colCount = 8 + (isGroup ? 1 : 0) + (hasParty ? 1 : 0);
   const th = "text-[10px] px-3 py-2.5 bg-slate-950 text-slate-400 whitespace-nowrap border-b border-slate-700 text-start font-bold sticky top-0 z-10";
   const td = "px-3 py-2 text-xs border-b border-slate-800";
 
@@ -256,7 +270,8 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
             <select value={mf.type} onChange={(e) => { setMf({ ...mf, type: e.target.value }); setLimit(PAGE); }} className={`${INPUT} !w-auto !py-1.5 text-xs`} data-testid="type-filter">
               <option value="all">{t("All entry types", "كل أنواع القيود")}</option>{types.map((k) => <option key={k} value={k}>{typeLabel(k)}</option>)}
             </select>
-            <button type="button" onClick={() => setMf(DEFAULT_MOVE_FILTER)} disabled={!filtering} className={BTN_SOFT} data-testid="move-reset"><RotateCcw size={13} /> {t("Reset", "إعادة ضبط")}</button>
+            <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer"><input type="checkbox" className="w-4 h-4 accent-blue-500" checked={onlyAtt} onChange={(e) => { setOnlyAtt(e.target.checked); setLimit(PAGE); }} data-testid="only-att" />{t("With attachments only", "بمرفقات فقط")}</label>
+            <button type="button" onClick={() => { setMf(DEFAULT_MOVE_FILTER); setOnlyAtt(false); }} disabled={!filtering} className={BTN_SOFT} data-testid="move-reset"><RotateCcw size={13} /> {t("Reset", "إعادة ضبط")}</button>
             <span className="text-[11px] text-slate-500" data-testid="move-count">{filtering ? t(`${filtered.length} of ${stmt.rows.length}`, `${filtered.length} من ${stmt.rows.length}`) : t(`${stmt.rows.length} movements`, `${stmt.rows.length} حركة`)}</span>
           </div>
         )}
@@ -266,16 +281,18 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
             <thead><tr>
               <th className={th}>{t("Date", "التاريخ")}</th><th className={th}>{t("Entry", "القيد")}</th><th className={th}>{t("Type", "النوع")}</th>
               {isGroup && <th className={th}>{t("Account", "الحساب")}</th>}<th className={th}>{t("Description", "البيان")}</th>{hasParty && <th className={th}>{t("Party", "الطرف")}</th>}
-              <th className={`${th} text-end`}>{t("Debit", "مدين")}</th><th className={`${th} text-end`}>{t("Credit", "دائن")}</th><th className={`${th} text-end`}>{t("Balance", "الرصيد")}</th>
+              <th className={`${th} text-end`}>{t("Debit", "مدين")}</th><th className={`${th} text-end`}>{t("Credit", "دائن")}</th><th className={`${th} text-end`}>{t("Balance", "الرصيد")}</th><th className={`${th} text-center`}>{t("Files", "المرفقات")}</th>
             </tr></thead>
             <tbody>
               {stmt && sort === "asc" && (
-                <tr className="bg-slate-950/50" data-testid="row-opening"><td colSpan={colCount - 1} className={`${td} text-slate-400 font-bold`}>{t("Opening balance", "رصيد افتتاحي")} <span className="text-slate-600 font-normal" dir="ltr">· {res!.from}</span></td><td className={`${td} text-end`}><Bal n={stmt.opening} strong /></td></tr>
+                <tr className="bg-slate-950/50" data-testid="row-opening"><td colSpan={colCount - 2} className={`${td} text-slate-400 font-bold`}>{t("Opening balance", "رصيد افتتاحي")} <span className="text-slate-600 font-normal" dir="ltr">· {res!.from}</span></td><td className={`${td} text-end`}><Bal n={stmt.opening} strong /></td><td className={td} /></tr>
               )}
               {page.map((r) => {
                 const a = byId.get(r.account_id); const isSel = sel === r.seq; const draft = !isPostedRow(r);
+                const ra = r.entry_id != null ? atts[r.entry_id] : undefined; const rOpen = !!ra?.length && attOpen === r.entry_id;
                 return (
-                  <tr key={r.seq} data-testid="move-row" data-sel={isSel ? "1" : undefined} aria-selected={isSel} onClick={() => setSel(r.seq)}
+                  <Fragment key={r.seq}>
+                  <tr data-testid="move-row" data-sel={isSel ? "1" : undefined} aria-selected={isSel} onClick={() => setSel(r.seq)}
                     className={`cursor-default ${isSel ? "bg-blue-600/15" : "hover:bg-white/[0.03]"} ${draft ? "opacity-70" : ""}`}>
                     <td className={`${td} font-mono text-slate-400`} dir="ltr"><span className="block text-start">{r.date}</span></td>
                     <td className={`${td} font-mono text-blue-300`} dir="ltr"><span className="block text-start" data-testid="jv"><Hl text={jvLabel(r.entry_year, r.entry_no)} /></span></td>
@@ -286,18 +303,21 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
                     <td className={`${td} text-end font-mono text-emerald-400`} dir="ltr">{r.debit ? fmt(r.debit) : ""}</td>
                     <td className={`${td} text-end font-mono text-amber-400`} dir="ltr">{r.credit ? fmt(r.credit) : ""}</td>
                     <td className={`${td} text-end`} data-testid="running"><Bal n={r.running} /></td>
+                    <td className={`${td} text-center`}>{ra?.length ? <button type="button" onClick={(e) => { e.stopPropagation(); setAttOpen(rOpen ? null : r.entry_id ?? null); }} aria-expanded={rOpen} aria-label={t("Show attachments", "عرض المرفقات")} data-testid="att-btn" className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold ${rOpen ? "bg-blue-600 border-blue-500 text-[#fff]" : "bg-blue-500/10 border-blue-500/30 text-blue-300 hover:text-blue-200"}`}><Paperclip size={11} />{ra.length}</button> : <span className="text-slate-600">—</span>}</td>
                   </tr>
+                  {rOpen && ra && <tr data-testid="att-row" className="bg-slate-950/60"><td colSpan={colCount} className="px-3 py-2 border-b border-slate-800"><div className="flex flex-wrap gap-2">{ra.map((a) => <button key={a.id} type="button" onClick={() => void openFile(a)} data-testid="att-file" className="inline-flex items-center gap-1.5 max-w-[320px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 hover:text-blue-300"><Paperclip size={12} className="text-blue-400 shrink-0" />{a.line_no != null && <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 shrink-0">{t("Line", "سطر")} {a.line_no}</span>}<span className="truncate">{a.file_name}</span><ExternalLink size={11} className="opacity-60 shrink-0" /></button>)}</div></td></tr>}
+                  </Fragment>
                 );
               })}
               {stmt && sort === "desc" && (
-                <tr className="bg-slate-950/50" data-testid="row-opening"><td colSpan={colCount - 1} className={`${td} text-slate-400 font-bold`}>{t("Opening balance", "رصيد افتتاحي")} <span className="text-slate-600 font-normal" dir="ltr">· {res!.from}</span></td><td className={`${td} text-end`}><Bal n={stmt.opening} strong /></td></tr>
+                <tr className="bg-slate-950/50" data-testid="row-opening"><td colSpan={colCount - 2} className={`${td} text-slate-400 font-bold`}>{t("Opening balance", "رصيد افتتاحي")} <span className="text-slate-600 font-normal" dir="ltr">· {res!.from}</span></td><td className={`${td} text-end`}><Bal n={stmt.opening} strong /></td><td className={td} /></tr>
               )}
               {stmt && filtered.length > 0 && (
                 <tr className="bg-slate-800/60 font-bold" data-testid="row-total">
-                  <td colSpan={colCount - 3} className={`${td} text-slate-300`}>{filtering ? t("Totals of filtered movements", "إجمالي الحركات المصفّاة") : t("Period totals", "إجماليات الفترة")}</td>
+                  <td colSpan={colCount - 4} className={`${td} text-slate-300`}>{filtering ? t("Totals of filtered movements", "إجمالي الحركات المصفّاة") : t("Period totals", "إجماليات الفترة")}</td>
                   <td className={`${td} text-end font-mono text-emerald-300`} dir="ltr" data-testid="tot-debit">{fmt(sub.debit)}</td>
                   <td className={`${td} text-end font-mono text-amber-300`} dir="ltr" data-testid="tot-credit">{fmt(sub.credit)}</td>
-                  <td className={`${td} text-end`}><Bal n={stmt.closing} strong /></td>
+                  <td className={`${td} text-end`}><Bal n={stmt.closing} strong /></td><td className={td} />
                 </tr>
               )}
               {!stmt && !loading && <tr><td colSpan={colCount} className="p-10 text-center text-slate-500 text-sm" data-testid="ledger-empty">{t("Choose an account to show its statement.", "اختر حسابًا لعرض كشفه.")}</td></tr>}

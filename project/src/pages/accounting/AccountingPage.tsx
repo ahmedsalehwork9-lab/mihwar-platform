@@ -103,24 +103,25 @@ function SectionHead({ icon: Icon, title, extra }: { icon: any; title: string; e
 }
 
 // ── طباعة كشف الحساب بترويسة المؤسسة (اسم/رقم ضريبي/سجل تجاري/شعار) ──
-type PrintRow = { date: string; no: string; acc?: string; desc: string; debit: number; credit: number; running: number };
+type PrintRow = { date: string; no: string; acc?: string; desc: string; debit: number; credit: number; running: number; extra?: string[] };
 function printStatement(shop: any, o: {
   heading: string; account: string; from?: string; to?: string;
   showAccountCol?: boolean; opening?: number | null;
-  rows: PrintRow[]; totalDebit: number; totalCredit: number; finalBalance: number;
+  rows: PrintRow[]; totalDebit: number; totalCredit: number; finalBalance: number; extraCols?: string[];
 }) {
+  const xc = o.extraCols || [];
   const period = (o.from && o.to) ? `الفترة: ${o.from} إلى ${o.to}` : (o.to ? `حتى: ${o.to}` : "");
   const acc = !!o.showAccountCol;
-  const cols: ReportCol[] = [{ label: "التاريخ", align: "center", ltr: true }, { label: "القيد", align: "center", ltr: true }, ...(acc ? [{ label: "الحساب" } as ReportCol] : []), { label: "البيان" }, { label: "مدين", align: "end" }, { label: "دائن", align: "end" }, { label: "الرصيد", align: "end" }];
+  const cols: ReportCol[] = [{ label: "التاريخ", align: "center", ltr: true }, { label: "القيد", align: "center", ltr: true }, ...(acc ? [{ label: "الحساب" } as ReportCol] : []), { label: "البيان" }, ...xc.map((l) => ({ label: l }) as ReportCol), { label: "مدين", align: "end" }, { label: "دائن", align: "end" }, { label: "الرصيد", align: "end" }];
   const pad = (v: (string | number | null)[]): (string | number | null)[] => v;
   const rows = [
-    ...(o.opening != null ? [pad(["", "", ...(acc ? [""] : []), "رصيد افتتاحي", null, null, o.opening])] : []),
-    ...o.rows.map((r) => pad([r.date || "", r.no, ...(acc ? [r.acc || ""] : []), r.desc || "—", r.debit || null, r.credit || null, r.running])),
+    ...(o.opening != null ? [pad(["", "", ...(acc ? [""] : []), "رصيد افتتاحي", ...xc.map(() => ""), null, null, o.opening])] : []),
+    ...o.rows.map((r) => pad([r.date || "", r.no, ...(acc ? [r.acc || ""] : []), r.desc || "—", ...xc.map((_, k) => r.extra?.[k] ?? ""), r.debit || null, r.credit || null, r.running])),
   ];
   const html = buildReportHTML({
     title: o.heading, subtitle: [o.account, period].filter(Boolean).join(" · "), orgName: shop?.shop_name || "المؤسسة",
     taxNumber: shop?.tax_number ?? null, logoUrl: shop?.logo_url ?? null, address: shop?.address ?? null, dir: "rtl", lang: "ar", cols, rows,
-    totals: ["", "", ...(acc ? [""] : []), "الإجمالي", o.totalDebit, o.totalCredit, o.finalBalance],
+    totals: ["", "", ...(acc ? [""] : []), "الإجمالي", ...xc.map(() => ""), o.totalDebit, o.totalCredit, o.finalBalance],
   });
   if (!openPrint(html)) notify("فضلاً اسمح بالنوافذ المنبثقة لهذا الموقع لتفعيل الطباعة.");
 }

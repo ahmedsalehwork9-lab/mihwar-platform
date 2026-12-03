@@ -820,7 +820,7 @@ export async function deleteEntry(id: number): Promise<{ ok: boolean; error?: st
 
 // حركة حساب (لكشف الحساب) ضمن فترة — ترجع السطور مع تاريخ ووصف القيد*
 
-export type LedgerLine = { date: string; entry_no: number; description: string | null; branch_id: number | null; account_id: number; party_id: number | null; debit: number; credit: number; note: string | null; entry_year?: number | null; entry_type?: string | null; status?: string | null; entry_id?: number | null };
+export type LedgerLine = { date: string; entry_no: number; description: string | null; branch_id: number | null; account_id: number; party_id: number | null; debit: number; credit: number; note: string | null; entry_year?: number | null; entry_type?: string | null; status?: string | null; entry_id?: number | null; external_ref?: string | null; project?: string | null; cost_center?: string | null; currency_code?: string | null; entry_notes?: string | null; created_by?: string | null; posted_at?: string | null };
 
 
 
@@ -828,47 +828,36 @@ export type LedgerLine = { date: string; entry_no: number; description: string |
 
 // partyId اختياري: لتفصيل كشف عميل/مورد فرعي على حساب المركز حسب وسم الطرف*
 
-export async function fetchLedgerMulti(orgId: number, accountIds: number[], from: string, to: string, branchId?: number | null, partyId?: number | null): Promise<LedgerLine[]> {
-
-  if (!accountIds.length) return [];
-
-  let q = supabase
-
-    .from("gl_journal_lines")
-
-    .select("account_id, party_id, debit, credit, branch_id, note, entry:gl_journal_entries!inner(id, date, entry_no, entry_year, entry_type, status, description, organization_id)")
-
-    .in("account_id", accountIds)
-
-    .gte("entry.date", from)
-
-    .lte("entry.date", to)
-
-    .eq("entry.organization_id", orgId);
-
-  if (branchId != null) q = q.eq("branch_id", branchId);
-
-  if (partyId != null) q = q.eq("party_id", partyId);
-
-  const { data, error } = await q;
-
-  if (error) { console.error("fetchLedgerMulti", error); return []; }
-
-  const rows = ((data as any[]) || []).map((r) => ({
-
-    entry_id: r.entry?.id ?? null, date: r.entry?.date, entry_no: r.entry?.entry_no, entry_year: r.entry?.entry_year ?? null, entry_type: r.entry?.entry_type ?? null, status: r.entry?.status ?? null, description: r.entry?.description,
-
-    branch_id: r.branch_id, account_id: r.account_id, party_id: r.party_id ?? null, debit: Number(r.debit) || 0, credit: Number(r.credit) || 0, note: r.note,
-
-  }));
-
-  rows.sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.entry_no - b.entry_no));
-
-  return rows;
-
+export async function fetchLedgerMulti(orgId: number, accountIds: number[], from: string, to: string, branchId?: number | null, partyId?: number | null, withExtra = false): Promise<LedgerLine[]> {
+  if (!accountIds.length) return [];
+  const BASE = "id, date, entry_no, entry_year, entry_type, status, description, organization_id";
+  // حقول إضافية اختيارية لأعمدة الكشف؛ إن لم تكن موجودة في القاعدة نعود للاستعلام الأساسي دون كسر الكشف
+  const EXTRA = ", external_ref, project, cost_center, currency_code, notes, created_by, posted_at";
+  const run = async (entrySel: string) => {
+    let q = supabase
+      .from("gl_journal_lines")
+      .select(`account_id, party_id, debit, credit, branch_id, note, entry:gl_journal_entries!inner(${entrySel})`)
+      .in("account_id", accountIds)
+      .gte("entry.date", from)
+      .lte("entry.date", to)
+      .eq("entry.organization_id", orgId);
+    if (branchId != null) q = q.eq("branch_id", branchId);
+    if (partyId != null) q = q.eq("party_id", partyId);
+    return q;
+  };
+  let res = await run(withExtra ? BASE + EXTRA : BASE);
+  if (res.error && withExtra) res = await run(BASE);
+  const { data, error } = res;
+  if (error) { console.error("fetchLedgerMulti", error); return []; }
+  const rows = ((data as any[]) || []).map((r) => ({
+    entry_id: r.entry?.id ?? null, date: r.entry?.date, entry_no: r.entry?.entry_no, entry_year: r.entry?.entry_year ?? null, entry_type: r.entry?.entry_type ?? null, status: r.entry?.status ?? null, description: r.entry?.description,
+    branch_id: r.branch_id, account_id: r.account_id, party_id: r.party_id ?? null, debit: Number(r.debit) || 0, credit: Number(r.credit) || 0, note: r.note,
+    external_ref: r.entry?.external_ref ?? null, project: r.entry?.project ?? null, cost_center: r.entry?.cost_center ?? null, currency_code: r.entry?.currency_code ?? null,
+    entry_notes: r.entry?.notes ?? null, created_by: r.entry?.created_by ?? null, posted_at: r.entry?.posted_at ?? null,
+  }));
+  rows.sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.entry_no - b.entry_no));
+  return rows;
 }
-
-
 
 export async function fetchLedger(orgId: number, accountId: number, from: string, to: string, branchId?: number | null): Promise<LedgerLine[]> {
 

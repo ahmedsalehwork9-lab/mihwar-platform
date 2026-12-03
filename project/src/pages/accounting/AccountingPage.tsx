@@ -27,6 +27,7 @@ import PartiesTab from "./parties/PartiesTab";
 import StatementsTab from "./statements/StatementsTab";
 import SalesItemsReport from "./salesItems/SalesItemsReport";
 import AssetsTab from "./assets/AssetsTab";
+import PrepaidTab from "./prepaid/PrepaidTab";
 import { buildReportHTML, openPrint, type ReportCol } from "./shared/printReport";
 import * as XLSX from "xlsx";
 import { useLang } from "../../context/LanguageContext";
@@ -68,7 +69,7 @@ const BTN_SUCCESS = "inline-flex items-center justify-center gap-1.5 px-5 py-2.5
 const BTN_GHOST_EM = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-xs transition-colors disabled:opacity-50 hover:bg-emerald-500/20";
 const BTN_GHOST_BL = "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-300 font-bold text-xs transition-colors disabled:opacity-50 hover:bg-blue-500/20";
 
-type Tab = "dashboard" | "chart" | "opening" | "journal" | "sales" | "sales-returns" | "sales-items" | "pos-ledger" | "ledger" | "trial" | "statements" | "assets" | "treasury" | "parties";
+type Tab = "dashboard" | "chart" | "opening" | "journal" | "sales" | "sales-returns" | "sales-items" | "pos-ledger" | "ledger" | "trial" | "statements" | "assets" | "prepaid" | "treasury" | "parties";
 const TYPE_OPTS: AccType[] = ["asset", "liability", "equity", "revenue", "expense"];
 const TABS: { k: Tab; label: string; icon: any }[] = [
   { k: "dashboard", label: "لوحة التحكم", icon: LayoutDashboard },
@@ -85,9 +86,10 @@ const TABS: { k: Tab; label: string; icon: any }[] = [
   { k: "trial", label: "ميزان المراجعة", icon: Scale },
   { k: "statements", label: "القوائم المالية", icon: BarChart3 },
   { k: "assets", label: "الأصول", icon: Building2 },
+  { k: "prepaid", label: "المصروفات المقدمة", icon: Building2 },
 ];
 
-const TAB_EN: Record<Tab, string> = { dashboard: "Dashboard", chart: "Chart of Accounts", opening: "Opening Balances", journal: "Journal Entries", sales: "Sales", "sales-returns": "Sales Returns", "pos-ledger": "POS Ledger", "sales-items": "Sales by Items", treasury: "Treasury & Banks", parties: "Customers & Suppliers", ledger: "Account Statement", trial: "Trial Balance", statements: "Financial Statements", assets: "Assets" };
+const TAB_EN: Record<Tab, string> = { dashboard: "Dashboard", chart: "Chart of Accounts", opening: "Opening Balances", journal: "Journal Entries", sales: "Sales", "sales-returns": "Sales Returns", "pos-ledger": "POS Ledger", "sales-items": "Sales by Items", treasury: "Treasury & Banks", parties: "Customers & Suppliers", ledger: "Account Statement", trial: "Trial Balance", statements: "Financial Statements", assets: "Assets", prepaid: "Prepaid Expenses" };
 
 function SectionHead({ icon: Icon, title, extra }: { icon: any; title: string; extra?: any }) {
   return (
@@ -399,6 +401,7 @@ export default function AccountingPage({ section, onSection, onNavigate }: { sec
       {tab === "trial" && <TrialTab shop={shopInfo} org={org} accById={accById} postable={postable} branches={branches} />}
       {tab === "sales-items" && org && <SalesItemsReport org={org} branches={branches || []} head={{ taxNumber: shopInfo?.tax_number, logoUrl: shopInfo?.logo_url, address: shopInfo?.address }} />}
       {tab === "statements" && <StatementsTab org={org} accounts={accounts} branches={branches} shop={shopInfo} />}
+      {tab === "prepaid" && <PrepaidTab org={org} accounts={accounts} postable={postable} branches={branches} />}
       {tab === "assets" && <AssetsTab org={org} accounts={accounts} postable={postable} branches={branches} shop={shopInfo} />}
       {tab === "parties" && <PartiesTab org={org} accounts={accounts} onAccountsChanged={reloadAccounts} postable={postable} accById={accById} branches={branches} shop={shopInfo} printStatement={printStatement} />}
     </div>

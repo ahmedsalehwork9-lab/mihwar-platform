@@ -5,7 +5,7 @@
 // يعيد استخدام accountingDb ولا يكرّر منطق المحاسبة. الحقول الجديدة تظهر فقط إن كانت أعمدتها موجودة.
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send, Paperclip, ExternalLink, RotateCcw, Eye, ArrowUpDown, Printer, Copy, ArrowUp, ArrowDown, Scale, CheckCircle2, AlertTriangle, ShieldCheck, FileText, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send, Paperclip, ExternalLink, RotateCcw, Eye, ArrowUpDown, Printer, Copy, ArrowUp, ArrowDown, Percent, Scale, CheckCircle2, AlertTriangle, ShieldCheck, FileText, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
 import { supabase } from "../../lib/supabase";
@@ -18,6 +18,11 @@ import { fmtCents, normalizeDigits, toCents } from "./money";
 import * as API from "./journalApi";
 import { JournalDrawer, ReasonDialog, printEntryDoc, stateBadge } from "./JournalDrawer";
 import { PBTN, PBTN_BLUE, PIN, PLBL, PCARD, type PrintInfo } from "./JournalPanels";
+import TaxesManager from "./TaxesManager";
+import SearchSelect from "../../../components/ui/SearchSelect";
+import { applyTaxToLine, builtinTaxes, type TaxDef, type TaxFail } from "../ledger/journalTaxLogic";
+import { useOrgConfig } from "../../../context/OrgConfigContext";
+import { fetchTaxes } from "../ledger/taxApi";
 
 import { curAr, curEn } from "../../lib/orgConfig";
 import DatePicker from '../../../components/ui/DatePicker';
@@ -111,6 +116,22 @@ export default function JournalTab(P: Props) {
   const FS: Record<string, { l: string; c: string }> = { incomplete: { l: T("Incomplete", "قيد غير مكتمل"), c: "bg-slate-700/60 text-slate-200" }, unbalanced: { l: T("Unbalanced", "قيد غير متوازن"), c: "bg-amber-500/15 text-amber-400" }, balanced: { l: T("Balanced", "قيد متوازن"), c: "bg-emerald-500/15 text-emerald-400" }, ready: { l: T("Ready for review", "قيد جاهز للمراجعة"), c: "bg-blue-500/15 text-blue-400" } };
   const canPost = !saving && balanced && blocking.length === 0 && !!desc.trim();
   const needApproval = !!settings?.require_approval && caps.applied;
+  // ── ضريبة السطر (مولِّد عند الإدخال فقط؛ الأسطر الناتجة عادية ولا يُعاد حسابها لاحقًا) ──
+  const { cfg: orgCfg } = (useOrgConfig() as { cfg?: { default_tax_rate?: number } } | undefined) ?? {};
+  const defaultRate = Number(orgCfg?.default_tax_rate) > 0 ? Number(orgCfg?.default_tax_rate) : 15;
+  const [customTaxes, setCustomTaxes] = useState<TaxDef[]>([]); const [taxFor, setTaxFor] = useState<number | null>(null); const [showTaxes, setShowTaxes] = useState(false);
+  const loadTaxes = useCallback(async () => { const r = await fetchTaxes(org.id); setCustomTaxes(r.taxes); }, [org.id]);
+  const taxes = useMemo<TaxDef[]>(() => [...builtinTaxes(defaultRate, postable).map((x) => ({ ...x, name: T(x.kind === "sales" ? (x.price_included ? "Sales tax — included" : "Sales tax — excluded") : (x.price_included ? "Purchase tax — included" : "Purchase tax — excluded"), x.name) })), ...customTaxes], [defaultRate, postable, customTaxes, T]);
+  useEffect(() => { void loadTaxes(); }, [loadTaxes]);
+  const taxOpts = useMemo(() => taxes.map((x) => ({ value: x.id, label: `${x.name} ${x.rate}%`, hint: x.price_included ? T("amount entered = total", "المبلغ المُدخل = الإجمالي") : T("amount entered = before tax", "المبلغ المُدخل قبل الضريبة"), keywords: `${x.rate} ${x.kind === "sales" ? "sales مبيعات output مخرجات" : "purchases مشتريات input مدخلات"}` })), [taxes, T]);
+  const applyTax = (i: number, taxId: number | string) => {
+    setTaxFor(null); if (taxId === "") return;
+    const tax = taxes.find((x) => x.id === taxId); if (!tax) return;
+    const r = applyTaxToLine(lines as JLine[], i, tax);
+    if (!r.ok) { const m: Record<TaxFail, [string, string]> = { no_account: ["Pick the account first", "اختر الحساب أولًا"], no_amount: ["Enter the amount first", "أدخل المبلغ أولًا"], both_sides: ["The line has both debit and credit", "السطر فيه مدين ودائن معًا"], no_tax_account: [tax.kind === "sales" ? "No output VAT account found in the chart. Create it or add a custom tax from «Taxes setup»." : "No input VAT account found in the chart. Create it or add a custom tax from «Taxes setup».", tax.kind === "sales" ? "لا يوجد حساب ضريبة مخرجات في الدليل. أنشئه أو أضف ضريبة مخصصة من «إعداد الضرائب»." : "لا يوجد حساب ضريبة مدخلات في الدليل. أنشئه أو أضف ضريبة مخصصة من «إعداد الضرائب»."], zero_tax: ["The tax amount is zero", "قيمة الضريبة صفر"], same_account: ["This line is already on the VAT account", "هذا السطر على حساب الضريبة نفسه"] }; notify.warn(T(m[r.reason][0], m[r.reason][1])); return; }
+    setLines((p) => { const out = r.lines as Draft[]; return out.map((x, k) => (k === i ? { ...p[i], ...x, debit: x.debit, credit: x.credit } : k === i + 1 ? { ...emptyLine(), ...x } : (x as Draft))); });
+    notify.success(T(`Tax line added: base ${(r.split.baseCents / 100).toFixed(2)} + tax ${(r.split.taxCents / 100).toFixed(2)}`, `أُضيف سطر الضريبة: الأساس ${(r.split.baseCents / 100).toFixed(2)} + الضريبة ${(r.split.taxCents / 100).toFixed(2)}`));
+  };
   const setLine = (i: number, patch: Partial<Draft>) => setLines((p) => p.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   const resetForm = () => { setDate(today()); setEType("general"); setDesc(""); setNotes(""); setEBranch(""); setLines([emptyLine(), emptyLine()]); setPendingFiles([]); setExistingAtts([]); setCurrency(curEn()); setFx("1"); setExtRef(""); setProject(""); setCostCenter(""); setFormErr(""); setTplName(null); setTplMsg(""); };
   const scrollForm = () => window.setTimeout(() => { try { formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* noop */ } }, 50);
@@ -253,6 +274,7 @@ export default function JournalTab(P: Props) {
 
   return (
     <div dir={dir} data-testid="journal-tab">
+      {showTaxes && <TaxesManager orgId={org.id} postable={postable} defaultRate={defaultRate} onClose={() => setShowTaxes(false)} onChanged={() => void loadTaxes()} />}
       {toast && <div className="fixed bottom-4 start-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-xl bg-emerald-600 text-[#fff] text-xs font-bold shadow-xl" role="status" data-testid="toast">{toast}</div>}
       {/* الفلاتر */}
       <div className={`${CARD} p-3 mb-3`} data-testid="filters">
@@ -322,7 +344,9 @@ export default function JournalTab(P: Props) {
                         <button type="button" data-testid={`je-down-${i}`} disabled={i === lines.length - 1} onClick={() => setLines((p) => moveLine(p as JLine[], i, 1) as Draft[])} aria-label={T("Move down", "تحريك لأسفل")} className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700 disabled:opacity-30"><ArrowDown size={13} /></button>
                         <button type="button" data-testid={`je-bal-${i}`} disabled={!canBal} onClick={() => { const pt = balancePatch(lines as JLine[], i); if (pt) setLine(i, pt); }} title={T("Balance: put the difference on this line", "موازنة: ضع الفرق في هذا السطر")} aria-label={T("Balance", "موازنة")} className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20 disabled:opacity-30"><Scale size={13} /></button>
                         <button type="button" data-testid={`je-dup-${i}`} onClick={() => setLines((p) => duplicateLine(p as JLine[], i) as Draft[])} title={T("Copy line (same account, no amount)", "نسخ السطر (نفس الحساب بدون مبلغ)")} aria-label={T("Copy line", "نسخ السطر")} className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Copy size={13} /></button>
-                        <button type="button" data-testid={`je-del-${i}`} onClick={() => setLines((p) => (p.length > 2 ? p.filter((_, k) => k !== i) : p))} title={T("Delete line", "حذف السطر")} aria-label={T("Delete line", "حذف السطر")} className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><X size={13} /></button></div></td>
+                        <button type="button" data-testid={`je-tax-${i}`} onClick={() => setTaxFor(taxFor === i ? null : i)} title={T("Add tax line", "إضافة ضريبة للسطر")} aria-label={T("Add tax line", "إضافة ضريبة للسطر")} className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center hover:bg-blue-500/20"><Percent size={13} /></button>
+                        <button type="button" data-testid={`je-del-${i}`} onClick={() => setLines((p) => (p.length > 2 ? p.filter((_, k) => k !== i) : p))} title={T("Delete line", "حذف السطر")} aria-label={T("Delete line", "حذف السطر")} className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><X size={13} /></button></div>
+                        {taxFor === i && <div className="mt-1.5 min-w-[190px]" data-testid={`je-tax-pick-${i}`}><SearchSelect value="" onChange={(v) => applyTax(i, v)} options={taxOpts} emptyLabel={taxes.length ? T("— choose tax —", "— اختر ضريبة —") : T("— no taxes set up —", "— لا توجد ضرائب مُعدّة —")} className="w-full bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs" testId={`je-tax-sel-${i}`} ariaLabel={T("Tax", "الضريبة")} /></div>}</td>
                     </tr>); })}
               </tbody>
             </table>
@@ -332,7 +356,7 @@ export default function JournalTab(P: Props) {
 
           <div className="mt-3">
             <label className={LABEL}>{T("Attachments (PDF or image, up to 10 MB)", "المرفقات (PDF أو صورة، حتى 10 ميجابايت)")}</label>
-            <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => attRef.current?.click()} className={PBTN} data-testid="je-attach"><Paperclip size={14} /> {T("Add attachment", "إضافة مرفق")}</button>
+            <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setShowTaxes(true)} className={PBTN} data-testid="je-taxes"><Percent size={14} /> {T("Taxes setup", "إعداد الضرائب")}</button><button type="button" onClick={() => attRef.current?.click()} className={PBTN} data-testid="je-attach"><Paperclip size={14} /> {T("Add attachment", "إضافة مرفق")}</button>
               <input ref={lineAttRef} type="file" accept="image/*,application/pdf" multiple className="hidden" data-testid="je-line-file" onChange={(e) => { addLineFiles(e.target.files); e.target.value = ""; }} />
               <input ref={attRef} type="file" accept="image/*,application/pdf" multiple className="hidden" data-testid="je-file" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} /></div>
             {(existingAtts.length > 0 || pendingFiles.length > 0) && (

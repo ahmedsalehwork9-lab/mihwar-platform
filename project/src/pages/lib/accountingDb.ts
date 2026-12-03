@@ -716,6 +716,18 @@ export async function countAttachments(entryIds: number[]): Promise<Record<numbe
 
 
 
+// مرفقات عدة قيود دفعة واحدة (على دفعات) — لعرضها في كشف الحساب
+export async function fetchAttachmentsMany(entryIds: number[]): Promise<Record<number, GLAttachment[]>> {
+  const out: Record<number, GLAttachment[]> = {};
+  const ids = Array.from(new Set(entryIds));
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase.from("gl_journal_attachments").select("*").in("entry_id", ids.slice(i, i + 200)).order("id");
+    if (error) { console.error("fetchAttachmentsMany", error); continue; }
+    for (const r of (data as GLAttachment[]) || []) (out[r.entry_id] ||= []).push(r);
+  }
+  return out;
+}
+
 export async function uploadAttachment(orgId: number, entryId: number, file: File, lineNo?: number | null): Promise<{ ok: boolean; error?: string; row?: GLAttachment }> {
 
   const path = `${orgId}/${entryId}/${Date.now()}-${sanitizeName(file.name)}`;
@@ -808,7 +820,7 @@ export async function deleteEntry(id: number): Promise<{ ok: boolean; error?: st
 
 // حركة حساب (لكشف الحساب) ضمن فترة — ترجع السطور مع تاريخ ووصف القيد*
 
-export type LedgerLine = { date: string; entry_no: number; description: string | null; branch_id: number | null; account_id: number; party_id: number | null; debit: number; credit: number; note: string | null; entry_year?: number | null; entry_type?: string | null; status?: string | null };
+export type LedgerLine = { date: string; entry_no: number; description: string | null; branch_id: number | null; account_id: number; party_id: number | null; debit: number; credit: number; note: string | null; entry_year?: number | null; entry_type?: string | null; status?: string | null; entry_id?: number | null };
 
 
 
@@ -824,7 +836,7 @@ export async function fetchLedgerMulti(orgId: number, accountIds: number[], from
 
     .from("gl_journal_lines")
 
-    .select("account_id, party_id, debit, credit, branch_id, note, entry:gl_journal_entries!inner(date, entry_no, entry_year, entry_type, status, description, organization_id)")
+    .select("account_id, party_id, debit, credit, branch_id, note, entry:gl_journal_entries!inner(id, date, entry_no, entry_year, entry_type, status, description, organization_id)")
 
     .in("account_id", accountIds)
 
@@ -844,7 +856,7 @@ export async function fetchLedgerMulti(orgId: number, accountIds: number[], from
 
   const rows = ((data as any[]) || []).map((r) => ({
 
-    date: r.entry?.date, entry_no: r.entry?.entry_no, entry_year: r.entry?.entry_year ?? null, entry_type: r.entry?.entry_type ?? null, status: r.entry?.status ?? null, description: r.entry?.description,
+    entry_id: r.entry?.id ?? null, date: r.entry?.date, entry_no: r.entry?.entry_no, entry_year: r.entry?.entry_year ?? null, entry_type: r.entry?.entry_type ?? null, status: r.entry?.status ?? null, description: r.entry?.description,
 
     branch_id: r.branch_id, account_id: r.account_id, party_id: r.party_id ?? null, debit: Number(r.debit) || 0, credit: Number(r.credit) || 0, note: r.note,
 

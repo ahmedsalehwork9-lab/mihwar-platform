@@ -13,8 +13,8 @@ import { notify } from "../../../components/Toaster";
 import { smartMatch } from "../../lib/smartSearch";
 import type { GLAccount } from "../../lib/accountingDb";
 import { normalizeDigits } from "../journal/money";
-import { buildSchedule, dueItems, summarize, totalOf, validatePrepaid, type PrepaidIssue } from "./prepaidLogic";
-import { createPrepaid, fetchPrepaid, postDue, stopPrepaid, type PrepaidRecord } from "./prepaidApi";
+import { buildSchedule, dueItems, EXCL_RE, summarize, totalOf, validatePrepaid, type PrepaidIssue } from "./prepaidLogic";
+import { createPrepaid, fetchPrepaid, postDue, skipPeriod, stopPrepaid, type PrepaidRecord } from "./prepaidApi";
 
 type Branch = { id: number; name: string };
 type Props = { org: { id: number; name: string }; accounts: GLAccount[]; postable: GLAccount[]; branches: Branch[] | undefined };
@@ -28,8 +28,8 @@ const BTN_AMBER = "inline-flex items-center justify-center gap-1.5 px-4 py-2 rou
 const fmt = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const todayStr = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-type Form = { name: string; total: string; start: string; months: string; prepaid: number | ""; expense: number | ""; branch: number | ""; notes: string; makeInitial: boolean; counter: number | ""; };
-const blank = (prepaid: number | ""): Form => ({ name: "", total: "", start: todayStr(), months: "12", prepaid, expense: "", branch: "", notes: "", makeInitial: false, counter: "" });
+type Form = { name: string; total: string; start: string; months: string; prepaid: number | ""; expense: number | ""; branch: number | ""; notes: string; makeInitial: boolean; counter: number | ""; excluded: string[]; showExcl: boolean; };
+const blank = (prepaid: number | ""): Form => ({ name: "", total: "", start: todayStr(), months: "12", prepaid, expense: "", branch: "", notes: "", makeInitial: false, counter: "", excluded: [], showExcl: false });
 
 export default function PrepaidTab({ org, accounts, postable, branches }: Props) {
   const { t, lang, isRTL } = useLang();
@@ -79,13 +79,22 @@ export default function PrepaidTab({ org, accounts, postable, branches }: Props)
     })();
   }, [loading, missing, due, dueTotal, t, doPost]);
 
-  const issueText = (i: PrepaidIssue): string => ({ name: t("Enter a name", "أدخل الاسم"), total: t("Enter a valid amount", "أدخل مبلغًا صحيحًا"), date: t("Pick the start date", "حدّد تاريخ البداية"), months: t("Months must be 1–120", "عدد الأشهر بين 1 و120"), prepaid_acc: t("Pick the prepaid account", "اختر حساب المصروف المقدم"), expense_acc: t("Pick the expense account", "اختر حساب المصروف"), same_acc: t("Prepaid and expense accounts must differ", "حساب المصروف المقدم وحساب المصروف يجب أن يختلفا"), too_small: t("Amount is too small for this number of months", "المبلغ صغير جدًا لهذا العدد من الأشهر") }[i]);
+  const issueText = (i: PrepaidIssue): string => ({ name: t("Enter a name", "أدخل الاسم"), total: t("Enter a valid amount", "أدخل مبلغًا صحيحًا"), date: t("Pick the start date", "حدّد تاريخ البداية"), months: t("Months must be 1–120", "عدد الأشهر بين 1 و120"), prepaid_acc: t("Pick the prepaid account", "اختر حساب المصروف المقدم"), expense_acc: t("Pick the expense account", "اختر حساب المصروف"), same_acc: t("Prepaid and expense accounts must differ", "حساب المصروف المقدم وحساب المصروف يجب أن يختلفا"), too_small: t("Amount is too small for this number of months", "المبلغ صغير جدًا لهذا العدد من الأشهر"), excluded_bad: t("Invalid excluded month", "صيغة شهر مستثنى غير صحيحة"), excluded_range: t("Too many excluded months", "عدد الأشهر المستثناة كبير جدًا") }[i]);
 
-  const preview = useMemo(() => (f ? buildSchedule(Number(normalizeDigits(f.total)) || 0, f.start, Number(normalizeDigits(f.months)) || 0) : []), [f]);
+  const preview = useMemo(() => (f ? buildSchedule(Number(normalizeDigits(f.total)) || 0, f.start, Number(normalizeDigits(f.months)) || 0, f.excluded.filter((k) => EXCL_RE.test(k))) : []), [f]);
+  const monthStrip = useMemo(() => {
+    if (!f || !/^\d{4}-\d{2}/.test(f.start)) return [] as string[];
+    let y = Number(f.start.slice(0, 4)); let m = Number(f.start.slice(5, 7)); const n = Math.min(48, (Math.trunc(Number(normalizeDigits(f.months)) || 0)) + f.excluded.length + 3); const out: string[] = [];
+    for (let i = 0; i < n; i++) { out.push(`${y}-${String(m).padStart(2, "0")}`); m++; if (m > 12) { m = 1; y++; } }
+    return out;
+  }, [f]);
+  const toggleExcl = (k: string) => setF((cur) => (cur ? { ...cur, excluded: cur.excluded.includes(k) ? cur.excluded.filter((x) => x !== k) : [...cur.excluded, k] } : cur));
+  const MONTH_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]; const MONTH_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const mLabel = (k: string): string => { const [y, m] = k.split("-"); const nm = (lang === "en" ? MONTH_EN : MONTH_AR)[Number(m) - 1]; return y === "*" ? `${nm} ${t("every year", "كل سنة")}` : `${nm} ${y}`; };
   const submit = async () => {
     if (!f) return;
     const total = Number(normalizeDigits(f.total)) || 0; const months = Math.trunc(Number(normalizeDigits(f.months)) || 0);
-    const input = { name: f.name, total, start_date: f.start, months, prepaid_account_id: f.prepaid === "" ? null : Number(f.prepaid), expense_account_id: f.expense === "" ? null : Number(f.expense) };
+    const input = { name: f.name, total, start_date: f.start, months, prepaid_account_id: f.prepaid === "" ? null : Number(f.prepaid), expense_account_id: f.expense === "" ? null : Number(f.expense), excluded_months: f.excluded };
     const bad = validatePrepaid(input); if (bad) { setErr(issueText(bad)); return; }
     if (f.makeInitial && f.counter === "") { setErr(t("Pick the account the payment came from", "اختر الحساب الذي خرج منه المبلغ (صندوق/بنك/مورد)")); return; }
     setSaving(true); setErr("");
@@ -95,6 +104,12 @@ export default function PrepaidTab({ org, accounts, postable, branches }: Props)
     if (r.error?.startsWith("initial_entry_failed")) notify.warn(t("Schedule saved, but the initial payment entry failed. Record the payment manually.", "حُفظ جدول التوزيع لكن تعذّر قيد الدفع الأولي. سجّله يدويًا."));
     else notify.success(t("Prepaid expense saved", "تم حفظ المصروف المقدم"));
     setF(null); asked.current = false; await load();
+  };
+  const skip = async (r: PrepaidRecord, no: number, date: string) => {
+    const ok = await confirmAsync({ title: t("Skip this month", "تخطي هذا الشهر"), message: t(`Installment ${no} (${date}) and the unposted ones after it move forward one month. Amounts stay the same.`, `سيُزاح القسط ${no} (${date}) وما بعده غير المُرحَّل شهرًا للأمام بنفس المبالغ.`), confirmLabel: t("Skip", "تخطّي"), cancelLabel: t("Cancel", "إلغاء") });
+    if (!ok) return; const x = await skipPeriod(r, no);
+    if (!x.ok) { notify.error(x.error === "partial" ? t("Some installments could not be moved. Refresh and check.", "تعذّر نقل بعض الأقساط. حدّث الصفحة وراجع.") : /row-level|permission|42501/i.test(x.error || "") ? t("You do not have permission (or the exclusion migration is not applied yet)", "ليس لديك صلاحية (أو لم يُطبَّق تحديث الاستثناء بعد)") : x.error || ""); await load(); return; }
+    notify.success(t(`Moved ${x.moved} installment(s)`, `تم نقل ${x.moved} قسط`)); await load();
   };
   const stop = async (r: PrepaidRecord) => {
     const reason = await promptAsync({ title: t("Stop distribution", "إيقاف التوزيع"), message: t("Unposted installments will not be posted. Posted entries stay unchanged.", "لن تُرحَّل الأقساط المتبقية. القيود المُرحَّلة تبقى كما هي."), placeholder: t("Reason", "السبب"), confirmLabel: t("Stop", "إيقاف") });
@@ -155,9 +170,11 @@ export default function PrepaidTab({ org, accounts, postable, branches }: Props)
               </div>
               {isOpen && (
                 <div className="border-t border-slate-800 overflow-x-auto" data-testid={`pp-periods-${p.id}`}>
-                  <table className="w-full text-xs"><thead><tr className="bg-slate-950 text-slate-400"><th className="text-start px-3 py-2">#</th><th className="text-start px-3 py-2">{t("Due date", "تاريخ الاستحقاق")}</th><th className="text-end px-3 py-2">{t("Amount", "المبلغ")}</th><th className="text-start px-3 py-2">{t("Status", "الحالة")}</th></tr></thead>
+                  <table className="w-full text-xs"><thead><tr className="bg-slate-950 text-slate-400"><th className="text-start px-3 py-2">#</th><th className="text-start px-3 py-2">{t("Due date", "تاريخ الاستحقاق")}</th><th className="text-end px-3 py-2">{t("Amount", "المبلغ")}</th><th className="text-start px-3 py-2">{t("Status", "الحالة")}</th><th className="px-3 py-2" /></tr></thead>
                     <tbody>{r.periods.map((x) => <tr key={x.period_no} className="border-t border-slate-800 text-slate-200"><td className="px-3 py-1.5 font-mono">{x.period_no}</td><td className="px-3 py-1.5 font-mono" dir="ltr">{x.due_date}</td><td className="px-3 py-1.5 text-end font-mono" dir="ltr">{fmt(x.amount)}</td>
-                      <td className="px-3 py-1.5">{x.entry_id != null ? <span className="text-emerald-300">{t("Posted", "مُرحَّل")} · #{x.entry_id}</span> : !p.is_active ? <span className="text-slate-400">{t("Stopped", "موقوف")}</span> : x.due_date <= asOf ? <span className="text-red-300">{t("Due", "مستحق")}</span> : <span className="text-slate-400">{t("Upcoming", "قادم")}</span>}</td></tr>)}</tbody></table>
+                      <td className="px-3 py-1.5">{x.entry_id != null ? <span className="text-emerald-300">{t("Posted", "مُرحَّل")} · #{x.entry_id}</span> : !p.is_active ? <span className="text-slate-400">{t("Stopped", "موقوف")}</span> : x.due_date <= asOf ? <span className="text-red-300">{t("Due", "مستحق")}</span> : <span className="text-slate-400">{t("Upcoming", "قادم")}</span>}</td>
+                      <td className="px-3 py-1.5 text-end">{p.is_active && x.entry_id == null && !x.posted_at && x.due_date > asOf && <button type="button" onClick={() => void skip(r, x.period_no, x.due_date)} className="text-[11px] text-amber-300 hover:text-amber-200 font-bold" data-testid={`pp-skip-${p.id}-${x.period_no}`}>{t("Skip month", "تخطي هذا الشهر")}</button>}</td></tr>)}</tbody></table>
+                  {(p.excluded_months?.length ?? 0) > 0 && <div className="px-3 py-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400" data-testid={`pp-excl-${p.id}`}>{t("Excluded months", "الأشهر المستثناة")}: {p.excluded_months!.map((k) => <span key={k} className="px-2 py-0.5 rounded-full border border-slate-600 text-slate-300">{mLabel(k)}</span>)}</div>}
                   {p.stop_reason && <div className="px-3 py-2 text-[11px] text-slate-400 border-t border-slate-800">{t("Stop reason", "سبب الإيقاف")}: {p.stop_reason}</div>}
                 </div>)}
             </div>); })}
@@ -180,6 +197,15 @@ export default function PrepaidTab({ org, accounts, postable, branches }: Props)
               <label className="sm:col-span-2 flex items-start gap-2 text-sm text-slate-200 cursor-pointer"><input type="checkbox" className="mt-1" checked={f.makeInitial} onChange={(e) => setF({ ...f, makeInitial: e.target.checked })} data-testid="pp-initial" />
                 <span><b>{t("Create the initial payment entry", "إنشاء قيد الدفع الأولي")}</b><span className="block text-[11px] text-slate-400">{t("Debit the prepaid account, credit the account below. Leave it off if you already recorded the payment.", "مدين حساب المصروف المقدم ودائن الحساب أدناه. اتركه مغلقًا إن كنت سجلت الدفع بقيد سابق.")}</span></span></label>
               {f.makeInitial && <div className="sm:col-span-2"><label className={LABEL}>{t("Paid from (cash / bank / supplier)", "دُفع من (صندوق / بنك / مورد)")}</label><SearchSelect value={f.counter} onChange={(v) => setF({ ...f, counter: v === "" ? "" : Number(v) })} options={accOpts} emptyLabel={t("— select —", "— اختر —")} className={INPUT} testId="pp-counter-acc" /></div>}
+            </div>
+            <div className="mt-3">
+              <label className="flex items-start gap-2 text-sm text-slate-200 cursor-pointer"><input type="checkbox" className="mt-1" checked={f.showExcl} onChange={(e) => setF({ ...f, showExcl: e.target.checked, excluded: e.target.checked ? f.excluded : [] })} data-testid="pp-excl-toggle" />
+                <span><b>{t("Exclude some months", "استثناء بعض الأشهر")}</b><span className="block text-[11px] text-slate-400">{t("No installment is posted in the selected months; the schedule extends to later months.", "لا يُرحَّل قسط في الأشهر المحددة ويمتد الجدول لأشهر لاحقة.")}</span></span></label>
+              {f.showExcl && <div className="mt-2 rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2" data-testid="pp-excl-panel">
+                <div className="flex flex-wrap gap-1.5">{monthStrip.map((k) => { const on = f.excluded.includes(k); return <button key={k} type="button" aria-pressed={on} onClick={() => toggleExcl(k)} data-testid={`pp-ex-${k}`} className={`px-2 py-1 rounded-lg text-[11px] font-bold border ${on ? "bg-red-500/20 text-red-200 border-red-500/40" : "bg-slate-800/40 text-slate-300 border-slate-700"}`}>{mLabel(k)}</button>; })}</div>
+                <div className="text-[10px] text-slate-400 font-bold">{t("Every year", "كل سنة")}</div>
+                <div className="flex flex-wrap gap-1.5">{Array.from({ length: 12 }, (_, i) => `*-${String(i + 1).padStart(2, "0")}`).map((k, i) => { const on = f.excluded.includes(k); return <button key={k} type="button" aria-pressed={on} onClick={() => toggleExcl(k)} data-testid={`pp-ex-${k}`} className={`px-2 py-1 rounded-lg text-[11px] font-bold border ${on ? "bg-red-500/20 text-red-200 border-red-500/40" : "bg-slate-800/40 text-slate-300 border-slate-700"}`}>{(lang === "en" ? MONTH_EN : MONTH_AR)[i]}</button>; })}</div>
+              </div>}
             </div>
             {preview.length > 0 && <div className="mt-3 text-[11px] text-slate-300 rounded-xl bg-slate-950 border border-slate-800 p-3" data-testid="pp-preview">
               {t("Schedule", "الجدول")}: {preview.length} × <b className="font-mono" dir="ltr">{fmt(preview[0].amount)}</b>{preview[preview.length - 1].amount !== preview[0].amount && <> ({t("last", "الأخير")} <b className="font-mono" dir="ltr">{fmt(preview[preview.length - 1].amount)}</b>)</>} · {preview[0].due_date} → {preview[preview.length - 1].due_date}</div>}

@@ -19,6 +19,8 @@ import {
   Store,
   MapPin,
   Trash2,
+  Pencil,
+  Check,
 } from 'lucide-react';
 
 import { confirmAsync } from '../components/ConfirmDialog';
@@ -389,6 +391,31 @@ type DetailsDrawerProps = {
 function DetailsDrawer({ org, allGroups, onClose, onRefresh, t, isRTL, locale }: DetailsDrawerProps) {
   const initial = (org.name || 'O').charAt(0).toUpperCase();
 
+  // ── Rename organization ──────────────────────────────────────────────
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft]     = useState(org.name || '');
+  const [nameSaving, setNameSaving]   = useState(false);
+  const [nameError, setNameError]     = useState('');
+
+  const startRename = () => { setNameDraft(org.name || ''); setNameError(''); setEditingName(true); };
+  const cancelRename = () => { setEditingName(false); setNameError(''); };
+  const saveRename = async () => {
+    const next = nameDraft.trim().replace(/\s+/g, ' ');
+    if (!next) { setNameError(t('Group name is required', 'اسم المجموعة مطلوب')); return; }
+    if (next === (org.name || '')) { setEditingName(false); return; }
+    setNameSaving(true); setNameError('');
+    const { data, error } = await supabase.from('organizations').update({ name: next }).eq('id', org.id).select('id');
+    setNameSaving(false);
+    if (error) { setNameError(error.message); return; }
+    if (!data || data.length === 0) {
+      setNameError(t('You do not have permission to rename this group', 'ليس لديك صلاحية تعديل اسم هذه المجموعة'));
+      return;
+    }
+    setEditingName(false);
+    notify.success(t('Group name updated', 'تم تحديث اسم المجموعة'));
+    await onRefresh();
+  };
+
   // Count derived fresh — Number() on both sides prevents type-mismatch zeros
   const organizationGroupsCount = allGroups.filter(
     (g) => Number(g.organization_id) === Number(org.id),
@@ -537,7 +564,59 @@ function DetailsDrawer({ org, allGroups, onClose, onRefresh, t, isRTL, locale }:
             >
               {initial}
             </div>
-            <h3 className="text-xl sm:text-2xl font-black text-white">{org.name}</h3>
+            {editingName ? (
+              <div className="w-full max-w-xs">
+                <input
+                  autoFocus
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); void saveRename(); }
+                    if (e.key === 'Escape') { e.stopPropagation(); cancelRename(); }
+                  }}
+                  disabled={nameSaving}
+                  maxLength={120}
+                  aria-label={t('Group name', 'اسم المجموعة')}
+                  data-testid="org-name-input"
+                  className="w-full bg-slate-950 border border-blue-500/50 rounded-xl px-4 py-2.5 text-white text-center font-black text-lg outline-none focus:border-blue-400"
+                />
+                {nameError && <p role="alert" className="text-red-400 text-xs mt-2">{nameError}</p>}
+                <div className="flex justify-center gap-2 mt-3">
+                  <button
+                    type="button"
+                    onClick={() => void saveRename()}
+                    disabled={nameSaving}
+                    data-testid="org-name-save"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-black disabled:opacity-50"
+                  >
+                    <Check size={14} aria-hidden="true" />
+                    {nameSaving ? t('Saving…', 'جارٍ الحفظ…') : t('Save', 'حفظ')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelRename}
+                    disabled={nameSaving}
+                    className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 text-sm font-bold"
+                  >
+                    {t('Cancel', 'إلغاء')}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-center gap-2">
+                <h3 className="text-xl sm:text-2xl font-black text-white">{org.name}</h3>
+                <button
+                  type="button"
+                  onClick={startRename}
+                  aria-label={t('Rename group', 'تعديل اسم المجموعة')}
+                  title={t('Rename group', 'تعديل اسم المجموعة')}
+                  data-testid="org-name-edit"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                >
+                  <Pencil size={15} aria-hidden="true" />
+                </button>
+              </div>
+            )}
             <p className="text-slate-500 mt-1 font-mono text-sm">ID: {org.id}</p>
           </div>
 

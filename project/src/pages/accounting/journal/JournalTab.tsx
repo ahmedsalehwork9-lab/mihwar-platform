@@ -19,10 +19,10 @@ import * as API from "./journalApi";
 import { JournalDrawer, ReasonDialog, printEntryDoc, stateBadge } from "./JournalDrawer";
 import { PBTN, PBTN_BLUE, PIN, PLBL, PCARD, type PrintInfo } from "./JournalPanels";
 import TaxesManager from "./TaxesManager";
-import SearchSelect from "../../../components/ui/SearchSelect";
 import { applyTaxToLine, builtinTaxes, type TaxDef, type TaxFail } from "../ledger/journalTaxLogic";
 import { useOrgConfig } from "../../../context/OrgConfigContext";
 import { fetchTaxes } from "../ledger/taxApi";
+import { filterOptions } from "../../../components/ui/searchSelectLogic";
 
 import { curAr, curEn } from "../../lib/orgConfig";
 import DatePicker from '../../../components/ui/DatePicker';
@@ -119,13 +119,45 @@ export default function JournalTab(P: Props) {
   // ── ضريبة السطر (مولِّد عند الإدخال فقط؛ الأسطر الناتجة عادية ولا يُعاد حسابها لاحقًا) ──
   const { cfg: orgCfg } = (useOrgConfig() as { cfg?: { default_tax_rate?: number } } | undefined) ?? {};
   const defaultRate = Number(orgCfg?.default_tax_rate) > 0 ? Number(orgCfg?.default_tax_rate) : 15;
-  const [customTaxes, setCustomTaxes] = useState<TaxDef[]>([]); const [taxFor, setTaxFor] = useState<number | null>(null); const [showTaxes, setShowTaxes] = useState(false);
+  const [customTaxes, setCustomTaxes] = useState<TaxDef[]>([]); const [showTaxes, setShowTaxes] = useState(false);
   const loadTaxes = useCallback(async () => { const r = await fetchTaxes(org.id); setCustomTaxes(r.taxes); }, [org.id]);
   const taxes = useMemo<TaxDef[]>(() => [...builtinTaxes(defaultRate, postable).map((x) => ({ ...x, name: T(x.kind === "sales" ? (x.price_included ? "Sales tax — included" : "Sales tax — excluded") : (x.price_included ? "Purchase tax — included" : "Purchase tax — excluded"), x.name) })), ...customTaxes], [defaultRate, postable, customTaxes, T]);
   useEffect(() => { void loadTaxes(); }, [loadTaxes]);
   const taxOpts = useMemo(() => taxes.map((x) => ({ value: x.id, label: `${x.name} ${x.rate}%`, hint: x.price_included ? T("amount entered = total", "المبلغ المُدخل = الإجمالي") : T("amount entered = before tax", "المبلغ المُدخل قبل الضريبة"), keywords: `${x.rate} ${x.kind === "sales" ? "sales مبيعات output مخرجات" : "purchases مشتريات input مدخلات"}` })), [taxes, T]);
+  // قائمة الضريبة العائمة: تنبثق تحت زر السطر ولا تغيّر أبعاد الجدول
+  const [taxPop, setTaxPop] = useState<{ i: number; top: number; left: number; q: string; hi: number } | null>(null);
+  const taxPopRef = useRef<HTMLDivElement>(null); const taxBtnRef = useRef<HTMLElement | null>(null);
+  const taxShown = useMemo(() => (taxPop ? filterOptions(taxOpts, taxPop.q) : []), [taxOpts, taxPop]);
+  const taxBlockedWhy = (i: number): string => {
+    const l = lines[i]; if (!l) return "";
+    if (!l.account_id || (!toCents(l.debit) && !toCents(l.credit))) return T("Pick the account and enter the amount first", "اختر الحساب وأدخل المبلغ أولًا");
+    if (toCents(l.debit) > 0 && toCents(l.credit) > 0) return T("The line has both debit and credit", "السطر فيه مدين ودائن معًا");
+    if (customTaxes.concat(taxes).some((x) => x.vat_account_id != null && Number(x.vat_account_id) === Number(l.account_id))) return T("This line is already on a VAT account", "هذا السطر على حساب ضريبة");
+    return "";
+  };
+  const openTaxPop = (i: number, el: HTMLElement) => {
+    if (taxPop?.i === i) { setTaxPop(null); return; }
+    const r = el.getBoundingClientRect(); const W = 300; const vw = window.innerWidth;
+    const left = Math.min(Math.max(8, ar ? r.right - W : r.left), vw - W - 8); const below = r.bottom + 6; const top = below + 330 > window.innerHeight ? Math.max(8, r.top - 6 - 330) : below;
+    taxBtnRef.current = el; setTaxPop({ i, top, left, q: "", hi: 0 });
+  };
+  const closeTaxPop = (refocus = true) => { setTaxPop(null); if (refocus) taxBtnRef.current?.focus(); };
+  useEffect(() => {
+    if (!taxPop) return;
+    const down = (e: MouseEvent) => { const t = e.target as Node; if (taxPopRef.current?.contains(t) || taxBtnRef.current?.contains(t)) return; setTaxPop(null); };
+    const close = () => setTaxPop(null);
+    document.addEventListener("mousedown", down); window.addEventListener("resize", close); window.addEventListener("scroll", close, true);
+    return () => { document.removeEventListener("mousedown", down); window.removeEventListener("resize", close); window.removeEventListener("scroll", close, true); };
+  }, [taxPop?.i]); // eslint-disable-line react-hooks/exhaustive-deps
+  const taxKey = (e: React.KeyboardEvent) => {
+    if (!taxPop) return; const n = taxShown.length;
+    if (e.key === "ArrowDown") { e.preventDefault(); setTaxPop({ ...taxPop, hi: n ? (taxPop.hi + 1) % n : 0 }); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setTaxPop({ ...taxPop, hi: n ? (taxPop.hi - 1 + n) % n : 0 }); }
+    else if (e.key === "Enter") { e.preventDefault(); const o = taxShown[taxPop.hi]; if (o) { const i = taxPop.i; setTaxPop(null); applyTax(i, o.value); } }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeTaxPop(); }
+  };
   const applyTax = (i: number, taxId: number | string) => {
-    setTaxFor(null); if (taxId === "") return;
+    if (taxId === "") return;
     const tax = taxes.find((x) => x.id === taxId); if (!tax) return;
     const r = applyTaxToLine(lines as JLine[], i, tax);
     if (!r.ok) { const m: Record<TaxFail, [string, string]> = { no_account: ["Pick the account first", "اختر الحساب أولًا"], no_amount: ["Enter the amount first", "أدخل المبلغ أولًا"], both_sides: ["The line has both debit and credit", "السطر فيه مدين ودائن معًا"], no_tax_account: [tax.kind === "sales" ? "No output VAT account found in the chart. Create it or add a custom tax from «Taxes setup»." : "No input VAT account found in the chart. Create it or add a custom tax from «Taxes setup».", tax.kind === "sales" ? "لا يوجد حساب ضريبة مخرجات في الدليل. أنشئه أو أضف ضريبة مخصصة من «إعداد الضرائب»." : "لا يوجد حساب ضريبة مدخلات في الدليل. أنشئه أو أضف ضريبة مخصصة من «إعداد الضرائب»."], zero_tax: ["The tax amount is zero", "قيمة الضريبة صفر"], same_account: ["This line is already on the VAT account", "هذا السطر على حساب الضريبة نفسه"] }; notify.warn(T(m[r.reason][0], m[r.reason][1])); return; }
@@ -274,6 +306,22 @@ export default function JournalTab(P: Props) {
 
   return (
     <div dir={dir} data-testid="journal-tab">
+      {taxPop && (
+        <div ref={taxPopRef} role="dialog" aria-label={T("Choose tax", "اختيار الضريبة")} data-testid="je-tax-pop" dir={dir} onKeyDown={taxKey}
+          style={{ position: "fixed", top: taxPop.top, left: taxPop.left, width: 300, zIndex: 80 }} className="bg-slate-900 border border-blue-500/40 rounded-xl shadow-2xl p-2.5 flex flex-col gap-2">
+          <div className="relative"><Search size={14} className="absolute top-1/2 -translate-y-1/2 start-2.5 text-slate-500" aria-hidden="true" />
+            <input autoFocus value={taxPop.q} onChange={(e) => setTaxPop({ ...taxPop, q: e.target.value, hi: 0 })} placeholder={T("Search tax…", "ابحث عن ضريبة…")} aria-label={T("Search tax", "بحث عن ضريبة")} data-testid="je-tax-q"
+              className="w-full ps-8 pe-2 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-sm placeholder:text-slate-500 outline-none focus:border-blue-500" /></div>
+          <div role="listbox" className="flex flex-col gap-0.5 max-h-[230px] overflow-y-auto">
+            {taxShown.length === 0 ? <div className="px-2 py-3 text-xs text-slate-400 text-center">{T("No taxes match", "لا توجد ضرائب مطابقة")}</div> :
+              taxShown.map((o, k) => (
+                <button key={String(o.value)} type="button" role="option" aria-selected={k === taxPop.hi} data-testid={`je-tax-opt-${String(o.value)}`} onMouseEnter={() => setTaxPop({ ...taxPop, hi: k })}
+                  onClick={() => { const i = taxPop.i; setTaxPop(null); applyTax(i, o.value); }}
+                  className={`text-start px-2.5 py-2 rounded-lg border ${k === taxPop.hi ? "bg-blue-500/15 border-blue-500/40" : "border-transparent hover:bg-slate-800"}`}>
+                  <div className="text-sm font-bold text-white">{o.label}</div><div className="text-[11px] text-slate-400">{o.hint}</div></button>))}
+          </div>
+          <div className="border-t border-slate-800 pt-1.5 text-[11px] text-slate-400 flex justify-between"><span>↑↓ {T("navigate", "تنقل")}</span><span>Enter {T("apply", "تطبيق")}</span><span>Esc {T("close", "إغلاق")}</span></div>
+        </div>)}
       {showTaxes && <TaxesManager orgId={org.id} postable={postable} defaultRate={defaultRate} onClose={() => setShowTaxes(false)} onChanged={() => void loadTaxes()} />}
       {toast && <div className="fixed bottom-4 start-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-xl bg-emerald-600 text-[#fff] text-xs font-bold shadow-xl" role="status" data-testid="toast">{toast}</div>}
       {/* الفلاتر */}
@@ -321,14 +369,18 @@ export default function JournalTab(P: Props) {
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-slate-800">
-            <table className="w-full border-collapse" style={{ minWidth: multiBranch ? 980 : 820 }}>
-              <thead><tr className="bg-slate-950">{["#", T("Account", "الحساب"), T("Line description / party", "البيان التفصيلي / الطرف"), ...(multiBranch ? [T("Cost center", "مركز التكلفة")] : []), T("Debit", "مدين"), T("Credit", "دائن"), T("Actions", "إجراءات")].map((h, i) => <th key={i} className="text-start text-[10px] font-bold text-slate-400 px-2 py-2.5">{h}</th>)}</tr></thead>
+            <table className="w-full border-collapse" style={{ minWidth: multiBranch ? 1030 : 870 }}>
+              <thead><tr className="bg-slate-950">{["#", T("Account", "الحساب"), T("Tax", "ضريبة"), T("Line description / party", "البيان التفصيلي / الطرف"), ...(multiBranch ? [T("Cost center", "مركز التكلفة")] : []), T("Debit", "مدين"), T("Credit", "دائن"), T("Actions", "إجراءات")].map((h, i) => <th key={i} className={`text-start text-[10px] font-bold px-2 py-2.5 ${i === 2 ? "text-center text-blue-300 bg-blue-500/10 w-[52px]" : "text-slate-400"}`}>{h}</th>)}</tr></thead>
               <tbody>
                 {lines.map((l, i) => { const iss = lineIssue(i); const sideBad = iss?.code === "both_sides" || iss?.code === "bad_amount"; const others = jTotals((lines as JLine[]).filter((_, k) => k !== i)); const canBal = Math.abs(others.debit - others.credit) >= 0.005;
                   return (
                     <tr key={i} data-testid={`je-row-${i}`} className={`border-t border-slate-800 align-top ${iss ? "bg-red-500/5" : ""}`}>
                       <td className="px-2 py-2 text-center text-[11px] text-slate-600 font-mono">{i + 1}</td>
                       <td className="px-2 py-1.5" style={{ minWidth: 250 }}><div onKeyDown={onAmtKey(i, "account")} className={iss && (iss.code === "no_account" || iss.code === "parent_account") ? "rounded-xl ring-1 ring-red-500/60" : ""}><ui.AccountPicker navId={`${i}-account`} value={l.account_id} onChange={(v) => setLine(i, { account_id: v })} options={postable} size="sm" placeholder={T("— Select account", "— اختر حساب")} /></div>{hint(l.account_id)}{iss && <div className="text-[10px] text-red-400 mt-0.5" data-testid="je-row-issue">{ISSUE[iss.code]}</div>}</td>
+                      <td className="px-1 py-1.5 text-center align-top" data-testid={`je-tax-cell-${i}`}>{(() => { const why = taxBlockedWhy(i); return (
+                        <button type="button" data-testid={`je-tax-${i}`} disabled={!!why} aria-disabled={!!why} aria-haspopup="listbox" aria-expanded={taxPop?.i === i} onClick={(e) => openTaxPop(i, e.currentTarget)}
+                          title={why || T("Add tax line", "إضافة ضريبة للسطر")} aria-label={why || T("Add tax line", "إضافة ضريبة للسطر")}
+                          className={`w-[34px] h-[34px] rounded-[9px] inline-flex items-center justify-center border transition-colors ${why ? "border-dashed border-slate-600 text-slate-500 cursor-not-allowed" : taxPop?.i === i ? "border-blue-400 bg-blue-500/20 text-blue-300" : "border-transparent bg-blue-500/10 text-blue-400 hover:bg-blue-500/20"}`}><Percent size={15} aria-hidden="true" /></button>); })()}</td>
                       <td className="px-2 py-1.5"><div className="flex items-center gap-1"><ui.PartyPicker parties={parties} compact onPick={(p) => { const acc = ui.resolvePartyAccount(p, parties); if (!acc) { notify(T("This party has no receivable/payable account. Set it in Customers & Suppliers first.", "هذا الطرف غير مرتبط بحساب ذمة (ولا مركزه). حدّد حساب الذمة في «العملاء والموردين» أولًا.")); return; } setLine(i, { account_id: acc, note: p.name, party_id: p.id }); }} /><input data-nav={`${i}-note`} value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} onKeyDown={onAmtKey(i, "note")} placeholder={T("Line description", "بيان السطر")} aria-label={T("Line description", "بيان السطر")} className="w-full min-w-[140px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs outline-none focus:border-blue-500" />
                         <button type="button" data-testid={`je-line-attach-${i}`} onClick={() => { lineAttFor.current = i; lineAttRef.current?.click(); }} title={T("Attach a document to this line", "إرفاق مستند بهذا السطر")} aria-label={T("Attach a document to this line", "إرفاق مستند بهذا السطر")} className={`relative shrink-0 w-8 h-8 rounded-lg border flex items-center justify-center ${(l.files?.length || l.atts?.length) ? "bg-blue-500/15 border-blue-500/40 text-blue-300" : "bg-slate-800 border-slate-700 text-slate-300 hover:text-white"}`}><Paperclip size={13} />{((l.files?.length || 0) + (l.atts?.length || 0)) > 0 && <span className="absolute -top-1.5 -end-1.5 min-w-[16px] h-4 px-1 rounded-full bg-blue-500 text-white text-[10px] font-bold flex items-center justify-center">{(l.files?.length || 0) + (l.atts?.length || 0)}</span>}</button></div>
                       {((l.files?.length || 0) + (l.atts?.length || 0)) > 0 && (
@@ -344,9 +396,8 @@ export default function JournalTab(P: Props) {
                         <button type="button" data-testid={`je-down-${i}`} disabled={i === lines.length - 1} onClick={() => setLines((p) => moveLine(p as JLine[], i, 1) as Draft[])} aria-label={T("Move down", "تحريك لأسفل")} className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700 disabled:opacity-30"><ArrowDown size={13} /></button>
                         <button type="button" data-testid={`je-bal-${i}`} disabled={!canBal} onClick={() => { const pt = balancePatch(lines as JLine[], i); if (pt) setLine(i, pt); }} title={T("Balance: put the difference on this line", "موازنة: ضع الفرق في هذا السطر")} aria-label={T("Balance", "موازنة")} className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20 disabled:opacity-30"><Scale size={13} /></button>
                         <button type="button" data-testid={`je-dup-${i}`} onClick={() => setLines((p) => duplicateLine(p as JLine[], i) as Draft[])} title={T("Copy line (same account, no amount)", "نسخ السطر (نفس الحساب بدون مبلغ)")} aria-label={T("Copy line", "نسخ السطر")} className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Copy size={13} /></button>
-                        <button type="button" data-testid={`je-tax-${i}`} onClick={() => setTaxFor(taxFor === i ? null : i)} title={T("Add tax line", "إضافة ضريبة للسطر")} aria-label={T("Add tax line", "إضافة ضريبة للسطر")} className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center hover:bg-blue-500/20"><Percent size={13} /></button>
                         <button type="button" data-testid={`je-del-${i}`} onClick={() => setLines((p) => (p.length > 2 ? p.filter((_, k) => k !== i) : p))} title={T("Delete line", "حذف السطر")} aria-label={T("Delete line", "حذف السطر")} className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><X size={13} /></button></div>
-                        {taxFor === i && <div className="mt-1.5 min-w-[190px]" data-testid={`je-tax-pick-${i}`}><SearchSelect value="" onChange={(v) => applyTax(i, v)} options={taxOpts} emptyLabel={taxes.length ? T("— choose tax —", "— اختر ضريبة —") : T("— no taxes set up —", "— لا توجد ضرائب مُعدّة —")} className="w-full bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs" testId={`je-tax-sel-${i}`} ariaLabel={T("Tax", "الضريبة")} /></div>}</td>
+</td>
                     </tr>); })}
               </tbody>
             </table>

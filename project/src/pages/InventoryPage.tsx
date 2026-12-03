@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
+import SearchSelect from "../components/ui/SearchSelect";
 import { supabase } from "./lib/supabase";
 import * as DB from "./lib/accountingDb";
 import { useAuth } from "../context/AuthContext";
@@ -2176,29 +2177,16 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
           </button>
         ))}
         {categoryOptions.length > 0 && (
-          <select value={filterCategory} onChange={e => { setFilterCategory(e.target.value); setPage(1); }} className="shrink-0 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:border-emerald-500 outline-none">
-            <option value="">{t('All Categories', 'كل التصنيفات')}</option>
-            {categoryOptions.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <div className="shrink-0 min-w-[150px]"><SearchSelect<string> value={filterCategory} onChange={v => { setFilterCategory(String(v)); setPage(1); }} className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 flex items-center justify-between gap-2 text-start" emptyLabel={t('All Categories', 'كل التصنيفات')} testId="inv-f-category" options={categoryOptions.map(c => ({ value: c, label: c }))} /></div>
         )}
         {brandOptions.length > 0 && (
-          <select value={filterBrand} onChange={e => { setFilterBrand(e.target.value); setPage(1); }} className="shrink-0 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:border-emerald-500 outline-none">
-            <option value="">{t('All Brands', 'كل العلامات')}</option>
-            {brandOptions.map(b => <option key={b} value={b}>{b}</option>)}
-          </select>
+          <div className="shrink-0 min-w-[150px]"><SearchSelect<string> value={filterBrand} onChange={v => { setFilterBrand(String(v)); setPage(1); }} className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 flex items-center justify-between gap-2 text-start" emptyLabel={t('All Brands', 'كل العلامات')} testId="inv-f-brand" options={brandOptions.map(b => ({ value: b, label: b }))} /></div>
         )}
         {warehouses.length > 0 && (
-          <select value={filterWarehouse} onChange={e => { setFilterWarehouse(e.target.value); setPage(1); }} className="shrink-0 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:border-emerald-500 outline-none">
-            <option value="">{t('All Warehouses', 'جميع المستودعات')}</option>
-            {warehouses.map(w => <option key={w.id} value={String(w.id)}>{w.name}</option>)}
-            <option value="none">{t('No warehouse', 'بدون مستودع')}</option>
-          </select>
+          <div className="shrink-0 min-w-[150px]"><SearchSelect<string> value={filterWarehouse} onChange={v => { setFilterWarehouse(String(v)); setPage(1); }} className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 flex items-center justify-between gap-2 text-start" emptyLabel={t('All Warehouses', 'جميع المستودعات')} testId="inv-f-warehouse" options={[...warehouses.map(w => ({ value: String(w.id), label: w.name })), { value: 'none', label: t('No warehouse', 'بدون مستودع') }]} /></div>
         )}
         {allBranches && branchList.length > 0 && (
-          <select value={filterBranch} onChange={e => { setFilterBranch(e.target.value); setPage(1); }} className="shrink-0 bg-slate-900 border border-emerald-800/60 rounded-xl px-3 py-2 text-xs text-emerald-300 focus:border-emerald-500 outline-none">
-            <option value="">{t('All Branches', 'كل الفروع')}</option>
-            {branchList.map(b => <option key={b.id} value={String(b.id)}>{b.name}</option>)}
-          </select>
+          <div className="shrink-0 min-w-[150px]"><SearchSelect<string> value={filterBranch} onChange={v => { setFilterBranch(String(v)); setPage(1); }} className="bg-slate-900 border border-emerald-800/60 rounded-xl px-3 py-2 text-xs text-emerald-300 flex items-center justify-between gap-2 text-start" emptyLabel={t('All Branches', 'كل الفروع')} testId="inv-f-branch" options={branchList.map(b => ({ value: String(b.id), label: b.name }))} /></div>
         )}
         {(filterCategory || filterBrand || filterWarehouse || filterBranch) && (
           <button onClick={() => { setFilterCategory(''); setFilterBrand(''); setFilterWarehouse(''); setFilterBranch(''); setPage(1); }} className="shrink-0 px-3 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white border border-slate-800">{t('Clear', 'مسح')}</button>
@@ -2708,10 +2696,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
 
                   <FormSection icon={Boxes} title={t('Stock', 'المخزون')}>
                     <Field label={t('Warehouse', 'المستودع')}>
-                      <select className={INPUT_CLS} value={form.warehouse_id} onChange={e => setForm(f => ({ ...f, warehouse_id: e.target.value }))}>
-                        <option value="">{t('— None —', '— بدون —')}</option>
-                        {warehouses.map(w => <option key={w.id} value={String(w.id)}>{w.name}</option>)}
-                      </select>
+                      <SearchSelect<string> className={`${INPUT_CLS} flex items-center justify-between gap-2 text-start`} value={form.warehouse_id} onChange={v => setForm(f => ({ ...f, warehouse_id: String(v) }))} emptyLabel={t('— None —', '— بدون —')} testId="inv-form-warehouse" options={warehouses.map(w => ({ value: String(w.id), label: w.name }))} />
                     </Field>
                     <Field label={t('Unit of measure', 'وحدة القياس')}>
                       <UnitField value={form.unit} onChange={v => setForm(f => ({ ...f, unit: v }))} lang={isRTL ? 'ar' : 'en'} t={t} inputClass={INPUT_CLS} />
@@ -2992,11 +2977,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
           </button>
           {warehouses.length > 0 && (
             <>
-              <select value={bulkWh} onChange={e => setBulkWh(e.target.value)} data-testid="bulk-wh" className="bg-slate-800 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white outline-none max-w-[9rem]">
-                <option value="">{t('Move to warehouse…', 'نقل إلى مستودع…')}</option>
-                {warehouses.map(w => <option key={w.id} value={String(w.id)}>{w.name}</option>)}
-                <option value="none">{t('No warehouse', 'بدون مستودع')}</option>
-              </select>
+              <div className="w-[10rem]"><SearchSelect<string> value={bulkWh} onChange={v => setBulkWh(String(v))} testId="bulk-wh" className="bg-slate-800 border border-slate-700 rounded-xl px-2 py-2 text-xs text-white flex items-center justify-between gap-2 text-start" emptyLabel={t('Move to warehouse…', 'نقل إلى مستودع…')} options={[...warehouses.map(w => ({ value: String(w.id), label: w.name })), { value: 'none', label: t('No warehouse', 'بدون مستودع') }]} /></div>
               <button onClick={handleBulkAssignWarehouse} disabled={bulkMoving || bulkWh === ''} data-testid="bulk-wh-go" className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black hover:bg-emerald-500 disabled:opacity-40 whitespace-nowrap">
                 {bulkMoving ? '…' : t('Apply', 'تطبيق')}
               </button>

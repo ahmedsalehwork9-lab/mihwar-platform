@@ -35,7 +35,7 @@ import QuickProductDialog, { type NewProduct } from "../../components/QuickProdu
 import { appendToCachedList, appendToCachedArray } from "../lib/offlineEntities";
 import { localSearch, localExact } from "./offlineSalesLogic";
 import DatePicker from '../../components/ui/DatePicker';
-import SearchSelect from '../../components/ui/SearchSelect';
+import SearchSelect, { type SearchSelectHandle } from '../../components/ui/SearchSelect';
 import { confirmAsync, confirmChoice } from '../../components/ConfirmDialog';
 const today = (): string => new Date().toISOString().slice(0, 10);
 const monthStart = (): string => `${today().slice(0, 8)}01`;
@@ -114,7 +114,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const searchRef = useRef<HTMLInputElement>(null);
   const custRef = useRef<HTMLInputElement>(null);
   const saleTypeRef = useRef<HTMLButtonElement>(null);
-  const whRef = useRef<HTMLSelectElement>(null);
+  const whRef = useRef<SearchSelectHandle>(null);
   const focusAfterAdd = useRef<number | null>(null);
 
   // ── العميل ──
@@ -648,16 +648,11 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
             </div>
             <div>
               <label className={labelCls}>{t("Branch", "الفرع")} *</label>
-              <select className={inputCls} value={branchId ?? ""} onChange={(e) => changeBranch(Number(e.target.value))} data-testid="branch">
-                {(branches || []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
+              <SearchSelect<number> value={branchId ?? ""} onChange={(v) => v !== "" && changeBranch(Number(v))} className={`${inputCls} flex items-center justify-between gap-2 text-start`} testId="branch" options={(branches || []).map((b) => ({ value: b.id, label: b.name }))} />
             </div>
             <div>
               <label className={labelCls}>{t("Warehouse", "المستودع")} * <span className={kbd}>F6</span></label>
-              <select ref={whRef} className={inputCls} value={warehouseId} onChange={(e) => changeWarehouse(e.target.value === "" ? "" : Number(e.target.value))} data-testid="warehouse">
-                {!warehouses.length && <option value="">{whMissing ? t("Warehouses not installed", "المستودعات غير مُركَّبة") : t("No active warehouse in this branch", "لا يوجد مستودع نشط في هذا الفرع")}</option>}
-                {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}{w.code ? ` (${w.code})` : ""}</option>)}
-              </select>
+              <SearchSelect<number> ref={whRef} value={warehouseId} onChange={(v) => changeWarehouse(v === "" ? "" : Number(v))} className={`${inputCls} flex items-center justify-between gap-2 text-start`} testId="warehouse" emptyLabel={!warehouses.length ? (whMissing ? t("Warehouses not installed", "المستودعات غير مُركَّبة") : t("No active warehouse in this branch", "لا يوجد مستودع نشط في هذا الفرع")) : undefined} options={warehouses.map((w) => ({ value: w.id, label: w.name, hint: w.code || undefined }))} />
             </div>
             <div><label className={labelCls}>{t("Due date", "تاريخ الاستحقاق")}</label><DatePicker className={inputCls} value={dueDate} disabled={!isCredit} onChange={(e) => { setDueDate(e.target.value); setDueTouched(true); }} data-testid="due-date" /></div>
             <div><label className={labelCls}>{t("Credit period (days)", "مدة الائتمان (يوم)")}</label><input className={inputCls} disabled dir="ltr" value={isCredit ? (customer ? String(creditDays) : "—") : "—"} /></div>

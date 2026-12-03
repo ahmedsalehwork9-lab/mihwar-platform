@@ -4,6 +4,7 @@
 // ثنائي اللغة، بحث متقدم، Excel + طباعة. قراءة فقط.
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
 import { Boxes, Download, Keyboard, Package, Printer, RotateCcw, Search, X } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
@@ -254,11 +255,11 @@ export default function ItemMovementPage() {
                       <div><label className={LABEL}>{t("From", "من")}</label><DatePicker value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} className={DATE} data-testid="m-from" /></div>
                       <div><label className={LABEL}>{t("To", "إلى")}</label><DatePicker value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} className={DATE} data-testid="m-to" /></div>
                       <div><label className={LABEL}>{t("Type", "النوع")}</label>
-                        <select value={f.types && f.types.size === 1 ? [...f.types][0] : ""} onChange={(e) => setF({ ...f, types: e.target.value ? new Set([e.target.value]) : null })} className={INPUT} data-testid="m-type"><option value="">{t("All types", "كل الأنواع")}</option>{typeList.map((x) => <option key={x} value={x}>{typeLabel(x, l2)}</option>)}</select></div>
+                        <SearchSelect<string> value={f.types && f.types.size === 1 ? [...f.types][0] : ""} onChange={(v) => setF({ ...f, types: v !== "" ? new Set([String(v)]) : null })} className={`${INPUT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("All types", "كل الأنواع")} testId="m-type" options={typeList.map((x) => ({ value: x, label: typeLabel(x, l2) }))} /></div>
                       <div><label className={LABEL}>{t("Direction", "الاتجاه")}</label>
                         <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as LedgerFilter["kind"] })} className={INPUT} data-testid="m-kind"><option value="all">{t("All", "الكل")}</option><option value="in">{t("In", "وارد")}</option><option value="out">{t("Out", "منصرف")}</option></select></div>
                       <div><label className={LABEL}>{t("Warehouse", "المخزن")}</label>
-                        <select value={String(f.warehouse)} onChange={(e) => setF({ ...f, warehouse: e.target.value === "all" ? "all" : e.target.value === "none" ? "none" : Number(e.target.value) })} className={INPUT} data-testid="m-wh"><option value="all">{t("All", "الكل")}</option><option value="none">{t("Unassigned", "بلا مخزن")}</option>{whs.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></div>
+                        <SearchSelect<string> value={String(f.warehouse)} onChange={(v) => setF({ ...f, warehouse: v === "all" || v === "" ? "all" : v === "none" ? "none" : Number(v) })} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="m-wh" options={[{ value: "all", label: t("All", "الكل") }, { value: "none", label: t("Unassigned", "بلا مخزن") }, ...whs.map((w) => ({ value: String(w.id), label: w.name }))]} /></div>
                       <div className="grow basis-40"><label className={LABEL}>{t("Search", "بحث")}</label><input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} className={INPUT} data-testid="m-filter-q" placeholder={t("reference, note, type…", "مرجع، ملاحظة، نوع…")} /></div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 mt-3">

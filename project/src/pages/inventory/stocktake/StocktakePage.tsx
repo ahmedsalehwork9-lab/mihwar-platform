@@ -109,7 +109,7 @@ export default function StocktakePage() {
       const has = Object.prototype.hasOwnProperty.call(counts, String(i.id));
       if (rowFilter === "uncounted" && has) return false; if (rowFilter === "counted" && !has) return false;
       if (rowFilter === "diff" && !(has && counts[String(i.id)] !== i.book)) return false;
-      return !s || smartMatch(s, i.name, i.code, i.barcode);
+      return !s || smartMatch(s, i.name, i.code, i.barcode, i.brand, i.category, i.book);
     });
   }, [inScope, counts, q, rowFilter]);
   const pages = Math.max(1, Math.ceil(visible.length / PAGE)); const pageRows = visible.slice(page * PAGE, page * PAGE + PAGE);

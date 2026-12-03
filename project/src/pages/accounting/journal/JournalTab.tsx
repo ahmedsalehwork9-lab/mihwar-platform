@@ -23,13 +23,14 @@ import TaxesManager from "./TaxesManager";
 import { applyTaxToLine, builtinTaxes, type TaxDef, type TaxFail } from "../ledger/journalTaxLogic";
 import { useOrgConfig } from "../../../context/OrgConfigContext";
 import { fetchTaxes } from "../ledger/taxApi";
+import NewAccountDialog from "./NewAccountDialog";
 import { filterOptions } from "../../../components/ui/searchSelectLogic";
 
 import { curAr, curEn } from "../../lib/orgConfig";
 import DatePicker from '../../../components/ui/DatePicker';
 import { confirmAsync } from '../../../components/ConfirmDialog';
 import { notify } from '../../../components/Toaster';
-export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
+export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string; onCreate?: () => void }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
 export type Period = { from: string; to: string; branch: string; setFrom: (v: string) => void; setTo: (v: string) => void; setBranch: (v: string) => void };
 export type JCmd = { nonce: number; kind: "new" | "copy" | "reverse" | "status" | "template" | "open"; id?: number; status?: StatusFilter; template?: API.Template } | null;
 type Draft = { account_id: number | ""; debit: string; credit: string; branch_id: number | ""; note: string; party_id: number | null; files?: File[]; atts?: DB.GLAttachment[] };
@@ -44,7 +45,7 @@ const AMT = "w-28 bg-slate-950 border rounded-lg text-white px-2 py-1.5 text-cen
 const SUCCESS = "inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-emerald-950 font-extrabold text-sm transition-colors disabled:opacity-50";
 const GHOST_EM = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-xs transition-colors disabled:opacity-50 hover:bg-emerald-500/20";
 
-type Props = { org: { id: number; name: string }; postable: GLAccount[]; accById: Map<number, GLAccount>; branches: { id: number; name: string }[]; branchName: (id: number) => string; parties: DB.GLParty[]; ui: JUi; period: Period; cmd: JCmd; caps: API.Caps; settings: API.JSettings | null; userName: (id?: string | null) => string; printInfo: PrintInfo; onData: (rows: JEntry[], attMap: Record<number, number>, truncated: boolean, loading: boolean) => void; onTemplatesChanged: () => void; reloadKey: number };
+type Props = { onAccountsChanged?: () => void | Promise<void>; org: { id: number; name: string }; postable: GLAccount[]; accById: Map<number, GLAccount>; branches: { id: number; name: string }[]; branchName: (id: number) => string; parties: DB.GLParty[]; ui: JUi; period: Period; cmd: JCmd; caps: API.Caps; settings: API.JSettings | null; userName: (id?: string | null) => string; printInfo: PrintInfo; onData: (rows: JEntry[], attMap: Record<number, number>, truncated: boolean, loading: boolean) => void; onTemplatesChanged: () => void; reloadKey: number };
 
 export default function JournalTab(P: Props) {
   const { org, postable, accById, branches, branchName, parties, ui, period, caps, settings, userName } = P;
@@ -165,6 +166,9 @@ export default function JournalTab(P: Props) {
     setLines((p) => { const out = r.lines as Draft[]; return out.map((x, k) => (k === i ? { ...p[i], ...x, debit: x.debit, credit: x.credit } : k === i + 1 ? { ...emptyLine(), ...x } : (x as Draft))); });
     notify.success(T(`Tax line added: base ${(r.split.baseCents / 100).toFixed(2)} + tax ${(r.split.taxCents / 100).toFixed(2)}`, `أُضيف سطر الضريبة: الأساس ${(r.split.baseCents / 100).toFixed(2)} + الضريبة ${(r.split.taxCents / 100).toFixed(2)}`));
   };
+  const [newAcc, setNewAcc] = useState<number | null>(null);
+  const [pendingCode, setPendingCode] = useState<{ i: number; code: string } | null>(null);
+  useEffect(() => { if (!pendingCode) return; const a = postable.find((x) => x.code === pendingCode.code); if (a) { setLine(pendingCode.i, { account_id: a.id }); setPendingCode(null); } }, [postable, pendingCode]); // eslint-disable-line react-hooks/exhaustive-deps
   const setLine = (i: number, patch: Partial<Draft>) => setLines((p) => p.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   const resetForm = () => { setDate(today()); setEType("general"); setDesc(""); setNotes(""); setEBranch(""); setLines([emptyLine(), emptyLine()]); setPendingFiles([]); setExistingAtts([]); setCurrency(curEn()); setFx("1"); setExtRef(""); setProject(""); setCostCenter(""); setFormErr(""); setTplName(null); setTplMsg(""); };
   const scrollForm = () => window.setTimeout(() => { try { formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* noop */ } }, 50);
@@ -323,6 +327,7 @@ export default function JournalTab(P: Props) {
           </div>
           <div className="border-t border-slate-800 pt-1.5 text-[11px] text-slate-400 flex justify-between"><span>↑↓ {T("navigate", "تنقل")}</span><span>Enter {T("apply", "تطبيق")}</span><span>Esc {T("close", "إغلاق")}</span></div>
         </div>)}
+      {newAcc != null && <NewAccountDialog orgId={org.id} accounts={Array.from(accById.values())} ar={ar} onClose={() => setNewAcc(null)} onSaved={async (code) => { setPendingCode({ i: newAcc, code }); await P.onAccountsChanged?.(); }} />}
       {showTaxes && <TaxesManager orgId={org.id} postable={postable} defaultRate={defaultRate} onClose={() => setShowTaxes(false)} onChanged={() => void loadTaxes()} />}
       {toast && <div className="fixed bottom-4 start-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-xl bg-emerald-600 text-[#fff] text-xs font-bold shadow-xl" role="status" data-testid="toast">{toast}</div>}
       {/* الفلاتر */}
@@ -377,7 +382,7 @@ export default function JournalTab(P: Props) {
                   return (
                     <tr key={i} data-testid={`je-row-${i}`} className={`border-t border-slate-800 align-top ${iss ? "bg-red-500/5" : ""}`}>
                       <td className="px-2 py-2 text-center text-[11px] text-slate-600 font-mono">{i + 1}</td>
-                      <td className="px-2 py-1.5" style={{ minWidth: 250 }}><div onKeyDown={onAmtKey(i, "account")} className={iss && (iss.code === "no_account" || iss.code === "parent_account") ? "rounded-xl ring-1 ring-red-500/60" : ""}><ui.AccountPicker navId={`${i}-account`} value={l.account_id} onChange={(v) => setLine(i, { account_id: v })} options={postable} size="sm" placeholder={T("— Select account", "— اختر حساب")} /></div>{hint(l.account_id)}{iss && <div className="text-[10px] text-red-400 mt-0.5" data-testid="je-row-issue">{ISSUE[iss.code]}</div>}</td>
+                      <td className="px-2 py-1.5" style={{ minWidth: 250 }}><div onKeyDown={onAmtKey(i, "account")} className={iss && (iss.code === "no_account" || iss.code === "parent_account") ? "rounded-xl ring-1 ring-red-500/60" : ""}><ui.AccountPicker navId={`${i}-account`} value={l.account_id} onChange={(v) => setLine(i, { account_id: v })} options={postable} size="sm" onCreate={P.onAccountsChanged ? () => setNewAcc(i) : undefined} placeholder={T("— Select account", "— اختر حساب")} /></div>{hint(l.account_id)}{iss && <div className="text-[10px] text-red-400 mt-0.5" data-testid="je-row-issue">{ISSUE[iss.code]}</div>}</td>
                       <td className="px-1 py-1.5 text-center align-top" data-testid={`je-tax-cell-${i}`}>{(() => { const why = taxBlockedWhy(i); return (
                         <button type="button" data-testid={`je-tax-${i}`} disabled={!!why} aria-disabled={!!why} aria-haspopup="listbox" aria-expanded={taxPop?.i === i} onClick={(e) => openTaxPop(i, e.currentTarget)}
                           title={why || T("Add tax line", "إضافة ضريبة للسطر")} aria-label={why || T("Add tax line", "إضافة ضريبة للسطر")}

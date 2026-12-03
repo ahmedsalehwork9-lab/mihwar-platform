@@ -28,19 +28,21 @@ type Form = {
   plan: string; subscriptionStatus: string; trialDuration: number; trialStart: string; maxUsers: number; internalNotes: string;
 };
 
+/** YYYY-MM-DD in the LOCAL time zone (toISOString shifts by the UTC offset and loses a day in UTC+3). */
+const localISO = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const BLANK: Form = {
   companyName: "", legalName: "", country: "SA", businessActivity: "", businessType: "",
   crNumber: "", taxNumber: "", address: "", city: "", contactPhone: "", companyEmail: "",
   currency: "SAR", currencySymbol: "ر.س", timezone: "Asia/Riyadh", defaultLanguage: "ar",
   numberFormat: "en", fiscalYearStart: 1, defaultTaxRate: 15,
   adminName: "", adminEmail: "", adminPhone: "", password: "", confirmPassword: "",
-  plan: "trial", subscriptionStatus: "trial", trialDuration: 30, trialStart: new Date().toISOString().slice(0, 10), maxUsers: 5, internalNotes: "",
+  plan: "trial", subscriptionStatus: "trial", trialDuration: 30, trialStart: localISO(new Date()), maxUsers: 5, internalNotes: "",
 };
 
 const DRAFT_KEY = "mihwar_customer_wizard_draft";
 const BUSINESS_TYPES = ["sole_proprietor", "company", "establishment", "other"];
 const TRIAL_OPTS = [15, 30, 45, 60, 90, 120];
-const addDays = (d: string, n: number) => { const t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); };
+const addDays = (d: string, n: number) => { const t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + n); return localISO(t); };
 
 // ── عناصر الحقول: خارج المكوّن عمداً (تعريفها داخله كان يعيد إنشاءها كل ضغطة فيفقد الحقل التركيز) ──
 const inp = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2.5 text-sm outline-none focus:border-blue-500";
@@ -63,7 +65,7 @@ const Txt = ({ k, type = "text", ph }: any) => {
 export default function AddCustomerWizard({ onNavigate }: { onNavigate?: (p: any) => void }) {
   const { t, isRTL, lang } = useLang();
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState<Form>(() => { try { return { ...BLANK, ...JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}") }; } catch { return BLANK; } });
+  const [form, setForm] = useState<Form>(() => { try { const f = { ...BLANK, trialStart: localISO(new Date()), ...JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}") }; if (!f.trialStart || f.trialStart < localISO(new Date())) f.trialStart = localISO(new Date()); return f; } catch { return { ...BLANK, trialStart: localISO(new Date()) }; } });
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);

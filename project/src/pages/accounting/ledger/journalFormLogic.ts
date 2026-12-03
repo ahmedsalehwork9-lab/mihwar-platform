@@ -42,7 +42,7 @@ export function balancePatch(lines: JLine[], i: number): { debit: string; credit
   const diff = d - c; if (diff === 0) return null;
   return diff > 0 ? { debit: "", credit: fromCents(diff).toFixed(2).replace(/\.00$/, "") } : { debit: fromCents(-diff).toFixed(2).replace(/\.00$/, ""), credit: "" };
 }
-export function duplicateLine(lines: JLine[], i: number): JLine[] { const copy = { ...lines[i], debit: "", credit: "" }; return [...lines.slice(0, i + 1), copy, ...lines.slice(i + 1)]; }
+export function duplicateLine(lines: JLine[], i: number): JLine[] { const copy: JLine & { files?: unknown; atts?: unknown } = { ...lines[i], debit: "", credit: "" }; delete copy.files; delete copy.atts; /* المرفقات لا تُنسخ مع السطر */ return [...lines.slice(0, i + 1), copy, ...lines.slice(i + 1)]; }
 export function moveLine(lines: JLine[], i: number, dir: -1 | 1): JLine[] {
   const j = i + dir; if (j < 0 || j >= lines.length) return lines; const a = [...lines]; [a[i], a[j]] = [a[j], a[i]]; return a;
 }

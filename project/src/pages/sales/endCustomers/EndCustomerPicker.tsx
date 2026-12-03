@@ -1,5 +1,6 @@
 // src/pages/sales/endCustomers/EndCustomerPicker.tsx — اختيار عميل المركز داخل فاتورة المبيعات (اختياري)
 import { useEffect, useMemo, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import { useLang } from "../../../context/LanguageContext";
 import * as API from "./endCustomerApi";
 import { EMPTY_END_DRAFT, matchesEndCustomer, validateEndDraft, type EndCustomer } from "./endCustomerLogic";
@@ -40,10 +41,7 @@ export default function EndCustomerPicker({ orgId, partyId, value, onChange, dis
       {disabled && <div className="text-[11px] text-amber-300 mb-1">{t("Not available offline.", "غير متاح بلا إنترنت.")}</div>}
       <div className="flex gap-2">
         {list.length > 6 && <input className={`${inputCls} max-w-[40%]`} placeholder={t("Search…", "بحث…")} value={q} onChange={(e) => setQ(e.target.value)} />}
-        <select className={inputCls} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : "")} data-testid="end-customer-select">
-          <option value="">{t("— None —", "— بدون —")}</option>
-          {shown.map((e) => <option key={e.id} value={e.id}>{e.name}{e.phone ? ` · ${e.phone}` : ""}{e.vehicle ? ` · ${e.vehicle}` : ""}</option>)}
-        </select>
+        <SearchSelect<number> disabled={disabled} value={value} onChange={(v) => onChange(v === "" ? "" : Number(v))} className={`${inputCls} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— None —", "— بدون —")} testId="end-customer-select" options={shown.map((e) => ({ value: e.id, label: e.name, hint: [e.phone, e.vehicle].filter(Boolean).join(" · ") || undefined }))} />
       </div>
       {adding && (
         <div className="mt-2 flex gap-2 flex-wrap items-start">

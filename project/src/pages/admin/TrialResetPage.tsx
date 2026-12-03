@@ -1,6 +1,7 @@
 // تصفير بيانات التجربة — للأدمن فقط. الخادم يفرض is_admin() والتأكيد النصي؛ هذه الصفحة معاينة وتأكيد فقط.
 // يتطلب تثبيت الدالتين admin_trial_reset / admin_trial_reset_preview (supabase/proposals/20261130_admin_trial_reset.sql).
 import { useCallback, useEffect, useState } from "react";
+import SearchSelect from "../../components/ui/SearchSelect";
 import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
 import { useLang } from "../../context/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
@@ -80,10 +81,7 @@ export default function TrialResetPage() {
       <div className={`${CARD} p-4 space-y-3`}>
         <label className="block text-[11px] text-slate-400">{t("Group", "المجموعة")}</label>
         <div className="flex flex-wrap gap-2">
-          <select value={orgId ?? ""} onChange={(e) => { const v = e.target.value ? Number(e.target.value) : null; setOrgId(v); setCounts(null); setMsg(null); setTyped(""); }} data-testid="tr-org" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-sm min-w-[220px]">
-            <option value="">{t("— choose —", "— اختر —")}</option>
-            {orgs.map((o) => <option key={o.id} value={o.id}>{o.id} — {o.name}{o.subscription_status ? ` (${o.subscription_status})` : ""}</option>)}
-          </select>
+          <div className="min-w-[260px]"><SearchSelect<number> value={orgId ?? ""} onChange={(x) => { const v = x === "" ? null : Number(x); setOrgId(v); setCounts(null); setMsg(null); setTyped(""); }} testId="tr-org" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-sm flex items-center justify-between gap-2 text-start" emptyLabel={t("— choose —", "— اختر —")} options={orgs.map((o) => ({ value: o.id, label: `${o.name}${o.subscription_status ? ` (${o.subscription_status})` : ""}`, hint: String(o.id) }))} /></div>
           <select value={branchId ?? ""} disabled={orgId == null} onChange={(e) => { setBranchId(e.target.value ? Number(e.target.value) : null); setCounts(null); setMsg(null); setTyped(""); }} data-testid="tr-branch" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-sm min-w-[200px]">
             <option value="">{t("Whole group (all branches)", "المجموعة كلها (كل الفروع)")}</option>
             {branches.map((b) => <option key={b.id} value={b.id}>{b.id} — {b.shop_name}</option>)}

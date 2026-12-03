@@ -9,6 +9,7 @@
 // =============================================================
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import SearchSelect from "../../components/ui/SearchSelect";
 import {
   Home, ChevronLeft, Network, BookOpen, FileText, Scale,
   Plus, Trash2, Download, Save, Check, Search,
@@ -678,10 +679,7 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
               <span className="flex-1 min-w-[140px] text-xs text-amber-100 truncate">{g.name}</span>
               <b className="text-xs text-amber-100 [direction:ltr]">{fmt(amt)}</b>
               {amt !== 0 && kids.length > 0 ? (<>
-                <select value={moveTo[g.id] ?? ""} onChange={(e) => setMoveTo((p) => ({ ...p, [g.id]: e.target.value }))} className={SELECT} data-testid={`open-move-sel-${g.id}`}>
-                  <option value="">{t("— Move to… —", "— انقل إلى… —")}</option>
-                  {kids.map((k: GLAccount) => <option key={k.id} value={k.id}>{k.code} — {k.name}</option>)}
-                </select>
+                <SearchSelect<string> value={moveTo[g.id] ?? ""} onChange={(v) => setMoveTo((p) => ({ ...p, [g.id]: String(v) }))} className={`${SELECT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— Move to… —", "— انقل إلى… —")} testId={`open-move-sel-${g.id}`} options={kids.map((k: GLAccount) => ({ value: String(k.id), label: k.name, hint: k.code, keywords: k.name_en || "" }))} />
                 <button type="button" disabled={!moveTo[g.id]} onClick={() => { setBalances((p) => moveAmount(p, g.id, Number(moveTo[g.id]))); setMoveTo((p) => ({ ...p, [g.id]: "" })); }} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 border border-amber-500/40 text-amber-100 disabled:opacity-40" data-testid={`open-move-${g.id}`}>{t("Move", "نقل")}</button>
               </>) : amt !== 0 ? <span className="text-[11px] text-amber-300">{t("No sub-accounts yet — add one in the chart of accounts first.", "لا توجد حسابات فرعية بعد — أضف حسابًا فرعيًا من دليل الحسابات أولًا.")}</span> : <span className="text-[11px] text-emerald-300">{t("Moved — press save.", "تم النقل — اضغط حفظ.")}</span>}
             </div>); })}
@@ -1137,10 +1135,7 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
         <div className="p-5 md:p-7 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 rounded-xl border border-slate-700 bg-slate-950/60 p-5">
             <div className="md:col-span-1"><label className={LABEL}>الفاتورة الأصلية</label>
-              <select value={invoiceId} onChange={(e) => { setInvoiceId(e.target.value); setQtys({}); }} className={`${SELECT} mt-1`}>
-                <option value="">— اختر فاتورة —</option>
-                {invoices.map((x: DB.GLSalesInvoice) => <option key={x.id} value={x.id}>INV-{x.invoice_year}-{String(x.invoice_no).padStart(4,"0")} · {x.customer_name || parties.find((p: DB.GLParty) => p.id===x.party_id)?.name || "عميل نقدي"} · {fmt(x.total)}</option>)}
-              </select>
+              <div className="mt-1"><SearchSelect<string> value={invoiceId} onChange={(v) => { setInvoiceId(String(v)); setQtys({}); }} className={`${SELECT} flex items-center justify-between gap-2 text-start`} emptyLabel="— اختر فاتورة —" testId="ret-invoice" options={invoices.map((x: DB.GLSalesInvoice) => ({ value: String(x.id), label: `INV-${x.invoice_year}-${String(x.invoice_no).padStart(4,"0")} · ${x.customer_name || parties.find((p: DB.GLParty) => p.id===x.party_id)?.name || "عميل نقدي"}`, hint: fmt(x.total) }))} /></div>
             </div>
             <div><label className={LABEL}>تاريخ المرتجع</label><DatePicker value={returnDate} onChange={(e)=>setReturnDate(e.target.value)} className={`${DATE} mt-1`}/></div>
             <div><label className={LABEL}>سبب الإرجاع</label><input value={reason} onChange={(e)=>setReason(e.target.value)} placeholder="اكتب سبب المرتجع" className={`${INPUT} mt-1`}/></div>

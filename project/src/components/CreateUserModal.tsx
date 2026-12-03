@@ -7,6 +7,7 @@
 // =============================================================
 
 import { useEffect, useState } from "react";
+import SearchSelect from "./ui/SearchSelect";
 import { X } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 import { supabase } from "../pages/lib/supabase";
@@ -113,10 +114,7 @@ export default function CreateUserModal({ isAr = true, onClose, onCreated }: Pro
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-400 mb-1">{T("الفرع", "Branch")}</label>
-            <select value={shopId} onChange={(e) => setShopId(e.target.value)} className="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-2.5 text-white text-sm">
-              <option value="">{T("— اختر الفرع —", "— Select branch —")}</option>
-              {shops.map((s) => <option key={s.id} value={s.id}>{s.shop_name}</option>)}
-            </select>
+            <SearchSelect<string> value={shopId} onChange={(v) => setShopId(String(v))} className="w-full rounded-2xl bg-slate-950 border border-slate-700 px-4 py-2.5 text-white text-sm flex items-center justify-between gap-2 text-start" emptyLabel={T("— اختر الفرع —", "— Select branch —")} testId="cu-shop" options={shops.map((s) => ({ value: String(s.id), label: s.shop_name }))} />
           </div>
         </div>
 

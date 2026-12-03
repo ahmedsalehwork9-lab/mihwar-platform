@@ -4,6 +4,7 @@
 // عربي/إنجليزي، بحث ذكي، وألوان مقروءة في الداكن والفاتح.
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import { Download, Loader2, Plus, Search } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
@@ -85,8 +86,7 @@ export default function EndCustomersPage() {
           <label className="flex flex-col gap-1 text-xs font-medium">{t("From", "من")}<input type="date" className={inp} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
           <label className="flex flex-col gap-1 text-xs font-medium">{t("To", "إلى")}<input type="date" className={inp} value={to} onChange={(e) => setTo(e.target.value)} /></label></>}
         <label className="flex flex-col gap-1 text-xs font-medium">{t("Center", "المركز")}
-          <select className={inp} value={centerId} onChange={(e) => setCenterId(e.target.value ? Number(e.target.value) : "")} data-testid="ec-center">
-            <option value="">{t("All centers", "كل المراكز")}</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          <SearchSelect<number> value={centerId} onChange={(v) => setCenterId(v === "" ? "" : Number(v))} className={`${inp} flex items-center justify-between gap-2 text-start`} emptyLabel={t("All centers", "كل المراكز")} testId="ec-center" options={centers.map((c) => ({ value: c.id, label: c.name }))} /></label>
         <label className="flex flex-col gap-1 text-xs font-medium col-span-2 md:col-span-1">{t("Search", "بحث")}
           <span className="relative"><Search size={15} className={`absolute top-3.5 ${isRTL ? "right-3" : "left-3"} ${P.muted}`} />
             <input className={`${inp} w-full ${isRTL ? "pr-9" : "pl-9"}`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Name, phone, vehicle…", "الاسم، الهاتف، السيارة…")} data-testid="ec-search" /></span></label>
@@ -159,8 +159,7 @@ function Register({ orgId, centers, ends, q, centerId, onChanged }: { orgId: num
           <div className={`w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl border ${P.line} ${P.dlg} ${P.root} p-5 flex flex-col gap-3`}>
             <h2 className="text-lg font-black">{open.id ? t("Edit customer", "تعديل العميل") : t("Add customer", "إضافة عميل")}</h2>
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Service center", "مركز الصيانة")} *
-              <select className={inp} disabled={!!open.id} value={open.partyId} onChange={(e) => setOpen({ ...open, partyId: e.target.value ? Number(e.target.value) : "" })} data-testid="ec-f-center">
-                <option value="">{t("— Select —", "— اختر —")}</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+              <SearchSelect<number> disabled={!!open.id} value={open.partyId} onChange={(v) => setOpen({ ...open, partyId: v === "" ? "" : Number(v) })} className={`${inp} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— Select —", "— اختر —")} testId="ec-f-center" options={centers.map((c) => ({ value: c.id, label: c.name }))} />
               {touched && open.partyId === "" && <span role="alert" className={`text-xs ${P.red}`}>{t("Select the center", "اختر المركز")}</span>}</label>
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Customer name", "اسم العميل")} *<input className={inp} value={open.d.name} onChange={(e) => set({ name: e.target.value })} data-testid="ec-f-name" />{fe("name")}</label>
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Phone", "الهاتف")}<input className={inp} dir="ltr" value={open.d.phone} onChange={(e) => set({ phone: e.target.value })} />{fe("phone")}</label>

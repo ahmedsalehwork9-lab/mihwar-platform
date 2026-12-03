@@ -4,6 +4,7 @@
 // إعداد على مستوى الشركة (organizations). العملة طبقة عرض فقط.
 // =============================================================
 import { useEffect, useState } from "react";
+import SearchSelect from "../components/ui/SearchSelect";
 import { Globe, Save, Building2, CheckCircle2, Info } from "lucide-react";
 import { useLang } from "../context/LanguageContext";
 import { useOrgConfig } from "../context/OrgConfigContext";
@@ -80,9 +81,7 @@ export default function CompanySettingsPage() {
         <div className="flex items-center gap-2 text-sm font-bold text-slate-200 pb-2 border-b border-slate-800"><Building2 size={16} className="text-blue-400" /> {t("Localization", "التوطين")}</div>
 
         <Field label={t("Establishment", "المنشأة")}>
-          <select data-testid="ps-org" value={orgId} onChange={(e) => setOrgId(Number(e.target.value))} className={inp}>
-            {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
+          <SearchSelect<number> testId="ps-org" value={orgId} onChange={(v) => v !== "" && setOrgId(Number(v))} className={`${inp} flex items-center justify-between gap-2 text-start`} options={orgs.map((o) => ({ value: o.id, label: o.name }))} />
         </Field>
 
         {/* الدولة presets */}

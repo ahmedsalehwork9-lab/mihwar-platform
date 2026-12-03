@@ -5,6 +5,7 @@
 // الاعتماد: حركة adjust لكل صنف + قيد مجمّع اختياري (غير ذرّي — يُعرض الفاشل صراحةً).
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
 import { AlertTriangle, Check, ClipboardCheck, Download, Printer, Save, ScanLine, Search, Trash2, X } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
@@ -325,7 +326,7 @@ export default function StocktakePage() {
                     <div><label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer"><input type="checkbox" className="accent-blue-500" checked={postGl} onChange={(e) => setPostGl(e.target.checked)} data-testid="f-gl" />{t("Post one journal entry for surplus/shortage value", "ترحيل قيد واحد بقيمة الزيادة والعجز")}</label>
                       {postGl && <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3" data-testid="gl-box">
                         <div><label className={LABEL}>{t("Inventory account", "حساب المخزون")}</label><input disabled className={INPUT + " opacity-70"} value={inventoryAcc ? `${inventoryAcc.code} · ${inventoryAcc.name}` : t("— not found (1104) —", "— غير موجود (1104) —")} data-testid="gl-inv" /></div>
-                        <div><label className={LABEL}>{t("Adjustment account", "حساب التسوية")}</label><select value={counterAcc} onChange={(e) => setCounterAcc(e.target.value ? Number(e.target.value) : "")} className={INPUT} data-testid="gl-counter"><option value="">{t("— choose —", "— اختر —")}</option>{counterOptions.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></div>
+                        <div><label className={LABEL}>{t("Adjustment account", "حساب التسوية")}</label><SearchSelect<number> value={counterAcc} onChange={(v) => setCounterAcc(v === "" ? "" : Number(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— choose —", "— اختر —")} testId="gl-counter" options={counterOptions.map((a) => ({ value: a.id, label: a.name, hint: a.code }))} /></div>
                         <div className="md:col-span-2 text-[11px] text-slate-500 font-mono" dir="ltr" data-testid="gl-plan">{plan.inventoryDebit > 0 && `Dr Inventory ${fmt(plan.inventoryDebit)} / Cr Adjustment ${fmt(plan.counterCredit)}`}{plan.inventoryDebit > 0 && plan.counterDebit > 0 && "  ·  "}{plan.counterDebit > 0 && `Dr Adjustment ${fmt(plan.counterDebit)} / Cr Inventory ${fmt(plan.inventoryCredit)}`}</div></div>}</div>
                     <label className="flex items-start gap-2 text-xs text-slate-300 cursor-pointer"><input type="checkbox" className="accent-blue-500 mt-0.5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} data-testid="f-confirm" />{t("I confirm the counted quantities. Approval changes item balances immediately and cannot be undone automatically.", "أؤكد صحة الكميات المعدودة. الاعتماد يغيّر أرصدة الأصناف فورًا ولا يمكن التراجع عنه تلقائيًا.")}</label>
                   </div>

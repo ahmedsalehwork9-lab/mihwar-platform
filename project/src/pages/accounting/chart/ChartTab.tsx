@@ -5,6 +5,7 @@
 // لا يغيّر أي بنية في قاعدة البيانات. «إضافة مورد/عميل/خزنة» تُنشئ حسابًا فرعيًا وتربطه بطرف/خزنة بطلب المستخدم فقط.
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
 import { Plus, Link2, Pencil, Trash2, Download, Printer, Upload, Save, X, Search, Layers, ChevronDown, ChevronRight, ChevronLeft, Network, Keyboard, RotateCcw, Scale, ListTree, List } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
@@ -491,19 +492,15 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
               <div><label className={LABEL}>{t("Account name (Arabic)", "اسم الحساب (عربي)")}</label><input value={edit.name || ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} className={INPUT} data-testid="m-name" /></div>
               <div><label className={LABEL}>{t("Account name (English)", "اسم الحساب (إنجليزي)")}</label><input value={edit.name_en || ""} onChange={(e) => setEdit({ ...edit, name_en: e.target.value })} className={INPUT} dir="ltr" data-testid="m-name-en" /></div>
               <div><label className={LABEL}>{t("Parent account", "الحساب الأب")}</label>
-                <select value={edit.parent_id ?? ""} data-testid="m-parent" className={SELECT}
-                  onChange={(e) => {
-                    const pid = e.target.value ? Number(e.target.value) : null;
+                <SearchSelect<number> value={edit.parent_id ?? ""} testId="m-parent" className={`${SELECT} flex items-center justify-between gap-2 text-start`}
+                  emptyLabel={t("— Root account —", "— حساب رئيسي (جذر) —")}
+                  options={[...(edit.parent_id != null && !parentOptions.some((p) => p.id === edit.parent_id) && byId.get(edit.parent_id) ? [byId.get(edit.parent_id)!] : []), ...parentOptions].map((p) => ({ value: p.id, label: displayName(p), hint: p.code, keywords: p.name_en || "" }))}
+                  onChange={(v) => {
+                    const pid = v === "" ? null : Number(v);
                     const patch: Partial<GLAccount> = { ...edit, parent_id: pid };
                     if (!edit.id) { patch.code = nextChildCode(accounts, pid); const p = pid != null ? byId.get(pid) : undefined; if (p) patch.type = p.type; }
                     setEdit(patch);
-                  }}>
-                  <option value="">{t("— Root account —", "— حساب رئيسي (جذر) —")}</option>
-                  {edit.parent_id != null && !parentOptions.some((p) => p.id === edit.parent_id) && byId.get(edit.parent_id) && (
-                    <option value={edit.parent_id}>{byId.get(edit.parent_id)!.code} — {displayName(byId.get(edit.parent_id)!)}</option>
-                  )}
-                  {parentOptions.map((p) => <option key={p.id} value={p.id}>{p.code} — {displayName(p)}</option>)}
-                </select></div>
+                  }} /></div>
               <div className="flex items-center gap-4 flex-wrap">
                 <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={!!edit.is_group} onChange={(e) => setEdit({ ...edit, is_group: e.target.checked })} className="w-4 h-4 accent-blue-500" data-testid="m-group" /> {t("Group account (no direct postings)", "حساب تجميعي (لا يُرحَّل عليه مباشرة)")}</label>
                 <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={edit.is_active !== false} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} className="w-4 h-4 accent-blue-500" data-testid="m-active" /> {t("Active", "نشط")}</label>

@@ -232,8 +232,7 @@ export default function StocktakePage() {
                       <div className="md:col-span-1"><label className={LABEL}>{t("Count name", "اسم الجرد")}</label><input value={name} onChange={(e) => setName(e.target.value)} className={INPUT} placeholder={t("e.g. Year-end count", "مثال: جرد نهاية السنة")} data-testid="f-name" /></div>
                       <div><label className={LABEL}>{t("Date", "التاريخ")}</label><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={DATE} data-testid="f-date" /></div>
                       <div><label className={LABEL}>{t("Branch", "الفرع")}</label>
-                        <select value={shopId ?? ""} onChange={(e) => { const v = e.target.value ? Number(e.target.value) : null; setShopId(v); setCounts({}); setRaw({}); setScope(DEFAULT_SCOPE); }} className={INPUT} data-testid="f-branch">
-                          {(branches && branches.length ? branches : ownedShopId ? [{ id: Number(ownedShopId), name: `#${ownedShopId}` }] : []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
+                        <SearchSelect<number> value={shopId ?? ""} onChange={(v) => { const n = v === "" ? null : Number(v); setShopId(n); setCounts({}); setRaw({}); setScope(DEFAULT_SCOPE); }} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="f-branch" options={(branches && branches.length ? branches : ownedShopId ? [{ id: Number(ownedShopId), name: `#${ownedShopId}` }] : []).map((b) => ({ value: b.id, label: b.name }))} /></div>
                     </div>
                     <div>
                       <label className={LABEL}>{t("Count scope", "نطاق الجرد")}</label>

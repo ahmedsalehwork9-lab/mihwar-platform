@@ -4,7 +4,9 @@
 // كلها من بيانات حقيقية (قيود المؤسسة/جداول الـ Migration المقترحة). ثنائية اللغة ومتوافقة مع الثيمين.
 // =============================================================
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, BarChart3, BookOpen, Download, Printer, Plus, Trash2, Pencil, Play, Save, X, Copy, ShieldCheck, Scale, Lock } from "lucide-react";
+import SearchSelect from "../../../components/ui/SearchSelect";
+import { AlertTriangle, BarChart3, BookOpen, Download, Printer, Plus, Trash2, Pencil, Play, Save, X, Copy, ShieldCheck, Scale, Lock, Search } from "lucide-react";
+import { smartMatch } from "../../lib/smartSearch";
 import { type JEntry, type Finding, type FindingCode, reviewEntries, highThreshold, groupEntries, stateOf, sumCents } from "./reviewLogic";
 import { fmtCents, toCents, normalizeDigits } from "./money";
 import * as API from "./journalApi";
@@ -48,12 +50,13 @@ const FIND_LABEL: Record<FindingCode, [string, string]> = {
 export function ReviewPanel(p: Common & { attMap: Record<number, number>; settings: API.JSettings | null; onOpen: (id: number) => void }) {
   const { tr, entries } = p; const today = new Date().toISOString().slice(0, 10);
   const [sel, setSel] = useState<FindingCode | "">("");
+  const [rq, setRq] = useState("");
   const hi = p.settings?.high_amount_threshold != null ? toCents(p.settings.high_amount_threshold) : null;
   const att = p.settings?.attachment_required_over != null ? toCents(p.settings.attachment_required_over) : null;
   const findings = useMemo(() => reviewEntries(entries, { today, attCount: p.attMap, highThresholdC: hi, attachmentOverC: att }), [entries, p.attMap, hi, att, today]);
   const counts = useMemo(() => { const m = new Map<FindingCode, number>(); for (const f of findings) m.set(f.code, (m.get(f.code) ?? 0) + 1); return m; }, [findings]);
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
-  const shown = findings.filter((f) => !sel || f.code === sel);
+  const shown = findings.filter((f) => (!sel || f.code === sel) && (!rq.trim() || (() => { const e = byId.get(f.entryId); return smartMatch(rq, e ? p.jv(e) : "", e?.date, e?.description, tr(...FIND_LABEL[f.code])); })()));
   const detail = (f: Finding): string => f.code === "unbalanced" ? tr(`Difference ${fmtCents(Number(f.detail))}`, `الفرق ${fmtCents(Number(f.detail))}`) : f.code === "high_amount" ? fmtCents(Number(f.detail)) : f.code === "odd_date" ? (f.detail === "future" ? tr("Future date", "تاريخ مستقبلي") : tr("Back-dated > 90 days", "تاريخ سابق للإدخال بأكثر من 90 يومًا")) : f.code === "duplicate" ? tr("Same date, amount and description as", "نفس التاريخ والمبلغ والبيان مع") + " " + (f.detail || "").split(",").map((id) => { const x = byId.get(Number(id)); return x ? p.jv(x) : id; }).join(", ") : "";
   const sevCls = { high: "bg-red-500/15 text-red-400", medium: "bg-amber-500/15 text-amber-400", low: "bg-slate-700/60 text-slate-300" } as const;
   const sevLbl = { high: tr("High", "عالية"), medium: tr("Medium", "متوسطة"), low: tr("Low", "منخفضة") } as const;
@@ -72,6 +75,7 @@ export function ReviewPanel(p: Common & { attMap: Record<number, number>; settin
       <div className={`${PCARD} overflow-hidden`}>
         <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800"><ShieldCheck size={16} className="text-blue-400" /><h3 className="text-sm font-bold text-white">{tr("Journal Entries Audit & Review", "مراجعة القيود والرقابة")}</h3><span className="text-[11px] text-slate-400">{shown.length}</span>
           <span className="flex-1" />{thrNote && <span className="text-[10px] text-slate-400">{tr("High-value threshold", "حد المبالغ المرتفعة")}: <b className="font-mono [direction:ltr] inline-block">{thrNote}</b></span>}<ToolBar spec={spec} file="journal-review" info={p.printInfo} tr={tr} /></div>
+        <div className="px-4 py-2 border-b border-slate-800"><div className="relative"><Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" aria-hidden="true" /><input value={rq} onChange={(e) => setRq(e.target.value)} data-testid="rv-search" aria-label={tr("Search findings", "بحث في الملاحظات")} placeholder={tr("Search entry no., description or finding…", "ابحث برقم القيد أو البيان أو الملاحظة…")} className="w-full bg-slate-950 border border-slate-700 rounded-xl text-white ps-9 pe-3 py-1.5 text-xs outline-none focus:border-blue-500" /></div></div>
         {shown.length === 0 ? <Empty>{entries.length ? tr("No findings in this period — everything looks consistent.", "لا توجد ملاحظات ضمن هذه الفترة.") : tr("No entries in this period.", "لا توجد قيود ضمن هذه الفترة.")}</Empty> : (
           <div className="overflow-x-auto"><table className="w-full text-xs min-w-[720px]"><thead><tr className="bg-slate-950/40 text-[10px] text-slate-400"><th className="px-3 py-2 text-start">{tr("Entry", "القيد")}</th><th className="px-3 py-2 text-start">{tr("Date", "التاريخ")}</th><th className="px-3 py-2 text-start">{tr("Description", "البيان")}</th><th className="px-3 py-2 text-start">{tr("Finding", "الملاحظة")}</th><th className="px-3 py-2 text-start">{tr("Severity", "الخطورة")}</th><th className="px-3 py-2 text-start">{tr("Details", "تفاصيل")}</th></tr></thead>
             <tbody className="divide-y divide-slate-800/60">{shown.slice(0, 500).map((f, i) => { const e = byId.get(f.entryId)!; return (
@@ -220,7 +224,7 @@ export function RecurringPanel(p: { tr: Tr; lang: "ar" | "en"; orgId: number; ca
           <div className="grid md:grid-cols-4 gap-3">
             <div className="md:col-span-2"><label className={PLBL}>{tr("Name", "اسم القيد المتكرر")}</label><input className={PIN} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} data-testid="rec-name" /></div>
             <div><label className={PLBL}>{tr("Entry type", "نوع القيد")}</label><select className={PIN} value={edit.entry_type} onChange={(e) => setEdit({ ...edit, entry_type: e.target.value })}>{p.typeOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
-            <div><label className={PLBL}>{tr("Branch", "الفرع")}</label><select className={PIN} value={edit.branch_id ?? ""} onChange={(e) => setEdit({ ...edit, branch_id: e.target.value ? Number(e.target.value) : null })}><option value="">—</option>{p.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
+            <div><label className={PLBL}>{tr("Branch", "الفرع")}</label><SearchSelect<number> value={edit.branch_id ?? ""} onChange={(v) => setEdit({ ...edit, branch_id: v === "" ? null : Number(v) })} className={`${PIN} flex items-center justify-between gap-2 text-start`} emptyLabel={"—"} options={p.branches.map((b) => ({ value: b.id, label: b.name }))} /></div>
             <div className="md:col-span-4"><label className={PLBL}>{tr("Description", "البيان")}</label><input className={PIN} value={edit.description || ""} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></div>
             <div><label className={PLBL}>{tr("Frequency", "دورية التكرار")}</label><select className={PIN} value={edit.frequency} onChange={(e) => setEdit({ ...edit, frequency: e.target.value as API.Recurring["frequency"] })} data-testid="rec-freq">{FREQ.map(([k, en, ar]) => <option key={k} value={k}>{tr(en, ar)}</option>)}</select></div>
             <div><label className={PLBL}>{tr("Every N", "كل (N)")}</label><input type="number" min={1} className={PIN} value={edit.interval_n} onChange={(e) => setEdit({ ...edit, interval_n: Math.max(1, Number(e.target.value) || 1) })} /></div>

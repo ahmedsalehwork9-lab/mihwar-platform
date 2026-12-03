@@ -212,7 +212,7 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
           <div><label className={LABEL}>{t("Status", "التفعيل")}</label>
             <select value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value as StatusFilter }))} className={INPUT} data-testid="a-status"><option value="all">{t("All", "الكل")}</option><option value="active">{t("Active", "فعّال")}</option><option value="inactive">{t("Inactive", "موقوف")}</option></select></div>
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label>
-            <select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={INPUT} data-testid="a-branch"><option value="">{t("All branches", "كل الفروع")}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+            <SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="a-branch" emptyLabel={t("All branches", "كل الفروع")} options={branches!.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           {filtering && <button type="button" onClick={() => setFilters(DEFAULT_FILTERS)} className={BTN_SOFT} data-testid="a-reset"><RotateCcw size={13} /> {t("Reset", "إعادة ضبط")}</button>}
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-3">
@@ -323,7 +323,7 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div><label className={LABEL}>{t("Asset account (optional)", "حساب الأصل (اختياري)")}</label><AccountCombo accounts={postable} value={edit.account_id} onChange={(id) => setEdit({ ...edit, account_id: id })} storageKey={`mihwar.assets.recent.${org.id}`} testId="f-acct" placeholder={t("— none", "— بدون")} /></div>
-                {multiBranch && <div><label className={LABEL}>{t("Cost center (branch)", "مركز التكلفة (فرع)")}</label><select value={edit.branch_id ?? ""} onChange={(e) => setEdit({ ...edit, branch_id: e.target.value ? Number(e.target.value) : null })} className={INPUT} data-testid="f-branch"><option value="">{t("— none", "— بدون")}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+                {multiBranch && <div><label className={LABEL}>{t("Cost center (branch)", "مركز التكلفة (فرع)")}</label><SearchSelect<number> value={edit.branch_id ?? ""} onChange={(v) => setEdit({ ...edit, branch_id: v === "" ? null : Number(v) })} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="f-branch" emptyLabel={t("— none", "— بدون")} options={branches!.map((b) => ({ value: b.id, label: b.name }))} /></div>}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div><label className={LABEL}>{t("Depreciation expense account", "حساب مصروف الإهلاك")}</label><AccountCombo accounts={postable} value={edit.expense_account_id} onChange={(id) => setEdit({ ...edit, expense_account_id: id })} storageKey={`mihwar.assets.recent.${org.id}`} testId="f-exp" placeholder={t("— use default", "— الافتراضي")} /></div>
@@ -427,7 +427,7 @@ function PostDialog({ org, assets, accounts, postable, nameOf, branches, multiBr
         <p className="text-[11px] text-slate-500 mb-4">{t("Creates one entry: Dr depreciation expense / Cr accumulated depreciation for each asset's unposted amount up to the date.", "يُنشئ قيدًا واحدًا: مدين «مصروف الإهلاك» / دائن «مجمع الإهلاك» بقيمة المستحق غير المُرحَّل لكل أصل حتى التاريخ.")}</p>
         <div className="grid grid-cols-2 gap-3 mb-3">
           <div><label className={LABEL}>{t("Depreciation as of", "الإهلاك حتى تاريخ")}</label><DatePicker value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={DATE} data-testid="p-date" /></div>
-          {multiBranch && <div><label className={LABEL}>{t("Entry cost center", "مركز تكلفة القيد")}</label><select value={pBranch} onChange={(e) => setPBranch(e.target.value)} className={INPUT} data-testid="p-branch"><option value="">{t("— per asset branch", "— حسب فرع كل أصل")}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+          {multiBranch && <div><label className={LABEL}>{t("Entry cost center", "مركز تكلفة القيد")}</label><SearchSelect<string> value={pBranch} onChange={(v) => setPBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="p-branch" emptyLabel={t("— per asset branch", "— حسب فرع كل أصل")} options={branches!.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
         </div>
         <div className="grid grid-cols-2 gap-3 mb-1">
           <div><label className={LABEL}>{t("Default expense account", "حساب مصروف الإهلاك (افتراضي)")}</label><AccountCombo accounts={postable} value={defExp} onChange={setDefExp} storageKey={`mihwar.assets.recent.${org.id}`} testId="p-exp" placeholder={t("— choose", "— اختر")} /></div>

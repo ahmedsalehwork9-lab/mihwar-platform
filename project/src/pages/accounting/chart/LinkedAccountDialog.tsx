@@ -134,8 +134,7 @@ export default function LinkedAccountDialog({ org, accounts, initialKind = "supp
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label className={LABEL}>{t("Account code", "كود الحساب")} *</label><input value={code} onChange={(e) => { setCode(e.target.value); setCodeTouched(true); setErr(null); }} className={`${INPUT} font-mono [direction:ltr]`} data-testid="l-code" /></div>
             {brs.length > 0 && <div><label className={LABEL}>{t("Branch", "الفرع")}</label>
-              <select value={branchId ?? ""} onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : null)} className={INPUT} data-testid="l-branch">
-                <option value="">{t("All branches", "كل الفروع")}</option>{brs.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+              <SearchSelect<number> value={branchId ?? ""} onChange={(v) => setBranchId(v === "" ? null : Number(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="l-branch" emptyLabel={t("All branches", "كل الفروع")} options={brs.map((b) => ({ value: b.id, label: b.name }))} /></div>}
           </div>
 
           {!treasury ? (

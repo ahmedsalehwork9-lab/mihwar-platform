@@ -6,6 +6,7 @@
 // يُستخدم كصفحة (تبويب في الحسابات) وكتفاصيل داخل نافذة «تكلفة المبيعات».
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
 import { Download, Printer, RefreshCw } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
@@ -164,7 +165,7 @@ export default function SalesItemsReport({ org, branches, head, from: pFrom, to:
       <div className="flex flex-wrap items-end gap-2">
         <div><label className="block text-[10px] text-slate-400 mb-1">{t("From", "من")}</label><DatePicker className={INPUT} value={from} onChange={(e) => setFrom(e.target.value)} data-testid="si-from" /></div>
         <div><label className="block text-[10px] text-slate-400 mb-1">{t("To", "إلى")}</label><DatePicker className={INPUT} value={to} onChange={(e) => setTo(e.target.value)} data-testid="si-to" /></div>
-        {branches && branches.length > 1 && <div><label className="block text-[10px] text-slate-400 mb-1">{t("Branch", "الفرع")}</label><select className={INPUT} value={branch} onChange={(e) => setBranch(e.target.value)} data-testid="si-branch"><option value="">{t("All branches", "كل الفروع")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+        {branches && branches.length > 1 && <div><label className="block text-[10px] text-slate-400 mb-1">{t("Branch", "الفرع")}</label><SearchSelect<string> value={branch} onChange={(v) => setBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="si-branch" emptyLabel={t("All branches", "كل الفروع")} options={branches.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
         <div className="flex-1 min-w-[160px]"><label className="block text-[10px] text-slate-400 mb-1">{t("Search", "بحث")}</label><input className={`${INPUT} w-full placeholder:text-slate-500`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Invoice, item, code, customer, group…", "فاتورة، صنف، كود، عميل، مجموعة…")} data-testid="si-search" /></div>
         <label className="flex items-center gap-1.5 text-xs text-slate-200"><input type="checkbox" checked={withReturns} onChange={(e) => setWithReturns(e.target.checked)} data-testid="si-returns" />{t("Include returns", "تضمين المرتجعات")}</label>
         <button type="button" className={BTN} onClick={() => void load()} disabled={busy}><RefreshCw size={13} className={busy ? "animate-spin" : ""} /> {t("Refresh", "تحديث")}</button>

@@ -5,6 +5,7 @@
 // رسوم SVG يدوية (بلا مكتبات)، تدعم الثيمين الداكن/الفاتح و RTL/LTR.
 // =============================================================
 import { ReactNode } from "react";
+import SearchSelect from "../../components/ui/SearchSelect";
 import { TrendingUp, TrendingDown, AlertTriangle, Inbox, Loader2, RefreshCw, Download, Printer } from "lucide-react";
 import { curNow } from "../lib/orgConfig";
 import { useLang } from "../../context/LanguageContext";
@@ -208,7 +209,7 @@ export function PeriodBar({ range, onRange, from, to, onFrom, onTo, branches, br
       )}
       {branches.length > 1 && (
         <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("Branch", "الفرع")}</label>
-          <select data-testid="rpt-branch" value={branch} onChange={(e) => onBranch(e.target.value)} className={INP}><option value="">{t("All branches", "كل الفروع")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
+          <SearchSelect<string> value={branch} onChange={(v) => onBranch(String(v))} className={`${INP} flex items-center justify-between gap-2 text-start`} testId="rpt-branch" emptyLabel={t("All branches", "كل الفروع")} options={branches.map((b) => ({ value: String(b.id), label: b.name }))} /></div>
       )}
       {extra}
       <button data-testid="rpt-refresh" onClick={onRefresh} title={t("Refresh", "تحديث")} aria-label={t("Refresh", "تحديث")} className="p-2.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-400 hover:text-white"><RefreshCw size={16} className={loading ? "animate-spin text-blue-500" : ""} /></button>

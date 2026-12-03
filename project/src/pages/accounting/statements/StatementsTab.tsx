@@ -5,6 +5,7 @@
 // ثنائية اللغة (RTL/LTR)، تحديث تلقائي، المسودات مستبعدة افتراضيًا.
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Keyboard, Plus, Printer, RotateCcw, Scale, Search, TrendingUp, Wallet, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
@@ -350,7 +351,7 @@ export default function StatementsTab({ org, accounts, branches, shop }: Props) 
           </div>
           {view !== "balance" && <div><label className={LABEL}>{t("From", "من")}</label><DatePicker value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className={DATE} data-testid="date-from" /></div>}
           <div><label className={LABEL}>{view === "balance" ? t("As of", "كما في تاريخ") : t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => e.target.value && setTo(e.target.value)} className={DATE} data-testid="date-to" /></div>
-          {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={INPUT} data-testid="branch"><option value="">{t("All branches", "كل الفروع")}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+          {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="branch" emptyLabel={t("All branches", "كل الفروع")} options={branches!.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           <button type="button" onClick={exportExcel} disabled={!valid} className={BTN_SOFT} data-testid="export"><Download size={14} /> Excel</button>
           <button type="button" onClick={printIt} disabled={!valid} className={BTN_GHOST_EM} data-testid="print"><Printer size={14} /> {t("Print", "طباعة")}</button>
           <button type="button" onClick={() => setShowKeys((v) => !v)} className={`${BTN_SOFT} ms-auto`} data-testid="keys-toggle"><Keyboard size={14} /> {t("Shortcuts", "الاختصارات")}</button>

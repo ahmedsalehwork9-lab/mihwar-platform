@@ -476,7 +476,7 @@ function TrialTab({ org, shop, accById, branches }: any) {
         <div className="flex flex-wrap items-end gap-3">
           <div><label className={LABEL}>{t("From", "من")}</label><DatePicker value={from} onChange={(e) => setFrom(e.target.value)} className={DATE} /></div>
           <div><label className={LABEL}>{t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => setTo(e.target.value)} className={DATE} /></div>
-          {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={SELECT}><option value="">{t("All branches", "كل الفروع")}</option>{branches.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+          {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${SELECT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("All branches", "كل الفروع")} options={(branches as any[]).map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           <button onClick={run} disabled={loading} className={BTN_PRIMARY}><Scale size={14} /> {loading ? t("Working…", "جارٍ…") : t("Show trial balance", "عرض الميزان")}</button>
           <button onClick={exportExcel} disabled={!rows.length} className={BTN_GHOST_EM}><Download size={14} /> Excel</button>
           <button onClick={printTrial} disabled={!rows.length} data-testid="trial-print" className={BTN_GHOST_EM}><Printer size={14} /> {t("Print", "طباعة")}</button>
@@ -640,7 +640,7 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
       <div className={`${CARD} p-3 mb-4`}>
         <div className="flex flex-wrap items-end gap-3">
           <div><label className={LABEL}>{t("Opening entry date", "تاريخ القيد الافتتاحي")}</label><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={DATE} /></div>
-          {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={SELECT}><option value="">{t("Organization (no branch)", "المؤسسة (بدون فرع)")}</option>{branches.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+          {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${SELECT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("Organization (no branch)", "المؤسسة (بدون فرع)")} options={(branches as any[]).map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           <div className="min-w-[200px]"><label className={LABEL}>{t("Balancing account (for the difference)", "حساب الموازنة (للفرق)")}</label><AccountPicker value={balAcc} onChange={(v) => setBalAcc(v === "" ? "" : v)} options={postable} placeholder={t("— usually capital", "— رأس المال عادةً")} size="md" /></div>
           <button onClick={save} disabled={saving || loading} className={BTN_SUCCESS}><Save size={15} /> {saving ? t("Working…", "جارٍ…") : t("Save balances", "حفظ الأرصدة")}</button>
           <div className="mr-auto text-left">
@@ -820,7 +820,7 @@ function SalesTab({ org, postable, accById, branches, branchName, parties, shop,
         <div className="flex flex-wrap items-end gap-3">
           <div><label className={LABEL}>{t("From", "من")}</label><DatePicker value={from} onChange={(e) => setFrom(e.target.value)} className={DATE} /></div>
           <div><label className={LABEL}>{t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => setTo(e.target.value)} className={DATE} /></div>
-          {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={SELECT}><option value="">{t("All branches", "كل الفروع")}</option>{branches.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+          {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${SELECT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("All branches", "كل الفروع")} options={(branches as any[]).map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           {!returnsMode && !isPosCh && <button onClick={() => onNavigate?.("sales-invoice")} className={BTN_GHOST_EM}><Plus size={14} /> {t("New invoice", "فاتورة جديدة")}</button>}
           <button data-testid="new-return" onClick={() => setShowReturnForm(true)} disabled={invoices.length === 0} className={BTN_GHOST_BL} title={invoices.length === 0 ? t("No invoices in the selected period", "لا توجد فواتير ضمن الفترة المحددة") : t("Create sales return", "إنشاء مرتجع مبيعات")}><ArrowDownCircle size={14} /> {t("Create return", "إنشاء مرتجع")}</button>
           {returnsMode ? null : <>

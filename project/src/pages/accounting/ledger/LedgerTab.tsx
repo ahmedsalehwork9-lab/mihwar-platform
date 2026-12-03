@@ -224,7 +224,9 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
       return { date: r.date, no: jvLabel(r.entry_year, r.entry_no), acc: isGroup ? `${a?.code || ""} ${a?.name || ""}` : undefined, desc: (r.description || "") + (r.note ? ` · ${r.note}` : ""), debit: r.debit, credit: r.credit, running: r.running, extra: xcols.map((k) => colVal(k, r)) };
     });
     const tot = sumRows(rowsForOutput);
-    printStatement(shop, { heading: "كشف حساب", account: `${res.acc.code} ${res.acc.name}${isGroup ? " (مُجمّع)" : ""}`, from: res.from, to: res.to, showAccountCol: isGroup, opening: stmt.opening, rows: prows, totalDebit: tot.debit, totalCredit: tot.credit, finalBalance: stmt.closing, extraCols: xcols.map(colLabel) });
+    // الترويسة: اسم المؤسسة عند «كل الفروع»، واسم الفرع عند تحديد فرع
+    const hdrShop = { ...((shop as object) || {}), shop_name: fBranch ? (branchName(Number(fBranch)) || org.name) : org.name };
+    printStatement(hdrShop, { heading: "كشف حساب", account: `${res.acc.code} ${res.acc.name}${isGroup ? " (مُجمّع)" : ""}`, from: res.from, to: res.to, showAccountCol: isGroup, opening: stmt.opening, rows: prows, totalDebit: tot.debit, totalCredit: tot.credit, finalBalance: stmt.closing, extraCols: xcols.map(colLabel) });
   };
 
   // ── لوحة المفاتيح ──

@@ -406,7 +406,8 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
         const st = partyStatement(stmt.lines, stmt.party.type);
         const ag = DB.partyAging(stmt.lines.filter((l) => (l.status ?? "posted") === "posted"), stmt.party.type, stmt.party.credit_days, asOf);
         const acc = stmt.party.account_id ? accById.get(stmt.party.account_id) : undefined;
-        const doPrint = () => printStatement(shop, {
+        const hdrShop = { ...((shop as object) || {}), shop_name: fBranch ? (branches?.find((b) => String(b.id) === fBranch)?.name || org.name) : org.name };
+        const doPrint = () => printStatement(hdrShop, {
           heading: "كشف حساب", account: stmt.party.name, to: asOf, showAccountCol: false, opening: null,
           rows: st.rows.map((l) => ({ date: l.date, no: jvLabel(l.entry_year, l.entry_no), desc: (l.description || "") + (l.note ? ` · ${l.note}` : ""), debit: l.debit, credit: l.credit, running: l.running })),
           totalDebit: st.totalDebit, totalCredit: st.totalCredit, finalBalance: st.closing,

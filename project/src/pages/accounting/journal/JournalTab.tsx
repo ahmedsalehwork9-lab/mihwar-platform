@@ -114,8 +114,12 @@ export default function JournalTab(P: Props) {
   const setLine = (i: number, patch: Partial<Draft>) => setLines((p) => p.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   const resetForm = () => { setDate(today()); setEType("general"); setDesc(""); setNotes(""); setEBranch(""); setLines([emptyLine(), emptyLine()]); setPendingFiles([]); setExistingAtts([]); setCurrency(curEn()); setFx("1"); setExtRef(""); setProject(""); setCostCenter(""); setFormErr(""); setTplName(null); setTplMsg(""); };
   const scrollForm = () => window.setTimeout(() => { try { formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* noop */ } }, 50);
-  const openNew = () => { setEditingId(null); setEditingNo(""); resetForm(); setShowForm(true); scrollForm(); };
-  const closeForm = () => { setShowForm(false); setEditingId(null); setEditingNo(""); resetForm(); };
+  // مسودة القيد غير المحفوظ: تُحفظ تلقائيًا في المتصفح وتعود عند الرجوع للشاشة (حتى بعد الانتقال لتبويب/صفحة أخرى أو إعادة التحميل).
+  // المرفقات (ملفات) لا تُحفظ؛ تُحذف المسودة عند الترحيل أو الإلغاء أو فتح قيد جديد صراحةً.
+  const draftKey = `mihwar.je.draft.${org.id}`;
+  const clearDraft = () => { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } };
+  const openNew = () => { clearDraft(); setEditingId(null); setEditingNo(""); resetForm(); setShowForm(true); scrollForm(); };
+  const closeForm = () => { clearDraft(); setShowForm(false); setEditingId(null); setEditingNo(""); resetForm(); };
   const fillFrom = (e: JEntry, copy: boolean) => {
     setDate(copy ? today() : e.date); setEType(e.entry_type || "general"); setDesc(e.description || ""); setNotes(copy ? "" : (e.notes || "")); setEBranch(e.branch_id != null ? String(e.branch_id) : "");
     setCurrency(e.currency_code || curEn()); setExtRef(copy ? "" : e.external_ref || ""); setProject(e.project || ""); setCostCenter(e.cost_center || "");
@@ -129,6 +133,28 @@ export default function JournalTab(P: Props) {
     const ls: Draft[] = t.lines.map((l) => ({ ...emptyLine(), account_id: l.account_id, note: l.note || "", debit: t.keep_amounts && l.side === "debit" && l.amount ? String(l.amount) : "", credit: t.keep_amounts && l.side === "credit" && l.amount ? String(l.amount) : "" }));
     setLines(ls.length >= 2 ? ls : [...ls, emptyLine(), emptyLine()].slice(0, Math.max(2, ls.length))); setShowForm(true); scrollForm();
   };
+
+  // استرجاع المسودة عند فتح الشاشة (مرة واحدة لكل منشأة)
+  const restoredFor = useRef<number | null>(null);
+  useEffect(() => {
+    if (restoredFor.current === org.id) return; restoredFor.current = org.id;
+    try {
+      const raw = localStorage.getItem(draftKey); if (!raw) return;
+      const d = JSON.parse(raw) as { at?: number; date?: string; eType?: string; desc?: string; notes?: string; eBranch?: string; lines?: Draft[]; currency?: string; fx?: string; extRef?: string; project?: string; costCenter?: string };
+      if (!d || !Array.isArray(d.lines) || (d.at && Date.now() - d.at > 3 * 24 * 3600 * 1000)) { localStorage.removeItem(draftKey); return; }
+      setEditingId(null); setEditingNo(""); setDate(d.date || today()); setEType(d.eType || "general"); setDesc(d.desc || ""); setNotes(d.notes || ""); setEBranch(d.eBranch || "");
+      setLines(d.lines.length >= 2 ? d.lines : [...d.lines, emptyLine(), emptyLine()].slice(0, 2)); setCurrency(d.currency || curEn()); setFx(d.fx || "1"); setExtRef(d.extRef || ""); setProject(d.project || ""); setCostCenter(d.costCenter || "");
+      setShowForm(true); note(T("Restored your unfinished entry — attachments need to be added again.", "تم استرجاع القيد غير المكتمل — أعد إضافة المرفقات إن وُجدت."));
+    } catch { /* ignore */ }
+  }, [org.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // حفظ المسودة أثناء الكتابة (قيد جديد فقط، وبشرط وجود محتوى)
+  useEffect(() => {
+    if (!showForm || editingId != null) return;
+    const filled = desc.trim() || notes.trim() || extRef.trim() || lines.some((l) => l.account_id !== "" || String(l.debit).trim() || String(l.credit).trim() || String(l.note).trim());
+    if (!filled) return;
+    const h = window.setTimeout(() => { try { localStorage.setItem(draftKey, JSON.stringify({ at: Date.now(), date, eType, desc, notes, eBranch, lines, currency, fx, extRef, project, costCenter })); } catch { /* ignore */ } }, 400);
+    return () => window.clearTimeout(h);
+  }, [showForm, editingId, date, eType, desc, notes, eBranch, lines, currency, fx, extRef, project, costCenter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // أوامر من المركز (KPI / الإجراءات السريعة / القوالب)
   const lastCmd = useRef(0);

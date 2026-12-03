@@ -24,6 +24,7 @@ import DatePicker from '../../../components/ui/DatePicker';
 import { confirmAsync } from '../../../components/ConfirmDialog';
 import { notify } from '../../../components/Toaster';
 import { supabase } from "../../lib/supabase";
+import { findOrphanAccounts } from "./orphanAccounts";
 import { accountPayload, resolveParent, suggestCode, type LinkedInput } from "../chart/linkedAccountLogic";
 import { checkParent, makeGroup } from "../chart/linkedAccountApi";
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -55,6 +56,13 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
   const [asOf, setAsOf] = useState(todayStr);
   const [fBranch, setFBranch] = useState("");
   const [parties, setParties] = useState<GLParty[]>([]);
+  // حسابات في الدليل تحت العملاء/الموردين بلا طرف مرتبط (لا تظهر في القائمة) — نعرضها مع زر لإنشاء أطرافها
+  const [linkedIds, setLinkedIds] = useState<Set<number> | null>(null); const [fixing, setFixing] = useState(false);
+  const loadLinked = useCallback(async () => {
+    const { data, error } = await supabase.from("gl_parties").select("account_id").eq("organization_id", org.id).not("account_id", "is", null);
+    if (error) { setLinkedIds(null); return; }
+    setLinkedIds(new Set((data as { account_id: number }[]).map((r) => Number(r.account_id))));
+  }, [org.id]);
   const [lines, setLines] = useState<LedgerLine[]>([]);
   const [loading, setLoading] = useState(false);
   const [filters, setFilters] = useState<PartyFilters>(DEFAULT_PARTY_FILTERS);
@@ -73,6 +81,16 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
   const typeLabel = useCallback((k: string | null | undefined): string => { const key = k || "general"; return lang === "ar" ? DB.ENTRY_TYPE_LABEL[key] || key : ENTRY_TYPE_EN[key] || key; }, [lang]);
   const noun = ptype === "customer" ? t("customer", "عميل") : t("supplier", "مورد");
 
+  useEffect(() => { void loadLinked(); }, [loadLinked, parties]);
+  const orphans = useMemo(() => (linkedIds ? findOrphanAccounts(resolveParent(ptype, accounts), accounts, linkedIds) : []), [linkedIds, accounts, ptype]);
+  const createMissingParties = async () => {
+    if (!orphans.length || fixing) return;
+    if (!await confirmAsync(t(`Create ${orphans.length} ${ptype === "customer" ? "customer" : "supplier"} record(s) linked to these existing accounts? Accounts and entries are not changed.`, `إنشاء ${orphans.length} ${ptype === "customer" ? "عميل" : "مورد"} مرتبطين بهذه الحسابات الموجودة؟ لا يتغير أي حساب ولا قيد.`))) return;
+    setFixing(true); let ok = 0; let fail = "";
+    for (const a of orphans) { const r = await DB.upsertParty({ organization_id: org.id, branch_id: null, type: ptype, name: a.name, account_id: a.id, credit_days: 0, is_active: true } as Partial<GLParty>); if (r.ok) ok++; else fail = r.error || ""; }
+    setFixing(false); await reload(); await loadLinked();
+    if (fail) notify.warn(t(`Created ${ok}; some failed: `, `أُنشئ ${ok}، وتعذّر بعضها: `) + fail); else notify.success(t(`Created ${ok} record(s)`, `تم إنشاء ${ok} سجل`));
+  };
   const reload = useCallback(async () => {
     const my = ++seq.current;
     setLoading(true);
@@ -240,6 +258,16 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
           </div>
         )}
       </div>
+
+      {orphans.length > 0 && (
+        <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 flex flex-wrap items-center gap-3" data-testid="orphan-banner">
+          <div className="text-xs text-amber-100 flex-1 min-w-[240px]">
+            {t(`${orphans.length} account(s) under ${ptype === "customer" ? "Customers" : "Suppliers"} in the chart have no record here, so they are missing from this list: `, `يوجد ${orphans.length} حساب تحت ${ptype === "customer" ? "العملاء" : "الموردين"} في الدليل ليس له سجل هنا، لذلك لا يظهر في هذه القائمة: `)}
+            <b>{orphans.slice(0, 5).map((a) => `${a.name} (${a.code})`).join(" · ")}{orphans.length > 5 ? " …" : ""}</b>
+          </div>
+          <button type="button" onClick={createMissingParties} disabled={fixing} data-testid="orphan-fix" className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 border border-amber-500/40 text-amber-100 hover:bg-amber-500/30 disabled:opacity-50">{fixing ? t("Creating…", "جارٍ الإنشاء…") : t("Create records for them", "إنشاء سجلات لها")}</button>
+        </div>
+      )}
 
       {/* المؤشرات */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 mb-3" data-testid="parties-kpis">

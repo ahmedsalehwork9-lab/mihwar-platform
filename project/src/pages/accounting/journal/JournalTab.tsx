@@ -26,7 +26,7 @@ import { notify } from '../../../components/Toaster';
 export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
 export type Period = { from: string; to: string; branch: string; setFrom: (v: string) => void; setTo: (v: string) => void; setBranch: (v: string) => void };
 export type JCmd = { nonce: number; kind: "new" | "copy" | "reverse" | "status" | "template" | "open"; id?: number; status?: StatusFilter; template?: API.Template } | null;
-type Draft = { account_id: number | ""; debit: string; credit: string; branch_id: number | ""; note: string; party_id: number | null };
+type Draft = { account_id: number | ""; debit: string; credit: string; branch_id: number | ""; note: string; party_id: number | null; files?: File[]; atts?: DB.GLAttachment[] };
 const emptyLine = (): Draft => ({ account_id: "", debit: "", credit: "", branch_id: "", note: "", party_id: null });
 const today = (): string => new Date().toISOString().slice(0, 10);
 const yearOf = (d: string): number => Number((d || "").slice(0, 4)) || new Date().getFullYear();
@@ -126,7 +126,7 @@ export default function JournalTab(P: Props) {
     const ls: Draft[] = (e.lines || []).map((l) => ({ account_id: l.account_id, debit: Number(l.debit) ? String(l.debit) : "", credit: Number(l.credit) ? String(l.credit) : "", branch_id: l.branch_id != null ? Number(l.branch_id) : "", note: l.note || "", party_id: l.party_id ?? null }));
     setLines(ls.length >= 2 ? ls : [...ls, emptyLine(), emptyLine()].slice(0, Math.max(2, ls.length))); setPendingFiles([]); setExistingAtts([]);
   };
-  const startEdit = (e: JEntry) => { setEditingId(e.id); setEditingNo(jvOf(e)); fillFrom(e, false); DB.fetchAttachments(e.id).then(setExistingAtts); setShowForm(true); setDrawer(null); scrollForm(); };
+  const startEdit = (e: JEntry) => { setEditingId(e.id); setEditingNo(jvOf(e)); fillFrom(e, false); DB.fetchAttachments(e.id).then((all) => { setExistingAtts(all.filter((a) => a.line_no == null)); setLines((p) => p.map((l, k) => ({ ...l, atts: all.filter((a) => a.line_no === k + 1) }))); }); setShowForm(true); setDrawer(null); scrollForm(); };
   const startCopy = (e: JEntry) => { setEditingId(null); setEditingNo(""); fillFrom(e, true); setShowForm(true); setDrawer(null); scrollForm(); note(T("Entry copied — review and save", "تم نسخ القيد — راجع ثم احفظ")); };
   const applyTemplate = (t: API.Template) => {
     setEditingId(null); setEditingNo(""); resetForm(); setEType(t.entry_type || "general"); setDesc(t.description || "");
@@ -152,7 +152,7 @@ export default function JournalTab(P: Props) {
     if (!showForm || editingId != null) return;
     const filled = desc.trim() || notes.trim() || extRef.trim() || lines.some((l) => l.account_id !== "" || String(l.debit).trim() || String(l.credit).trim() || String(l.note).trim());
     if (!filled) return;
-    const h = window.setTimeout(() => { try { localStorage.setItem(draftKey, JSON.stringify({ at: Date.now(), date, eType, desc, notes, eBranch, lines, currency, fx, extRef, project, costCenter })); } catch { /* ignore */ } }, 400);
+    const h = window.setTimeout(() => { try { localStorage.setItem(draftKey, JSON.stringify({ at: Date.now(), date, eType, desc, notes, eBranch, lines: lines.map(({ files: _f, atts: _a, ...rest }) => rest), currency, fx, extRef, project, costCenter })); } catch { /* ignore */ } }, 400);
     return () => window.clearTimeout(h);
   }, [showForm, editingId, date, eType, desc, notes, eBranch, lines, currency, fx, extRef, project, costCenter]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -168,8 +168,11 @@ export default function JournalTab(P: Props) {
 
   // مرفقات
   const addFiles = (files: FileList | null) => { if (!files?.length) return; const arr = Array.from(files); const big = arr.find((f) => f.size > 10 * 1024 * 1024); if (big) { notify(T("File is larger than 10 MB: ", "حجم الملف أكبر من 10 ميجابايت: ") + big.name); return; } const bad = arr.find((f) => !(f.type.startsWith("image/") || f.type === "application/pdf")); if (bad) { notify(T("Only PDF or images are allowed: ", "المسموح PDF أو صور فقط: ") + bad.name); return; } setPendingFiles((p) => [...p, ...arr]); };
+  // مرفقات مستقلة لكل سطر (مثلًا مستند لكل عميل)
+  const lineAttRef = useRef<HTMLInputElement>(null); const lineAttFor = useRef(0);
+  const addLineFiles = (files: FileList | null) => { if (!files?.length) return; const arr = Array.from(files); const big = arr.find((f) => f.size > 10 * 1024 * 1024); if (big) { notify(T("File is larger than 10 MB: ", "حجم الملف أكبر من 10 ميجابايت: ") + big.name); return; } const bad = arr.find((f) => !(f.type.startsWith("image/") || f.type === "application/pdf")); if (bad) { notify(T("Only PDF or images are allowed: ", "المسموح PDF أو صور فقط: ") + bad.name); return; } const i = lineAttFor.current; setLines((p) => p.map((l, k) => (k === i ? { ...l, files: [...(l.files || []), ...arr] } : l))); };
   const openAtt = async (att: DB.GLAttachment) => { const url = await DB.signedUrl(att.file_path); if (url) window.open(url, "_blank"); else notify(T("Could not open the attachment", "تعذّر فتح المرفق")); };
-  const delExisting = async (att: DB.GLAttachment) => { if (!await confirmAsync(T(`Delete attachment "${att.file_name}"?`, `حذف المرفق «${att.file_name}»؟`))) return; const r = await DB.deleteAttachment(att); if (!r.ok) { notify(T("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; } setExistingAtts((p) => p.filter((a) => a.id !== att.id)); await reload(); };
+  const delExisting = async (att: DB.GLAttachment) => { if (!await confirmAsync(T(`Delete attachment "${att.file_name}"?`, `حذف المرفق «${att.file_name}»؟`))) return; const r = await DB.deleteAttachment(att); if (!r.ok) { notify(T("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; } setExistingAtts((p) => p.filter((a) => a.id !== att.id)); setLines((p) => p.map((l) => (l.atts?.some((a) => a.id === att.id) ? { ...l, atts: l.atts.filter((a) => a.id !== att.id) } : l))); await reload(); };
   const kb = (n?: number) => (n ? (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB") : "");
 
   // ── الحفظ ──
@@ -182,6 +185,15 @@ export default function JournalTab(P: Props) {
     setSaving(true); const r = await API.saveEntry(caps, org.id, editingId, buildHeader(status), glLines(), status, ar);
     if (!r.ok) { setSaving(false); setFormErr(T("Could not save the entry: ", "تعذّر حفظ القيد: ") + (r.error || "")); return; }
     const id = r.data!; if (opt?.sendApproval) { const a = await API.requestApproval(id, ar); if (!a.ok) setFormErr(a.error || ""); }
+    if (id) {
+      // مرفقات الأسطر: الترتيب = موضع السطر بين الأسطر المحفوظة فعلًا (الفارغة لا تُحفظ)
+      let pos = 0;
+      for (const l of lines) {
+        if (!(l.account_id && (toCents(l.debit) || toCents(l.credit)))) continue; pos++;
+        for (const f of l.files || []) { const up = await DB.uploadAttachment(org.id, id, f, pos); if (!up.ok) notify.error(T(`Could not upload "${f.name}": `, `تعذّر رفع «${f.name}»: `) + (up.error || "")); }
+        for (const a of l.atts || []) if (a.line_no !== pos) await DB.setAttachmentLine(a.id, pos);
+      }
+    }
     if (id && pendingFiles.length) for (const f of pendingFiles) { const up = await DB.uploadAttachment(org.id, id, f); if (!up.ok) notify(T(`Could not upload "${f.name}": `, `تعذّر رفع «${f.name}»: `) + (up.error || "")); }
     setSaving(false);
     if (opt?.andNew) { const k = { d: date, t: eType, b: eBranch }; closeForm(); setShowForm(true); setDate(k.d); setEType(k.t); setEBranch(k.b); setSaveTick((x) => x + 1); } else closeForm();
@@ -295,7 +307,13 @@ export default function JournalTab(P: Props) {
                     <tr key={i} data-testid={`je-row-${i}`} className={`border-t border-slate-800 align-top ${iss ? "bg-red-500/5" : ""}`}>
                       <td className="px-2 py-2 text-center text-[11px] text-slate-600 font-mono">{i + 1}</td>
                       <td className="px-2 py-1.5" style={{ minWidth: 250 }}><div onKeyDown={onAmtKey(i, "account")} className={iss && (iss.code === "no_account" || iss.code === "parent_account") ? "rounded-xl ring-1 ring-red-500/60" : ""}><ui.AccountPicker navId={`${i}-account`} value={l.account_id} onChange={(v) => setLine(i, { account_id: v })} options={postable} size="sm" placeholder={T("— Select account", "— اختر حساب")} /></div>{hint(l.account_id)}{iss && <div className="text-[10px] text-red-400 mt-0.5" data-testid="je-row-issue">{ISSUE[iss.code]}</div>}</td>
-                      <td className="px-2 py-1.5"><div className="flex items-center gap-1"><ui.PartyPicker parties={parties} compact onPick={(p) => { const acc = ui.resolvePartyAccount(p, parties); if (!acc) { notify(T("This party has no receivable/payable account. Set it in Customers & Suppliers first.", "هذا الطرف غير مرتبط بحساب ذمة (ولا مركزه). حدّد حساب الذمة في «العملاء والموردين» أولًا.")); return; } setLine(i, { account_id: acc, note: p.name, party_id: p.id }); }} /><input data-nav={`${i}-note`} value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} onKeyDown={onAmtKey(i, "note")} placeholder={T("Line description", "بيان السطر")} aria-label={T("Line description", "بيان السطر")} className="w-full min-w-[140px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs outline-none focus:border-blue-500" /></div></td>
+                      <td className="px-2 py-1.5"><div className="flex items-center gap-1"><ui.PartyPicker parties={parties} compact onPick={(p) => { const acc = ui.resolvePartyAccount(p, parties); if (!acc) { notify(T("This party has no receivable/payable account. Set it in Customers & Suppliers first.", "هذا الطرف غير مرتبط بحساب ذمة (ولا مركزه). حدّد حساب الذمة في «العملاء والموردين» أولًا.")); return; } setLine(i, { account_id: acc, note: p.name, party_id: p.id }); }} /><input data-nav={`${i}-note`} value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} onKeyDown={onAmtKey(i, "note")} placeholder={T("Line description", "بيان السطر")} aria-label={T("Line description", "بيان السطر")} className="w-full min-w-[140px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs outline-none focus:border-blue-500" />
+                        <button type="button" data-testid={`je-line-attach-${i}`} onClick={() => { lineAttFor.current = i; lineAttRef.current?.click(); }} title={T("Attach a document to this line", "إرفاق مستند بهذا السطر")} aria-label={T("Attach a document to this line", "إرفاق مستند بهذا السطر")} className={`relative shrink-0 w-8 h-8 rounded-lg border flex items-center justify-center ${(l.files?.length || l.atts?.length) ? "bg-blue-500/15 border-blue-500/40 text-blue-300" : "bg-slate-800 border-slate-700 text-slate-300 hover:text-white"}`}><Paperclip size={13} />{((l.files?.length || 0) + (l.atts?.length || 0)) > 0 && <span className="absolute -top-1.5 -end-1.5 min-w-[16px] h-4 px-1 rounded-full bg-blue-500 text-white text-[10px] font-bold flex items-center justify-center">{(l.files?.length || 0) + (l.atts?.length || 0)}</span>}</button></div>
+                      {((l.files?.length || 0) + (l.atts?.length || 0)) > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1" data-testid={`je-line-files-${i}`}>
+                          {(l.atts || []).map((a) => (<span key={a.id} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-950 border border-slate-800 text-[11px] text-slate-200"><button type="button" onClick={() => openAtt(a)} className="max-w-[160px] truncate hover:text-blue-400" title={a.file_name}>{a.file_name}</button><button type="button" onClick={() => delExisting(a)} aria-label={T("Delete attachment", "حذف المرفق")} className="text-red-400"><X size={11} /></button></span>))}
+                          {(l.files || []).map((f, fi) => (<span key={fi} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-200" data-testid="je-line-pending"><span className="max-w-[160px] truncate" title={f.name}>{f.name}</span><button type="button" onClick={() => setLines((p) => p.map((x, k) => (k === i ? { ...x, files: (x.files || []).filter((_, z) => z !== fi) } : x)))} aria-label={T("Remove", "إزالة")} className="text-slate-400 hover:text-white"><X size={11} /></button></span>))}
+                        </div>)}</td>
                       {multiBranch && <td className="px-2 py-1.5"><select value={l.branch_id} onChange={(e) => setLine(i, { branch_id: e.target.value ? Number(e.target.value) : "" })} aria-label={T("Cost center", "مركز التكلفة")} className="w-full min-w-[120px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs outline-none focus:border-blue-500"><option value="">{T("Default", "افتراضي")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></td>}
                       <td className="px-2 py-1.5"><input data-nav={`${i}-debit`} data-testid="je-debit" inputMode="decimal" value={l.debit} onChange={(e) => { const v = normalizeDigits(e.target.value); setLine(i, { debit: v, credit: v ? "" : l.credit }); }} onKeyDown={onAmtKey(i, "debit")} placeholder="0.00" aria-label={`${T("Debit", "مدين")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>
                       <td className="px-2 py-1.5"><input data-nav={`${i}-credit`} data-testid="je-credit" inputMode="decimal" value={l.credit} onChange={(e) => { const v = normalizeDigits(e.target.value); setLine(i, { credit: v, debit: v ? "" : l.debit }); }} onKeyDown={onAmtKey(i, "credit")} placeholder="0.00" aria-label={`${T("Credit", "دائن")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>
@@ -315,6 +333,7 @@ export default function JournalTab(P: Props) {
           <div className="mt-3">
             <label className={LABEL}>{T("Attachments (PDF or image, up to 10 MB)", "المرفقات (PDF أو صورة، حتى 10 ميجابايت)")}</label>
             <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => attRef.current?.click()} className={PBTN} data-testid="je-attach"><Paperclip size={14} /> {T("Add attachment", "إضافة مرفق")}</button>
+              <input ref={lineAttRef} type="file" accept="image/*,application/pdf" multiple className="hidden" data-testid="je-line-file" onChange={(e) => { addLineFiles(e.target.files); e.target.value = ""; }} />
               <input ref={attRef} type="file" accept="image/*,application/pdf" multiple className="hidden" data-testid="je-file" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} /></div>
             {(existingAtts.length > 0 || pendingFiles.length > 0) && (
               <div className="mt-2 flex flex-wrap gap-2">

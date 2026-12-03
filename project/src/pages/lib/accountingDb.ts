@@ -668,7 +668,9 @@ export type GLAttachment = {
 
   size_bytes: number | null;
 
-  created_at?: string;
+  line_no?: number | null;   // ترتيب السطر داخل القيد (1..n)، وnull = مرفق عام
+
+  created_at?: string;
 
 };
 
@@ -708,7 +710,7 @@ export async function countAttachments(entryIds: number[]): Promise<Record<numbe
 
 
 
-export async function uploadAttachment(orgId: number, entryId: number, file: File): Promise<{ ok: boolean; error?: string; row?: GLAttachment }> {
+export async function uploadAttachment(orgId: number, entryId: number, file: File, lineNo?: number | null): Promise<{ ok: boolean; error?: string; row?: GLAttachment }> {
 
   const path = `${orgId}/${entryId}/${Date.now()}-${sanitizeName(file.name)}`;
 
@@ -720,7 +722,7 @@ export async function uploadAttachment(orgId: number, entryId: number, file: Fil
 
     entry_id: entryId, organization_id: orgId, file_name: file.name, file_path: path,
 
-    mime_type: file.type || null, size_bytes: file.size || null,
+    mime_type: file.type || null, size_bytes: file.size || null, ...(lineNo != null ? { line_no: lineNo } : {})
 
   }).select("*").single();
 
@@ -739,6 +741,13 @@ export async function uploadAttachment(orgId: number, entryId: number, file: Fil
 }
 
 
+
+/** يحدّث ترتيب السطر لمرفق موجود (بعد إعادة ترتيب الأسطر). يفشل بصمت إن لم تسمح الصلاحيات. */
+export async function setAttachmentLine(id: number, lineNo: number | null): Promise<boolean> {
+  const { error } = await supabase.from("gl_journal_attachments").update({ line_no: lineNo }).eq("id", id);
+  if (error) console.error("setAttachmentLine", error);
+  return !error;
+}
 
 export async function deleteAttachment(att: GLAttachment): Promise<{ ok: boolean; error?: string }> {
 

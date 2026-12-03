@@ -45,7 +45,7 @@ export type AssetFilters = { q: string; category: string; status: StatusFilter; 
 export const DEFAULT_FILTERS: AssetFilters = { q: "", category: "", status: "all", state: "all" };
 
 export function haystack(r: AssetRow, accById: Map<number, Pick<GLAccount, "code" | "name" | "name_en">>): string {
-  const parts: string[] = [r.a.name, r.a.category || "", r.a.notes || "", r.a.acquire_date];
+  const parts: string[] = [r.a.name, r.a.category || "", r.a.notes || "", r.a.acquire_date, String(r.a.cost ?? ""), String(r.dep.bookValue ?? "")];
   for (const id of [r.a.account_id, r.a.expense_account_id, r.a.accum_account_id]) { const x = id != null ? accById.get(id) : undefined; if (x) parts.push(x.code, x.name, x.name_en || ""); }
   return normalizeText(parts.join(" "));
 }

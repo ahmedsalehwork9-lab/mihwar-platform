@@ -637,14 +637,10 @@ export default function POSPage() {
         );
       })()}
       {payType === "cash" && (cashOptions.length > 1 ? (
-        <select value={cashTreas} onChange={(e) => setCashTreas(e.target.value ? Number(e.target.value) : "")} className="w-full bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-2 text-xs outline-none focus:border-blue-500">
-          {cashOptions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
+        <SearchSelect<number> value={cashTreas} onChange={(v) => setCashTreas(v === "" ? "" : Number(v))} className="w-full bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-2 text-xs outline-none focus:border-blue-500 flex items-center justify-between gap-2 text-start" testId="pos-cash-treasury" options={cashOptions.map((x) => ({ value: x.id, label: x.name }))} />
       ) : cashOptions.length === 0 ? <div className="text-[11px] text-amber-400 text-center">{t("No cash drawer for this branch.", "لا يوجد صندوق نقدي لهذا الفرع.")}</div> : null)}
       {payType === "card" && (cardOptions.length ? (
-        <select value={cardTreas} onChange={(e) => setCardTreas(e.target.value ? Number(e.target.value) : "")} className="w-full bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-2 text-xs outline-none focus:border-blue-500">
-          {cardOptions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
+        <SearchSelect<number> value={cardTreas} onChange={(v) => setCardTreas(v === "" ? "" : Number(v))} className="w-full bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-2 text-xs outline-none focus:border-blue-500 flex items-center justify-between gap-2 text-start" testId="pos-card-treasury" options={cardOptions.map((x) => ({ value: x.id, label: x.name }))} />
       ) : <div className="text-[11px] text-amber-400 text-center leading-5">{t("No bank/card account. Create a «bank» treasury in «Treasuries & Banks».", "لا يوجد حساب بنك/شبكة. أنشئ خزنة نوعها «بنك» في «الخزن والبنوك».")}</div>)}
     </>
   );
@@ -895,10 +891,7 @@ export default function POSPage() {
             <h3 className="text-white font-bold text-sm flex items-center gap-2"><Banknote size={16} className="text-amber-400" /> {t("Cash expense from drawer", "مصروف نقدي من الصندوق")}</h3>
             <div><label className="text-[11px] text-slate-500">{t("Amount", "المبلغ")}</label><input type="number" step="0.01" value={expAmount} onChange={(e) => setExpAmount(e.target.value)} placeholder="0.00" autoFocus className="w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg text-white px-3 py-2 text-sm text-center [direction:ltr] outline-none focus:border-blue-500" /></div>
             <div><label className="text-[11px] text-slate-500">{t("Expense account", "حساب المصروف")}</label>
-              <select value={expAcc} onChange={(e) => setExpAcc(e.target.value ? Number(e.target.value) : "")} className="w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-2 text-xs outline-none focus:border-blue-500">
-                <option value="">{t("— Select the expense account", "— اختر حساب المصروف")}</option>
-                {expenseAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
+              <SearchSelect<number> value={expAcc} onChange={(v) => setExpAcc(v === "" ? "" : Number(v))} className="w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-2 text-xs outline-none focus:border-blue-500 flex items-center justify-between gap-2 text-start" emptyLabel={t("— Select the expense account", "— اختر حساب المصروف")} testId="pos-expense-acc" options={expenseAccounts.map((a) => ({ value: a.id, label: a.name }))} />
             </div>
             <div><label className="text-[11px] text-slate-500">{t("Description", "البيان")}</label><input value={expReason} onChange={(e) => setExpReason(e.target.value)} placeholder={t("Expense reason", "سبب المصروف")} className="w-full mt-1 bg-slate-950 border border-slate-700 rounded-lg text-white px-3 py-2 text-xs outline-none focus:border-blue-500" /></div>
             <div className="flex gap-2 justify-end">

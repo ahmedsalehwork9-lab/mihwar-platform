@@ -4,6 +4,7 @@
 // ترحيل قيد الإهلاك + مطابقة السجل مع دفتر الأستاذ + تصدير Excel وطباعة.
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
 import { ArrowDownUp, Check, Download, Keyboard, ListOrdered, Pencil, Plus, Printer, RotateCcw, Save, Scale, Search, Trash2, TrendingDown, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
@@ -205,7 +206,7 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
           </div>
           <div><label className={LABEL}>{t("Depreciation as of", "الإهلاك حتى تاريخ")}</label><DatePicker value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} className={DATE} data-testid="a-asof" /></div>
           <div><label className={LABEL}>{t("Category", "الفئة")}</label>
-            <select value={filters.category} onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))} className={INPUT} data-testid="a-cat"><option value="">{t("All categories", "كل الفئات")}</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+            <SearchSelect<string> value={filters.category} onChange={(v) => setFilters((f) => ({ ...f, category: String(v) }))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("All categories", "كل الفئات")} testId="a-cat" options={cats.map((c) => ({ value: c, label: c }))} /></div>
           <div><label className={LABEL}>{t("State", "الحالة")}</label>
             <select value={filters.state} onChange={(e) => setFilters((f) => ({ ...f, state: e.target.value as StateFilter }))} className={INPUT} data-testid="a-state">{(Object.keys(stateLabel) as StateFilter[]).map((k) => <option key={k} value={k}>{stateLabel[k]}</option>)}</select></div>
           <div><label className={LABEL}>{t("Status", "التفعيل")}</label>

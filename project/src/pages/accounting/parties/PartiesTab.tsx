@@ -5,6 +5,7 @@
 // يحافظ على: إضافة/تعديل/حذف الأطراف، الأطراف الفرعية، مدة السداد، كشف الطرف والطباعة.
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
 import { ArrowDownUp, Download, FileText, Keyboard, Pencil, Plus, Printer, RotateCcw, Save, Search, Trash2, Users, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
@@ -388,9 +389,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
               <div><label className={LABEL}>{t("Receivable / payable account", "حساب الذمة")}</label>
                 <AccountCombo accounts={postable} value={edit.account_id ?? null} onChange={(id) => setEdit({ ...edit, account_id: id })} storageKey={`mihwar.parties.recent.${org.id}`} testId="p-acct" placeholder={t("— No account (sub-party)", "— بدون حساب (طرف فرعي)")} /></div>
               <div><label className={LABEL}>{t("Parent party (optional — for sub-parties without their own account)", "طرف أب / مركز (اختياري — للطرف الفرعي بلا حساب)")}</label>
-                <select value={edit.parent_id ?? ""} onChange={(e) => setEdit({ ...edit, parent_id: e.target.value ? Number(e.target.value) : null })} className={INPUT} data-testid="p-parent">
-                  <option value="">{t("— None —", "— بدون —")}</option>{holdersList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select></div>
+                <SearchSelect<number> value={edit.parent_id ?? ""} onChange={(v) => setEdit({ ...edit, parent_id: v === "" ? null : Number(v) })} className={`${INPUT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— None —", "— بدون —")} testId="p-parent" options={holdersList.map((p) => ({ value: p.id, label: p.name, hint: p.phone ?? undefined }))} /></div>
               <div><label className={LABEL}>{t("Notes", "ملاحظات")}</label><input value={edit.notes || ""} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} className={INPUT} data-testid="p-notes" /></div>
               <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={edit.is_active !== false} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} className="w-4 h-4 accent-blue-500" data-testid="p-active" /> {t("Active", "نشط")}</label>
             </div>

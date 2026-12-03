@@ -16,6 +16,7 @@
 // =============================================================
 
 import { memo } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import { X, Plus, Check, Search, RefreshCw, Save, AlertCircle, Trash2 } from "lucide-react";
 import type { CartItem, Product, Shop } from "../types";
 import { VisibilityBadge } from "./VisibilityBadge";
@@ -89,15 +90,15 @@ function CreateOrderModalBase({
 
           <div className="space-y-2">
             <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest">{t("Select Supplier", "اختر المحل المورد")}</label>
-            <select
+            <SearchSelect<number>
               value={supplierShopId}
-              onChange={e => onSupplierChange?.(Number(e.target.value) || "")}
+              onChange={v => onSupplierChange?.(v === "" ? "" : Number(v))}
               disabled={isEdit}
-              className={`w-full bg-slate-800 border border-slate-700 rounded-xl p-3.5 text-white outline-none transition-all text-sm ${isEdit ? "opacity-60 cursor-not-allowed" : "focus:border-blue-500 cursor-pointer"}`}
-            >
-              <option value="">{t("-- Select Supplier --", "-- اختر المورد --")}</option>
-              {shops.filter(s => s.id !== ownedShopId).map(s => <option key={s.id} value={s.id}>{s.shop_name}</option>)}
-            </select>
+              testId="co-supplier"
+              className={`w-full bg-slate-800 border border-slate-700 rounded-xl p-3.5 text-white text-sm flex items-center justify-between gap-2 text-start ${isEdit ? "opacity-60 cursor-not-allowed" : ""}`}
+              emptyLabel={t("-- Select Supplier --", "-- اختر المورد --")}
+              options={shops.filter(s => s.id !== ownedShopId).map(s => ({ value: s.id, label: s.shop_name }))}
+            />
             {isEdit && (
               <p className="text-[10px] text-slate-600">{t("Supplier can't be changed after the order is created.", "لا يمكن تغيير المورد بعد إنشاء الطلب.")}</p>
             )}

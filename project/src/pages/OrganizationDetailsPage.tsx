@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo, memo } from 'react';
+import SearchSelect from "../components/ui/SearchSelect";
 import { supabase } from './lib/supabase';
 import { useLang } from '../context/LanguageContext';
 import {
@@ -519,8 +520,8 @@ const AssignGroupSelect = memo(function AssignGroupSelect({
 }: AssignGroupProps) {
   const [saving, setSaving] = useState(false);
 
-  const handleChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const val = e.target.value === '' ? null : Number(e.target.value);
+  const handleChange = async (raw: string | number) => {
+    const val = raw === '' ? null : Number(raw);
     try {
       setSaving(true);
       const { error } = await supabase
@@ -547,21 +548,14 @@ const AssignGroupSelect = memo(function AssignGroupSelect({
           className="absolute right-2 top-1/2 -translate-y-1/2 text-blue-400 animate-spin z-10 pointer-events-none"
         />
       )}
-      <select
+      <SearchSelect<number>
         value={currentGroupId ?? ''}
-        onChange={handleChange}
+        onChange={(v) => void handleChange(v)}
         disabled={saving}
-        aria-label={t('Assign group', 'تعيين مجموعة')}
-        className="appearance-none bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold rounded-xl pl-6 pr-3 py-1.5 focus:outline-none focus:border-blue-500 transition-all cursor-pointer disabled:opacity-50"
-      >
-        <option value="">{t('No group', 'بدون مجموعة')}</option>
-        {groups.map(g => (
-          <option key={g.id} value={g.id}>{g.name}</option>
-        ))}
-      </select>
-      <ChevronDown
-        size={10}
-        className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+        ariaLabel={t('Assign group', 'تعيين مجموعة')}
+        emptyLabel={t('No group', 'بدون مجموعة')}
+        className="bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold rounded-xl px-3 py-1.5 min-w-[120px] flex items-center justify-between gap-2 text-start disabled:opacity-50"
+        options={groups.map((g) => ({ value: g.id, label: g.name }))}
       />
     </div>
   );
@@ -1098,24 +1092,15 @@ export default function OrganizationDetailsPage({ organizationId, onBack }: Prop
 
         {/* FIX 4: group filter uses 'unassigned' string, not -1 number */}
         <div className="relative shrink-0">
-          <select
+          <SearchSelect<string | number>
             value={filterGroup}
-            onChange={e => {
-              const v = e.target.value;
+            onChange={(v) => {
               if (v === 'all' || v === 'unassigned') setFilterGroup(v as GroupFilter);
-              else setFilterGroup(Number(v));
+              else if (v !== '') setFilterGroup(Number(v));
             }}
-            aria-label={t('Filter by group', 'تصفية حسب المجموعة')}
-            className="appearance-none bg-slate-900 border border-slate-800 rounded-2xl px-4 pr-8 h-11 text-slate-300 text-sm focus:outline-none focus:border-blue-500 transition-all cursor-pointer min-w-[140px]"
-          >
-            <option value="all">{t('All Groups', 'جميع المجموعات')}</option>
-            {/* FIX 4: sentinel value is the string 'unassigned' */}
-            <option value="unassigned">{t('Unassigned', 'غير مصنف')}</option>
-            {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-          <ChevronDown
-            size={13}
-            className={`absolute ${isRTL ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none`}
+            ariaLabel={t('Filter by group', 'تصفية حسب المجموعة')}
+            className="bg-slate-900 border border-slate-800 rounded-2xl px-4 h-11 text-slate-300 text-sm min-w-[160px] flex items-center justify-between gap-2 text-start"
+            options={[{ value: 'all', label: t('All Groups', 'جميع المجموعات') }, { value: 'unassigned', label: t('Unassigned', 'غير مصنف') }, ...groups.map((g) => ({ value: g.id as string | number, label: g.name }))]}
           />
         </div>
 

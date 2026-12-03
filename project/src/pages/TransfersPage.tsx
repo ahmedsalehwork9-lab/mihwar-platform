@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
+import SearchSelect from '../components/ui/SearchSelect';
 import { supabase } from './lib/supabase';
 import { smartMatch } from './lib/smartSearch';
 import { useLang, tNow, isArNow } from '../context/LanguageContext';
@@ -1238,21 +1239,14 @@ export default function TransfersPage() {
               {L('From: sending branch', 'من: المتجر المُرسِل')}
             </label>
             <div className="relative">
-              <select
+              <SearchSelect<number>
                 value={fromShop ?? ''}
-                onChange={(e) => setFromShop(e.target.value ? Number(e.target.value) : null)}
+                onChange={(v) => setFromShop(v === '' ? null : Number(v))}
                 disabled={isLoadingData}
-                className="w-full h-12 bg-slate-950 border border-slate-700 rounded-2xl px-4 text-sm text-white focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all appearance-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <option value="" disabled>
-                  {isLoadingData ? L('Loading...', 'جاري التحميل...') : L(`Select sender... (${shops.length})`, `اختر المُرسِل... (${shops.length})`)}
-                </option>
-                {shops.map((s) => (
-                  <option key={s.id} value={s.id} disabled={s.id === toShop}>
-                    {s.name}{s.city ? ` — ${s.city}` : ''}
-                  </option>
-                ))}
-              </select>
+                className="w-full h-12 bg-slate-950 border border-slate-700 rounded-2xl px-4 text-sm text-white flex items-center justify-between gap-2 text-start disabled:opacity-50"
+                emptyLabel={isLoadingData ? L('Loading...', 'جاري التحميل...') : L(`Select sender... (${shops.length})`, `اختر المُرسِل... (${shops.length})`)}
+                options={shops.map((s) => ({ value: s.id, label: s.name, hint: s.city || undefined, disabled: s.id === toShop }))}
+              />
               <ChevronDown size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
             </div>
           </div>
@@ -1264,21 +1258,14 @@ export default function TransfersPage() {
               {L('To: receiving branch', 'إلى: المتجر المُستقبِل')}
             </label>
             <div className="relative">
-              <select
+              <SearchSelect<number>
                 value={toShop ?? ''}
-                onChange={(e) => setToShop(e.target.value ? Number(e.target.value) : null)}
+                onChange={(v) => setToShop(v === '' ? null : Number(v))}
                 disabled={isLoadingData}
-                className="w-full h-12 bg-slate-950 border border-slate-700 rounded-2xl px-4 text-sm text-white focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all appearance-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <option value="" disabled>
-                  {isLoadingData ? L('Loading...', 'جاري التحميل...') : L(`Select receiver... (${shops.length})`, `اختر المُستقبِل... (${shops.length})`)}
-                </option>
-                {shops.map((s) => (
-                  <option key={s.id} value={s.id} disabled={s.id === fromShop}>
-                    {s.name}{s.city ? ` — ${s.city}` : ''}
-                  </option>
-                ))}
-              </select>
+                className="w-full h-12 bg-slate-950 border border-slate-700 rounded-2xl px-4 text-sm text-white flex items-center justify-between gap-2 text-start disabled:opacity-50"
+                emptyLabel={isLoadingData ? L('Loading...', 'جاري التحميل...') : L(`Select receiver... (${shops.length})`, `اختر المُستقبِل... (${shops.length})`)}
+                options={shops.map((s) => ({ value: s.id, label: s.name, hint: s.city || undefined, disabled: s.id === fromShop }))}
+              />
               <ChevronDown size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
             </div>
           </div>

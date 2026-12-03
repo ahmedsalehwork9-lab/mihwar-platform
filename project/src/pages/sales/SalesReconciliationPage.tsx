@@ -7,6 +7,7 @@
 // =============================================================
 
 import { useMemo, useState, useEffect, useCallback } from "react";
+import SearchSelect from "../../components/ui/SearchSelect";
 import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../context/LanguageContext";
 import { dl } from "../lib/dispLabels";
@@ -480,11 +481,7 @@ export default function SalesReconciliationPage() {
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-slate-500 font-bold">{t("Add channel", "إضافة قناة")}</label>
-              <select value="" onChange={(e) => addChannel(e.target.value)} className="bg-blue-600/10 border border-dashed border-blue-500 rounded-xl text-blue-300 px-3 py-2 text-sm">
-                <option value="">{t("+ Choose channel…", "+ اختر قناة…")}</option>
-                {availableToAdd.map((c) => <option key={c.id} value={c.id}>{c.icon} {dl(c.nm)}</option>)}
-                <option value="__custom__">{t("➕ Custom channel (type the name)…", "➕ قناة مخصصة (اكتب الاسم)…")}</option>
-              </select>
+              <SearchSelect<string> value="" onChange={(v) => { if (v !== "") addChannel(String(v)); }} testId="sr-add-channel" className="bg-blue-600/10 border border-dashed border-blue-500 rounded-xl text-blue-300 px-3 py-2 text-sm flex items-center justify-between gap-2 text-start" emptyLabel={t("+ Choose channel…", "+ اختر قناة…")} options={[...availableToAdd.map((c) => ({ value: c.id as string, label: `${c.icon} ${dl(c.nm)}` })), { value: "__custom__", label: t("➕ Custom channel (type the name)…", "➕ قناة مخصصة (اكتب الاسم)…") }]} />
             </div>
           </div>
 

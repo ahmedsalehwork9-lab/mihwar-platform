@@ -4,6 +4,7 @@
 // ثنائية اللغة RTL/LTR، بحث ذكي في اختيار الحساب الأب، ألوان مقروءة في الوضعين.
 // =============================================================
 import { useEffect, useMemo, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import { Truck, Users, Wallet, Landmark, Save, X, Link2, AlertTriangle } from "lucide-react";
 import type { GLAccount } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
@@ -121,10 +122,7 @@ export default function LinkedAccountDialog({ org, accounts, initialKind = "supp
             <label className={LABEL}>{t("Parent account", "الحساب الأب")} *</label>
             {noParent && <div className="mb-2 flex items-start gap-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] p-2" data-testid="l-noparent"><AlertTriangle size={14} className="mt-0.5 shrink-0" />{t("No default parent account was found in your chart — pick one below.", "لم يُعثر على الحساب الأب الافتراضي في دليلك — اختر حسابًا من القائمة.")}</div>}
             <input value={parentQ} onChange={(e) => setParentQ(e.target.value)} placeholder={t("Search accounts by code or name…", "ابحث في الحسابات بالكود أو الاسم…")} className={`${INPUT} mb-1.5`} data-testid="l-parent-q" />
-            <select value={parentId ?? ""} onChange={(e) => pickParent(e.target.value ? Number(e.target.value) : null)} className={INPUT} data-testid="l-parent">
-              <option value="">{t("— Select —", "— اختر —")}</option>
-              {cands.map((a) => <option key={a.id} value={a.id}>{a.code} — {dn(a)}</option>)}
-            </select>
+            <SearchSelect<number> value={parentId ?? ""} onChange={(v) => pickParent(v === "" ? null : Number(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— Select —", "— اختر —")} testId="l-parent" options={cands.map((a) => ({ value: a.id, label: dn(a), hint: a.code }))} />
             {parent && pState.loading && <div className="mt-2 text-[11px] text-slate-400" data-testid="l-pstate-loading">{t("Checking the parent account…", "جارٍ فحص الحساب الأب…")}</div>}
             {parent && pState.error && <div className="mt-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] p-2" data-testid="l-pstate-error">{t("Could not check the parent account: ", "تعذّر فحص الحساب الأب: ")}{pState.error}</div>}
             {blocked && pState.usage && <div className="mt-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-[11px] p-2" role="alert" data-testid="l-pstate-blocked">{blockedMessage(blocked.reason, pState.usage, !isEn)}</div>}

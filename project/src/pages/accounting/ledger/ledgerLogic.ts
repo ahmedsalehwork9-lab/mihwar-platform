@@ -63,7 +63,7 @@ export function filterRows(rows: StmtRow[], f: MoveFilter, res: Resolvers): Stmt
     if (f.type !== "all" && (r.entry_type || "general") !== f.type) return false;
     if (!toks.length) return true;
     const hay = normalizeText([
-      jvLabel(r.entry_year, r.entry_no), String(r.entry_no), r.description || "", r.note || "", res.accountText(r.account_id), res.partyName(r.party_id),
+      jvLabel(r.entry_year, r.entry_no), String(r.entry_no), r.description || "", r.note || "", r.external_ref || "", r.entry_notes || "", r.project || "", r.cost_center || "", res.accountText(r.account_id), res.partyName(r.party_id),
       r.debit ? r.debit.toFixed(2) : "", r.credit ? r.credit.toFixed(2) : "", r.debit ? String(r.debit) : "", r.credit ? String(r.credit) : "", r.date,
     ].join(" "));
     return toks.every((t) => hay.includes(t));

@@ -7,11 +7,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
-import { ArrowDownUp, Download, ExternalLink, FileText, Keyboard, Paperclip, Printer, RotateCcw, Search, X } from "lucide-react";
+import { ArrowDownUp, Columns3, Download, ExternalLink, FileText, Keyboard, Paperclip, Printer, RotateCcw, Search, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
 import type { GLAccount, GLParty } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
 import { notify } from "../../../components/Toaster";
+import { fetchUserNames } from "../journal/journalApi";
 import { splitHighlight, normalizeText } from "../chart/chartLogic";
 import AccountCombo from "./AccountCombo";
 import {
@@ -32,10 +33,10 @@ const PAGE = 100;
 const todayStr = (): string => new Date().toISOString().slice(0, 10);
 const fmt = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-type PrintRow = { date: string; no: string; acc?: string; desc: string; debit: number; credit: number; running: number };
+type PrintRow = { date: string; no: string; acc?: string; desc: string; debit: number; credit: number; running: number; extra?: string[] };
 export type PrintStatementFn = (shop: unknown, o: {
   heading: string; account: string; from?: string; to?: string; showAccountCol?: boolean; opening?: number | null;
-  rows: PrintRow[]; totalDebit: number; totalCredit: number; finalBalance: number;
+  rows: PrintRow[]; totalDebit: number; totalCredit: number; finalBalance: number; extraCols?: string[];
 }) => void;
 
 type Branch = { id: number; name: string };
@@ -47,6 +48,12 @@ type Result = { acc: GLAccount; stmt: Statement; from: string; to: string; inclu
 
 const PREF_KEY = "mihwar.ledger.prefs.v1";
 const loadDrafts = (): boolean => { try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}").drafts === true; } catch { return false; } };
+// أعمدة اختيارية للكشف (عرض/Excel/طباعة) — الاختيار يُحفظ لكل متصفح
+const COLS_KEY = "mihwar.ledger.cols.v1";
+type ExtraKey = "ref" | "branch" | "entry_notes" | "project" | "cost_center" | "currency" | "user" | "posted_at" | "status";
+const EXTRA_KEYS: ExtraKey[] = ["ref", "branch", "entry_notes", "project", "cost_center", "currency", "user", "posted_at", "status"];
+const loadCols = (): ExtraKey[] => { try { const a = JSON.parse(localStorage.getItem(COLS_KEY) || "[]"); return Array.isArray(a) ? EXTRA_KEYS.filter((k) => a.includes(k)) : []; } catch { return []; } };
+const saveCols = (v: ExtraKey[]): void => { try { localStorage.setItem(COLS_KEY, JSON.stringify(v)); } catch { /* تجاهل */ } };
 const saveDrafts = (v: boolean): void => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ drafts: v })); } catch { /* تجاهل */ } };
 
 export default function LedgerTab({ org, accounts, branches, shop, parties, printStatement }: Props) {
@@ -70,6 +77,10 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
   const [showKeys, setShowKeys] = useState(false);
   const [atts, setAtts] = useState<Record<number, DB.GLAttachment[]>>({});
   const [attOpen, setAttOpen] = useState<number | null>(null);
+  const [xcols, setXcols] = useState<ExtraKey[]>(loadCols);
+  const [colsOpen, setColsOpen] = useState(false);
+  const [userNames, setUserNames] = useState<Record<string, string>>({});
+  const colsBoxRef = useRef<HTMLDivElement>(null);
   const [onlyAtt, setOnlyAtt] = useState(false);
   const seqRef = useRef(0);
   const acctRef = useRef<HTMLInputElement>(null);
@@ -96,7 +107,7 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
       const br = fBranch ? Number(fBranch) : null;
       const [before, period] = await Promise.all([
         DB.fetchLedgerMulti(org.id, ids, "2000-01-01", dayBefore(from), br),
-        DB.fetchLedgerMulti(org.id, ids, from, to, br),
+        DB.fetchLedgerMulti(org.id, ids, from, to, br, null, true),
       ]);
       if (seq !== seqRef.current) return; // طلب أحدث قائم
       setRes({ acc, stmt: buildStatement(before, period, includeDrafts), from, to, includeDrafts, ranAt: Date.now() });
@@ -123,6 +134,34 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
   }, [stmt]);
   const openFile = async (a: DB.GLAttachment) => { const url = await DB.signedUrl(a.file_path); if (url) window.open(url, "_blank", "noopener"); else notify.error(t("Could not open the attachment", "تعذّر فتح المرفق")); };
   const filtering = isMoveFiltering(mf) || onlyAtt;
+  const colLabel = (k: ExtraKey): string => ({ ref: t("Reference", "المرجع"), branch: t("Branch", "الفرع"), entry_notes: t("Entry notes", "ملاحظات القيد"), project: t("Project", "المشروع"), cost_center: t("Cost center", "مركز التكلفة"), currency: t("Currency", "العملة"), user: t("Created by", "المنشئ"), posted_at: t("Posted at", "تاريخ الترحيل"), status: t("Status", "الحالة") })[k];
+  const branchName = useCallback((id: number | null): string => (id == null ? "" : branches?.find((b) => b.id === id)?.name || ""), [branches]);
+  const colVal = useCallback((k: ExtraKey, r: StmtRow): string => {
+    switch (k) {
+      case "ref": return r.external_ref || "";
+      case "branch": return branchName(r.branch_id);
+      case "entry_notes": return r.entry_notes || "";
+      case "project": return r.project || "";
+      case "cost_center": return r.cost_center || "";
+      case "currency": return r.currency_code || "";
+      case "user": return r.created_by ? userNames[r.created_by] || "…" : "";
+      case "posted_at": return r.posted_at ? r.posted_at.slice(0, 16).replace("T", " ") : "";
+      case "status": return isPostedRow(r) ? t("Posted", "مرحّل") : t("Draft", "مسودة");
+    }
+  }, [branchName, userNames, t]);
+  const toggleCol = (k: ExtraKey) => setXcols((c) => { const n = c.includes(k) ? c.filter((x) => x !== k) : EXTRA_KEYS.filter((x) => x === k || c.includes(x)); saveCols(n); return n; });
+  useEffect(() => {
+    if (!xcols.includes("user") || !stmt) return;
+    const ids = Array.from(new Set(stmt.rows.map((r) => r.created_by).filter((x): x is string => !!x))).filter((i) => !(i in userNames));
+    if (!ids.length) return; let live = true;
+    void fetchUserNames(ids).then((m) => { if (live) setUserNames((p) => ({ ...p, ...m })); });
+    return () => { live = false; };
+  }, [xcols, stmt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!colsOpen) return;
+    const h = (e: MouseEvent) => { if (colsBoxRef.current && !colsBoxRef.current.contains(e.target as Node)) setColsOpen(false); };
+    document.addEventListener("mousedown", h); return () => document.removeEventListener("mousedown", h);
+  }, [colsOpen]);
   const filteredBase: StmtRow[] = useMemo(() => (stmt ? filterRows(stmt.rows, mf, { accountText: accText, partyName }) : []), [stmt, mf, accText, partyName]);
   const filtered: StmtRow[] = useMemo(() => (onlyAtt ? filteredBase.filter((r) => r.entry_id != null && (atts[r.entry_id]?.length ?? 0) > 0) : filteredBase), [filteredBase, onlyAtt, atts]);
   const shown: StmtRow[] = useMemo(() => (sort === "asc" ? filtered : [...filtered].reverse()), [filtered, sort]);
@@ -148,12 +187,12 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
       [t("Period", "الفترة"), `${res.from} → ${res.to}`],
       [t("Opening balance", "الرصيد الافتتاحي"), stmt.opening], [],
     ];
-    const cols = [t("Date", "التاريخ"), t("Entry", "القيد"), t("Type", "النوع"), ...(isGroup ? [t("Account", "الحساب")] : []), t("Description", "البيان"), ...(hasParty ? [t("Party", "الطرف")] : []), t("Debit", "مدين"), t("Credit", "دائن"), t("Balance (Dr+/Cr−)", "الرصيد (مدين+/دائن−)")];
+    const cols = [t("Date", "التاريخ"), t("Entry", "القيد"), t("Type", "النوع"), ...(isGroup ? [t("Account", "الحساب")] : []), t("Description", "البيان"), ...(hasParty ? [t("Party", "الطرف")] : []), ...xcols.map(colLabel), t("Debit", "مدين"), t("Credit", "دائن"), t("Balance (Dr+/Cr−)", "الرصيد (مدين+/دائن−)")];
     const body = rowsForOutput.map((r) => [r.date, jvLabel(r.entry_year, r.entry_no), typeLabel(r.entry_type),
       ...(isGroup ? [`${byId.get(r.account_id)?.code ?? ""} ${nameOf(byId.get(r.account_id))}`] : []),
-      `${r.description || ""}${r.note ? ` · ${r.note}` : ""}`, ...(hasParty ? [partyName(r.party_id)] : []), r.debit || "", r.credit || "", r.running]);
+      `${r.description || ""}${r.note ? ` · ${r.note}` : ""}`, ...(hasParty ? [partyName(r.party_id)] : []), ...xcols.map((k) => colVal(k, r)), r.debit || "", r.credit || "", r.running]);
     const tot = sumRows(rowsForOutput);
-    const foot: (string | number)[][] = [[], [t("Totals", "الإجماليات"), "", "", ...(isGroup ? [""] : []), "", ...(hasParty ? [""] : []), tot.debit, tot.credit, stmt.closing]];
+    const foot: (string | number)[][] = [[], [t("Totals", "الإجماليات"), "", "", ...(isGroup ? [""] : []), "", ...(hasParty ? [""] : []), ...xcols.map(() => ""), tot.debit, tot.credit, stmt.closing]];
     const ws = XLSX.utils.aoa_to_sheet([...head, cols, ...body, ...foot]);
     ws["!cols"] = cols.map((_, i) => ({ wch: i === 3 || i === 4 ? 36 : 14 }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, t("Statement", "كشف الحساب").slice(0, 28));
@@ -163,10 +202,10 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
     if (!res || !stmt) return;
     const prows: PrintRow[] = rowsForOutput.map((r) => {
       const a = byId.get(r.account_id);
-      return { date: r.date, no: jvLabel(r.entry_year, r.entry_no), acc: isGroup ? `${a?.code || ""} ${a?.name || ""}` : undefined, desc: (r.description || "") + (r.note ? ` · ${r.note}` : ""), debit: r.debit, credit: r.credit, running: r.running };
+      return { date: r.date, no: jvLabel(r.entry_year, r.entry_no), acc: isGroup ? `${a?.code || ""} ${a?.name || ""}` : undefined, desc: (r.description || "") + (r.note ? ` · ${r.note}` : ""), debit: r.debit, credit: r.credit, running: r.running, extra: xcols.map((k) => colVal(k, r)) };
     });
     const tot = sumRows(rowsForOutput);
-    printStatement(shop, { heading: "كشف حساب", account: `${res.acc.code} ${res.acc.name}${isGroup ? " (مُجمّع)" : ""}`, from: res.from, to: res.to, showAccountCol: isGroup, opening: stmt.opening, rows: prows, totalDebit: tot.debit, totalCredit: tot.credit, finalBalance: stmt.closing });
+    printStatement(shop, { heading: "كشف حساب", account: `${res.acc.code} ${res.acc.name}${isGroup ? " (مُجمّع)" : ""}`, from: res.from, to: res.to, showAccountCol: isGroup, opening: stmt.opening, rows: prows, totalDebit: tot.debit, totalCredit: tot.credit, finalBalance: stmt.closing, extraCols: xcols.map(colLabel) });
   };
 
   // ── لوحة المفاتيح ──
@@ -195,7 +234,7 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
     thisMonth: t("This month", "هذا الشهر"), lastMonth: t("Last month", "الشهر الماضي"), thisQuarter: t("This quarter", "هذا الربع"),
     thisYear: t("This year", "هذه السنة"), lastYear: t("Last year", "السنة الماضية"), all: t("All time", "كل الفترات"),
   };
-  const colCount = 8 + (isGroup ? 1 : 0) + (hasParty ? 1 : 0);
+  const colCount = 8 + (isGroup ? 1 : 0) + (hasParty ? 1 : 0) + xcols.length;
   const th = "text-[10px] px-3 py-2.5 bg-slate-950 text-slate-400 whitespace-nowrap border-b border-slate-700 text-start font-bold sticky top-0 z-10";
   const td = "px-3 py-2 text-xs border-b border-slate-800";
 
@@ -253,6 +292,14 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
             {res && res.includeDrafts && <span className="ms-2 text-[10px] px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-300 font-normal">{t("Includes drafts", "يشمل المسودات")}</span>}
           </div>
           <button type="button" onClick={() => setSort((s) => (s === "asc" ? "desc" : "asc"))} className={BTN_SOFT} data-testid="sort-toggle" disabled={!stmt}><ArrowDownUp size={14} /> {sort === "asc" ? t("Oldest first", "الأقدم أولًا") : t("Newest first", "الأحدث أولًا")}</button>
+          <div className="relative" ref={colsBoxRef}>
+            <button type="button" onClick={() => setColsOpen((v) => !v)} aria-expanded={colsOpen} className={BTN_SOFT} data-testid="cols-btn" disabled={!stmt}><Columns3 size={14} /> {t("Columns", "الأعمدة")}{xcols.length > 0 && <span className="px-1.5 rounded-full bg-blue-600 text-[#fff] text-[10px]">{xcols.length}</span>}</button>
+            {colsOpen && <div role="menu" className="absolute z-30 mt-1 end-0 w-60 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-2" data-testid="cols-menu">
+              <div className="text-[10px] text-slate-400 font-bold px-2 py-1">{t("Extra columns (screen, Excel & print)", "أعمدة إضافية (العرض وExcel والطباعة)")}</div>
+              {EXTRA_KEYS.map((k) => <label key={k} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-800 text-xs text-slate-200 cursor-pointer"><input type="checkbox" className="w-4 h-4 accent-blue-500" checked={xcols.includes(k)} onChange={() => toggleCol(k)} data-testid={`col-${k}`} />{colLabel(k)}</label>)}
+              {xcols.length > 0 && <button type="button" onClick={() => { setXcols([]); saveCols([]); }} className="w-full mt-1 px-2 py-1.5 text-[11px] text-slate-400 hover:text-white text-start">{t("Clear extra columns", "إزالة الأعمدة الإضافية")}</button>}
+            </div>}
+          </div>
           <button type="button" onClick={doExcel} className={BTN_SOFT} disabled={!stmt || !filtered.length} data-testid="export-xlsx"><Download size={14} /> Excel</button>
           <button type="button" onClick={doPrint} className={BTN_SOFT} disabled={!stmt || !filtered.length} data-testid="print"><Printer size={14} /> {t("Print", "طباعة")}</button>
         </div>
@@ -281,7 +328,7 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
           <table className="w-full border-collapse" style={{ minWidth: 760 }} data-testid="ledger-table">
             <thead><tr>
               <th className={th}>{t("Date", "التاريخ")}</th><th className={th}>{t("Entry", "القيد")}</th><th className={th}>{t("Type", "النوع")}</th>
-              {isGroup && <th className={th}>{t("Account", "الحساب")}</th>}<th className={th}>{t("Description", "البيان")}</th>{hasParty && <th className={th}>{t("Party", "الطرف")}</th>}
+              {isGroup && <th className={th}>{t("Account", "الحساب")}</th>}<th className={th}>{t("Description", "البيان")}</th>{hasParty && <th className={th}>{t("Party", "الطرف")}</th>}{xcols.map((k) => <th key={k} className={th} data-testid={`th-${k}`}>{colLabel(k)}</th>)}
               <th className={`${th} text-end`}>{t("Debit", "مدين")}</th><th className={`${th} text-end`}>{t("Credit", "دائن")}</th><th className={`${th} text-end`}>{t("Balance", "الرصيد")}</th><th className={`${th} text-center`}>{t("Files", "المرفقات")}</th>
             </tr></thead>
             <tbody>
@@ -301,6 +348,7 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
                     {isGroup && <td className={`${td} text-slate-400`}><span className="font-mono" dir="ltr">{a?.code}</span> <Hl text={nameOf(a)} /></td>}
                     <td className={`${td} text-slate-200`}><Hl text={r.description || "—"} />{r.note && <span className="text-slate-500"> · <Hl text={r.note} /></span>}</td>
                     {hasParty && <td className={`${td} text-slate-400`}><Hl text={partyName(r.party_id) || "—"} /></td>}
+                    {xcols.map((k) => <td key={k} className={`${td} text-slate-300 ${k === "ref" || k === "posted_at" || k === "currency" ? "font-mono" : ""}`} dir={k === "ref" || k === "posted_at" || k === "currency" ? "ltr" : undefined} data-testid={`td-${k}`}>{colVal(k, r) || "—"}</td>)}
                     <td className={`${td} text-end font-mono text-emerald-400`} dir="ltr">{r.debit ? fmt(r.debit) : ""}</td>
                     <td className={`${td} text-end font-mono text-amber-400`} dir="ltr">{r.credit ? fmt(r.credit) : ""}</td>
                     <td className={`${td} text-end`} data-testid="running"><Bal n={r.running} /></td>

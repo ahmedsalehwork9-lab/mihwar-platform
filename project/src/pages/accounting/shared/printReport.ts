@@ -36,7 +36,7 @@ export function buildReportHTML(o: ReportOpts): string {
   const td = (v: Cell, c: ReportCol, strong = false): string => {
     const isNum = typeof v === "number"; const align = c.align ?? (isNum ? "end" : "start");
     const ltr = c.ltr || isNum || c.mono;
-    return `<td style="text-align:${al(align)};${ltr ? "direction:ltr;unicode-bidi:plaintext;" : ""}${isNum || c.mono ? "font-variant-numeric:tabular-nums;" : ""}${c.pre ? "white-space:pre;" : ""}${strong ? "font-weight:800;background:#e5e5e5;" : ""}">${cellText(v)}</td>`;
+    return `<td style="text-align:${al(align)};${ltr ? "direction:ltr;unicode-bidi:plaintext;white-space:nowrap;" : ""}${isNum || c.mono ? "font-variant-numeric:tabular-nums;" : ""}${c.pre ? "white-space:pre;" : ""}${strong ? "font-weight:800;background:#e5e5e5;" : ""}">${cellText(v)}</td>`;
   };
   const body = o.rows.map((r, i) => sec.has(i)
     ? `<tr><td colspan="${o.cols.length}" style="background:#e5e5e5;font-weight:800">${cellText(r[0])}</td></tr>`

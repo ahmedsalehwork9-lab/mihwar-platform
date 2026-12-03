@@ -6,6 +6,7 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Wallet, Save } from "lucide-react";
+import SearchSelect from "../../components/ui/SearchSelect";
 import * as DB from "../lib/accountingDb";
 import type { GLAccount, GLTreasury } from "../lib/accountingDb";
 import { cashBankOptions } from "../lib/cashAccounts";
@@ -70,10 +71,7 @@ export default function BranchTreasuryCard({ orgId, branchId, branchName, accoun
   const chanField = (r: ChanRole, label: string) => (
     <div>
       <label className={LBL}>{label}</label>
-      <select className={INP} value={chan[r]} onChange={(e) => setChan((c) => ({ ...c, [r]: e.target.value ? Number(e.target.value) : "" }))} data-testid={`chan-${r}`}>
-        <option value="">{t("— all branch treasuries —", "— كل خزن الفرع —")}</option>
-        {chanOpts(r.endsWith("cash") ? "cash" : "bank").map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-      </select>
+      <SearchSelect className={INP} value={chan[r] as number | ""} onChange={(v) => setChan((c) => ({ ...c, [r]: v === "" ? "" : Number(v) }))} options={chanOpts(r.endsWith("cash") ? "cash" : "bank").map((o) => ({ value: o.id, label: o.name }))} emptyLabel={t("— all branch treasuries —", "— كل خزن الفرع —")} testId={`chan-${r}`} ariaLabel={label} />
     </div>
   );
   const optsOf = (k: Kind) => opts.filter((o) => o.kind === k);
@@ -107,10 +105,7 @@ export default function BranchTreasuryCard({ orgId, branchId, branchName, accoun
   const field = (k: Kind, label: string, hint: string) => (
     <div>
       <label className={LBL}>{label}</label>
-      <select className={INP} value={sel[k]} onChange={(e) => setSel((s) => ({ ...s, [k]: e.target.value ? Number(e.target.value) : "" }))} data-testid={`bt-${k}`}>
-        <option value="">{t("— not set —", "— غير محدد —")}</option>
-        {optsOf(k).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-      </select>
+      <SearchSelect className={INP} value={sel[k] as number | ""} onChange={(v) => setSel((s) => ({ ...s, [k]: v === "" ? "" : Number(v) }))} options={optsOf(k).map((o) => ({ value: o.id, label: o.name }))} emptyLabel={t("— not set —", "— غير محدد —")} testId={`bt-${k}`} ariaLabel={label} />
       <div className="mt-1 text-[11px] text-slate-400">{hint}: <b data-testid={`bt-eff-${k}`}>{autoName(k, sel[k])}</b></div>
     </div>
   );

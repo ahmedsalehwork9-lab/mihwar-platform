@@ -68,7 +68,7 @@ function SearchSelectInner<V extends string | number>(p: Props<V>, ref: React.Fo
     const r = btn.current?.getBoundingClientRect(); if (!r) return;
     const below = window.innerHeight - r.bottom; const h = Math.min(320, Math.max(160, below - 12));
     const up = below < 200 && r.top > below;
-    setPos({ position: "fixed", left: r.left, width: Math.max(r.width, 240), zIndex: 70, ...(up ? { bottom: window.innerHeight - r.top + 4, maxHeight: Math.min(320, r.top - 12) } : { top: r.bottom + 4, maxHeight: h }) });
+    setPos({ position: "fixed", left: r.left, width: Math.max(r.width, 240), zIndex: 10000, ...(up ? { bottom: window.innerHeight - r.top + 4, maxHeight: Math.min(320, r.top - 12) } : { top: r.bottom + 4, maxHeight: h }) });
   }, []);
   useLayoutEffect(() => { if (open) place(); }, [open, place, q]);
   useEffect(() => {

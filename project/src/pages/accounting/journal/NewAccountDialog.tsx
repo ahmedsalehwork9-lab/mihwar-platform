@@ -23,10 +23,24 @@ export default function NewAccountDialog({ orgId, accounts, ar, onClose, onSaved
   const [name, setName] = useState(""); const [nameEn, setNameEn] = useState(""); const [parentId, setParentId] = useState<number | "">("");
   const [code, setCode] = useState(""); const [codeTouched, setCodeTouched] = useState(false);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  // نتيجة فحص الحساب الأب فور اختياره (نفس قواعد دليل الحسابات)
+  const [pstate, setPstate] = useState<{ kind: "idle" | "checking" | "ok" | "convert" | "blocked" | "error"; msg: string }>({ kind: "idle", msg: "" });
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a] as const)), [accounts]);
   const parent = parentId === "" ? undefined : byId.get(parentId);
   const opts = useMemo(() => accounts.filter((a) => a.is_active !== false).sort((x, y) => x.code.localeCompare(y.code, "en", { numeric: true })).map((a) => ({ value: a.id, label: ar ? a.name : a.name_en || a.name, hint: a.code, keywords: `${a.name} ${a.name_en || ""}` })), [accounts, ar]);
   useEffect(() => { if (!codeTouched && parent) setCode(nextChildCode(accounts, parent.id)); }, [parent, accounts, codeTouched]);
+  useEffect(() => {
+    if (!parent) { setPstate({ kind: "idle", msg: "" }); return; }
+    let live = true; setPstate({ kind: "checking", msg: "" });
+    void checkParent(orgId, parent).then((chk) => {
+      if (!live) return;
+      if ("error" in chk) { setPstate({ kind: "error", msg: T("Could not check the parent account: ", "تعذّر فحص الحساب الأب: ") + chk.error }); return; }
+      if (!chk.decision.ok) { const m = blockedMessage(chk.decision.reason, chk.usage, ar); setPstate({ kind: "blocked", msg: m }); notify.warn(m); return; }
+      if (chk.decision.convert) { setPstate({ kind: "convert", msg: T("This parent has no postings, so it will become a group account when you save.", "هذا الحساب الأب نظيف (بلا حركات)، وسيتحوّل إلى حساب تجميعي عند الحفظ.") }); return; }
+      setPstate({ kind: "ok", msg: T("Parent account is a group — OK.", "الحساب الأب تجميعي — مناسب.") });
+    });
+    return () => { live = false; };
+  }, [parentId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) { e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true); }, [busy, onClose]);
 
   const save = async () => {
@@ -59,10 +73,14 @@ export default function NewAccountDialog({ orgId, accounts, ar, onClose, onSaved
             <div><label className={LABEL}>{T("Code", "الكود")}</label><input value={code} onChange={(e) => { setCode(e.target.value); setCodeTouched(true); }} dir="ltr" className={INPUT} data-testid="na-code" /></div>
             <div><label className={LABEL}>{T("English name (optional)", "الاسم الإنجليزي (اختياري)")}</label><input value={nameEn} onChange={(e) => setNameEn(e.target.value)} dir="ltr" className={INPUT} maxLength={120} /></div>
           </div>
-          {parent && <div className="text-[11px] text-slate-400">{T("Type is inherited from the parent. The new account accepts entries (posting account).", "النوع يُورَّث من الحساب الأب، والحساب الجديد حساب حركة يقبل القيود.")}</div>}
+          {parent && !codeTouched && code && <div className="text-[11px] text-emerald-300" data-testid="na-code-hint">{T(`Code ${code} was generated automatically under the parent account.`, `تم توليد الكود ${code} تلقائيًا تحت الحساب الأب.`)}</div>}
+          {pstate.kind === "blocked" && <div role="alert" className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-2" data-testid="na-blocked">{pstate.msg}</div>}
+          {pstate.kind === "error" && <div role="alert" className="text-[11px] text-amber-300">{pstate.msg}</div>}
+          {pstate.kind === "convert" && <div className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2" data-testid="na-convert">{pstate.msg}</div>}
+          {parent && pstate.kind !== "blocked" && <div className="text-[11px] text-slate-400">{T("Type is inherited from the parent. The new account accepts entries (posting account).", "النوع يُورَّث من الحساب الأب، والحساب الجديد حساب حركة يقبل القيود.")}</div>}
           {err && <div role="alert" className="text-red-400 text-xs">{err}</div>}
         </div>
-        <div className="flex gap-2 mt-4"><button type="button" onClick={() => void save()} disabled={busy} data-testid="na-save" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0a58ca] hover:bg-[#084298] text-[#fff] font-bold text-xs disabled:opacity-50"><Save size={14} /> {busy ? "…" : T("Save and use", "حفظ واستخدام")}</button>
+        <div className="flex gap-2 mt-4"><button type="button" onClick={() => void save()} disabled={busy || pstate.kind === "blocked" || pstate.kind === "checking"} data-testid="na-save" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0a58ca] hover:bg-[#084298] text-[#fff] font-bold text-xs disabled:opacity-50"><Save size={14} /> {busy ? "…" : T("Save and use", "حفظ واستخدام")}</button>
           <button type="button" onClick={onClose} disabled={busy} className="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-bold text-xs">{T("Cancel", "إلغاء")}</button></div>
       </div>
     </div>

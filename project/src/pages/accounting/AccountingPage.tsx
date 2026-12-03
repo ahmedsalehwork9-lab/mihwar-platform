@@ -139,8 +139,8 @@ function navPickerList(e: React.KeyboardEvent<HTMLElement>) {
   else { const n = opts[i - 1]; n.focus(); n.scrollIntoView({ block: "nearest" }); }
 }
 
-function AccountPicker({ value, onChange, options, placeholder = "— اختر حساب", size = "sm", navId }: {
-  value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string;
+function AccountPicker({ value, onChange, options, placeholder = "— اختر حساب", size = "sm", navId, onCreate }: {
+  value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string; onCreate?: () => void;
 }) {
   const { lang } = useLang(); const en = lang === "en";
   const nm = (a: GLAccount) => (en && a.name_en ? a.name_en : a.name);
@@ -188,6 +188,7 @@ function AccountPicker({ value, onChange, options, placeholder = "— اختر �
                 ))
               )}
             </div>
+            {onCreate && <button type="button" data-testid="picker-new-account" onClick={() => { setOpen(false); onCreate(); }} className="w-full flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-blue-300 border-t border-slate-800 hover:bg-slate-800/60 focus:bg-blue-500/25 focus:outline-none"><Plus size={13} />{en ? "New account" : "حساب جديد"}</button>}
           </div>
         </div>
       )}
@@ -394,7 +395,7 @@ export default function AccountingPage({ section, onSection, onNavigate }: { sec
       {tab === "dashboard" && <AccountingDashboard org={org} accounts={accounts} parties={parties} branches={branches || []} onSection={(k: string) => setTab(k as Tab)} onNavigate={onNavigate} />}
       {tab === "chart" && <ChartTab org={org} shop={shopInfo} accounts={accounts} reload={reloadAccounts} busy={busy} setBusy={setBusy} />}
       {tab === "opening" && <OpeningTab org={org} accounts={accounts} postable={postable} branches={branches} />}
-      {tab === "journal" && <JournalCenter org={org} postable={postable} accById={accById} branches={branches || []} branchName={(id: number) => branchName(id)} parties={parties} ui={{ AccountPicker, PartyPicker, resolvePartyAccount }} onSection={onSection ? (k: string) => setTab(k as Tab) : undefined} shopInfo={shopInfo} isAdmin={!!isAdminFlag} />}
+      {tab === "journal" && <JournalCenter org={org} postable={postable} accById={accById} branches={branches || []} branchName={(id: number) => branchName(id)} parties={parties} ui={{ AccountPicker, PartyPicker, resolvePartyAccount }} onAccountsChanged={reloadAccounts} onSection={onSection ? (k: string) => setTab(k as Tab) : undefined} shopInfo={shopInfo} isAdmin={!!isAdminFlag} />}
       {tab === "sales-returns" && <SalesTab returnsMode org={org} postable={postable} accById={accById} branches={branches} branchName={branchName} parties={parties} onPartiesChange={refreshParties} shop={shopInfo} onNavigate={onNavigate} />}
       {tab === "pos-ledger" && <SalesTab channel="pos" org={org} postable={postable} accById={accById} branches={branches} branchName={branchName} parties={parties} onPartiesChange={refreshParties} shop={shopInfo} onNavigate={onNavigate} />}
       {tab === "sales" && <SalesTab org={org} postable={postable} accById={accById} branches={branches} branchName={branchName} parties={parties} onPartiesChange={refreshParties} shop={shopInfo} onNavigate={onNavigate} />}

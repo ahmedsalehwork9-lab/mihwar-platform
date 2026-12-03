@@ -16,7 +16,7 @@ import * as API from "./journalApi";
 import { smartMatch } from "../../lib/smartSearch";
 
 type TabKey = "journal" | "reports" | "trial" | "ledger" | "review" | "recurring" | "templates" | "settings";
-type Props = { org: { id: number; name: string }; postable: GLAccount[]; accById: Map<number, GLAccount>; branches: { id: number; name: string }[]; branchName: (id: number) => string; parties: DB.GLParty[]; ui: JUi; onSection?: (s: string) => void; shopInfo: { id?: number; shop_name?: string; logo_url?: string; address?: string; commercial_registration?: string } | null; isAdmin: boolean };
+type Props = { onAccountsChanged?: () => void | Promise<void>; org: { id: number; name: string }; postable: GLAccount[]; accById: Map<number, GLAccount>; branches: { id: number; name: string }[]; branchName: (id: number) => string; parties: DB.GLParty[]; ui: JUi; onSection?: (s: string) => void; shopInfo: { id?: number; shop_name?: string; logo_url?: string; address?: string; commercial_registration?: string } | null; isAdmin: boolean };
 const monthStart = (): string => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), 1)).toISOString().slice(0, 10); };
 const todayS = (): string => new Date().toISOString().slice(0, 10);
 
@@ -88,7 +88,7 @@ export default function JournalCenter(P: Props) {
       </div>
 
       <div hidden={tab !== "journal"}>
-        <JournalTab org={org} postable={postable} accById={P.accById} branches={branches} branchName={P.branchName} parties={P.parties} ui={ui} period={{ from, to, branch, setFrom, setTo, setBranch }} cmd={cmd} caps={caps} settings={settings} userName={userName} printInfo={printInfo} reloadKey={reloadKey} onTemplatesChanged={() => setReloadKey((x) => x + 1)}
+        <JournalTab onAccountsChanged={P.onAccountsChanged} org={org} postable={postable} accById={P.accById} branches={branches} branchName={P.branchName} parties={P.parties} ui={ui} period={{ from, to, branch, setFrom, setTo, setBranch }} cmd={cmd} caps={caps} settings={settings} userName={userName} printInfo={printInfo} reloadKey={reloadKey} onTemplatesChanged={() => setReloadKey((x) => x + 1)}
           onData={(r, a, _t, l) => { setRows(r); setAttMap(a); setLoading(l); }} />
       </div>
       {tab === "reports" && <ReportsPanel {...common} typeLabel={typeLabel} links={[{ key: "trial", label: tr("Trial balance", "ميزان المراجعة"), icon: <Scale size={14} /> }, { key: "ledger", label: tr("General ledger", "دفتر الأستاذ"), icon: <Library size={14} /> }, { key: "statements", label: tr("Financial statements", "القوائم المالية"), icon: <BarChart3 size={14} /> }]} onLink={(k) => P.onSection?.(k)} />}

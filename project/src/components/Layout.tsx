@@ -295,6 +295,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Trial Balance',  labelAr: 'ميزان المراجعة',   section: 'trial' },
     { labelEn: 'Statements',     labelAr: 'القوائم المالية',   section: 'statements' },
     { labelEn: 'Assets',         labelAr: 'الأصول',           section: 'assets' },
+    { labelEn: 'Prepaid Expenses', labelAr: 'المصروفات المقدمة', section: 'prepaid' },
     { labelEn: 'Fixed Expenses', labelAr: 'المصروفات الثابتة', page: 'fixed-expenses' },
   ] },
   { type: 'group', key: 'reports', icon: <FileBarChart size={17} />, labelEn: 'Reports', labelAr: 'التقارير', homePage: 'reports-center', children: [

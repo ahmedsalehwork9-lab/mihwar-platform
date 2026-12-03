@@ -424,14 +424,20 @@ export async function importChart(orgId: number, rows: ImportAccRow[]): Promise<
   if (e1) { console.error("importChart insert", e1); return { ok: false, error: e1.message, added: 0, skipped: 0 }; }
   const all = await fetchAccounts(orgId);
   const byCode = new Map(all.map((a) => [a.code, a.id] as const));
+  // ربط الآباء: دفعات متوازية (كان طلبًا واحدًا تلو الآخر فيطول الرفع مع كبر الدليل)
+  const links: { cid: number; pid: number }[] = [];
   let linkFail = 0;
   for (const r of plan.toAdd) {
     const p = r.parent ? String(r.parent).trim() : "";
     if (!p) continue;
     const pid = byCode.get(p); const cid = byCode.get(r.code);
     if (!pid || !cid) { linkFail++; continue; }
-    const u = await supabase.from("gl_accounts").update({ parent_id: pid }).eq("id", cid);
-    if (u.error) linkFail++;
+    links.push({ cid, pid });
+  }
+  const CHUNK = 12;
+  for (let k = 0; k < links.length; k += CHUNK) {
+    const res = await Promise.all(links.slice(k, k + CHUNK).map((l) => supabase.from("gl_accounts").update({ parent_id: l.pid }).eq("id", l.cid)));
+    linkFail += res.filter((u) => u.error).length;
   }
   if (linkFail) return { ok: false, error: `تم إدراج الحسابات لكن فشل ربط ${linkFail} حساب بآبائهم`, added: plan.toAdd.length, skipped: plan.same.length, plan };
   return { ok: true, added: plan.toAdd.length, skipped: plan.same.length, plan };

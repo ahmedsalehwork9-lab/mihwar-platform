@@ -529,13 +529,16 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
   const natureById = useMemo(() => new Map<number, "debit" | "credit">(accounts.map((a: GLAccount) => [a.id, DB.natureOf(a.type)] as [number, "debit" | "credit"])), [accounts]);
 
   // قيمة المخزون الفعلية من وحدة المخزون (الكمية × التكلفة) — صفحة المخزون لا تُنشئ قيودًا، فلا تظهر في الميزانية إلا عبر حساب المخزون.
-  const { ownedShopId: ownShop } = (useAuth() as any) ?? {};
+  const { ownedShopId: ownShop, branchFilter: bFilter } = (useAuth() as any) ?? {};
+  // النطاق: فرع محدّد من فلتر الترويسة، وإلا كل فروع المنشأة. المقارنة بالدفتر تستخدم نفس النطاق.
+  const scopeBranch: number | null = bFilter != null ? Number(bFilter) : null;
+  const scopeName = scopeBranch != null ? ((branches || []).find((b: any) => Number(b.id) === scopeBranch)?.name ?? `#${scopeBranch}`) : null;
   const [stock, setStock] = useState<{ value: number; items: number } | null>(null);
   const invAcc = useMemo(() => postable.find((x: GLAccount) => x.code === "1104") ?? postable.find((x: GLAccount) => x.type === "asset" && /مخزون|inventory/i.test(x.name)), [postable]);
   useEffect(() => {
     let off = false;
     (async () => {
-      const ids = Array.from(new Set([...(branches || []).map((b: any) => Number(b.id)), ...(ownShop ? [Number(ownShop)] : [])].filter((n) => Number.isFinite(n))));
+      const ids = scopeBranch != null ? [scopeBranch] : Array.from(new Set([...(branches || []).map((b: any) => Number(b.id)), ...(ownShop ? [Number(ownShop)] : [])].filter((n) => Number.isFinite(n))));
       if (!ids.length) { setStock({ value: 0, items: 0 }); return; }
       let value = 0, items = 0;
       for (let from = 0; ; from += 1000) {
@@ -548,19 +551,28 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
       if (!off) setStock({ value: Math.round(value * 100) / 100, items });
     })();
     return () => { off = true; };
-  }, [branches, ownShop]);
+  }, [branches, ownShop, scopeBranch]);
 
   // رصيد حساب المخزون الفعلي في الدفتر (كل القيود المرحّلة) — للمقارنة مع قيمة وحدة المخزون
   const [invLedger, setInvLedger] = useState<{ net: number; lines: number } | null>(null);
+  // كل حسابات المخزون: الحساب الرئيسي 1104 وكل فروعه (وليس أول حساب مطابق فقط)
+  const invIds = useMemo(() => {
+    const ids = new Set<number>(); if (invAcc) ids.add(invAcc.id);
+    const root = (accounts as GLAccount[]).find((a) => a.code === "1104");
+    if (root) { ids.add(root.id); let grew = true; while (grew) { grew = false; (accounts as GLAccount[]).forEach((a) => { if (a.parent_id != null && ids.has(a.parent_id) && !ids.has(a.id)) { ids.add(a.id); grew = true; } }); } }
+    return Array.from(ids);
+  }, [accounts, invAcc]);
   useEffect(() => {
-    if (!invAcc) { setInvLedger(null); return; }
+    if (!invAcc || !invIds.length) { setInvLedger(null); return; }
     let off = false;
     (async () => {
       let sum = 0, n = 0;
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("gl_journal_lines")
+        let q = supabase.from("gl_journal_lines")
           .select("id,debit,credit,entry:gl_journal_entries!inner(status,organization_id)")
-          .eq("account_id", invAcc.id).eq("entry.organization_id", org.id).eq("entry.status", "posted").order("id").range(from, from + 999);
+          .in("account_id", invIds).eq("entry.organization_id", org.id).eq("entry.status", "posted");
+        if (scopeBranch != null) q = q.eq("branch_id", scopeBranch);
+        const { data, error } = await q.order("id").range(from, from + 999);
         if (error || off) { if (!off) setInvLedger(null); return; }
         const rows = (data as any[]) || [];
         rows.forEach((r) => { sum += (Number(r.debit) || 0) - (Number(r.credit) || 0); n++; });
@@ -569,7 +581,7 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
       if (!off) setInvLedger({ net: Math.round(sum * 100) / 100, lines: n });
     })();
     return () => { off = true; };
-  }, [invAcc, org.id, existing]);
+  }, [invAcc, invIds, org.id, existing, scopeBranch]);
   const sHint = useMemo(() => (stock && invLedger ? stockHint(stock.value, invLedger.net, invLedger.lines) : null), [stock, invLedger]);
 
   const [net, setNet] = useState<Map<number, number>>(new Map());
@@ -635,9 +647,9 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
         {invAcc && stock && stock.value > 0 && sHint && sHint.kind !== "none" && (
           <div className={`mt-3 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 ${sHint.kind === "matched" ? "border-emerald-500/30 bg-emerald-500/10" : "border-amber-500/30 bg-amber-500/10"}`} data-testid="open-stock-hint" data-kind={sHint.kind}>
             <p className={`text-[11px] flex-1 min-w-[220px] ${sHint.kind === "matched" ? "text-emerald-200" : "text-amber-200"}`}>
-              {sHint.kind === "matched" && <>✓ المخزون مسجَّل محاسبيًا: رصيد حساب «{invAcc.name}» ({invAcc.code}) في الدفتر <b className="[direction:ltr] inline-block">{fmt(sHint.ledger)}</b> ≈ قيمة وحدة المخزون <b className="[direction:ltr] inline-block">{fmt(sHint.stock)}</b>{Math.abs(sHint.diff) >= 0.01 ? <> (فرق تقييم {fmt(sHint.diff)} — يعود عادةً لتكلفة المبيعات)</> : null}. لا حاجة لأي تعبئة.</>}
-              {sHint.kind === "gap" && <>رصيد حساب «{invAcc.name}» ({invAcc.code}) في الدفتر <b className="[direction:ltr] inline-block">{fmt(sHint.ledger)}</b> مقابل قيمة وحدة المخزون <b className="[direction:ltr] inline-block">{fmt(sHint.stock)}</b> — الفرق {fmt(sHint.diff)}. راجع قيود المشتريات والجرد قبل أي تعديل؛ لا يُقترح التعبئة لأن الحساب عليه حركة (تفاديًا للازدواج).</>}
-              {sHint.kind === "empty" && <>قيمة المخزون في وحدة المخزون: <b className="[direction:ltr] inline-block">{fmt(sHint.stock)}</b> ({stock.items} صنف بالتكلفة) ولا يوجد أي قيد على حساب «{invAcc.name}» ({invAcc.code}) — لذلك لا تظهر في الميزانية. يمكنك تعبئتها كرصيد افتتاحي.</>}
+              {sHint.kind === "matched" && <>✓ المخزون مسجَّل محاسبيًا ({scopeName ?? "كل الفروع"}): رصيد حسابات المخزون ({invIds.length > 1 ? "1104 وفروعه" : invAcc.code}) في الدفتر <b className="[direction:ltr] inline-block">{fmt(sHint.ledger)}</b> ≈ قيمة وحدة المخزون <b className="[direction:ltr] inline-block">{fmt(sHint.stock)}</b>{Math.abs(sHint.diff) >= 0.01 ? <> (فرق تقييم {fmt(sHint.diff)} — يعود عادةً لتكلفة المبيعات)</> : null}. لا حاجة لأي تعبئة.</>}
+              {sHint.kind === "gap" && <>[{scopeName ?? "كل الفروع"}] رصيد حسابات المخزون ({invIds.length > 1 ? "1104 وفروعه" : invAcc.code}) في الدفتر <b className="[direction:ltr] inline-block">{fmt(sHint.ledger)}</b> مقابل قيمة وحدة المخزون <b className="[direction:ltr] inline-block">{fmt(sHint.stock)}</b> — الفرق {fmt(sHint.diff)}. راجع قيود المشتريات والجرد قبل أي تعديل؛ لا يُقترح التعبئة لأن الحساب عليه حركة (تفاديًا للازدواج).</>}
+              {sHint.kind === "empty" && <>[{scopeName ?? "كل الفروع"}] قيمة المخزون في وحدة المخزون: <b className="[direction:ltr] inline-block">{fmt(sHint.stock)}</b> ({stock.items} صنف بالتكلفة) ولا يوجد أي قيد على حساب «{invAcc.name}» ({invAcc.code}) — لذلك لا تظهر في الميزانية. يمكنك تعبئتها كرصيد افتتاحي.</>}
             </p>
             {sHint.canFill && (
               <button type="button" data-testid="open-stock-fill" onClick={() => setBalances((p) => ({ ...p, [invAcc.id]: String(stock.value) }))} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 border border-amber-500/40 text-amber-100 hover:bg-amber-500/30">

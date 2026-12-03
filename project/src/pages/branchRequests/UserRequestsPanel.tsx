@@ -3,6 +3,7 @@
 // طلبات إضافة موظف: عرض المالك (إرسال/متابعة/سحب) وعرض صاحب المنصة (اعتماد بإنشاء الحساب/رفض).
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
+import SearchSelect from "../../components/ui/SearchSelect";
 import { Loader2, Plus } from "lucide-react";
 import { useLang } from "../../context/LanguageContext";
 import { confirmAsync } from "../../components/ConfirmDialog";
@@ -84,9 +85,7 @@ export function MyUserRequests({ org, branches }: { org: { id: number; name: str
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Login email", "إيميل الدخول")}<input className={inp} dir="ltr" type="email" value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} data-testid="ur-email" />{fe("email")}</label>
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Phone (optional)", "الهاتف (اختياري)")}<input className={inp} dir="ltr" value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} />{fe("phone")}</label>
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Branch", "الفرع")}
-              <select className={inp} value={d.branchId ?? ""} onChange={(e) => setD({ ...d, branchId: e.target.value ? Number(e.target.value) : null })} data-testid="ur-branch">
-                <option value="">{t("— Select —", "— اختر —")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.shop_name}</option>)}
-              </select>{fe("branchId")}</label>
+              <SearchSelect<number> value={d.branchId ?? ""} onChange={(v) => setD({ ...d, branchId: v === "" ? null : Number(v) })} className={`${inp} flex items-center justify-between gap-2 text-start`} testId="ur-branch" emptyLabel={t("— Select —", "— اختر —")} options={branches.map((b) => ({ value: b.id, label: b.shop_name }))} />{fe("branchId")}</label>
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Password (min 8)", "كلمة المرور (٨ أحرف فأكثر)")}
               <span className="flex gap-2"><input className={`${inp} flex-1 min-w-0`} dir="ltr" type={showPw ? "text" : "password"} autoComplete="new-password" value={d.password} onChange={(e) => setD({ ...d, password: e.target.value })} data-testid="ur-password" />
                 <button type="button" onClick={() => setShowPw((v) => !v)} className={`h-11 px-3 rounded-xl border ${P.line2} text-xs ${P.hover}`}>{showPw ? t("Hide", "إخفاء") : t("Show", "إظهار")}</button></span>{fe("password")}</label>

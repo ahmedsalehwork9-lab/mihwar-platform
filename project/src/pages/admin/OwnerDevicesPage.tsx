@@ -1,6 +1,7 @@
 // تتبع الأجهزة — صفحة مالك المنصة فقط (/owner/devices).
 // الحماية الفعلية في الخادم: كل دوال owner_* ترفض غير is_admin بـ 42501 (HTTP 403). الواجهة تعرض فقط.
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import SearchSelect from "../../components/ui/SearchSelect";
 import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Download, Layers, Loader2, MonitorSmartphone, RefreshCw, Search, Settings2, ShieldAlert, Store, X } from "lucide-react";
 import { useLang } from "../../context/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
@@ -241,16 +242,8 @@ function CompanyPanel({ company, st, branchOf, onClose, onChanged, fmt, toast }:
         {hasStruct && (
           <div className="flex flex-wrap gap-2 mb-4" data-testid="od-filters">
             {st!.groups.length > 0 && (
-              <select value={groupSel} onChange={(e) => { setGroupSel(e.target.value); setBranchSel("all"); }} aria-label={t("Sub-group", "المجموعة الفرعية")} className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-sm text-white">
-                <option value="all">{t("All sub-groups", "كل المجموعات الفرعية")}</option>
-                {st!.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                <option value="none">{t("No sub-group", "بدون مجموعة فرعية")}</option>
-              </select>)}
-            <select value={branchSel} onChange={(e) => setBranchSel(e.target.value)} aria-label={t("Company / branch", "الشركة / الفرع")} className="rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-sm text-white" data-testid="od-branch-filter">
-              <option value="all">{t("All companies / branches", "كل الشركات / الفروع")}</option>
-              {branchChoices.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              <option value="none">{t("No branch assigned", "بدون فرع")}</option>
-            </select>
+              <SearchSelect<string> value={groupSel} onChange={(v) => { setGroupSel(String(v)); setBranchSel("all"); }} ariaLabel={t("Sub-group", "المجموعة الفرعية")} className={`rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-sm text-white min-w-[180px] flex items-center justify-between gap-2 text-start`} options={[{ value: "all", label: t("All sub-groups", "كل المجموعات الفرعية") }, ...st!.groups.map((g) => ({ value: String(g.id), label: g.name })), { value: "none", label: t("No sub-group", "بدون مجموعة فرعية") }]} />)}
+            <SearchSelect<string> value={branchSel} onChange={(v) => setBranchSel(String(v))} ariaLabel={t("Company / branch", "الشركة / الفرع")} testId="od-branch-filter" className={`rounded-xl bg-slate-900 border border-slate-800 px-3 py-2 text-sm text-white min-w-[200px] flex items-center justify-between gap-2 text-start`} options={[{ value: "all", label: t("All companies / branches", "كل الشركات / الفروع") }, ...branchChoices.map((b) => ({ value: String(b.id), label: b.name })), { value: "none", label: t("No branch assigned", "بدون فرع") }]} />
           </div>)}
         {loading ? <div className="flex justify-center py-12 text-slate-400"><Loader2 className="animate-spin" /></div>
           : users.length === 0 ? <div className={`${CARD} p-8 text-center text-slate-400`}>{t("No users", "لا مستخدمين")}</div>

@@ -4,6 +4,7 @@
 // بفلتر فترة وفرع، وتنبيهات تشغيلية قابلة للضغط تفتح الصفحة المعنية. لا بيانات وهمية.
 // =============================================================
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, BookOpen, Building2, CheckCircle2, Coins, FileText, FileClock, Landmark, Layers, Network, Package, Plus, RefreshCw, Receipt, Scale, ShieldCheck, TrendingDown, TrendingUp, Users, Wallet, Banknote, Calculator } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
@@ -89,7 +90,7 @@ export default function AccountingDashboard({ org, accounts, parties, branches, 
           <div className="ms-auto flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-xl border border-slate-700 overflow-hidden" role="group" aria-label={T("Period", "الفترة")}>{PRESETS.map(([k, l]) => <button key={k} type="button" onClick={() => setPkey(k)} data-testid={`p-${k}`} aria-pressed={pkey === k} className={`px-3 py-2 text-xs font-bold transition-colors ${pkey === k ? "bg-[#0a58ca] text-[#fff]" : "bg-slate-950 text-slate-300 hover:text-white"}`}>{l}</button>)}</div>
             {pkey === "custom" && <><DatePicker value={cFrom} onChange={(e) => setCFrom(e.target.value)} className={INPUT + " [color-scheme:dark]"} data-testid="c-from" aria-label={T("From", "من")} /><DatePicker value={cTo} onChange={(e) => setCTo(e.target.value)} className={INPUT + " [color-scheme:dark]"} data-testid="c-to" aria-label={T("To", "إلى")} /></>}
-            {multi && <select value={branch} onChange={(e) => setBranch(e.target.value)} className={INPUT} data-testid="d-branch" aria-label={T("Branch", "الفرع")}><option value="">{T("All branches", "كل الفروع")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
+            {multi && <SearchSelect<string> value={branch} onChange={(v) => setBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="d-branch" emptyLabel={T("All branches", "كل الفروع")} options={branches.map((b) => ({ value: String(b.id), label: b.name }))} />}
             <button type="button" onClick={() => void load()} disabled={loading} data-testid="d-refresh" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold disabled:opacity-50"><RefreshCw size={13} className={loading ? "animate-spin" : ""} /> {T("Refresh", "تحديث")}</button>
             <button type="button" onClick={() => go("journal")} data-testid="d-new" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0a58ca] hover:bg-[#084298] text-[#fff] text-xs font-bold"><Plus size={14} /> {T("New journal entry", "قيد جديد")}</button>
           </div>

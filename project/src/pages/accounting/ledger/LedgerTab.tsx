@@ -5,6 +5,7 @@
 // ثنائي اللغة (RTL/LTR) وتنقّل بلوحة المفاتيح. يقرأ فقط ولا يكتب في قاعدة البيانات.
 // =============================================================
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
 import { ArrowDownUp, Download, ExternalLink, FileText, Keyboard, Paperclip, Printer, RotateCcw, Search, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
@@ -208,7 +209,7 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
           <div className="lg:col-span-2"><label className={LABEL}>{t("From", "من")}</label><DatePicker value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className={DATE} data-testid="date-from" /></div>
           <div className="lg:col-span-2"><label className={LABEL}>{t("To", "إلى")}</label><DatePicker value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} className={DATE} data-testid="date-to" /></div>
           {multiBranch && <div className="lg:col-span-2"><label className={LABEL}>{t("Branch", "الفرع")}</label>
-            <select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={INPUT} data-testid="branch"><option value="">{t("All branches", "كل الفروع")}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+            <SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="branch" emptyLabel={t("All branches", "كل الفروع")} options={branches!.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           <div className="lg:col-span-1"><button type="button" onClick={() => void run()} disabled={loading || accId == null} className={`${BTN_PRIMARY} w-full`} data-testid="run"><FileText size={14} /> {loading ? "…" : t("Show", "عرض")}</button></div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 mt-3">

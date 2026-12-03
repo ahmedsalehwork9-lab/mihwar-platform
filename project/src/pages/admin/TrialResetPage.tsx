@@ -82,10 +82,7 @@ export default function TrialResetPage() {
         <label className="block text-[11px] text-slate-400">{t("Group", "المجموعة")}</label>
         <div className="flex flex-wrap gap-2">
           <div className="min-w-[260px]"><SearchSelect<number> value={orgId ?? ""} onChange={(x) => { const v = x === "" ? null : Number(x); setOrgId(v); setCounts(null); setMsg(null); setTyped(""); }} testId="tr-org" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-sm flex items-center justify-between gap-2 text-start" emptyLabel={t("— choose —", "— اختر —")} options={orgs.map((o) => ({ value: o.id, label: `${o.name}${o.subscription_status ? ` (${o.subscription_status})` : ""}`, hint: String(o.id) }))} /></div>
-          <select value={branchId ?? ""} disabled={orgId == null} onChange={(e) => { setBranchId(e.target.value ? Number(e.target.value) : null); setCounts(null); setMsg(null); setTyped(""); }} data-testid="tr-branch" className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-sm min-w-[200px]">
-            <option value="">{t("Whole group (all branches)", "المجموعة كلها (كل الفروع)")}</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.id} — {b.shop_name}</option>)}
-          </select>
+          <SearchSelect<number> value={branchId ?? ""} onChange={(v) => { setBranchId(v === "" ? null : Number(v)); setCounts(null); setMsg(null); setTyped(""); }} className={"px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-sm min-w-[220px] flex items-center justify-between gap-2 text-start"} testId="tr-branch" disabled={orgId == null} emptyLabel={t("Whole group (all branches)", "المجموعة كلها (كل الفروع)")} options={branches.map((b) => ({ value: b.id, label: b.shop_name, hint: String(b.id) }))} />
           <button type="button" disabled={orgId == null || busy} onClick={() => orgId != null && preview(orgId, branchId)} data-testid="tr-preview" className="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-xs font-bold disabled:opacity-40">
             {busy && !counts ? <Loader2 size={14} className="animate-spin inline" /> : t("Preview counts", "معاينة الأعداد")}
           </button>

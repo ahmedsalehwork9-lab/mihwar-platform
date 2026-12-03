@@ -246,7 +246,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
           </div>
           <div><label className={LABEL}>{t("Aging as of", "أعمار الدين حتى")}</label><DatePicker value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} className={DATE} data-testid="as-of" /></div>
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label>
-            <select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={INPUT} data-testid="branch"><option value="">{t("All branches", "كل الفروع")}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+            <SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="branch" emptyLabel={t("All branches", "كل الفروع")} options={branches!.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           <button type="button" onClick={newParty} className={BTN_GHOST_EM} data-testid="new-party"><Plus size={14} /> {t(`New ${noun}`, `${noun} جديد`)}</button>
           <button type="button" onClick={exportList} disabled={!filtered.length} className={BTN_SOFT} data-testid="export-list"><Download size={14} /> Excel</button>
           <button type="button" onClick={printList} disabled={!filtered.length} className={BTN_SOFT} data-testid="print-list"><Printer size={14} /> {t("Print", "طباعة")}</button>

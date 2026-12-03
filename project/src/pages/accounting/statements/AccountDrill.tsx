@@ -5,7 +5,8 @@
 // =============================================================
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import * as XLSX from "xlsx";
-import { Download, FileText, Printer, X } from "lucide-react";
+import { Download, FileText, Printer, Search, X } from "lucide-react";
+import { smartMatch } from "../../lib/smartSearch";
 import type { GLAccount } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
 import { jvLabel } from "../ledger/ledgerLogic";
@@ -23,12 +24,14 @@ type Props = { detail?: { label: string; node: ReactNode }; head?: PrintHead; da
 export default function AccountDrill({ detail, head, data, accById, typeLabel, nameOf, onClose }: Props) {
   const { t, lang, isRTL } = useLang();
   const [showDetail, setShowDetail] = useState(false);
+  const [q, setQ] = useState("");
   const matches = Math.abs(data.net - data.expected) < 0.01;
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
   const th = "text-[10px] px-2 py-2.5 bg-slate-950 text-slate-400 whitespace-nowrap border-b border-slate-700 font-bold sticky top-0 z-10";
   const td = "px-2 py-2 text-xs border-b border-slate-800";
   const heads = useMemo(() => [t("Date", "التاريخ"), t("Entry", "القيد"), ...(data.multi ? [t("Account", "الحساب")] : []), t("Type", "النوع"), t("Description", "البيان"), t("Debit", "مدين"), t("Credit", "دائن"), data.cash ? t("Cash effect", "الأثر النقدي") : t("Balance", "الرصيد")], [t, data.multi, data.cash]);
   const numFrom = data.multi ? 5 : 4;
+  const shownRows = useMemo(() => (!q.trim() ? data.rows : data.rows.filter((r) => { const a = accById.get(r.accountId); return smartMatch(q, jvLabel(r.entryYear, r.entryNo ?? 0), r.description, r.date, typeLabel(r.type), a ? `${a.code} ${nameOf(a)}` : "", r.debit || "", r.credit || ""); })), [q, data.rows, accById, typeLabel, nameOf]);
   const exportX = () => {
     const ws = XLSX.utils.aoa_to_sheet([[data.code, data.title, data.periodTxt], [], heads, ...data.rows.map((r) => { const a = accById.get(r.accountId); return [r.date, jvLabel(r.entryYear, r.entryNo ?? 0), ...(data.multi ? [a ? `${a.code} ${nameOf(a)}` : ""] : []), typeLabel(r.type), r.description, r.debit || "", r.credit || "", r.running]; }), [], [t("Totals", "الإجماليات"), "", ...(data.multi ? [""] : []), "", "", data.totalDebit, data.totalCredit, data.net]]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Movements"); XLSX.writeFile(wb, `movements_${data.code || "group"}.xlsx`);
@@ -57,13 +60,14 @@ export default function AccountDrill({ detail, head, data, accById, typeLabel, n
           <span className="text-slate-400">{t("Net movement", "صافي الحركة")} <span className="font-mono font-bold text-white" dir="ltr" data-testid="drill-net">{fmt(data.net)}</span></span>
           <span className="text-slate-400">{t("In statement", "في القائمة")} <span className="font-mono text-slate-200" dir="ltr">{fmt(data.expected)}</span></span>
           <span className={matches ? "text-emerald-400" : "text-amber-400"} data-testid="drill-match">{matches ? t("Matches the statement ✓", "يطابق القائمة ✓") : t("Differs from the statement", "لا يطابق القائمة")}</span>
-          <span className="text-slate-500 ms-auto" data-testid="drill-count">{data.rows.length} {t("movements", "حركة")}</span>
+          <span className="text-slate-500 ms-auto" data-testid="drill-count">{q.trim() ? `${shownRows.length} / ${data.rows.length}` : data.rows.length} {t("movements", "حركة")}</span>
         </div>
+        {!(showDetail && detail) && data.rows.length > 0 && <div className="px-4 py-2 border-b border-slate-800"><div className="relative"><Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" aria-hidden="true" /><input value={q} onChange={(e) => setQ(e.target.value)} data-testid="drill-search" aria-label={t("Search movements", "بحث في الحركات")} placeholder={t("Search entry no., description, account or amount…", "ابحث برقم القيد أو البيان أو الحساب أو المبلغ…")} className="w-full bg-slate-950 border border-slate-700 rounded-xl text-white ps-9 pe-3 py-1.5 text-xs outline-none focus:border-blue-500" /></div></div>}
         {showDetail && detail ? <div className="overflow-auto p-3" data-testid="drill-detail">{detail.node}</div> : <div className="overflow-auto">
           <table className="w-full border-collapse" style={{ minWidth: 640 }}>
             <thead><tr>{heads.map((h, i) => <th key={i} dir={i >= numFrom ? "ltr" : undefined} className={`${th} ${i >= numFrom ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
             <tbody>
-              {data.rows.map((r, i) => { const a = accById.get(r.accountId); return (
+              {shownRows.map((r, i) => { const a = accById.get(r.accountId); return (
                 <tr key={i} className={`hover:bg-white/[0.03] ${r.status === "draft" ? "opacity-60" : ""}`} data-testid="drill-row">
                   <td className={`${td} font-mono text-slate-400`} dir="ltr"><span className="block text-start">{r.date}</span></td>
                   <td className={`${td} font-mono text-blue-300`} dir="ltr"><span className="block text-start">{jvLabel(r.entryYear, r.entryNo ?? 0)}</span></td>
@@ -74,7 +78,7 @@ export default function AccountDrill({ detail, head, data, accById, typeLabel, n
                   <td className={`${td} text-end font-mono text-amber-400`} dir="ltr">{r.credit ? fmt(r.credit) : ""}</td>
                   <td className={`${td} text-end font-mono font-bold text-white`} dir="ltr">{fmt(r.running)}</td>
                 </tr>); })}
-              {data.rows.length === 0 && <tr><td colSpan={heads.length} className="p-8 text-center text-slate-500 text-sm" data-testid="drill-empty">{t("No movements.", "لا توجد حركات.")}</td></tr>}
+              {shownRows.length === 0 && <tr><td colSpan={heads.length} className="p-8 text-center text-slate-500 text-sm" data-testid="drill-empty">{data.rows.length ? t("No movements match the search.", "لا توجد حركات مطابقة للبحث.") : t("No movements.", "لا توجد حركات.")}</td></tr>}
             </tbody>
             {data.rows.length > 0 && <tfoot><tr className="bg-slate-950 font-bold"><td colSpan={heads.length - 3} className="px-2 py-2.5 text-xs text-slate-200 border-t border-slate-600 text-start">{t("Totals", "الإجماليات")}</td>
               <td className="px-2 py-2.5 text-end font-mono text-xs text-emerald-400 border-t border-slate-600" dir="ltr">{fmt(data.totalDebit)}</td><td className="px-2 py-2.5 text-end font-mono text-xs text-amber-400 border-t border-slate-600" dir="ltr">{fmt(data.totalCredit)}</td><td className="px-2 py-2.5 text-end font-mono text-xs text-white border-t border-slate-600" dir="ltr">{fmt(data.net)}</td></tr></tfoot>}

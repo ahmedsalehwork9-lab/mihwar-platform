@@ -6,6 +6,7 @@
 // ثنائي اللغة · يعمل في الثيمين · طباعة/PDF وExcel بترويسة المؤسسة · القيود تُجلب بصفحات.
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SearchSelect from "../../components/ui/SearchSelect";
 import {
   FileBarChart, TrendingUp, TrendingDown, Layers, Building2, ChevronDown, ChevronLeft, ChevronRight, ExternalLink,
   DollarSign, Receipt, CalendarRange, Scale, Wallet,
@@ -108,7 +109,7 @@ export default function MonthlyFinancialPage({ onNavigate, onSection }: Props) {
           <select data-testid="m-compare" value={compare} onChange={(e) => setCompare(e.target.value as Compare)} className={INP}>
             <option value="prev_month">{t("Previous month", "الشهر السابق")}</option><option value="last_year">{t("Same month last year", "نفس الشهر من العام الماضي")}</option><option value="none">{t("No comparison", "بدون مقارنة")}</option></select></div>
         {branchList.length > 1 && <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("Branch", "الفرع")}</label>
-          <select data-testid="rpt-branch" value={fBranch} onChange={(e) => setFBranch(e.target.value)} className={INP}><option value="">{t("All branches", "كل الفروع")}</option>{branchList.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+          <SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${INP} flex items-center justify-between gap-2 text-start`} testId="rpt-branch" emptyLabel={t("All branches", "كل الفروع")} options={branchList.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
         <OutBtns onExcel={doExcel} onPrint={doPrint} disabled={!inc || loading} />
         <button data-testid="rpt-refresh" onClick={() => void reload()} title={t("Refresh", "تحديث")} aria-label={t("Refresh", "تحديث")} className="p-2.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-400 hover:text-white"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={loading ? "animate-spin text-blue-500" : ""}><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" /></svg></button>
       </PageHead>

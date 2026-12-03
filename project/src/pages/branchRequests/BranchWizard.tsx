@@ -4,6 +4,7 @@
 // لا تُنشئ شيئًا مباشرة؛ ترسل طلبًا يعتمده صاحب المنصة (أو يُعتمد تلقائيًا ضمن الحد إن فُعّل ذلك للمنشأة).
 // =============================================================
 import { useEffect, useMemo, useRef, useState } from "react";
+import SearchSelect from "../../components/ui/SearchSelect";
 import { Check, ChevronLeft, ChevronRight, Lock, Search, X } from "lucide-react";
 import { useLang } from "../../context/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
@@ -135,10 +136,7 @@ export default function BranchWizard({ org, branches, users, usage, takenNames, 
                 <section className={`rounded-xl border p-4 flex flex-col gap-3 ${C.line}`}>
                   <h3 className="font-bold text-sm">{t("Copy settings from an existing branch", "انسخ الإعدادات من فرع قائم")} <span className={`font-normal text-xs ${C.muted}`}>({t("optional", "اختياري")})</span></h3>
                   <label className="flex flex-col gap-1.5 text-sm">{t("Source branch", "الفرع المصدر")}
-                    <select value={d.copyFrom ?? ""} onChange={(e) => set("copyFrom", e.target.value ? Number(e.target.value) : null)} className={INPUT}>
-                      <option value="">{t("Do not copy", "بدون نسخ")}</option>
-                      {branches.map((b) => <option key={b.id} value={b.id}>{b.shop_name}</option>)}
-                    </select>
+                    <SearchSelect<number> value={d.copyFrom ?? ""} onChange={(v) => set("copyFrom", v === "" ? null : Number(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("Do not copy", "بدون نسخ")} options={branches.map((b) => ({ value: b.id, label: b.shop_name }))} />
                   </label>
                   {d.copyFrom != null && ([["copyMap", t("Accounting link", "الربط المحاسبي"), t("Cash, sales, stock and tax accounts of this branch.", "حسابات الصندوق والمبيعات والمخزون والضريبة لهذا الفرع.")], ["copyPrint", t("Print settings", "إعدادات الطباعة"), t("Invoice, receipt and header templates.", "قالب الفاتورة والإيصال والترويسة.")], ["copyMargin", t("Default profit margin", "هامش الربح الافتراضي"), t("Used when creating branch items.", "يُستخدم عند إنشاء أصناف الفرع.")]] as const).map(([k, l, s]) => (
                     <label key={k} className="flex items-start gap-3 min-h-11 text-sm cursor-pointer">

@@ -695,9 +695,9 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
             </div>
             <div className="divide-y divide-slate-800/60">
               {list.map((a: GLAccount) => (
-                <div key={a.id} className="flex items-center gap-3 px-4 py-2">
-                  <span className="text-[10px] font-mono text-slate-500 [direction:ltr] w-20 shrink-0">{a.code}</span>
-                  <span className="flex-1 text-xs text-slate-300 truncate">{a.name}</span>
+                <div key={a.id} data-testid="open-row" className="group flex items-center gap-3 px-4 py-2 border-s-4 border-transparent transition-colors hover:bg-blue-500/10 focus-within:bg-blue-500/20 focus-within:border-blue-400">
+                  <span className="text-[10px] font-mono text-slate-500 [direction:ltr] w-20 shrink-0 group-focus-within:text-blue-300 group-hover:text-blue-300">{a.code}</span>
+                  <span className="flex-1 text-xs text-slate-300 truncate group-focus-within:font-bold group-focus-within:text-white group-hover:text-white">{a.name}</span>
                   <input type="number" step="0.01" inputMode="decimal" value={balances[a.id] ?? ""} onChange={(e) => setBalances((p) => ({ ...p, [a.id]: e.target.value }))} placeholder="0.00"
                     className="w-36 bg-slate-950 border border-slate-700 rounded-lg text-white px-3 py-1.5 text-xs text-center [direction:ltr] outline-none focus:border-blue-500" />
                 </div>
@@ -706,7 +706,7 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
           </div>
         );
       })}
-      {postable.length === 0 && <div className={`${CARD} p-8 text-center text-slate-500 text-sm`}>${t("No accounts. Create the chart of accounts first from “Chart of accounts”.", "لا توجد حسابات. أنشئ دليل الحسابات أولًا من «دليل الحسابات».")}</div>}
+      {postable.length === 0 && <div className={`${CARD} p-8 text-center text-slate-500 text-sm`}>{t("No accounts. Create the chart of accounts first from “Chart of accounts”.", "لا توجد حسابات. أنشئ دليل الحسابات أولًا من «دليل الحسابات».")}</div>}
     </div>
   );
 }

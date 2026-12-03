@@ -255,6 +255,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
           if (!go) return;
           setBusy(true);
         }
+        notify.info(t(`Importing ${mapped.length} accounts… please wait`, `جارٍ رفع ${mapped.length} حساب… يرجى الانتظار`));
         const res = await DB.importChart(org.id, mapped); setBusy(false);
         if (!res.ok) { notify(t("Save failed: ", "تعذّر الحفظ: ") + (res.error || "")); return; }
         await reload();

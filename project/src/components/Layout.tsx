@@ -65,6 +65,7 @@ export type Page =
   | 'reorder'
   | 'bank-reconciliation'
   | 'sales-targets'
+  | 'discount-rules'
   | 'installments'
   | 'item-movement'
   | 'inventory-analytics'
@@ -116,6 +117,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
   'bank-reconciliation': { en: 'Bank Reconciliation', ar: 'التسوية البنكية' },
+  'discount-rules': { en: 'Discount Rules', ar: 'قواعد الخصم' },
   'sales-targets': { en: 'Sales Targets & Commissions', ar: 'أهداف المبيعات والعمولات' },
   'installments': { en: 'Installments', ar: 'الأقساط' },
   'item-movement':   { en: 'Item Movement',    ar: 'حركة الصنف'      },
@@ -274,6 +276,7 @@ const OPERATIONS: OpEntry[] = [
   { type: 'group', key: 'sales', icon: <TrendingUp size={17} />, labelEn: 'Sales', labelAr: 'المبيعات', homePage: 'sales-invoice', children: [
     { labelEn: 'Sales',                labelAr: 'المبيعات',       page: 'sales-invoice' },
     { labelEn: 'Targets & Commissions', labelAr: 'الأهداف والعمولات', page: 'sales-targets' },
+    { labelEn: 'Discount Rules', labelAr: 'قواعد الخصم', page: 'discount-rules' },
     { labelEn: 'Installments', labelAr: 'الأقساط', page: 'installments' },
     { labelEn: 'POS',                  labelAr: 'نقاط البيع',     page: 'pos' },
     { labelEn: 'POS Ledger',           labelAr: 'دفتر نقاط البيع', section: 'pos-ledger', perm: 'pos-ledger' },
@@ -489,6 +492,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'reorder': ['inventory', 'stock-adjustments'],
   'bank-reconciliation': ['accounting'],
   'sales-targets': ['sales-invoice', 'accounting'],
+  'discount-rules': ['sales-invoice', 'accounting'],
   'installments': ['sales-invoice', 'accounting'],
   'landed-cost': ['purchase-invoices', 'accounting'],
 };

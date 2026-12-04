@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import OtherBranchStockHint from "../sales/OtherBranchStockHint";
 import SubstituteHint from "../sales/SubstituteHint";
+import { fetchRules } from "../sales/discounts/discountApi";
+import { suggestDiscount, type Rule as DiscRule } from "../sales/discounts/discountEngine";
 import { Search, Barcode, Trash2, Plus, Minus, ShoppingCart, X, Printer, Wallet, Clock, RotateCcw, LayoutGrid, List, PauseCircle, User, Store, Tag, Percent, PlayCircle, Power, Banknote, AlertTriangle } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
@@ -64,6 +66,7 @@ export default function POSPage() {
 
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discount, setDiscount] = useState("0");
+  const [discRules, setDiscRules] = useState<DiscRule[]>([]);   // قواعد خصم فعّالة (اقتراح فقط؛ غياب الجدول = لا قواعد)
   const [payType, setPayType] = useState<"cash" | "card" | "credit" | "split">("cash");
   const [splCash, setSplCash] = useState("");
   const [splCard, setSplCard] = useState("");
@@ -296,6 +299,9 @@ export default function POSPage() {
     const vat = r2(net * (taxRate / 100));
     return { gross: r2(gross), lineDisc: r2(lineDisc), invDisc: r2(invDisc), net, vat, total: r2(net + vat) };
   }, [cart, discount, taxRate]);
+
+  useEffect(() => { let alive = true; if (org) void fetchRules(org.id, true).then((r) => { if (alive) setDiscRules(r.rows); }); return () => { alive = false; }; }, [org]);
+  const discSug = useMemo(() => suggestDiscount(cart.map((l) => ({ code: l.product.product_code ?? "", qty: l.qty, unit: DB.posPrice(l.product), disc: l.disc })), discRules, new Date().toISOString().slice(0, 10), ownedShopId ? Number(ownedShopId) : null), [cart, discRules, ownedShopId]);
 
   const custAccountOf = (p: GLParty | undefined) => (!p ? null : (p.account_id ?? (p.parent_id ? parties.find((x) => x.id === p.parent_id)?.account_id ?? null : null)));
   const custParty = custId === "" ? undefined : parties.find((x) => x.id === Number(custId));
@@ -828,6 +834,12 @@ export default function POSPage() {
         <div className="p-3 border-t border-slate-800 space-y-2">
           <div className="flex items-center justify-between text-xs text-slate-400"><span>{t("Subtotal", "الإجمالي الفرعي")}</span><span className="font-mono text-slate-200 [direction:ltr]">{fmt(t2.gross)}</span></div>
           {t2.lineDisc > 0 && <div className="flex items-center justify-between text-xs text-slate-400"><span>{t("Items discount", "خصم الأصناف")}</span><span className="font-mono text-red-300 [direction:ltr]">-{fmt(t2.lineDisc)}</span></div>}
+          {discSug.total > 0 && Math.abs(discSug.total - (Number(discount) || 0)) > 0.004 && (
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2 text-[11px] text-emerald-200 flex items-center justify-between gap-2" data-testid="pos-disc-sug">
+              <span className="min-w-0 truncate">{t("Discount available", "خصم متاح")}: {discSug.applied.map((a) => a.name).join("، ")} — <b className="font-mono">{fmt(discSug.total)}</b></span>
+              <button type="button" onClick={() => setDiscount(String(discSug.total))} className="shrink-0 rounded-md bg-emerald-600 px-2 py-1 font-bold text-white hover:bg-emerald-500" data-testid="pos-disc-apply">{t("Apply", "تطبيق")}</button>
+            </div>
+          )}
           <div className="flex items-center justify-between text-xs text-slate-400"><span>{t("Invoice discount (F6)", "خصم الفاتورة (F6)")}</span>
             <input ref={discRef} type="number" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-24 bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1 text-xs text-left [direction:ltr] outline-none focus:border-blue-500" />
           </div>

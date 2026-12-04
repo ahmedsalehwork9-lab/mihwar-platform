@@ -1245,8 +1245,17 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
 
     try {
       console.log(`[MIHWAR Import] ▶ File: "${file.name}"  Size: ${(file.size / 1024).toFixed(1)} KB`);
-      const text     = await file.text();
-      const allRows  = parseCSV(text);
+      // يدعم Excel (.xlsx/.xls) وCSV: الملف الناتج عن «تصدير Excel» يُعاد استيراده كما هو
+      let allRows: string[][];
+      if (/\.(xlsx|xls)$/i.test(file.name)) {
+        const XLSX = await import('xlsx');
+        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const raw = ws ? (XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: false }) as unknown[][]) : [];
+        allRows = raw.map((r) => r.map((c) => String(c ?? '').replace(/,/g, '').trim()));
+      } else {
+        allRows = parseCSV(await file.text());
+      }
 
       console.log(`[MIHWAR Import] Total rows incl. header: ${allRows.length}`);
 
@@ -1262,8 +1271,8 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       // from the header, import proceeds unaffected (no errors), and
       // those fields are simply left unset for every imported row.
       const headerRow = allRows[0].map(h => h.toLowerCase().trim());
-      const visibilityColIndex = headerRow.findIndex(h => h === 'visibility_scope' || h === 'visibility');
-      const barcodeColIndex    = headerRow.findIndex(h => h === 'barcode');
+      const visibilityColIndex = headerRow.findIndex(h => h === 'visibility_scope' || h === 'visibility' || h === 'نطاق الظهور');
+      const barcodeColIndex    = headerRow.findIndex(h => h === 'barcode' || h === 'الباركود');
       const imageUrlColIndex   = headerRow.findIndex(h => h === 'product_image_url' || h === 'image_url');
 
       const dataRows = allRows.slice(1);
@@ -2272,7 +2281,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       </div>
 
       {/* ── Table Actions ── */}
-      <input ref={importRef} type="file" accept=".csv" onChange={handleImport} className="hidden" aria-hidden="true" />
+      <input ref={importRef} type="file" accept=".xlsx,.xls,.csv" onChange={handleImport} className="hidden" aria-hidden="true" />
       <section
         className={`lg:hidden flex-col sm:flex-row items-center justify-between gap-3 mb-4 ${isSearching ? 'hidden md:flex' : 'flex'}`}
       >

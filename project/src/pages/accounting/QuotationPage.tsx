@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { FilePlus2, Printer, Search, Trash2, RefreshCw, ArrowRightLeft, Plus, X, Download } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FilePlus2, Printer, Search, Trash2, RefreshCw, ArrowRightLeft, Plus, X, Download, Copy, ScanLine, History, TrendingUp, Keyboard, ChevronDown, Save, Eye, User } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../context/LanguageContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
-import { fetchPrintOrg } from "../sales/salesInvoiceApi";
+import { fetchPrintOrg, searchProducts, findProductExact, sellPrice, filterCustomers, receivableAccountOf, customerBalance } from "../sales/salesInvoiceApi";
+import type { SaleProduct } from "../sales/salesInvoiceApi";
 import { printHTML } from "../sales/salesInvoicePrint";
 import { buildDocHTML } from "../print/docTemplates";
 import * as DB from "../lib/accountingDb";
@@ -12,18 +13,24 @@ import type { GLAccount, GLParty, GLQuotation, GLTreasury, SalesItem } from "../
 import { cashBankOptions } from "../lib/cashAccounts";
 
 import { curAr } from "../lib/orgConfig";
-import { smartMatch } from "../lib/smartSearch";
 import { exportXlsx } from "./journal/exportKit";
 import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect from '../../components/ui/SearchSelect';
 import { confirmAsync } from '../../components/ConfirmDialog';
 import { notify } from '../../components/Toaster';
+import { EMPTY_FILTERS, effStatus, filterQuotations, quoteNo, summarize } from "./quotation/quotationLogic";
+import type { QFilters, QSort, QStatus } from "./quotation/quotationLogic";
 const today = () => new Date().toISOString().slice(0, 10);
 const firstDay = () => `${today().slice(0, 8)}01`;
 const money = (v: number) => (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const input = "w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-blue-500";
 const btn = "inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold";
-type DraftItem = { description: string; qty: string; unit_price: string };
+const kbd = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300";
+type DraftItem = { key: string; productId?: number; code: string; description: string; qty: string; unit_price: string; cost?: number; stock?: number };
+type FormSnapshot = { date: string; validUntil: string; branch: string; partyId: string; customerName: string; taxRate: string; taxInclusive: boolean; discount: string; discMode: "amt" | "pct"; notes: string; items: DraftItem[] };
+const newKey = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const blankItem = (): DraftItem => ({ key: newKey(), code: "", description: "", qty: "1", unit_price: "" });
+const STATUS_ORDER: QStatus[] = ["draft", "sent", "accepted", "rejected", "expired", "converted"];
 
 export default function QuotationPage() {
   const { ownedShopId, branches } = (useAuth() as any) ?? {};
@@ -36,7 +43,8 @@ export default function QuotationPage() {
   const [from,setFrom] = useState(firstDay());
   const [to,setTo] = useState(today());
   const [branchFilter,setBranchFilter] = useState("");
-  const [search,setSearch] = useState("");
+  const [flt,setFlt] = useState<QFilters>(EMPTY_FILTERS);
+  const [openId,setOpenId] = useState<number|null>(null);
   const [loading,setLoading] = useState(true);
   const [showForm,setShowForm] = useState(false);
   const [date,setDate] = useState(today());
@@ -49,9 +57,12 @@ export default function QuotationPage() {
   const [taxRate,setTaxRate] = useState(defTax);
   const [taxInclusive,setTaxInclusive] = useState(false);
   const [discount,setDiscount] = useState("0");
+  const [discMode,setDiscMode] = useState<"amt"|"pct">("amt");
   const [notes,setNotes] = useState("");
-  const [items,setItems] = useState<DraftItem[]>([{description:"",qty:"1",unit_price:""}]);
+  const [items,setItems] = useState<DraftItem[]>([blankItem()]);
   const [saving,setSaving] = useState(false);
+  const [showMargin,setShowMargin] = useState(false);
+  const [showKeys,setShowKeys] = useState(false);
   const [convertRow,setConvertRow] = useState<GLQuotation|null>(null);
   const [payType,setPayType] = useState<DB.SalesPayType>("cash");
   const [treasuryAcc,setTreasuryAcc] = useState("");
@@ -60,6 +71,25 @@ export default function QuotationPage() {
   const [taxAcc,setTaxAcc] = useState("");
   const [partyEditorOpen,setPartyEditorOpen] = useState(false);
   const [partyEditorRow,setPartyEditorRow] = useState<GLParty|null>(null);
+
+  // ── بحث الأصناف ──
+  const [prodQ,setProdQ] = useState("");
+  const [prodRes,setProdRes] = useState<SaleProduct[]>([]);
+  const [prodOpen,setProdOpen] = useState(false);
+  const [prodBusy,setProdBusy] = useState(false);
+  const [hi,setHi] = useState(0);
+  const searchSeq = useRef(0);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const focusAfterAdd = useRef<string|null>(null);
+  // ── بحث العميل ──
+  const [custQ,setCustQ] = useState("");
+  const [custOpen,setCustOpen] = useState(false);
+  const [custHi,setCustHi] = useState(0);
+  const [balance,setBalance] = useState<number|null>(null);
+  const custRef = useRef<HTMLInputElement>(null);
+  // ── مسودة محلية ──
+  const [hasDraft,setHasDraft] = useState(false);
 
   useEffect(() => {
     let live=true;
@@ -84,37 +114,198 @@ export default function QuotationPage() {
   },[org,from,to,branchFilter]);
   useEffect(()=>{void reload();},[reload]);
 
-  const totals=useMemo(()=>{
+  const branchId=branch?Number(branch):(branches?.length===1?Number(branches[0].id):(ownedShopId??null));
+  const raw=useMemo(()=>{
     const its=items.map(i=>({qty:Number(i.qty)||0,unit_price:Number(i.unit_price)||0}));
-    const raw=DB.invoiceTotals(its,Number(taxRate)||0,taxInclusive);
-    const disc=Math.max(0,Math.min(Number(discount)||0,raw.subtotal));
+    return DB.invoiceTotals(its,Number(taxRate)||0,taxInclusive);
+  },[items,taxRate,taxInclusive]);
+  const totals=useMemo(()=>{
+    const d=Number(discount)||0;
+    const disc=Math.max(0,Math.min(discMode==="pct"?Math.round(raw.subtotal*Math.min(d,100))/100:d,raw.subtotal));
     const subtotal=Math.max(0,raw.subtotal-disc);
     const tax=Math.round(subtotal*(Number(taxRate)||0)/100*100)/100;
     return {subtotal,discount:disc,tax,total:Math.round((subtotal+tax)*100)/100};
-  },[items,taxRate,taxInclusive,discount]);
-  const branchId=branch?Number(branch):(branches?.length===1?Number(branches[0].id):null);
-  const setItem=(i:number,p:Partial<DraftItem>)=>setItems(old=>old.map((v,n)=>n===i?{...v,...p}:v));
-  const reset=()=>{setDate(today());setValidUntil("");setBranch(branches?.length===1?String(branches[0].id):"");setPartyId("");setCustomerName("");setTaxRate(defTax);setTaxInclusive(false);setDiscount("0");setNotes("");setItems([{description:"",qty:"1",unit_price:""}]);};
+  },[raw,taxRate,discount,discMode]);
+  const costTotal=useMemo(()=>items.reduce((s,i)=>s+(i.cost!=null?i.cost*(Number(i.qty)||0):0),0),[items]);
+  const marginAmt=totals.subtotal-costTotal;
+  const setItem=(key:string,p:Partial<DraftItem>)=>setItems(old=>old.map(v=>v.key===key?{...v,...p}:v));
+  const removeItem=(key:string)=>setItems(old=>{const n=old.filter(v=>v.key!==key);return n.length?n:[blankItem()];});
+  const reset=()=>{setDate(today());setValidUntil("");setBranch(branches?.length===1?String(branches[0].id):"");setPartyId("");setCustomerName("");setCustQ("");setTaxRate(defTax);setTaxInclusive(false);setDiscount("0");setDiscMode("amt");setNotes("");setItems([blankItem()]);setProdQ("");setProdRes([]);};
+
+  // ── مسودة محلية (حفظ تلقائي) ──
+  const draftKey=org?`mihwar.quotation.draft.${org.id}`:"";
+  const snapshot=():FormSnapshot=>({date,validUntil,branch,partyId,customerName,taxRate,taxInclusive,discount,discMode,notes,items});
+  const isBlank=items.length===1&&!items[0].description&&!items[0].unit_price&&!partyId&&!customerName&&!notes;
+  useEffect(()=>{
+    if(!draftKey)return;
+    try{setHasDraft(!!localStorage.getItem(draftKey));}catch{/* */}
+  },[draftKey,showForm]);
+  useEffect(()=>{
+    if(!draftKey||!showForm||isBlank)return;
+    const h=window.setTimeout(()=>{try{localStorage.setItem(draftKey,JSON.stringify(snapshot()));}catch{/* */}},800);
+    return()=>window.clearTimeout(h);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[draftKey,showForm,date,validUntil,branch,partyId,customerName,taxRate,taxInclusive,discount,discMode,notes,items]);
+  const applySnapshot=(s:FormSnapshot)=>{setDate(s.date);setValidUntil(s.validUntil);setBranch(s.branch);setPartyId(s.partyId);setCustomerName(s.customerName);setTaxRate(s.taxRate);setTaxInclusive(s.taxInclusive);setDiscount(s.discount);setDiscMode(s.discMode);setNotes(s.notes);setItems(s.items?.length?s.items:[blankItem()]);};
+  const restoreDraft=()=>{
+    try{const raw=localStorage.getItem(draftKey);if(raw)applySnapshot(JSON.parse(raw) as FormSnapshot);}catch{/* */}
+    setShowForm(true);
+  };
+  const clearDraft=()=>{try{localStorage.removeItem(draftKey);}catch{/* */}setHasDraft(false);};
+
+  // ── بحث الأصناف (مؤجّل 200ms ويتجاهل الردود القديمة) ──
+  useEffect(()=>{
+    const q=prodQ.trim();
+    if(!q||branchId==null){setProdRes([]);return;}
+    const seq=++searchSeq.current;
+    const h=window.setTimeout(async()=>{
+      setProdBusy(true);
+      let res:SaleProduct[]=[];
+      try{res=await searchProducts(Number(branchId),q,null,false);}catch(e){console.error("quotation product search",e);}
+      if(seq===searchSeq.current){setProdRes(res);setProdBusy(false);setHi(0);}
+    },200);
+    return()=>window.clearTimeout(h);
+  },[prodQ,branchId]);
+  useEffect(()=>{listRef.current?.querySelector<HTMLElement>('[data-hi="1"]')?.scrollIntoView({block:"nearest"});},[hi,prodRes]);
+
+  const addProduct=(p:SaleProduct)=>{
+    const sp=sellPrice(p);
+    const desc=p.product_code?`${p.product_name} — ${p.product_code}`:p.product_name;
+    setItems(old=>{
+      const ex=old.find(i=>i.productId===p.id);
+      if(ex){focusAfterAdd.current=ex.key;return old.map(i=>i.key===ex.key?{...i,qty:String((Number(i.qty)||0)+1)}:i);}
+      const line:DraftItem={key:newKey(),productId:p.id,code:p.product_code||"",description:desc,qty:"1",unit_price:sp.price?String(sp.price):"",cost:p.cost,stock:p.quantity};
+      focusAfterAdd.current=line.key;
+      const blank=old.length===1&&!old[0].description&&!old[0].unit_price;
+      return blank?[line]:[...old,line];
+    });
+    setProdQ("");setProdRes([]);setProdOpen(false);
+  };
+  useEffect(()=>{
+    const k=focusAfterAdd.current;
+    if(!k)return;
+    focusAfterAdd.current=null;
+    const el=document.querySelector<HTMLInputElement>(`[data-cell="qty"][data-row="${k}"]`);
+    el?.focus();el?.select();
+  },[items]);
+  const onSearchKey=async(e:React.KeyboardEvent<HTMLInputElement>)=>{
+    if(e.key==="ArrowDown"){e.preventDefault();setProdOpen(true);setHi(h=>Math.min(h+1,Math.max(prodRes.length-1,0)));}
+    else if(e.key==="ArrowUp"){e.preventDefault();setHi(h=>Math.max(h-1,0));}
+    else if(e.key==="Escape"){setProdOpen(false);}
+    else if(e.key==="Enter"){
+      e.preventDefault();
+      const q=prodQ.trim();
+      if(!q||branchId==null)return;
+      const exact=await findProductExact(Number(branchId),q,null,false);
+      if(exact){addProduct(exact);return;}
+      const pick=prodRes[hi]??prodRes[0];
+      if(pick)addProduct(pick);
+    }
+  };
+  // تنقل الشبكة: Enter يتقدّم (كمية → سعر → بحث) والأسهم بين الصفوف
+  const COLS=["qty","price"] as const;
+  const onCellKey=(e:React.KeyboardEvent<HTMLInputElement>,rowIdx:number,col:(typeof COLS)[number])=>{
+    const go=(r:number,c:number)=>{const row=items[r];if(!row)return;const el=document.querySelector<HTMLInputElement>(`[data-cell="${COLS[c]}"][data-row="${row.key}"]`);if(el){el.focus();el.select();}};
+    const c=COLS.indexOf(col);
+    if(e.key==="ArrowDown"){e.preventDefault();go(rowIdx+1,c);}
+    else if(e.key==="ArrowUp"){e.preventDefault();go(rowIdx-1,c);}
+    else if(e.key==="Enter"){e.preventDefault();if(c<COLS.length-1)go(rowIdx,c+1);else{searchRef.current?.focus();}}
+  };
+
+  // ── العميل ──
+  const party=useMemo(()=>parties.find(p=>String(p.id)===partyId)??null,[parties,partyId]);
+  const custList=useMemo(()=>filterCustomers(parties,custQ),[parties,custQ]);
+  useEffect(()=>{
+    let live=true;
+    setBalance(null);
+    const acc=party?receivableAccountOf(party,parties):null;
+    if(!org||!acc)return;
+    void customerBalance(org.id,acc).then(v=>{if(live)setBalance(v);}).catch(()=>{});
+    return()=>{live=false;};
+  },[party,parties,org]);
+  const pickParty=(p:GLParty)=>{setPartyId(String(p.id));setCustomerName("");setCustQ("");setCustOpen(false);searchRef.current?.focus();};
+  const onCustKey=(e:React.KeyboardEvent<HTMLInputElement>)=>{
+    if(e.key==="ArrowDown"){e.preventDefault();setCustOpen(true);setCustHi(h=>Math.min(h+1,Math.max(custList.length-1,0)));}
+    else if(e.key==="ArrowUp"){e.preventDefault();setCustHi(h=>Math.max(h-1,0));}
+    else if(e.key==="Escape"){setCustOpen(false);}
+    else if(e.key==="Enter"){e.preventDefault();const p=custList[custHi]??custList[0];if(p)pickParty(p);}
+  };
+  useEffect(()=>{setCustHi(0);},[custQ]);
+
+  const cleanItems=():SalesItem[]=>items.map(i=>({description:i.description.trim(),qty:Number(i.qty)||0,unit_price:Number(i.unit_price)||0,line_total:Math.round((Number(i.qty)||0)*(Number(i.unit_price)||0)*100)/100,...(i.productId?{product_id:i.productId}:{})})).filter(i=>i.description&&i.qty>0&&i.line_total>0);
 
   const save=async()=>{
-    if(!org)return;
-    const clean:SalesItem[]=items.map(i=>({description:i.description.trim(),qty:Number(i.qty)||0,unit_price:Number(i.unit_price)||0,line_total:Math.round((Number(i.qty)||0)*(Number(i.unit_price)||0)*100)/100})).filter(i=>i.description&&i.qty>0&&i.line_total>0);
+    if(!org||saving)return;
+    const clean=cleanItems();
     if(!clean.length){notify(t("Enter at least one item with quantity and price.", "أدخل صنفًا واحدًا على الأقل مع الكمية والسعر."));return;}
     if(branches?.length>1&&!branch){notify(t("Select a branch.", "اختر الفرع."));return;}
+    if(validUntil&&validUntil<date){notify(t("Validity date is before the quotation date.", "تاريخ الصلاحية قبل تاريخ العرض."));return;}
     setSaving(true);
-    const r=await DB.createQuotation(org.id,{branch_id:branchId,date,valid_until:validUntil||null,party_id:partyId?Number(partyId):null,customer_name:customerName.trim()||null,items:clean,discount_amount:totals.discount,tax_rate:Number(taxRate)||0,tax_inclusive:taxInclusive,notes:notes.trim()||null});
+    const r=await DB.createQuotation(org.id,{branch_id:branchId==null?null:Number(branchId),date,valid_until:validUntil||null,party_id:partyId?Number(partyId):null,customer_name:customerName.trim()||null,items:clean,discount_amount:totals.discount,tax_rate:Number(taxRate)||0,tax_inclusive:taxInclusive,notes:notes.trim()||null});
     setSaving(false);
     if(!r.ok){notify(t("Could not save the quotation: ", "تعذر حفظ العرض: ")+r.error);return;}
     notify(t(`Quotation no. ${r.quotationNo} saved`, `تم حفظ عرض السعر رقم ${r.quotationNo}`));
-    setShowForm(false);reset();await reload();
+    clearDraft();setShowForm(false);reset();await reload();
   };
 
-  const print=async(q:GLQuotation)=>{
-    const customer=q.customer_name||parties.find(p=>p.id===q.party_id)?.name||"—";
-    const po=await fetchPrintOrg(org?.id??0, ownedShopId??null).catch(()=>({name:org?.name??null,tax_number:null,commercial_registration:null,phone:null,address:null,logo_url:null}));
-    const items=(q.items||[]).map(it=>({description:it.description,qty:Number(it.qty)||0,price:Number(it.unit_price)||0,total:Number(it.line_total)||0}));
-    printHTML(buildDocHTML({kind:"quotation",number:`QT-${q.quotation_year}-${String(q.quotation_no).padStart(4,"0")}`,date:q.date,dueDate:q.valid_until,partyName:customer,items,subtotal:q.subtotal,discount:q.discount_amount,taxRate:q.tax_rate,tax:q.tax_amount,total:q.total,notes:q.notes,currency:"",branchId:ownedShopId??null},po,lang==="en"?"en":"ar"));
+  const duplicate=(q:GLQuotation)=>{
+    reset();
+    setBranch(q.branch_id!=null?String(q.branch_id):(branches?.length===1?String(branches[0].id):""));
+    setPartyId(q.party_id!=null?String(q.party_id):"");setCustomerName(q.customer_name||"");
+    setTaxRate(String(q.tax_rate));setTaxInclusive(!!q.tax_inclusive);setDiscount(String(q.discount_amount||0));setDiscMode("amt");setNotes(q.notes||"");
+    setItems((q.items||[]).map(i=>({key:newKey(),productId:i.product_id,code:"",description:i.description,qty:String(i.qty),unit_price:String(i.unit_price)})));
+    setShowForm(true);
   };
+
+  const buildPrint=async(d:{number:string;date:string;validUntil:string|null;customer:string;items:{description:string;qty:number;unit_price:number;line_total:number}[];subtotal:number;discount:number;taxRate:number;tax:number;total:number;notes:string|null})=>{
+    const po=await fetchPrintOrg(org?.id??0, ownedShopId??null).catch(()=>({name:org?.name??null,tax_number:null,commercial_registration:null,phone:null,address:null,logo_url:null}));
+    const its=d.items.map(it=>({description:it.description,qty:Number(it.qty)||0,price:Number(it.unit_price)||0,total:Number(it.line_total)||0}));
+    printHTML(buildDocHTML({kind:"quotation",number:d.number,date:d.date,dueDate:d.validUntil,partyName:d.customer,items:its,subtotal:d.subtotal,discount:d.discount,taxRate:d.taxRate,tax:d.tax,total:d.total,notes:d.notes,currency:"",branchId:ownedShopId??null},po as any,lang==="en"?"en":"ar"));
+  };
+  const print=(q:GLQuotation)=>buildPrint({number:quoteNo(q),date:q.date,validUntil:q.valid_until,customer:q.customer_name||parties.find(p=>p.id===q.party_id)?.name||"—",items:q.items||[],subtotal:q.subtotal,discount:q.discount_amount,taxRate:q.tax_rate,tax:q.tax_amount,total:q.total,notes:q.notes});
+  const preview=()=>{
+    const clean=cleanItems();
+    if(!clean.length){notify(t("Enter at least one item with quantity and price.", "أدخل صنفًا واحدًا على الأقل مع الكمية والسعر."));return;}
+    void buildPrint({number:t("Preview","معاينة"),date,validUntil:validUntil||null,customer:party?.name||customerName||"—",items:clean,subtotal:totals.subtotal,discount:totals.discount,taxRate:Number(taxRate)||0,tax:totals.tax,total:totals.total,notes:notes.trim()||null});
+  };
+
+  const partyName=useCallback((q:GLQuotation)=>q.customer_name||parties.find(p=>p.id===q.party_id)?.name||"",[parties]);
+  const todayStr=today();
+  const base=useMemo(()=>filterQuotations(rows,partyName,{...flt,status:""},todayStr),[rows,partyName,flt,todayStr]);
+  const filtered=useMemo(()=>flt.status?base.filter(q=>effStatus(q,todayStr)===flt.status):base,[base,flt.status,todayStr]);
+  const sum=useMemo(()=>summarize(filtered,todayStr),[filtered,todayStr]);
+  const counts=useMemo(()=>summarize(base,todayStr).byStatus,[base,todayStr]);
+  const stTxt=(x:string)=>x==="converted"?t("Converted", "تم التحويل"):x==="accepted"?t("Accepted", "مقبول"):x==="rejected"?t("Rejected", "مرفوض"):x==="sent"?t("Sent", "مرسل"):x==="expired"?t("Expired", "منتهٍ"):t("Draft", "مسودة");
+  const stCls=(x:string)=>x==="converted"?"bg-emerald-500/15 text-emerald-300":x==="accepted"?"bg-blue-500/15 text-blue-300":x==="rejected"||x==="expired"?"bg-red-500/15 text-red-300":x==="sent"?"bg-amber-500/15 text-amber-300":"bg-slate-700/60 text-slate-300";
+  const hasFilters=!!(flt.text||flt.status||flt.partyId||flt.min||flt.max||branchFilter);
+  const r2=(n:number)=>Math.round((Number(n)||0)*100)/100;
+  const exportExcel=()=>{
+    exportXlsx(`quotations_${from}_${to}.xlsx`,{
+      title:t("Quotations log", "سجل عروض الأسعار"),
+      cols:[{label:t("Quotation no.", "رقم العرض")},{label:t("Date", "التاريخ")},{label:t("Customer", "العميل")},{label:t("Items", "الأصناف"),num:true},{label:t("Total", "الإجمالي"),num:true},{label:t("Validity", "الصلاحية")},{label:t("Status", "الحالة")}],
+      rows:filtered.map(q=>[quoteNo(q),q.date,partyName(q)||"—",(q.items||[]).length,r2(q.total),q.valid_until||"—",stTxt(effStatus(q,todayStr))]),
+      totals:[t("Total", "الإجمالي"),"","","",r2(sum.total),"",""],
+    },isRTL);
+  };
+  const postable=accounts.filter(a=>!a.is_group);
+  const toggleSort=(asc:QSort,desc:QSort)=>setFlt(f=>({...f,sort:f.sort===desc?asc:desc}));
+
+  // ── اختصارات لوحة المفاتيح (داخل الشاشة فقط) ──
+  const saveRef=useRef(save);saveRef.current=save;
+  const previewRef=useRef(preview);previewRef.current=preview;
+  useEffect(()=>{
+    if(!showForm)return;
+    const onKey=(e:KeyboardEvent)=>{
+      if(convertRow||partyEditorOpen)return;
+      if(e.key==="F1"){e.preventDefault();searchRef.current?.focus();}
+      else if(e.key==="F2"){e.preventDefault();custRef.current?.focus();}
+      else if(e.key==="F4"){e.preventDefault();setShowMargin(v=>!v);}
+      else if(e.key==="F9"){e.preventDefault();previewRef.current();}
+      else if(e.key==="F10"||(e.key==="Enter"&&(e.ctrlKey||e.metaKey))){e.preventDefault();void saveRef.current();}
+    };
+    window.addEventListener("keydown",onKey);
+    return()=>window.removeEventListener("keydown",onKey);
+  },[showForm,convertRow,partyEditorOpen]);
 
   const convert=async()=>{
     if(!org||!convertRow)return;
@@ -143,63 +334,134 @@ export default function QuotationPage() {
     await reload();
   };
 
-  const filtered=rows.filter(q=>{
-    const name=q.customer_name||parties.find(p=>p.id===q.party_id)?.name||"";
-    return !search||smartMatch(search, q.quotation_no, `QT-${q.quotation_year}-${String(q.quotation_no).padStart(4,"0")}`, name);
-  });
-  const exportExcel=()=>{
-    const stTxt=(x:string)=>x==="converted"?t("Converted", "تم التحويل"):x==="accepted"?t("Accepted", "مقبول"):x==="rejected"?t("Rejected", "مرفوض"):x==="sent"?t("Sent", "مرسل"):t("Draft", "مسودة");
-    const r2=(n:number)=>Math.round((Number(n)||0)*100)/100;
-    exportXlsx(`quotations_${from}_${to}.xlsx`,{
-      title:t("Quotations log", "سجل عروض الأسعار"),
-      cols:[{label:t("Quotation no.", "رقم العرض")},{label:t("Date", "التاريخ")},{label:t("Customer", "العميل")},{label:t("Total", "الإجمالي"),num:true},{label:t("Validity", "الصلاحية")},{label:t("Status", "الحالة")}],
-      rows:filtered.map(q=>[`QT-${q.quotation_year}-${String(q.quotation_no).padStart(4,"0")}`,q.date,q.customer_name||parties.find(p=>p.id===q.party_id)?.name||"—",r2(q.total),q.valid_until||"—",stTxt(q.status)]),
-      totals:[t("Total", "الإجمالي"),"","",r2(filtered.reduce((a,q)=>a+(Number(q.total)||0),0)),"",""],
-    },isRTL);
-  };
-  const postable=accounts.filter(a=>!a.is_group);
+
   if(loading&&!org)return <div className="p-8 text-center text-slate-400">{t("Loading organization data…", "جارٍ تحميل بيانات المؤسسة…")}</div>;
-  if(!org)return <div className="m-6 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-center text-amber-300" dir={isRTL ? "rtl" : "ltr"}>{t("The current branch is not linked to an organization. Link it to an organization first to enable quotations.", "الفرع الحالي غير مرتبط بمؤسسة. اربط الفرع بمؤسسة أولًا لتفعيل عروض الأسعار.")}</div>;
+  if(!org)return <div className="m-6 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-center text-amber-300" dir={isRTL ? "rtl" : "ltr"}>{t("The current branch is not linked to an organization. Link it first.", "الفرع الحالي غير مرتبط بمؤسسة. اربطه أولًا.")}</div>;
+
+  const branchOpts=(branches||[]).map((b:any)=>({value:String(b.id),label:b.name}));
+  const sortMark=(asc:QSort,desc:QSort)=>flt.sort===desc?" ▼":flt.sort===asc?" ▲":"";
 
   return <div className="min-h-screen p-4 lg:p-6 text-white" dir={isRTL ? "rtl" : "ltr"}>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-2xl font-black">{t("Quotations", "عروض الأسعار")}</h1><p className="mt-1 text-xs text-slate-400">{t("Create and track quotations and convert accepted ones into a sales invoice", "إنشاء ومتابعة عروض الأسعار وتحويل المقبول منها إلى فاتورة مبيعات")}</p></div>
-      {!showForm&&<button className={`${btn} bg-blue-600 text-white`} onClick={()=>{reset();setShowForm(true);}}><FilePlus2 size={16}/> {t("New quotation", "عرض سعر جديد")}</button>}
+      <div><h1 className="text-2xl font-black">{t("Quotations", "عروض الأسعار")}</h1><p className="mt-1 text-xs text-slate-400">{t("Create and track quotations and convert accepted ones into a sales invoice.", "أنشئ عروض الأسعار وتابعها وحوّل المقبول منها إلى فاتورة مبيعات.")}</p></div>
+      <div className="flex items-center gap-2" role="tablist">
+        <button role="tab" aria-selected={!showForm} data-testid="q-tab-log" className={`${btn} ${!showForm?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>setShowForm(false)}><History size={15}/> {t("Log", "السجل")}</button>
+        <button role="tab" aria-selected={showForm} data-testid="q-tab-new" className={`${btn} ${showForm?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>{if(!showForm&&isBlank&&hasDraft){restoreDraft();return;}if(!showForm&&isBlank)reset();setShowForm(true);}}><FilePlus2 size={15}/> {t("New quotation", "عرض سعر جديد")}</button>
+      </div>
     </div>
+
     {!showForm&&<>
-    <div className="mb-4 grid grid-cols-1 gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 md:grid-cols-5">
-      <label className="text-xs text-slate-400">{t("From date", "من تاريخ")}<DatePicker className={`${input} mt-1`} value={from} onChange={e=>setFrom(e.target.value)}/></label>
-      <label className="text-xs text-slate-400">{t("To date", "إلى تاريخ")}<DatePicker className={`${input} mt-1`} value={to} onChange={e=>setTo(e.target.value)}/></label>
-      <label className="text-xs text-slate-400">{t("Branch", "الفرع")}<div className="mt-1"><SearchSelect<string> value={branchFilter} onChange={(v) => setBranchFilter(String(v))} className={`${input} flex items-center justify-between gap-2 text-start`} testId="qt-branch-filter" emptyLabel={t("All branches", "كل الفروع")} options={((branches||[]) as any[]).map((b) => ({ value: String(b.id), label: b.name }))} /></div></label>
-      <label className="text-xs text-slate-400 md:col-span-2">{t("Search by quotation no. or customer", "بحث برقم العرض أو العميل")}<div className="relative mt-1"><Search className="absolute right-3 top-2.5 text-slate-500" size={15}/><input className={`${input} pr-9`} value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("Search...", "بحث...")}/></div></label>
+    {hasDraft&&<div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200" data-testid="q-draft-banner">
+      <span>{t("You have an unsaved quotation draft on this device.", "لديك مسودة عرض سعر غير محفوظة على هذا الجهاز.")}</span>
+      <span className="flex gap-2"><button className={`${btn} bg-amber-500 text-black`} onClick={restoreDraft}>{t("Continue draft", "متابعة المسودة")}</button><button className={`${btn} bg-slate-800 text-slate-300`} onClick={clearDraft}>{t("Discard", "تجاهل")}</button></span>
+    </div>}
+    <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="q-kpis">
+      {([[t("Quotations","عدد العروض"),String(sum.count)],[t("Total value","إجمالي القيمة"),`${money(sum.total)} ${curAr()}`],[t("Open (not converted)","مفتوحة (لم تُحوَّل)"),`${money(sum.open)} ${curAr()}`],[t("Converted","محوَّلة لفواتير"),`${money(sum.converted)} (${sum.convertedPct}%)`]] as [string,string][]).map(([l,v])=>
+        <div key={l} className="rounded-2xl border border-slate-800 bg-slate-900 p-3"><div className="text-[11px] text-slate-400">{l}</div><div className="mt-1 text-lg font-black tabular-nums">{v}</div></div>)}
+    </div>
+    <div className="mb-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
+        <label className="text-xs text-slate-400">{t("From date", "من تاريخ")}<DatePicker className={`${input} mt-1`} value={from} onChange={e=>setFrom(e.target.value)}/></label>
+        <label className="text-xs text-slate-400">{t("To date", "إلى تاريخ")}<DatePicker className={`${input} mt-1`} value={to} onChange={e=>setTo(e.target.value)}/></label>
+        <label className="text-xs text-slate-400">{t("Branch", "الفرع")}<div className="mt-1"><SearchSelect<string> value={branchFilter} onChange={(v)=>setBranchFilter(String(v))} className={`${input} flex items-center justify-between gap-2 text-start`} emptyLabel={t("All branches","كل الفروع")} options={branchOpts}/></div></label>
+        <label className="text-xs text-slate-400">{t("Customer", "العميل")}<div className="mt-1"><SearchSelect<string> value={flt.partyId} onChange={(v)=>setFlt(f=>({...f,partyId:String(v)}))} className={`${input} flex items-center justify-between gap-2 text-start`} emptyLabel={t("All customers","كل العملاء")} options={parties.map(p=>({value:String(p.id),label:p.name,hint:p.phone??undefined,keywords:p.tax_number??""}))}/></div></label>
+        <label className="text-xs text-slate-400 md:col-span-2">{t("Search (no., customer, item, notes)", "بحث (الرقم، العميل، الصنف، الملاحظات)")}<div className="relative mt-1"><Search className="pointer-events-none absolute top-2.5 text-slate-500 ltr:left-3 rtl:right-3" size={15}/><input data-testid="q-search" className={`${input} ltr:pl-9 rtl:pr-9`} value={flt.text} onChange={e=>setFlt(f=>({...f,text:e.target.value}))} placeholder={t("Type to search…","اكتب للبحث…")}/></div></label>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" data-testid="q-st-all" onClick={()=>setFlt(f=>({...f,status:""}))} className={`rounded-full px-3 py-1 text-[11px] font-bold ${!flt.status?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`}>{t("All","الكل")} ({Object.values(counts).reduce((a,b)=>a+b,0)})</button>
+        {STATUS_ORDER.map(s=><button key={s} type="button" data-testid={`q-st-${s}`} onClick={()=>setFlt(f=>({...f,status:f.status===s?"":s}))} className={`rounded-full px-3 py-1 text-[11px] font-bold ${flt.status===s?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`}>{stTxt(s)} ({counts[s]||0})</button>)}
+        <span className="mx-1 h-4 w-px bg-slate-700"/>
+        <label className="flex items-center gap-1 text-[11px] text-slate-400">{t("Amount","المبلغ")}
+          <input className={`${input} !w-24 !py-1`} type="number" min="0" placeholder={t("Min","من")} value={flt.min} onChange={e=>setFlt(f=>({...f,min:e.target.value}))}/>
+          <input className={`${input} !w-24 !py-1`} type="number" min="0" placeholder={t("Max","إلى")} value={flt.max} onChange={e=>setFlt(f=>({...f,max:e.target.value}))}/></label>
+        {hasFilters&&<button type="button" className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>{setFlt(EMPTY_FILTERS);setBranchFilter("");}}><X size={13}/> {t("Clear filters","مسح الفلاتر")}</button>}
+      </div>
     </div>
     <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
-      <div className="flex items-center justify-between border-b border-slate-800 p-4"><b className="text-sm">{t("Quotations log", "سجل عروض الأسعار")}</b><div className="flex gap-2"><button className={`${btn} bg-emerald-500/10 text-emerald-400`} disabled={!filtered.length} onClick={exportExcel}><Download size={14}/> Excel</button><button className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>void reload()}><RefreshCw size={14}/> {t("Refresh", "تحديث")}</button></div></div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-right text-xs"><thead className="bg-slate-950 text-slate-400"><tr>{[t("Quotation no.", "رقم العرض"),t("Date", "التاريخ"),t("Customer", "العميل"),t("Total", "الإجمالي"),t("Validity", "الصلاحية"),t("Status", "الحالة"),t("Actions", "الإجراءات")].map(x=><th className="p-3" key={x}>{x}</th>)}</tr></thead><tbody>
-        {filtered.map(q=><tr className="border-t border-slate-800" key={q.id}><td className="p-3 font-bold">QT-{q.quotation_year}-{String(q.quotation_no).padStart(4,"0")}</td><td className="p-3">{q.date}</td><td className="p-3">{q.customer_name||parties.find(p=>p.id===q.party_id)?.name||"—"}</td><td className="p-3 font-bold">{money(q.total)} {curAr()}</td><td className="p-3">{q.valid_until||"—"}</td><td className="p-3"><span className="rounded-lg bg-slate-800 px-2 py-1">{q.status==="converted"?t("Converted", "تم التحويل"):q.status==="accepted"?t("Accepted", "مقبول"):q.status==="rejected"?t("Rejected", "مرفوض"):q.status==="sent"?t("Sent", "مرسل"):t("Draft", "مسودة")}</span></td><td className="p-3"><div className="flex gap-2"><button title={t("Print", "طباعة")} className="rounded-lg bg-slate-800 p-2 text-blue-300" onClick={()=>print(q)}><Printer size={15}/></button>{!q.invoice_id&&q.status!=="converted"&&<><button title={t("Convert to invoice", "تحويل إلى فاتورة")} className="rounded-lg bg-emerald-500/10 p-2 text-emerald-300" onClick={()=>{setConvertRow(q);setPayType("cash");setTreasuryAcc("");setCustomerAcc(String(parties.find(p=>p.id===q.party_id)?.account_id||""));setRevenueAcc("");setTaxAcc("");}}><ArrowRightLeft size={15}/></button><button title={t("Delete", "حذف")} className="rounded-lg bg-red-500/10 p-2 text-red-300" onClick={async()=>{if(await confirmAsync(t("Delete this quotation?", "حذف عرض السعر؟"))){const r=await DB.deleteQuotation(q.id);if(!r.ok)notify.error(r.error);await reload();}}}><Trash2 size={15}/></button></>}</div></td></tr>)}
-        {!filtered.length&&<tr><td colSpan={7} className="p-10 text-center text-slate-500">{loading?t("Loading…", "جارٍ التحميل…"):t("No quotations in the selected period.", "لا توجد عروض أسعار خلال الفترة المحددة.")}</td></tr>}
+      <div className="flex items-center justify-between border-b border-slate-800 p-4"><b className="text-sm">{t("Quotations log", "سجل عروض الأسعار")} <span className="text-slate-500">({filtered.length})</span></b><div className="flex gap-2"><button className={`${btn} bg-slate-800 text-slate-200`} onClick={()=>void reload()}><RefreshCw size={14}/> {t("Refresh","تحديث")}</button><button className={`${btn} bg-slate-800 text-slate-200`} onClick={exportExcel} disabled={!filtered.length}><Download size={14}/> Excel</button></div></div>
+      <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-right text-xs"><thead className="bg-slate-950 text-slate-400"><tr>
+        <th className="cursor-pointer p-3" onClick={()=>toggleSort("no_asc","no_desc")}>{t("Quotation no.", "رقم العرض")}{sortMark("no_asc","no_desc")}</th>
+        <th className="cursor-pointer p-3" onClick={()=>toggleSort("date_asc","date_desc")}>{t("Date", "التاريخ")}{sortMark("date_asc","date_desc")}</th>
+        <th className="p-3">{t("Customer", "العميل")}</th><th className="p-3">{t("Items", "الأصناف")}</th>
+        <th className="cursor-pointer p-3" onClick={()=>toggleSort("total_asc","total_desc")}>{t("Total", "الإجمالي")}{sortMark("total_asc","total_desc")}</th>
+        <th className="p-3">{t("Validity", "الصلاحية")}</th><th className="p-3">{t("Status", "الحالة")}</th><th className="p-3">{t("Actions", "إجراءات")}</th></tr></thead><tbody>
+        {filtered.map(q=>{const st=effStatus(q,todayStr);const canConvert=!q.invoice_id&&st!=="converted"&&st!=="rejected";return <>
+          <tr className="border-t border-slate-800 hover:bg-slate-800/40" key={q.id}>
+            <td className="p-3 font-bold"><button type="button" className="flex items-center gap-1" onClick={()=>setOpenId(openId===q.id?null:q.id)} aria-expanded={openId===q.id}><ChevronDown size={13} className={openId===q.id?"rotate-180":""}/>{quoteNo(q)}</button></td>
+            <td className="p-3 tabular-nums">{q.date}</td><td className="p-3">{partyName(q)||"—"}</td><td className="p-3 tabular-nums">{(q.items||[]).length}</td>
+            <td className="p-3 font-bold tabular-nums">{money(q.total)}</td>
+            <td className={`p-3 tabular-nums ${st==="expired"?"text-red-300":""}`}>{q.valid_until||"—"}</td>
+            <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${stCls(st)}`}>{stTxt(st)}</span></td>
+            <td className="p-3"><div className="flex flex-wrap gap-1.5">
+              <button title={t("Print","طباعة")} className={`${btn} bg-slate-800 text-slate-200 !px-2`} onClick={()=>void print(q)}><Printer size={13}/></button>
+              <button title={t("Duplicate","نسخ كعرض جديد")} data-testid={`q-dup-${q.id}`} className={`${btn} bg-slate-800 text-slate-200 !px-2`} onClick={()=>duplicate(q)}><Copy size={13}/></button>
+              {canConvert&&<button title={t("Convert to invoice","تحويل إلى فاتورة")} className={`${btn} bg-emerald-600 text-white !px-2`} onClick={()=>{setConvertRow(q);setPayType("cash");}}><ArrowRightLeft size={13}/> {t("Convert","تحويل")}</button>}
+              {!q.invoice_id&&<button title={t("Delete","حذف")} className={`${btn} bg-red-600/20 text-red-300 !px-2`} onClick={async()=>{if(!await confirmAsync(t("Delete this quotation?","حذف عرض السعر؟")))return;const r=await DB.deleteQuotation(q.id);if(!r.ok)notify(t("Could not delete: ","تعذر الحذف: ")+r.error);else{notify(t("Quotation deleted","تم حذف العرض"));await reload();}}}><Trash2 size={13}/></button>}
+            </div></td></tr>
+          {openId===q.id&&<tr className="border-t border-slate-800 bg-slate-950/60" key={`${q.id}-d`}><td colSpan={8} className="p-3">
+            <table className="w-full text-[11px]"><thead className="text-slate-500"><tr><th className="p-1 text-right">{t("Item","الصنف")}</th><th className="p-1">{t("Qty","الكمية")}</th><th className="p-1">{t("Price","السعر")}</th><th className="p-1">{t("Total","الإجمالي")}</th></tr></thead><tbody>
+              {(q.items||[]).map((it,i)=><tr key={i} className="border-t border-slate-800/60"><td className="p-1">{it.description}</td><td className="p-1 text-center tabular-nums">{it.qty}</td><td className="p-1 text-center tabular-nums">{money(it.unit_price)}</td><td className="p-1 text-center tabular-nums">{money(it.line_total)}</td></tr>)}
+            </tbody></table>
+            {q.notes&&<p className="mt-2 text-[11px] text-slate-400">{t("Notes","ملاحظات")}: {q.notes}</p>}
+          </td></tr>}
+        </>;})}
+        {!filtered.length&&<tr><td colSpan={8} className="p-10 text-center text-slate-500">{loading?t("Loading…", "جارٍ التحميل…"):hasFilters?t("No quotations match the filters.","لا توجد عروض مطابقة للفلاتر."):t("No quotations in the selected period.", "لا توجد عروض في الفترة المحددة.")}</td></tr>}
       </tbody></table></div>
     </div>
     </>}
 
-    {showForm&&<section className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-4 lg:p-6">
-      <div className="mb-5 flex items-center justify-between border-b border-slate-800 pb-4"><div><h2 className="text-xl font-black">{t("Create quotation", "إنشاء عرض سعر")}</h2><p className="mt-1 text-xs text-slate-400">{t("Enter customer, items, tax and notes", "أدخل بيانات العميل والأصناف والضريبة والملاحظات")}</p></div><button className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>setShowForm(false)}><X size={16}/> {t("Back", "رجوع")}</button></div>
+    {showForm&&<section className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-4 lg:p-6" data-testid="q-form">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4"><div><h2 className="text-xl font-black">{t("Create quotation", "إنشاء عرض سعر")}</h2><p className="mt-1 text-xs text-slate-400">{t("Search items by name, code or barcode; the draft is kept automatically on this device.", "ابحث عن الصنف بالاسم أو الكود أو الباركود؛ تُحفظ المسودة تلقائيًا على هذا الجهاز.")}</p></div>
+        <div className="flex gap-2"><button type="button" className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>setShowKeys(v=>!v)}><Keyboard size={14}/> {t("Shortcuts","الاختصارات")}</button><button type="button" className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>{if(!isBlank&&!window.confirm(t("Discard this quotation?","تجاهل هذا العرض؟")))return;clearDraft();reset();setShowForm(false);}}><X size={14}/> {t("Back","رجوع")}</button></div></div>
+      {showKeys&&<div className="mb-4 flex flex-wrap gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3 text-[11px] text-slate-300"><span><kbd className={kbd}>F1</kbd> {t("Item search","بحث صنف")}</span><span><kbd className={kbd}>F2</kbd> {t("Customer","العميل")}</span><span><kbd className={kbd}>F4</kbd> {t("Margin","هامش الربح")}</span><span><kbd className={kbd}>F9</kbd> {t("Preview","معاينة")}</span><span><kbd className={kbd}>F10</kbd>/<kbd className={kbd}>Ctrl+Enter</kbd> {t("Save","حفظ")}</span><span><kbd className={kbd}>↑↓</kbd> {t("Move rows","تنقل بين الصفوف")}</span><span><kbd className={kbd}>Enter</kbd> {t("Next field","الحقل التالي")}</span></div>}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
         <label className="text-xs text-slate-400">{t("Date", "التاريخ")}<DatePicker className={`${input} mt-1`} value={date} onChange={e=>setDate(e.target.value)}/></label>
-        <label className="text-xs text-slate-400">{t("Valid until", "صالح حتى")}<DatePicker className={`${input} mt-1`} value={validUntil} min={date} onChange={e=>setValidUntil(e.target.value)}/></label>
-        <label className="text-xs text-slate-400">{t("Branch", "الفرع")}<div className="mt-1"><SearchSelect<string> value={branch} onChange={(v) => setBranch(String(v))} className={`${input} flex items-center justify-between gap-2 text-start`} testId="qt-branch" emptyLabel={t("Select branch", "اختر الفرع")} options={((branches||[]) as any[]).map((b) => ({ value: String(b.id), label: b.name }))} /></div></label>
-        <div><label className="text-xs text-slate-400">{t("Customer", "العميل")}<div className="mt-1"><SearchSelect<number> value={partyId === "" ? "" : Number(partyId)} onChange={(v) => { setPartyId(v === "" ? "" : String(v)); setCustomerName(""); }} className={`${input} flex items-center justify-between gap-2 text-start`} emptyLabel={t("New customer / manual name", "عميل جديد / اسم يدوي")} testId="qt-customer"
-            options={parties.map((p) => ({ value: p.id, label: p.name, hint: p.phone ?? undefined, keywords: p.tax_number ?? "" }))} /></div></label><div className="mt-1 flex gap-2"><button type="button" onClick={()=>{setPartyEditorRow(null);setPartyEditorOpen(true);}} className="text-[11px] font-bold text-emerald-300">{t("+ Create", "+ إنشاء")}</button>{partyId&&<button type="button" onClick={()=>{setPartyEditorRow(parties.find(p=>p.id===Number(partyId))||null);setPartyEditorOpen(true);}} className="text-[11px] font-bold text-blue-300">{t("Edit", "تحرير")}</button>}</div></div>
-        {!partyId&&<label className="text-xs text-slate-400 md:col-span-2">{t("Customer name", "اسم العميل")}<input className={`${input} mt-1`} value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder={t("Customer or company name", "اسم العميل أو المنشأة")}/></label>}
+        <label className="text-xs text-slate-400">{t("Valid until", "صالح حتى")}<DatePicker className={`${input} mt-1`} value={validUntil} min={date} onChange={e=>setValidUntil(e.target.value)}/>
+          <span className="mt-1 flex gap-1">{[7,15,30].map(n=><button key={n} type="button" className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700" onClick={()=>{const d=new Date(`${date}T00:00:00Z`);d.setUTCDate(d.getUTCDate()+n);setValidUntil(d.toISOString().slice(0,10));}}>+{n} {t("d","يوم")}</button>)}</span></label>
+        <label className="text-xs text-slate-400">{t("Branch", "الفرع")}<div className="mt-1"><SearchSelect<string> value={branch} onChange={(v)=>setBranch(String(v))} className={`${input} flex items-center justify-between gap-2 text-start`} emptyLabel={t("Select branch","اختر الفرع")} options={branchOpts}/></div></label>
+        <div className="relative text-xs text-slate-400">{t("Customer", "العميل")}
+          {party?<div className="mt-1 flex items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-white" data-testid="q-party-chip"><span className="flex min-w-0 items-center gap-2"><User size={14} className="shrink-0 text-emerald-300"/><span className="truncate">{party.name}</span>{party.phone&&<span dir="ltr" className="text-[11px] text-slate-400">{party.phone}</span>}</span><button type="button" aria-label={t("Remove customer","إزالة العميل")} onClick={()=>setPartyId("")}><X size={14}/></button></div>
+          :<div className="mt-1 flex gap-2"><div className="relative flex-1"><input ref={custRef} data-testid="q-cust" className={input} value={custQ} placeholder={t("Search customer by name / phone / tax no.","ابحث عن عميل بالاسم / الجوال / الرقم الضريبي")} onFocus={()=>setCustOpen(true)} onBlur={()=>window.setTimeout(()=>setCustOpen(false),150)} onChange={e=>{setCustQ(e.target.value);setCustOpen(true);}} onKeyDown={onCustKey}/>
+            {custOpen&&custList.length>0&&<div className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">{custList.map((p,i)=><button type="button" key={p.id} onMouseDown={e=>{e.preventDefault();pickParty(p);}} onMouseEnter={()=>setCustHi(i)} className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-xs ${i===custHi?"bg-blue-600 text-white":"text-slate-200 hover:bg-slate-800"}`}><span className="truncate">{p.name}</span><span dir="ltr" className="shrink-0 opacity-70">{p.phone||p.tax_number||""}</span></button>)}</div>}</div>
+            <button type="button" title={t("New customer","عميل جديد")} className={`${btn} bg-slate-800 text-emerald-300`} onClick={()=>{setPartyEditorRow(null);setPartyEditorOpen(true);}}><Plus size={14}/></button></div>}
+          {party&&balance!=null&&<div className="mt-1 text-[11px]">{t("Balance:","الرصيد:")} <b className={balance>0?"text-amber-300":"text-emerald-300"} dir="ltr">{money(balance)} {curAr()}</b></div>}
+        </div>
+        {!partyId&&<label className="text-xs text-slate-400 md:col-span-2">{t("Customer name", "اسم العميل")}<input className={`${input} mt-1`} value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder={t("Customer or establishment name","اسم العميل أو المنشأة")}/></label>}
       </div>
-      <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[650px] text-xs"><thead className="text-slate-400"><tr><th className="p-2 text-right">{t("Item / description", "الصنف / البيان")}</th><th>{t("Quantity", "الكمية")}</th><th>{t("Unit price", "سعر الوحدة")}</th><th>{t("Total", "الإجمالي")}</th><th></th></tr></thead><tbody>{items.map((it,i)=><tr key={i} className="border-t border-slate-800"><td className="p-2"><input className={input} value={it.description} onChange={e=>setItem(i,{description:e.target.value})} placeholder={t("Item name", "اسم الصنف")}/></td><td className="p-2"><input className={`${input} w-24`} type="number" min="0" value={it.qty} onChange={e=>setItem(i,{qty:e.target.value})}/></td><td className="p-2"><input className={`${input} w-28`} type="number" min="0" step="0.01" value={it.unit_price} onChange={e=>setItem(i,{unit_price:e.target.value})}/></td><td className="p-2 text-center">{money((Number(it.qty)||0)*(Number(it.unit_price)||0))}</td><td><button className="text-red-300" onClick={()=>setItems(old=>old.length>1?old.filter((_,n)=>n!==i):old)}><X size={15}/></button></td></tr>)}</tbody></table><button className={`${btn} mt-3 bg-slate-800 text-slate-200`} onClick={()=>setItems(old=>[...old,{description:"",qty:"1",unit_price:""}])}><Plus size={14}/> {t("Add item", "إضافة صنف")}</button></div>
+
+      <div className="relative mt-5">
+        <div className="relative"><ScanLine size={16} className="pointer-events-none absolute top-3 text-slate-500 ltr:left-3 rtl:right-3"/><input ref={searchRef} data-testid="q-prod-search" className={`${input} !py-2.5 ltr:pl-10 rtl:pr-10`} value={prodQ} placeholder={t("Search items by name / code / barcode (F1)…","ابحث عن صنف بالاسم / الكود / الباركود (F1)…")} onFocus={()=>setProdOpen(true)} onBlur={()=>window.setTimeout(()=>setProdOpen(false),150)} onChange={e=>{setProdQ(e.target.value);setProdOpen(true);}} onKeyDown={e=>void onSearchKey(e)}/></div>
+        {prodOpen&&prodQ.trim()&&<div ref={listRef} className="absolute z-30 mt-1 max-h-80 w-full overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl" data-testid="q-prod-list">
+          {prodBusy&&<div className="p-3 text-center text-xs text-slate-400">{t("Searching…","جارٍ البحث…")}</div>}
+          {!prodBusy&&prodRes.length===0&&<div className="p-3 text-center text-xs text-slate-500">{t("No items found — add a free line below.","لا توجد أصناف مطابقة — أضف بندًا حرًّا بالأسفل.")}</div>}
+          {prodRes.map((p,i)=><button type="button" key={p.id} data-hi={i===hi?"1":undefined} onMouseDown={e=>{e.preventDefault();addProduct(p);}} onMouseEnter={()=>setHi(i)} className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-start text-xs ${i===hi?"bg-blue-600 text-white":"text-slate-200 hover:bg-slate-800"}`}>
+            <span className="min-w-0"><span className="block truncate font-bold">{p.product_name}</span><span className="block truncate opacity-70" dir="ltr">{[p.product_code,p.brand,p.model].filter(Boolean).join(" · ")}</span></span>
+            <span className="shrink-0 text-end tabular-nums"><span className="block font-bold">{money(sellPrice(p).price)}</span><span className={`block ${p.quantity>0?"opacity-70":"text-red-300"}`}>{t("Stock","المخزون")}: {p.quantity}</span></span></button>)}
+        </div>}
+      </div>
+
+      <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[700px] text-xs"><thead className="text-slate-400"><tr><th className="p-2 text-center w-8">#</th><th className="p-2 text-right">{t("Item / description", "الصنف / البيان")}</th><th className="p-2 w-28">{t("Qty", "الكمية")}</th><th className="p-2 w-32">{t("Unit price", "سعر الوحدة")}</th>{showMargin&&<th className="p-2 w-24">{t("Cost","التكلفة")}</th>}<th className="p-2 w-28">{t("Total", "الإجمالي")}</th><th className="w-8"/></tr></thead><tbody>
+        {items.map((it,idx)=><tr key={it.key} className="border-t border-slate-800">
+          <td className="p-2 text-center text-slate-500">{idx+1}</td>
+          <td className="p-2"><input className={input} value={it.description} onChange={e=>setItem(it.key,{description:e.target.value})} placeholder={t("Item name or free description","اسم الصنف أو وصف حر")}/>{it.stock!=null&&Number(it.qty)>it.stock&&<div className="mt-1 text-[10px] text-amber-300">{t("Quantity exceeds current stock","الكمية أكبر من المخزون الحالي")} ({it.stock})</div>}</td>
+          <td className="p-2"><input data-cell="qty" data-row={it.key} className={`${input} text-center`} type="number" min="0" step="any" value={it.qty} onChange={e=>setItem(it.key,{qty:e.target.value})} onKeyDown={e=>onCellKey(e,idx,"qty")}/></td>
+          <td className="p-2"><input data-cell="price" data-row={it.key} className={`${input} text-center`} type="number" min="0" step="any" value={it.unit_price} onChange={e=>setItem(it.key,{unit_price:e.target.value})} onKeyDown={e=>onCellKey(e,idx,"price")}/></td>
+          {showMargin&&<td className="p-2 text-center tabular-nums text-slate-400">{it.cost!=null?money(it.cost):"—"}</td>}
+          <td className="p-2 text-center font-bold tabular-nums">{money((Number(it.qty)||0)*(Number(it.unit_price)||0))}</td>
+          <td className="p-2"><button type="button" aria-label={t("Remove line","حذف السطر")} className="text-red-400" onClick={()=>removeItem(it.key)}><X size={15}/></button></td></tr>)}
+      </tbody></table></div>
+      <div className="mt-2 flex flex-wrap gap-2"><button type="button" className={`${btn} bg-slate-800 text-blue-300`} onClick={()=>setItems(o=>[...o,blankItem()])}><Plus size={14}/> {t("Add free line","إضافة بند حر")}</button><button type="button" className={`${btn} ${showMargin?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>setShowMargin(v=>!v)}><TrendingUp size={14}/> {t("Margin (F4)","هامش الربح (F4)")}</button></div>
+
       <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-4">
         <label className="text-xs text-slate-400">{t("Tax rate %", "نسبة الضريبة %")}<input className={`${input} mt-1`} type="number" min="0" value={taxRate} onChange={e=>setTaxRate(e.target.value)}/></label>
-        <label className="text-xs text-slate-400">{t("Discount", "الخصم")}<input className={`${input} mt-1`} type="number" min="0" value={discount} onChange={e=>setDiscount(e.target.value)}/></label>
+        <label className="text-xs text-slate-400">{t("Discount", "الخصم")}<div className="mt-1 flex gap-2"><input className={input} type="number" min="0" value={discount} onChange={e=>setDiscount(e.target.value)}/><button type="button" className={`${btn} bg-slate-800 text-slate-200`} onClick={()=>setDiscMode(m=>m==="amt"?"pct":"amt")} aria-label={t("Discount type","نوع الخصم")}>{discMode==="pct"?"%":curAr()}</button></div></label>
         <label className="flex items-center gap-2 pt-5 text-xs text-slate-300"><input type="checkbox" checked={taxInclusive} onChange={e=>setTaxInclusive(e.target.checked)}/> {t("Prices include tax", "الأسعار شاملة الضريبة")}</label>
         <label className="text-xs text-slate-400">{t("Notes", "ملاحظات")}<textarea className={`${input} mt-1`} rows={2} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
       </div>
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4"><div className="text-sm leading-7"><div>{t("Before tax:", "قبل الضريبة:")} <b>{money(totals.subtotal)}</b></div><div>{t("Tax:", "الضريبة:")} <b>{money(totals.tax)}</b></div><div className="text-lg font-black text-emerald-300">{t("Total:", "الإجمالي:")} {money(totals.total)} {curAr()}</div></div><button disabled={saving} className={`${btn} bg-blue-600 px-6 py-3 text-white disabled:opacity-50`} onClick={()=>void save()}>{saving?t("Saving…", "جارٍ الحفظ…"):t("Save quotation", "حفظ عرض السعر")}</button></div>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
+        <div className="text-sm leading-7"><div>{t("Before tax:", "قبل الضريبة:")} <b className="tabular-nums">{money(totals.subtotal)}</b>{totals.discount>0&&<span className="text-slate-400"> ({t("after discount","بعد الخصم")} {money(totals.discount)})</span>}</div><div>{t("Tax:", "الضريبة:")} <b className="tabular-nums">{money(totals.tax)}</b></div><div className="text-lg text-emerald-400">{t("Total:", "الإجمالي:")} <b className="tabular-nums">{money(totals.total)} {curAr()}</b></div>
+          {showMargin&&<div className="text-xs text-slate-400">{t("Estimated margin:","هامش الربح التقديري:")} <b className={marginAmt>=0?"text-emerald-300":"text-red-300"}>{money(marginAmt)}{totals.subtotal>0?` (${Math.round(marginAmt/totals.subtotal*100)}%)`:""}</b> <span className="opacity-70">{t("(lines linked to items only)","(للأسطر المرتبطة بأصناف فقط)")}</span></div>}</div>
+        <div className="flex gap-2"><button type="button" className={`${btn} bg-slate-800 text-slate-200`} onClick={preview}><Eye size={14}/> {t("Preview (F9)","معاينة (F9)")}</button><button type="button" data-testid="q-save" disabled={saving} className={`${btn} bg-blue-600 text-white disabled:opacity-50`} onClick={()=>void save()}><Save size={14}/> {saving?t("Saving…","جارٍ الحفظ…"):t("Save quotation (F10)","حفظ العرض (F10)")}</button></div></div>
       <p className="mt-3 text-[11px] text-amber-300">{t("Saving the quotation does not create a journal entry or deduct stock.", "حفظ العرض لا ينشئ قيدًا محاسبيًا ولا يخصم المخزون.")}</p>
     </section>}
 
@@ -218,3 +480,4 @@ export default function QuotationPage() {
     <PartyQuickEditor open={partyEditorOpen} onClose={()=>setPartyEditorOpen(false)} orgId={org.id} branchId={branchId} type="customer" accounts={accounts} party={partyEditorRow} onSaved={async(saved)=>{setParties(await DB.fetchParties(org.id,"customer"));setPartyId(String(saved.id));setCustomerName("");}} />
   </div>;
 }
+

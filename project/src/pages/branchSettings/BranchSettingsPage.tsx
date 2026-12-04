@@ -88,6 +88,8 @@ export default function BranchSettingsPage() {
   useEffect(() => { let a = true; void DB.getOrgForBranch(activeShop).then((o) => { if (!a) return; setOrg(o); if (o) void load(o); else setLoading(false); }).catch(() => { if (a) setLoading(false); }); return () => { a = false; }; }, [activeShop, load]);
   useEffect(() => { if (sh) { setForm(toForm(sh)); setShowErrs(false); setMsg(null); setPp(loadPrintPrefs(browserStore(), sh.id)); setUsers(null); } else setForm(null); }, [sh?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setWhDraft(Object.fromEntries(myWhs.map((w) => [w.id, w]))); setWhMsg({}); }, [myWhs]);
+  // الرسائل تُخزَّن نصًّا جاهزًا بلغة لحظة الحدث؛ عند تبديل اللغة نمسحها كي لا يبقى نص بلغة قديمة.
+  useEffect(() => { setMsg(null); setWhMsg({}); }, [lang]);
   useEffect(() => { if (sh) setSel(Object.fromEntries(ROLES.map((r) => [r.role, branchOverride(map, sh.id, r.role) ?? ""]))); }, [sh?.id, map]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tab === "users" && sh && users == null) void API.fetchBranchUsers(sh.id).then(setUsers).catch(() => setUsers([])); }, [tab, sh, users]);
 

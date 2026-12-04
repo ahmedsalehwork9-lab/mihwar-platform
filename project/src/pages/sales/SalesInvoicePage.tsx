@@ -119,6 +119,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
 
   // ── العميل ──
   const [custQ, setCustQ] = useState("");
+  const [centerId, setCenterId] = useState<number | "">("");
   const [custOpen, setCustOpen] = useState(false);
   const [showNewParty, setShowNewParty] = useState(false); const [showNewProd, setShowNewProd] = useState(false);
   const [custHi, setCustHi] = useState(0);
@@ -380,7 +381,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   };
 
   const resetForm = (): void => {
-    setLines([]); setPartyId(""); setEndCustomerId(""); setCustQ(""); setCustomerRef(""); setSalesperson(""); setNotes(""); setPaidNow("");
+    setLines([]); setPartyId(""); setCenterId(""); setEndCustomerId(""); setCustQ(""); setCustomerRef(""); setSalesperson(""); setNotes(""); setPaidNow("");
     setDate(today()); setDueDate(""); setDueTouched(false); setSaleType("cash"); setDraftId(null); setTaxInclusive(false);
     idemKey.current = API.newIdempotencyKey(); setMsg(null);
   };
@@ -496,7 +497,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     if (!org) return;
     const [info, party] = await Promise.all([API.fetchPrintOrg(org.id, inv.branch_id ?? branchId), API.fetchPartyPrint(inv.party_id)]);
     const ext = inv as GLSalesInvoice & { due_date?: string | null; customer_ref?: string | null; salesperson?: string | null; discount_total?: number | null };
-    printHTML(buildInvoiceHTML(inv, info, { dueDate: ext.due_date ?? null, customerRef: ext.customer_ref ?? null, salesperson: ext.salesperson ?? null, discountTotal: Number(ext.discount_total) || 0, customerTax: party?.tax_number ?? null, customerPhone: party?.phone ?? null, customerAddress: party?.address ?? null, paymentLabel: payLabel(inv.payment_type), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
+    printHTML(buildInvoiceHTML(inv, info, { dueDate: ext.due_date ?? null, customerRef: ext.customer_ref ?? null, salesperson: ext.salesperson ?? null, discountTotal: Number(ext.discount_total) || 0, customerCenter: centerOf(parties.find((x) => x.id === inv.party_id))?.name ?? null, customerTax: party?.tax_number ?? null, customerPhone: party?.phone ?? null, customerAddress: party?.address ?? null, paymentLabel: payLabel(inv.payment_type), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
   };
 
   const previewDraft = async (): Promise<void> => {
@@ -508,7 +509,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
       tax_amount: totals.tax, tax_inclusive: taxInclusive, total: totals.total, notes: notes || null, entry_id: null, status: "draft",
       items: totals.lines.map((l) => ({ description: l.name, product_code: l.code, qty: l.qty, unit_price: l.unitPrice, line_total: l.net, discount_pct: l.discountPct, discount_amount: l.discount, list_price: l.unitPrice })),
     } as unknown as GLSalesInvoice;
-    printHTML(buildInvoiceHTML(pseudo, info, { dueDate: dueDate || null, customerRef: customerRef || null, salesperson: salesperson || null, discountTotal: totals.discount, customerTax: customer?.tax_number ?? null, customerPhone: customer?.phone ?? null, customerAddress: customer?.address ?? null, paymentLabel: payLabel(saleType === "cash" ? effMethod : saleType === "credit" ? "credit" : "partial"), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
+    printHTML(buildInvoiceHTML(pseudo, info, { dueDate: dueDate || null, customerRef: customerRef || null, salesperson: salesperson || null, discountTotal: totals.discount, customerCenter: (centerId === "" ? centerOf(customer) : parties.find((x) => x.id === centerId) ?? null)?.name ?? null, customerTax: customer?.tax_number ?? null, customerPhone: customer?.phone ?? null, customerAddress: customer?.address ?? null, paymentLabel: payLabel(saleType === "cash" ? effMethod : saleType === "credit" ? "credit" : "partial"), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
   };
 
   const goReturns = (): void => { onSection?.("sales-returns"); onNavigate?.("accounting"); };
@@ -520,8 +521,11 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     return history.filter((i) => smartMatch(q, i.invoice_no, i.customer_name));
   }, [history, hQ]);
 
-  const custList = useMemo(() => API.filterCustomers(parties, custQ), [parties, custQ]);
-  const pickCustomer = (id: number | ""): void => { setPartyId(id); setEndCustomerId(""); setCustOpen(false); setCustQ(""); };
+  const custList = useMemo(() => API.filterCustomers(centerId === "" ? parties : parties.filter((p) => p.parent_id === centerId || p.id === centerId), custQ), [parties, custQ, centerId]);
+  // المراكز = الأطراف التي لها حساب ذمة (عملاء) ويمكن أن يتبعها عملاء فرعيون
+  const centers = useMemo(() => parties.filter((p) => p.is_active && p.account_id && p.type === "customer"), [parties]);
+  const centerOf = (p: GLParty | null | undefined): GLParty | null => (p?.parent_id ? parties.find((x) => x.id === p.parent_id) ?? null : null);
+  const pickCustomer = (id: number | ""): void => { setPartyId(id); if (id !== "") { const pc = parties.find((x) => x.id === id); if (pc?.parent_id) setCenterId(pc.parent_id); } setEndCustomerId(""); setCustOpen(false); setCustQ(""); };
   const onPartyCreated = (p: GLParty): void => { setParties((prev) => [...prev.filter((x) => x.id !== p.id), p]); setPartyId(p.id); void appendToCachedList(initKey(ownedShopId), "pps", p); };
   const onProductCreated = (np: NewProduct): void => {
     const sp: API.SaleProduct = { id: np.id, product_code: np.product_code, product_name: np.product_name, brand: np.brand, model: np.model, barcode: np.barcode, cost: np.cost, selling_price: np.selling_price, quantity: np.quantity, unit: null, warehouse_id: np.warehouse_id, image: null };
@@ -645,6 +649,11 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                   {!custList.length && <div className="px-3 py-2 text-sm text-slate-500">{t("No matches", "لا نتائج")}</div>}
                 </div>
               )}
+            </div>
+            <div data-testid="center-box">
+              <label className={labelCls}>{t("Category / center", "الفئة / المركز")} <span className="text-slate-500 font-normal">({t("optional", "اختياري")})</span></label>
+              <SearchSelect<number> value={centerId} onChange={(v) => { const n = v === "" ? "" : Number(v); setCenterId(n); if (customer && n !== "" && customer.parent_id !== n && customer.id !== n) setPartyId(""); }} className={`${inputCls} flex items-center justify-between gap-2 text-start`} testId="center-select"
+                emptyLabel={t("— none —", "— بدون —")} options={centers.map((c) => ({ value: c.id, label: c.name }))} />
             </div>
             <div>
               <label className={labelCls}>{t("Branch", "الفرع")} *</label>

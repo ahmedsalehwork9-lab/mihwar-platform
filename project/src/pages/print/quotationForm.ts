@@ -14,7 +14,7 @@ import { ibanPretty } from "../lib/orgBanksLogic";
 import type { OrgBank } from "../lib/orgBanksLogic";
 
 /** هوية المستند: العنوان وتسمية الرقم والطرف والتوقيعات. الافتراضي = عرض سعر. */
-export type FormMeta = { titleEn: string; titleAr: string; numberEn: string; numberAr: string; partyEn: string; partyAr: string; left: [string, string]; right: [string, string]; banks: boolean; typeEn: string; typeAr: string };
+export type FormMeta = { titleEn: string; titleAr: string; numberEn: string; numberAr: string; partyEn: string; partyAr: string; left: [string, string]; right: [string, string]; banks: boolean; typeEn: string; typeAr: string; /** مستند بلا ضريبة (مثل سند تحويل): أعمدة التكلفة والقيمة فقط وملخص واحد */ plain?: { priceEn: string; priceAr: string; amountEn: string; amountAr: string; totalEn: string; totalAr: string } };
 export const QUOTE_META: FormMeta = { titleEn: "Sales Quotation", titleAr: "عرض سعر مبيعات", numberEn: "Quotation No", numberAr: "رقم العرض", partyEn: "Customer", partyAr: "اسم العميل", left: ["Sales Man", "البائع"], right: ["Customer Approval", "موافقة العميل"], banks: true, typeEn: "Sales quotation", typeAr: "عرض بيع" };
 
 export type QFormItem = { code?: string | null; description: string; unit?: string | null; qty: number; unit_price: number; line_total: number };
@@ -96,16 +96,18 @@ export function buildQuotationFormHTML(d: QFormData, org: PrintOrg, ui: "ar" | "
   const incl = !!d.taxInclusive;
   const lines = lineBreakdown(d.items, d.taxRate, incl, d.discount, d.total, d.subtotal);
   const num = (v: number): string => `<td class="num">${money(v)}</td>`;
-  const rows = lines.map((l, i) => `<tr><td class="num">${i + 1}</td><td dir="ltr" style="text-align:center;white-space:nowrap;font-size:9pt">${esc(l.code)}</td><td style="text-align:start">${esc(l.description)}</td><td style="text-align:center">${esc(l.unit)}</td><td class="num">${esc(String(l.qty))}</td>${num(l.price)}${num(l.amount)}${num(l.vat)}${num(l.total)}</tr>`).join("");
-  const th = [["#", "#"], ["Code", "الكود"], ["Item", "الصنف"], ["Unit", "الوحدة"], ["Qty", "الكمية"], ["Sales Price", "سعر البيع"], ["Amount", "المبلغ"], ["VAT", "الضريبة"], ["Total Amount", "الإجمالي"]]
+  const rows = lines.map((l, i) => `<tr><td class="num">${i + 1}</td><td dir="ltr" style="text-align:center;white-space:nowrap;font-size:9pt">${esc(l.code)}</td><td style="text-align:start">${esc(l.description)}</td><td style="text-align:center">${esc(l.unit)}</td><td class="num">${esc(String(l.qty))}</td>${num(l.price)}${num(l.amount)}${m.plain ? "" : `${num(l.vat)}${num(l.total)}`}</tr>`).join("");
+  const th = (m.plain
+    ? [["#", "#"], ["Code", "الكود"], ["Item", "الصنف"], ["Unit", "الوحدة"], ["Qty", "الكمية"], [m.plain.priceEn, m.plain.priceAr], [m.plain.amountEn, m.plain.amountAr]]
+    : [["#", "#"], ["Code", "الكود"], ["Item", "الصنف"], ["Unit", "الوحدة"], ["Qty", "الكمية"], ["Sales Price", "سعر البيع"], ["Amount", "المبلغ"], ["VAT", "الضريبة"], ["Total Amount", "الإجمالي"]])
     .map(([en, a]) => `<th>${esc(T(en, a))}</th>`).join("");
-  const fillRows = Array.from({ length: Math.max(0, 8 - lines.length) }, () => `<tr>${"<td>&nbsp;</td>".repeat(9)}</tr>`).join("");
+  const fillRows = Array.from({ length: Math.max(0, 8 - lines.length) }, () => `<tr>${"<td>&nbsp;</td>".repeat(m.plain ? 7 : 9)}</tr>`).join("");
   const gross = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100 + Math.max(0, Math.round((d.items.reduce((s, i) => s + (incl ? (Number(i.line_total) || 0) / (1 + (Number(d.taxRate) || 0) / 100) : Number(i.line_total) || 0), 0) - lines.reduce((s, l) => s + l.amount, 0)) * 100) / 100);
   const discExcl = d.preDiscount != null ? Math.max(0, Math.round(d.preDiscount * 100) / 100) : Math.max(0, Math.round((gross - d.subtotal) * 100) / 100);
   const grossShown = d.preDiscount != null ? Math.round((d.subtotal + discExcl) * 100) / 100 : gross;
   const paid = d.paid ?? null;
   const rem = d.remaining ?? (paid != null ? Math.max(0, Math.round((d.total - paid) * 100) / 100) : null);
-  const sumRows = [
+  const sumRows = m.plain ? [`<tr class="g"><td>${esc(T(m.plain.totalEn, m.plain.totalAr))}</td><td class="num">${money(d.total)}${cur ? ` ${esc(cur)}` : ""}</td></tr>`] : [
     `<tr><td>${esc(T("Total before VAT", "الإجمالي"))}</td><td class="num">${money(grossShown)}</td></tr>`,
     ...[`<tr><td>${esc(T("Discount", "الخصم"))}</td><td class="num">${money(discExcl)}</td></tr>`],
     ...[`<tr><td>${esc(T("Net", "الصافي"))}</td><td class="num">${money(d.subtotal)}</td></tr>`],

@@ -23,6 +23,7 @@ import {
   type Agg, type ChartType, type Cfg, type Dashboards, type Row, type Widget,
 } from "./builderLogic";
 import { ChartView, PALETTES } from "./BuilderChart";
+import { askAssistant } from "./assistantApi";
 
 const CHART_TYPES: { k: ChartType; en: string; ar: string; icon: typeof Hash }[] = [
   { k: "kpi", en: "KPI", ar: "مؤشر", icon: Hash }, { k: "table", en: "Table", ar: "جدول", icon: TableIcn }, { k: "bar", en: "Bar", ar: "أعمدة أفقية", icon: BarChart3 },
@@ -64,6 +65,7 @@ export default function ReportBuilderPage() {
   const dragIx = useRef<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
+  const [aiQ, setAiQ] = useState(""); const [aiBusy, setAiBusy] = useState(false); const [aiNote, setAiNote] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const { from, to } = useMemo(() => rangeFor(range, today, { from: cFrom, to: cTo }), [range, today, cFrom, cTo]);
   const branchId = fBranch ? Number(fBranch) : null;
@@ -129,6 +131,21 @@ export default function ReportBuilderPage() {
   const chip = (on: boolean, tone: "blue" | "emerald") => `w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs text-start ${on ? (tone === "blue" ? "bg-blue-600/20 text-blue-200 border border-blue-500/40" : "bg-emerald-600/20 text-emerald-200 border border-emerald-500/40") : "bg-slate-800/40 text-slate-300 hover:bg-slate-800 border border-transparent"}`;
   const titleOf = (c: Cfg) => c.title || `${t(srcById(c.srcId).en, srcById(c.srcId).ar)}${c.dim ? " — " + (() => { const f = srcById(c.srcId).fields.find((x) => x.key === c.dim); return f ? t(f.en, f.ar) : ""; })() : ""}`;
 
+  const askAi = async () => {
+    if (!aiQ.trim() || aiBusy) return; setAiBusy(true); setAiNote(null);
+    const r = await askAssistant(aiQ, lang === "en" ? "en" : "ar"); setAiBusy(false);
+    if (r.ok) {
+      setCfg(r.reply.cfg); if (r.reply.range) setRange(r.reply.range as RangeKey); setDirty(true);
+      setAiNote({ ok: true, msg: r.reply.explanation || t("Report prepared — review it, then add it to the dashboard.", "تم إعداد التقرير — راجعه ثم أضفه إلى اللوحة.") });
+      return;
+    }
+    const msg = r.code === "NOT_DEPLOYED" ? t("The AI assistant is not enabled yet.", "المساعد الذكي غير مفعّل بعد.")
+      : r.code === "OFFLINE" ? t("An internet connection is required.", "يلزم اتصال بالإنترنت.")
+      : r.code === "BAD_REPLY" ? t("Could not understand the result. Rephrase the question.", "تعذّر فهم النتيجة. أعد صياغة السؤال.")
+      : r.code === "EMPTY" ? "" : t("The assistant failed: ", "تعذّر تنفيذ المساعد: ") + (r.message ?? "");
+    if (msg) setAiNote({ ok: false, msg });
+  };
+
   return (
     <div className="p-4 lg:p-6 min-h-screen" dir={lang === "ar" ? "rtl" : "ltr"} data-rpt data-testid="builder-page">
       <PageHead icon={Settings2} title={t("Report Builder", "مُنشئ التقارير")} sub={t("Explore your data, build a chart, and pin it to a dashboard.", "استكشف بياناتك، ابنِ رسمًا، وثبّته في لوحة.")}>
@@ -137,6 +154,16 @@ export default function ReportBuilderPage() {
 
       {org === undefined ? <Loading /> : org === null ? <div className={`${CARD} p-10 text-center text-amber-400 text-sm`}>{t("The current branch is not linked to an organization.", "الفرع الحالي غير مرتبط بمؤسسة.")}</div> : (
         <>
+          <div className={`${CARD} p-3 mb-3`} data-testid="ai-box">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300"><Sparkles size={13} className="text-violet-400" /> {t("Ask the assistant", "اسأل المساعد")}</span>
+              <input data-testid="ai-input" value={aiQ} maxLength={300} onChange={(e) => setAiQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void askAi(); }}
+                placeholder={t("e.g. Sales per branch this month as columns", "مثال: مبيعات كل فرع هذا الشهر برسم أعمدة")} className={sInp + " flex-1 min-w-[200px]"} />
+              <button data-testid="ai-go" onClick={() => void askAi()} disabled={aiBusy || !aiQ.trim()} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-bold hover:bg-violet-500 disabled:opacity-40">{aiBusy ? "…" : t("Build", "إنشاء")}</button>
+            </div>
+            {aiNote && <div data-testid="ai-note" className={`mt-2 text-[11px] ${aiNote.ok ? "text-emerald-300" : "text-amber-300"}`}>{aiNote.msg}</div>}
+            <div className="mt-1 text-[10px] text-slate-400">{t("Only your question and the field names are sent — never your data.", "يُرسل سؤالك وأسماء الحقول فقط — لا تُرسل بياناتك أبدًا.")}</div>
+          </div>
           <div className="flex flex-wrap items-center gap-1.5 mb-3" data-testid="presets">
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 me-1"><Sparkles size={13} className="text-amber-400" /> {t("Quick reports", "تقارير جاهزة")}</span>
             {PRESETS.map((p) => <button key={p.id} data-testid={`preset-${p.id}`} onClick={() => applyPreset(p.id)} className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-700 bg-slate-900 text-slate-300 hover:text-white hover:border-blue-500/50">{t(p.en, p.ar)}</button>)}

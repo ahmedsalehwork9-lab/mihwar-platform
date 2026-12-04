@@ -1,0 +1,110 @@
+// =============================================================
+// src/pages/accounting/bankRecon/bankReconLogic.ts
+// التسوية البنكية: تحليل كشف الحساب (CSV/Excel كمصفوفة)، مطابقة آلية 1:1 بالمبلغ والتاريخ، وملخص. دوال نقية.
+// الإشارة: موجب = إيداع (مدين للخزينة)، سالب = سحب (دائن للخزينة) — نفس إشارة (مدين − دائن) في الدفتر.
+// =============================================================
+export type StmtLine = { date: string; description: string; reference: string; amount: number };
+export type ParseResult = { lines: StmtLine[]; skipped: number; error: string | null; cols: { date: number; desc: number; ref: number; debit: number; credit: number; amount: number } };
+
+const AR_DIG = "٠١٢٣٤٥٦٧٨٩";
+export const normDigits = (s: string): string => s.replace(/[٠-٩]/g, (d) => String(AR_DIG.indexOf(d))).replace(/[٫]/g, ".").replace(/[٬،]/g, ",");
+
+/** رقم من نص (يقبل الفواصل والأقواس السالبة والأرقام العربية). */
+export function parseAmount(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (v == null) return null;
+  let s = normDigits(String(v)).trim(); if (!s) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+  if (/(CR|DR)\s*$/i.test(s)) { neg = neg || /DR\s*$/i.test(s); s = s.replace(/(CR|DR)\s*$/i, ""); }
+  s = s.replace(/[^0-9.,\-+]/g, "").replace(/,/g, "");
+  if (s.startsWith("-")) { neg = !neg; s = s.slice(1); }
+  const x = Number(s); if (!Number.isFinite(x) || s === "") return null;
+  return Math.round((neg ? -x : x) * 100) / 100;
+}
+
+/** تاريخ → YYYY-MM-DD (يقبل yyyy-mm-dd و dd/mm/yyyy و dd-mm-yyyy ورقم Excel التسلسلي وكائن Date). */
+export function parseDate(v: unknown): string | null {
+  if (v instanceof Date && !isNaN(v.getTime())) return v.toISOString().slice(0, 10);
+  if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
+  const s = normDigits(String(v ?? "")).trim(); if (!s) return null;
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (m) return ok(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  if (m) return ok(+m[3], +m[2], +m[1]);
+  return null;
+}
+function ok(y: number, mo: number, d: number): string | null {
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d)); if (dt.getUTCMonth() !== mo - 1) return null;
+  return dt.toISOString().slice(0, 10);
+}
+
+const H = {
+  date: /(تاريخ|date)/i, desc: /(بيان|وصف|تفاصيل|description|details|narration|particulars)/i, ref: /(مرجع|رقم العملية|reference|ref\b|cheque|check|شيك)/i,
+  debit: /(مدين|سحب|debit|withdraw)/i, credit: /(دائن|ايداع|إيداع|credit|deposit)/i, amount: /(مبلغ|amount|value)/i,
+};
+/** تحليل مصفوفة (الصف الأول أو أحد الصفوف الأولى = العناوين). flip=true يعكس الإشارة. */
+export function parseStatementRows(rows: unknown[][], flip = false): ParseResult {
+  const empty = { date: -1, desc: -1, ref: -1, debit: -1, credit: -1, amount: -1 };
+  let hi = -1; let cols = { ...empty };
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const r = (rows[i] || []).map((c) => String(c ?? ""));
+    const c = { ...empty };
+    r.forEach((t, j) => {
+      if (c.date < 0 && H.date.test(t)) c.date = j; else if (c.desc < 0 && H.desc.test(t)) c.desc = j; else if (c.ref < 0 && H.ref.test(t)) c.ref = j;
+      else if (c.debit < 0 && H.debit.test(t)) c.debit = j; else if (c.credit < 0 && H.credit.test(t)) c.credit = j; else if (c.amount < 0 && H.amount.test(t)) c.amount = j;
+    });
+    if (c.date >= 0 && (c.amount >= 0 || c.debit >= 0 || c.credit >= 0)) { hi = i; cols = c; break; }
+  }
+  if (hi < 0) return { lines: [], skipped: 0, error: "NO_HEADER", cols };
+  const lines: StmtLine[] = []; let skipped = 0;
+  for (const r of rows.slice(hi + 1)) {
+    if (!r || r.every((c) => c == null || String(c).trim() === "")) continue;
+    const date = parseDate(r[cols.date]);
+    let amt: number | null = null;
+    if (cols.amount >= 0) amt = parseAmount(r[cols.amount]);
+    else {
+      const d = cols.debit >= 0 ? parseAmount(r[cols.debit]) : null; const c = cols.credit >= 0 ? parseAmount(r[cols.credit]) : null;
+      if (d || c) amt = Math.round(((c ?? 0) - (d ?? 0)) * 100) / 100; // دائن البنك = إيداع (+)، مدين البنك = سحب (−)
+    }
+    if (!date || amt == null || amt === 0) { skipped++; continue; }
+    lines.push({ date, description: cols.desc >= 0 ? String(r[cols.desc] ?? "").trim() : "", reference: cols.ref >= 0 ? String(r[cols.ref] ?? "").trim() : "", amount: flip ? -amt : amt });
+  }
+  return { lines, skipped, error: lines.length ? null : "NO_LINES", cols };
+}
+
+export type BankLine = { id: number; date: string; amount: number; description: string; reference: string; matchedLineId: number | null };
+export type GlLine = { id: number; date: string; amount: number; description: string; entryLabel: string };
+export type Pair = { bankId: number; glId: number; dayDiff: number };
+
+const dayMs = 86400000;
+export const dayDiff = (a: string, b: string): number => Math.abs(Math.round((new Date(`${a}T00:00:00Z`).getTime() - new Date(`${b}T00:00:00Z`).getTime()) / dayMs));
+
+/** مطابقة آلية 1:1: نفس المبلغ والإشارة وضمن tolDays؛ الأقرب تاريخًا أولًا. لا تلمس المطابَق سابقًا. */
+export function autoMatch(bank: BankLine[], gl: GlLine[], matchedGl: Set<number>, tolDays = 3): Pair[] {
+  const cands: Pair[] = [];
+  for (const b of bank) {
+    if (b.matchedLineId != null) continue;
+    for (const g of gl) { if (matchedGl.has(g.id) || g.amount !== b.amount) continue; const d = dayDiff(b.date, g.date); if (d <= tolDays) cands.push({ bankId: b.id, glId: g.id, dayDiff: d }); }
+  }
+  cands.sort((x, y) => x.dayDiff - y.dayDiff || x.bankId - y.bankId || x.glId - y.glId);
+  const usedB = new Set<number>(); const usedG = new Set<number>(); const out: Pair[] = [];
+  for (const c of cands) { if (usedB.has(c.bankId) || usedG.has(c.glId)) continue; usedB.add(c.bankId); usedG.add(c.glId); out.push(c); }
+  return out;
+}
+
+/** مرشحون يدويون لسطر بنكي: نفس المبلغ بغضّ النظر عن التاريخ، الأقرب أولًا. */
+export function candidatesFor(b: BankLine, gl: GlLine[], matchedGl: Set<number>): GlLine[] {
+  return gl.filter((g) => !matchedGl.has(g.id) && g.amount === b.amount).sort((x, y) => dayDiff(b.date, x.date) - dayDiff(b.date, y.date) || x.id - y.id);
+}
+
+export type Summary = { matched: number; unmatchedBank: number; unmatchedGl: number; unmatchedBankTotal: number; unmatchedGlTotal: number; statementSum: number; statementConsistent: boolean; diff: number };
+const r2 = (x: number): number => Math.round(x * 100) / 100;
+/** ملخص: يطابق الكشف داخليًا (افتتاحي + حركات = ختامي) ويبيّن البنود المعلّقة، والفرق بين رصيد البنك ورصيد الدفتر. */
+export function summarize(bank: BankLine[], glInWindow: GlLine[], matchedGl: Set<number>, opening: number, closing: number, bookBalance: number): Summary {
+  const ub = bank.filter((b) => b.matchedLineId == null); const ug = glInWindow.filter((g) => !matchedGl.has(g.id));
+  const sum = r2(bank.reduce((a, b) => a + b.amount, 0));
+  return { matched: bank.length - ub.length, unmatchedBank: ub.length, unmatchedGl: ug.length, unmatchedBankTotal: r2(ub.reduce((a, b) => a + b.amount, 0)), unmatchedGlTotal: r2(ug.reduce((a, g) => a + g.amount, 0)),
+    statementSum: sum, statementConsistent: Math.abs(r2(opening + sum) - r2(closing)) < 0.005, diff: r2(closing - bookBalance) };
+}

@@ -63,6 +63,7 @@ export type Page =
   | 'stock-adjustments'
   | 'branch-transfer'
   | 'reorder'
+  | 'bank-reconciliation'
   | 'item-movement'
   | 'inventory-analytics'
   | 'orders'
@@ -111,6 +112,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'stock-adjustments': { en: 'Stock Adjustments', ar: 'الجرد والتسويات' },
   'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
+  'bank-reconciliation': { en: 'Bank Reconciliation', ar: 'التسوية البنكية' },
   'item-movement':   { en: 'Item Movement',    ar: 'حركة الصنف'      },
   'inventory-analytics': { en: 'Inventory & Products Analytics', ar: 'مركز تقارير المخزون والأصناف' },
   'orders':          { en: 'Orders',           ar: 'الطلبات'         },
@@ -295,6 +297,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Dashboard',      labelAr: 'لوحة التحكم',      section: 'dashboard' },
     { labelEn: 'Journal',        labelAr: 'القيود اليومية',   section: 'journal' },
     { labelEn: 'Treasury',       labelAr: 'الخزن والبنوك',    section: 'treasury' },
+    { labelEn: 'Bank Reconciliation', labelAr: 'التسوية البنكية', page: 'bank-reconciliation' },
     { labelEn: 'Parties',        labelAr: 'العملاء والموردين', section: 'parties' },
     { labelEn: 'Chart',          labelAr: 'دليل الحسابات',    section: 'chart' },
     { labelEn: 'Opening Balances', labelAr: 'الأرصدة الافتتاحية', section: 'opening' },
@@ -475,6 +478,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'item-movement': ['inventory', 'inventory-analytics'],
   'branch-transfer': ['inventory', 'stock-adjustments'],
   'reorder': ['inventory', 'stock-adjustments'],
+  'bank-reconciliation': ['accounting'],
 };
 const hasPerm = (perms: string[] | null, id: string): boolean =>
   !perms || perms.includes(id) || (PERM_ALIASES[id] || []).some((a) => perms.includes(a));

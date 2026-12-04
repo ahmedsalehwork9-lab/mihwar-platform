@@ -1,0 +1,15 @@
+import { describe, expect, it } from "vitest";
+import { buildTransferHTML } from "./transferPrint";
+import type { TransferRow } from "./transferLogic";
+
+const row: TransferRow = { id: 1, no: 7, year: 2026, fromBranch: 1, toBranch: 2, fromName: "فرع الرياض", toName: "فرع جدة", status: "sent", total: 0, notes: "عاجل", sentAt: "2026-12-04T10:00:00Z", receivedAt: null };
+const org = { name: "محور", legal_name: null, tax_number: null, country: "SA" } as unknown as Parameters<typeof buildTransferHTML>[2];
+
+describe("buildTransferHTML", () => {
+  const html = buildTransferHTML(row, [{ name: "فحمات", code: "BR-1", qty: 2, cost: 10 }], org, "SAR", "ar");
+  it("shows number, both branches and item", () => {
+    expect(html).toContain("TR-2026-0007"); expect(html).toContain("فرع الرياض"); expect(html).toContain("فرع جدة"); expect(html).toContain("فحمات");
+  });
+  it("shows the transfer title and notes", () => { expect(html).toContain("سند تحويل مخزني"); expect(html).toContain("عاجل"); });
+  it("english title", () => expect(buildTransferHTML(row, [], org, "SAR", "en")).toContain("Stock Transfer Note"));
+});

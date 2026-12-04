@@ -21,6 +21,7 @@ import type { DraftRow, MapRow, SaleProduct, WarehouseRow } from "./salesInvoice
 import { addDays, buildTenders, computeInvoice, computeMargin, clampPct, daysBetween, r2, validateLines } from "./salesInvoiceCalc";
 import type { InvoiceLine, PayMethod, SaleType } from "./salesInvoiceCalc";
 import { buildInvoiceHTML, printHTML } from "./salesInvoicePrint";
+import OtherBranchStockHint from "./OtherBranchStockHint";
 
 import { curAr, curEn } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
@@ -752,6 +753,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                       <span className="font-bold text-slate-100" dir="ltr" data-testid="pd-price">{t("Price", "السعر")}: {fmt(sp.price)} {currency}{sp.fromCost ? ` (${t("cost", "تكلفة")})` : ""}</span>
                       {showMargin && <span className={mp != null && mp < 0 ? "text-red-400" : "text-sky-300"} dir="ltr" data-testid="pd-margin">{t("Margin", "الهامش")}: {mp == null ? "—" : `${mp}%`}</span>}
                       {(cur.brand || cur.unit) && <span className="text-slate-500 text-xs">{[cur.brand, cur.unit].filter(Boolean).join(" · ")}</span>}
+                      {org && (out || cur.quantity <= 2) && <div className="basis-full"><OtherBranchStockHint orgId={org.id} branchId={branchId} code={cur.product_code} /></div>}
                     </div>
                   );
                 })()}

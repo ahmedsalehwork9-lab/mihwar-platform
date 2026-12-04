@@ -52,3 +52,11 @@ export function partyOptions(parties: GLParty[], T: Tr): SelectOption[] {
 export function branchOptions(branches: BranchLite[]): SelectOption[] {
   return branches.map((b) => ({ value: b.id, label: b.name }));
 }
+
+/** اسم الطرف للعرض في سجل الخزينة والطباعة: الطرف الفرعي (عميل المركز) يظهر باسم مركزه «العميل (المركز)». */
+export function partyDisplayName(parties: GLParty[], id: number | null | undefined): string {
+  if (id == null) return "";
+  const p = parties.find((x) => x.id === id); if (!p) return "";
+  const parent = p.parent_id != null ? parties.find((x) => x.id === p.parent_id) : undefined;
+  return parent ? `${p.name} (${parent.name})` : p.name;
+}

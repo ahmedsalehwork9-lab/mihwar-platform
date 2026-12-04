@@ -469,6 +469,7 @@ function CommandPalette({ commands, onClose, lang, accounts = [], onPickAccount 
 const PERM_ALIASES: Record<string, string[]> = {
   'inventory-analytics': ['inventory', 'item-movement', 'reports-center', 'reports'],
   'item-movement': ['inventory', 'inventory-analytics'],
+  'branch-transfer': ['inventory', 'stock-adjustments'],
 };
 const hasPerm = (perms: string[] | null, id: string): boolean =>
   !perms || perms.includes(id) || (PERM_ALIASES[id] || []).some((a) => perms.includes(a));

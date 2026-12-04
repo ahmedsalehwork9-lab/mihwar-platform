@@ -49,6 +49,7 @@ const SupplierPaymentsPage = lazy(() => import('./pages/purchases/SupplierPaymen
 const InstallmentsPage = lazy(() => import('./pages/sales/installments/InstallmentsPage'));
 const SalesTargetsPage = lazy(() => import('./pages/sales/targets/SalesTargetsPage'));
 const BankReconPage = lazy(() => import('./pages/accounting/bankRecon/BankReconPage'));
+const LandedCostPage = lazy(() => import('./pages/purchases/landed/LandedCostPage'));
 const ReorderPage = lazy(() => import('./pages/inventory/reorder/ReorderPage'));
 const BranchTransferPage = lazy(() => import('./pages/inventory/branchTransfer/BranchTransferPage'));
 const StockAdjustmentsPage = lazy(() => import('./pages/inventory/stocktake/StocktakePage'));
@@ -184,6 +185,7 @@ function AppContent() {
           {page === 'sales-invoice' && <SalesInvoicePage onNavigate={(p) => setPage(p as Page)} onSection={setAccSection} />}
           {page === 'quotation' && <QuotationPage />}
           {page === 'purchase-invoices' && <PurchaseInvoicesPage />}
+          {page === 'landed-cost' && <LandedCostPage />}
           {page === 'purchase-orders' && <ComingSoon title={tNow('Purchase Orders', 'أوامر الشراء')} />}
           {page === 'purchase-reconciliation' && <ComingSoon title={tNow('Purchase Reconciliation', 'تسوية المشتريات')} />}
           {page === 'purchase-returns' && <PurchaseReturnsPage />}

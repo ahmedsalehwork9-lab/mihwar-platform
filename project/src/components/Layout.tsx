@@ -81,6 +81,7 @@ export type Page =
   | 'purchase-orders'
   | 'purchase-reconciliation'
   | 'purchase-returns'
+  | 'landed-cost'
   | 'supplier-payments'
   | 'fixed-expenses'
   | 'financial-report'
@@ -132,6 +133,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'purchase-orders': { en: 'Purchase Orders',  ar: 'أوامر الشراء'    },
   'purchase-reconciliation': { en: 'Purchase Reconciliation', ar: 'تسوية المشتريات' },
   'purchase-returns':{ en: 'Purchase Returns',  ar: 'مرتجعات المشتريات' },
+  'landed-cost': { en: 'Landed Cost', ar: 'تكلفة الاستيراد' },
   'supplier-payments': { en: 'Supplier Payments', ar: 'سداد الموردين' },
   'fixed-expenses': { en: 'Fixed Expenses', ar: 'المصروفات الثابتة' },
   'financial-report': { en: 'Financial Report', ar: 'التقرير المالي' },
@@ -287,6 +289,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Purchase Orders',         labelAr: 'أوامر الشراء',    page: 'purchase-orders',         placeholder: true },
     { labelEn: 'Purchase Reconciliation', labelAr: 'تسوية المشتريات', page: 'purchase-reconciliation', placeholder: true },
     { labelEn: 'Purchase Returns',        labelAr: 'مرتجعات المشتريات', page: 'purchase-returns' },
+    { labelEn: 'Landed Cost',             labelAr: 'تكلفة الاستيراد',  page: 'landed-cost' },
     { labelEn: 'Supplier Payments',       labelAr: 'سداد الموردين',     page: 'supplier-payments' },
   ] },
   { type: 'group', key: 'inventory', icon: <Package size={17} />, labelEn: 'Inventory', labelAr: 'المخزون', homePage: 'inventory', children: [
@@ -487,6 +490,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'bank-reconciliation': ['accounting'],
   'sales-targets': ['sales-invoice', 'accounting'],
   'installments': ['sales-invoice', 'accounting'],
+  'landed-cost': ['purchase-invoices', 'accounting'],
 };
 const hasPerm = (perms: string[] | null, id: string): boolean =>
   !perms || perms.includes(id) || (PERM_ALIASES[id] || []).some((a) => perms.includes(a));

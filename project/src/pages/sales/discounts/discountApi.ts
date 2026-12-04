@@ -32,3 +32,18 @@ export async function deleteRule(orgId: number, id: number): Promise<{ ok: boole
   const { error } = await supabase.rpc("delete_discount_rule", { p_org: orgId, p_id: id });
   return { ok: !error, error: error ? friendly(error.message) : null };
 }
+
+export type ItemOpt = { code: string; name: string };
+/** أصناف المنشأة (كود + اسم) لبحث ذكي؛ كل كود مرة واحدة حتى لو تكرر بين الفروع. حتى 6000 صنف. */
+export async function fetchItemOptions(branchIds: number[]): Promise<ItemOpt[]> {
+  if (!branchIds.length) return [];
+  const seen = new Map<string, string>();
+  for (let from = 0; from < 6000; from += 1000) {
+    const { data, error } = await supabase.from("products").select("product_code, product_name").in("shop_id", branchIds).order("product_code").range(from, from + 999);
+    if (error) break;
+    const l = (data as Record<string, unknown>[]) || [];
+    for (const r of l) { const c = String(r.product_code ?? "").trim(); if (c && !seen.has(c.toLowerCase())) seen.set(c.toLowerCase(), JSON.stringify([c, String(r.product_name ?? "")])); }
+    if (l.length < 1000) break;
+  }
+  return [...seen.values()].map((v) => { const [code, name] = JSON.parse(v) as [string, string]; return { code, name }; });
+}

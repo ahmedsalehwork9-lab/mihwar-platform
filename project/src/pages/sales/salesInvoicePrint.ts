@@ -11,7 +11,7 @@ import { qrAllowed, zatcaQrHTML } from "../print/zatca";
 
 type Item = { description?: string; product_code?: string | null; qty?: number; unit_price?: number; line_total?: number };
 
-export type PrintExtra = { dueDate?: string | null; customerRef?: string | null; salesperson?: string | null; discountTotal?: number; paymentLabel: string; currency: string; /** رمز ISO للمبلغ كتابةً (إن اختلف عن الرمز المعروض) */ currencyCode?: string; customerTax?: string | null; customerPhone?: string | null; customerAddress?: string | null };
+export type PrintExtra = { dueDate?: string | null; customerRef?: string | null; salesperson?: string | null; discountTotal?: number; paymentLabel: string; currency: string; /** رمز ISO للمبلغ كتابةً (إن اختلف عن الرمز المعروض) */ currencyCode?: string; customerCenter?: string | null; customerTax?: string | null; customerPhone?: string | null; customerAddress?: string | null };
 
 /** وقت الفاتورة لرمز QR: وقت الإنشاء المخزّن إن وُجد وإلا تاريخ الفاتورة (UTC). */
 export function invoiceTimestamp(inv: Pick<GLSalesInvoice, "date" | "created_at">): string {
@@ -35,6 +35,7 @@ export function buildInvoiceHTML(inv: GLSalesInvoice, org: PrintOrg, ex: PrintEx
     ...(ex.dueDate ? [[T("Due date", "تاريخ الاستحقاق"), ex.dueDate] as [string, string]] : []),
     ...(ex.customerRef ? [[T("Customer ref", "مرجع العميل"), ex.customerRef] as [string, string]] : []),
     ...(ex.salesperson ? [[T("Salesperson", "مندوب المبيعات"), ex.salesperson] as [string, string]] : []),
+    ...(ex.customerCenter ? [[T("Category / center", "الفئة / المركز"), ex.customerCenter] as [string, string]] : []),
     [T("Payment", "الدفع"), ex.paymentLabel],
   ];
   const qr = inv.invoice_no && qrAllowed(org)

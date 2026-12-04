@@ -14,6 +14,7 @@ export type PartyRow = {
   holderAccId: number | null; // حساب الذمة (الخاص بالطرف أو حساب مركزه)
   hasOwnAccount: boolean;
   isSub: boolean;
+  parentName?: string | null; // اسم المركز (الفئة) للعميل الفرعي — للبحث والعرض
   balance: number;            // الرصيد المستحق: عميل = مدين−دائن، مورد = دائن−مدين
   aging: Aging | null;
   overdue: number;            // المتأخر = 1-30 + 31-60 + 61-90 + +90
@@ -40,7 +41,7 @@ export function buildPartyRows(parties: GLParty[], lines: LedgerLine[], asOf: st
   }
   return parties.map((p) => {
     const acc = holderAccountOf(p, parties);
-    const base: PartyRow = { party: p, holderAccId: acc, hasOwnAccount: !!p.account_id, isSub: p.parent_id != null, balance: 0, aging: null, overdue: 0, lastDate: null };
+    const base: PartyRow = { party: p, holderAccId: acc, hasOwnAccount: !!p.account_id, isSub: p.parent_id != null, parentName: p.parent_id != null ? parties.find((x) => x.id === p.parent_id)?.name ?? null : null, balance: 0, aging: null, overdue: 0, lastDate: null };
     if (!acc) return base;
     let ls = byAcc.get(acc) || [];
     if (!p.account_id) ls = ls.filter((l) => l.party_id === p.id);
@@ -77,7 +78,7 @@ export function filterParties(rows: PartyRow[], f: PartyFilters, accById: Map<nu
     if (f.balance === "over90" && !((r.aging?.d90p ?? 0) > 0.004)) return false;
     if (toks.length) {
       const acc = p.account_id != null ? accById.get(p.account_id) : undefined;
-      const hay = normalizeText([p.name, p.phone ?? "", p.tax_number ?? "", p.address ?? "", p.notes ?? "", acc ? `${acc.code} ${acc.name} ${acc.name_en ?? ""}` : ""].join(" "));
+      const hay = normalizeText([p.name, r.parentName ?? "", p.phone ?? "", p.tax_number ?? "", p.address ?? "", p.notes ?? "", acc ? `${acc.code} ${acc.name} ${acc.name_en ?? ""}` : ""].join(" "));
       if (!toks.every((t) => hay.includes(t))) return false;
     }
     return true;

@@ -4,7 +4,7 @@
 // ثنائي اللغة RTL/LTR، بحث ذكي، ألوان مقروءة في الوضعين.
 // =============================================================
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Plus, Printer, Send, Trash2, Undo2 } from "lucide-react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
@@ -12,6 +12,11 @@ import { confirmAsync } from "../../../components/ConfirmDialog";
 import { notify } from "../../../components/Toaster";
 import * as DB from "../../lib/accountingDb";
 import * as API from "./transferApi";
+import { buildTransferHTML } from "./transferPrint";
+import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
+import { printHTML } from "../../print/printCore";
+import { useOrgConfig } from "../../../context/OrgConfigContext";
+import { curAr, curEn } from "../../lib/orgConfig";
 import {
   SEND_ERROR_TXT, STATUS_TXT, buildSendPayload, canCancel, canReceive, lineCost, matchStockItem, matchTransfer, newKey, parseQty, totalCost, transferLabel, validateSend,
   type Line, type StockItem, type TransferRow, type TransferStatus,
@@ -32,6 +37,8 @@ export default function BranchTransferPage() {
   const branches = useMemo(() => auth.branches ?? [], [auth.branches]);
   const myIds = useMemo(() => branches.map((b) => b.id), [branches]);
   const l2 = lang === "en" ? "en" : "ar";
+  const { cfg } = useOrgConfig();
+  const currency = cfg?.currency_symbol || (isRTL ? curAr() : curEn());
   const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
   const [allBranches, setAllBranches] = useState<{ id: number; name: string }[]>([]);
   const [view, setView] = useState<View>("new");
@@ -95,6 +102,11 @@ export default function BranchTransferPage() {
     if (!r.ok) { notify.error(r.error ?? t("Failed", "تعذّر التنفيذ")); return; }
     notify.success(kind === "receive" ? t("Received.", "تم الاستلام.") : t("Cancelled.", "تم الإلغاء."));
     void loadHistory(); if (from != null) { const f = await API.fetchBranchItems(from); setItems(f.items); }
+  };
+  const printRow = async (row: TransferRow) => {
+    if (!org) return;
+    const [info, its] = await Promise.all([fetchPrintOrg(org.id, row.fromBranch), API.fetchTransferItems(row.id)]);
+    printHTML(buildTransferHTML(row, its, info, currency, l2));
   };
   const toggle = async (id: number) => { if (open === id) { setOpen(null); return; } setOpen(id); setOpenItems(await API.fetchTransferItems(id)); };
   const shown = useMemo(() => rows.filter((r) => (st === "all" || r.status === st) && matchTransfer(r, q)), [rows, st, q]);
@@ -178,6 +190,7 @@ export default function BranchTransferPage() {
                       <td className="p-2"><div className="flex gap-1 justify-end">
                         {canReceive(r, myIds) && <button className={BTN_SOFT} disabled={busy} onClick={() => void act(r, "receive")} data-testid={`bt-receive-${r.id}`}><Check size={12} />{t("Receive", "استلام")}</button>}
                         {canCancel(r, myIds) && <button className={BTN_SOFT} disabled={busy} onClick={() => void act(r, "cancel")}><Undo2 size={12} />{t("Cancel", "إلغاء")}</button>}
+                        <button className={BTN_SOFT} aria-label={t("Print", "طباعة")} onClick={() => void printRow(r)} data-testid={`bt-print-${r.id}`}><Printer size={12} /></button>
                         <button className={BTN_SOFT} aria-label={t("Items", "الأصناف")} onClick={() => void toggle(r.id)}>{open === r.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}</button>
                       </div></td>
                     </tr>

@@ -18,6 +18,7 @@ import { ENTRY_TYPE_EN, jvLabel } from "../ledger/ledgerLogic";
 import {
   BUCKETS, DEFAULT_PARTY_FILTERS, agingShares, buildPartyRows, filterParties, isPartyFiltering, partyStatement, totalsOf,
   type Bucket, type PartyFilters, type SortKey,
+  statementHasSubParties,
 } from "./partiesLogic";
 import type { PrintStatementFn } from "../ledger/LedgerTab";
 import DatePicker from '../../../components/ui/DatePicker';
@@ -407,9 +408,10 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
         const ag = DB.partyAging(stmt.lines.filter((l) => (l.status ?? "posted") === "posted"), stmt.party.type, stmt.party.credit_days, asOf);
         const acc = stmt.party.account_id ? accById.get(stmt.party.account_id) : undefined;
         const hdrShop = { ...((shop as object) || {}), shop_name: fBranch ? (branches?.find((b) => String(b.id) === fBranch)?.name || org.name) : org.name };
+        const showSub = statementHasSubParties(st.rows, stmt.party.id);
         const doPrint = () => printStatement(hdrShop, {
           heading: "كشف حساب", account: stmt.party.name, to: asOf, showAccountCol: false, opening: null,
-          rows: st.rows.map((l) => ({ date: l.date, no: jvLabel(l.entry_year, l.entry_no), desc: (l.description || "") + (l.note ? ` · ${l.note}` : ""), debit: l.debit, credit: l.credit, running: l.running })),
+          rows: st.rows.map((l) => ({ date: l.date, no: jvLabel(l.entry_year, l.entry_no), desc: (showSub && l.party_id != null && l.party_id !== stmt.party.id ? `[${parentName(l.party_id)}] ` : "") + (l.description || "") + (l.note ? ` · ${l.note}` : ""), debit: l.debit, credit: l.credit, running: l.running })),
           totalDebit: st.totalDebit, totalCredit: st.totalCredit, finalBalance: st.closing,
         });
         return (
@@ -429,20 +431,21 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
               </div>
               <div className="overflow-auto">
                 <table className="w-full border-collapse" style={{ minWidth: 600 }}>
-                  <thead><tr>{[t("Date", "التاريخ"), t("Entry", "القيد"), t("Type", "النوع"), t("Description", "البيان"), t("Debit", "مدين"), t("Credit", "دائن"), t("Balance", "الرصيد")].map((h, i) => <th key={i} dir={i >= 4 ? "ltr" : undefined} className={`${th} ${i >= 4 ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
+                  <thead><tr>{[t("Date", "التاريخ"), t("Entry", "القيد"), t("Type", "النوع"), ...(showSub ? [t("Customer", "العميل")] : []), t("Description", "البيان"), t("Debit", "مدين"), t("Credit", "دائن"), t("Balance", "الرصيد")].map((h, i) => <th key={i} dir={i >= 4 ? "ltr" : undefined} className={`${th} ${i >= 4 ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
                   <tbody>
                     {st.rows.map((r, i) => (
                       <tr key={i} className="hover:bg-white/[0.03]" data-testid="stmt-row">
                         <td className={`${td} font-mono text-slate-400`} dir="ltr"><span className="block text-start">{r.date}</span></td>
                         <td className={`${td} font-mono text-blue-300`} dir="ltr"><span className="block text-start">{jvLabel(r.entry_year, r.entry_no)}</span></td>
                         <td className={td}><span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-700/40 text-slate-300 whitespace-nowrap">{typeLabel(r.entry_type)}</span></td>
+                        {showSub && <td className={`${td} text-blue-300`} data-testid="stmt-sub">{r.party_id != null && r.party_id !== stmt.party.id ? parentName(r.party_id) : "—"}</td>}
                         <td className={`${td} text-slate-300`}>{r.description || "—"}{r.note && <span className="text-slate-500"> · {r.note}</span>}</td>
                         <td className={`${numCell} text-emerald-400`} dir="ltr">{r.debit ? fmt(r.debit) : ""}</td>
                         <td className={`${numCell} text-amber-400`} dir="ltr">{r.credit ? fmt(r.credit) : ""}</td>
                         <td className={`${numCell} font-bold text-white`} dir="ltr">{fmt(r.running)}</td>
                       </tr>
                     ))}
-                    {st.rows.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-slate-500 text-sm" data-testid="stmt-empty">{stmt.loading ? t("Loading…", "جارٍ التحميل…") : t("No movements on this party.", "لا توجد حركة على هذا الطرف.")}</td></tr>}
+                    {st.rows.length === 0 && <tr><td colSpan={showSub ? 8 : 7} className="p-8 text-center text-slate-500 text-sm" data-testid="stmt-empty">{stmt.loading ? t("Loading…", "جارٍ التحميل…") : t("No movements on this party.", "لا توجد حركة على هذا الطرف.")}</td></tr>}
                   </tbody>
                 </table>
               </div>

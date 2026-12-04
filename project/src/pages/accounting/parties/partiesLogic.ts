@@ -131,3 +131,8 @@ export function partyStatement(lines: LedgerLine[], type: string): { rows: (Ledg
   const rows = sorted.map(({ l }) => { td += l.debit; tc += l.credit; run = r2(run + (cust ? l.debit - l.credit : l.credit - l.debit)); return { ...l, running: run }; });
   return { rows, totalDebit: r2(td), totalCredit: r2(tc), closing: run };
 }
+
+/** هل في كشف الطرف حركات موسومة بعميل فرعي غير الطرف نفسه؟ (كشف المركز ⇒ يُعرض عمود «العميل») */
+export function statementHasSubParties(rows: { party_id?: number | null }[], partyId: number): boolean {
+  return rows.some((r) => r.party_id != null && r.party_id !== partyId);
+}

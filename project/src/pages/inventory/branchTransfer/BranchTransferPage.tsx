@@ -4,7 +4,8 @@
 // ثنائي اللغة RTL/LTR، بحث ذكي، ألوان مقروءة في الوضعين.
 // =============================================================
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Plus, Printer, Send, Trash2, Undo2 } from "lucide-react";
+import * as XLSX from "xlsx";
+import { ArrowLeftRight, Check, Download, ChevronDown, ChevronUp, Plus, Printer, Send, Trash2, Undo2 } from "lucide-react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
@@ -13,6 +14,7 @@ import { notify } from "../../../components/Toaster";
 import * as DB from "../../lib/accountingDb";
 import * as API from "./transferApi";
 import { buildTransferHTML } from "./transferPrint";
+import { DEFAULT_REPORT_FILTER, filterReport, reportTotals, toReportRows, type RawTransfer, type ReportFilter } from "./transferReport";
 import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
 import { printHTML } from "../../print/printCore";
 import { useOrgConfig } from "../../../context/OrgConfigContext";
@@ -29,7 +31,8 @@ const BTN_BLUE = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 ro
 const BTN_SOFT = "inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:text-white text-[11px] font-bold transition-colors disabled:opacity-50";
 const fmt = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const qf = (n: number): string => (Math.round(n * 1000) / 1000).toLocaleString("en-US", { maximumFractionDigits: 3 });
-type View = "new" | "history";
+type View = "new" | "history" | "report";
+const ymdOf = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 export default function BranchTransferPage() {
   const { t, lang, isRTL } = useLang();
@@ -56,6 +59,8 @@ export default function BranchTransferPage() {
   const [q, setQ] = useState(""); const [st, setSt] = useState<"all" | TransferStatus>("all");
   const [open, setOpen] = useState<number | null>(null);
   const [openItems, setOpenItems] = useState<API.TransferItemRow[]>([]);
+  const [rFrom, setRFrom] = useState(() => ymdOf(new Date(Date.now() - 30 * 86400000))); const [rTo, setRTo] = useState(() => ymdOf(new Date()));
+  const [rRaw, setRRaw] = useState<RawTransfer[]>([]); const [rf, setRf] = useState<ReportFilter>(DEFAULT_REPORT_FILTER); const [rBusy, setRBusy] = useState(false);
   const [recvFor, setRecvFor] = useState<TransferRow | null>(null);
   const [recvItems, setRecvItems] = useState<RecvItem[]>([]);
   const [recvRaw, setRecvRaw] = useState<Record<number, string>>({});
@@ -123,6 +128,18 @@ export default function BranchTransferPage() {
     const [info, its] = await Promise.all([fetchPrintOrg(org.id, row.fromBranch), API.fetchTransferItems(row.id)]);
     printHTML(buildTransferHTML(row, its, info, currency, l2));
   };
+  const loadReport = useCallback(async () => {
+    if (!org) return; setRBusy(true); const r = await API.fetchTransferReport(org.id, rFrom, rTo, names); setRBusy(false); setRRaw(r.list); if (r.error) setMsg(r.error);
+  }, [org, rFrom, rTo, names]);
+  useEffect(() => { if (view === "report") void loadReport(); }, [view, loadReport]);
+  const rRows = useMemo(() => toReportRows(rRaw), [rRaw]);
+  const rShown = useMemo(() => filterReport(rRows, rf), [rRows, rf]);
+  const rTot = useMemo(() => reportTotals(rShown), [rShown]);
+  const exportReport = () => {
+    const head = [t("No.", "الرقم"), t("Date", "التاريخ"), t("From", "من"), t("To", "إلى"), t("Status", "الحالة"), t("Code", "الكود"), t("Item", "الصنف"), t("Sent", "المرسل"), t("Received", "المستلم"), t("Shortage", "النقص"), t("Unit cost", "التكلفة"), t("Sent value", "قيمة المرسل"), t("Received value", "قيمة المستلم")];
+    const body = rShown.map((r) => [r.label, r.date, r.fromName, r.toName, STATUS_TXT[r.status][l2], r.code, r.name, r.sent, r.received ?? "", r.shortage, r.unitCost, r.sentValue, r.receivedValue]);
+    const ws = XLSX.utils.aoa_to_sheet([head, ...body]); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, t("Transfers", "التحويلات")); XLSX.writeFile(wb, `branch-transfers-${rFrom}_${rTo}.xlsx`);
+  };
   const toggle = async (id: number) => { if (open === id) { setOpen(null); return; } setOpen(id); setOpenItems(await API.fetchTransferItems(id)); };
   const shown = useMemo(() => rows.filter((r) => (st === "all" || r.status === st) && matchTransfer(r, q)), [rows, st, q]);
   const brOpts = (excl: number | null) => allBranches.filter((b) => b.id !== excl).map((b) => ({ value: b.id, label: b.name }));
@@ -135,12 +152,50 @@ export default function BranchTransferPage() {
         <h1 className="text-lg font-black text-white flex items-center gap-2"><ArrowLeftRight size={18} />{t("Branch Stock Transfer", "التحويل المخزني بين الفروع")}</h1>
         <div className="flex gap-1.5">
           <button className={view === "new" ? BTN_BLUE : BTN_SOFT} onClick={() => setView("new")} data-testid="bt-tab-new">{t("New transfer", "تحويل جديد")}</button>
+          <button className={view === "report" ? BTN_BLUE : BTN_SOFT} onClick={() => setView("report")} data-testid="bt-tab-report">{t("Report", "تقرير")}</button>
           <button className={view === "history" ? BTN_BLUE : BTN_SOFT} onClick={() => setView("history")} data-testid="bt-tab-history">{t("Transfers", "سجل التحويلات")}{pending > 0 && <span className="ms-1 px-1.5 rounded-full bg-amber-500 text-black text-[10px]">{pending}</span>}</button>
         </div>
       </div>
       {msg && <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">{msg}</div>}
 
-      {view === "new" ? (
+      {view === "report" ? (
+        <div className={`${CARD} p-4 space-y-3`} data-testid="bt-report">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
+            <div><label className={LABEL}>{t("From date", "من تاريخ")}</label><input type="date" className={INPUT} value={rFrom} onChange={(e) => setRFrom(e.target.value)} /></div>
+            <div><label className={LABEL}>{t("To date", "إلى تاريخ")}</label><input type="date" className={INPUT} value={rTo} onChange={(e) => setRTo(e.target.value)} /></div>
+            <div className="col-span-2"><label className={LABEL}>{t("Branch (sender or receiver)", "الفرع (مرسِل أو مستلِم)")}</label>
+              <SearchSelect<number> value={rf.branch ?? ""} onChange={(v) => setRf({ ...rf, branch: v === "" ? null : Number(v) })} options={allBranches.map((b) => ({ value: b.id, label: b.name }))} emptyLabel={t("All branches", "كل الفروع")} className={`${INPUT} flex items-center justify-between`} testId="bt-r-branch" /></div>
+            <button className={BTN_SOFT} onClick={exportReport} disabled={rShown.length === 0} data-testid="bt-r-export"><Download size={13} />{t("Export Excel", "تصدير Excel")}</button>
+          </div>
+          <div className="flex gap-2 flex-wrap items-center">
+            <input className={`${INPUT} md:max-w-xs`} placeholder={t("Search number, item, branch…", "ابحث بالرقم أو الصنف أو الفرع…")} value={rf.q} onChange={(e) => setRf({ ...rf, q: e.target.value })} data-testid="bt-r-search" />
+            {(["all", "sent", "received", "cancelled"] as const).map((x) => (<button key={x} className={rf.status === x ? BTN_BLUE : BTN_SOFT} onClick={() => setRf({ ...rf, status: x })}>{x === "all" ? t("All", "الكل") : STATUS_TXT[x][l2]}</button>))}
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-300"><input type="checkbox" checked={rf.onlyShort} onChange={(e) => setRf({ ...rf, onlyShort: e.target.checked })} />{t("Shortages only", "ذات النقص فقط")}</label>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-center" data-testid="bt-r-kpis">
+            {([[t("Lines", "السطور"), String(rTot.lines)], [t("Sent qty", "المرسل"), qf(rTot.sent)], [t("Received qty", "المستلم"), qf(rTot.received)], [t("Shortage", "النقص"), qf(rTot.shortage)], [t("Shortage value", "قيمة النقص"), fmt(rTot.shortageValue)]] as [string, string][]).map(([k, v], i) => (
+              <div key={i} className="rounded-xl border border-slate-800 bg-slate-950/50 py-2"><div className="text-[10px] text-slate-500 font-bold">{k}</div><div className={`font-black tabular-nums ${i === 3 && rTot.shortage > 0 ? "text-amber-300" : "text-slate-100"}`} dir="ltr">{v}</div></div>))}
+          </div>
+          <div className="overflow-x-auto rounded-xl border border-slate-800">
+            <table className="w-full text-xs text-slate-200">
+              <thead className="bg-slate-800/60 text-slate-400"><tr>{[t("No.", "الرقم"), t("Date", "التاريخ"), t("From", "من"), t("To", "إلى"), t("Status", "الحالة"), t("Item", "الصنف"), t("Sent", "المرسل"), t("Received", "المستلم"), t("Shortage", "النقص"), t("Sent value", "قيمة المرسل")].map((h, i) => <th key={i} className="p-2 text-start">{h}</th>)}</tr></thead>
+              <tbody>
+                {rBusy && <tr><td colSpan={10} className="p-6 text-center text-slate-500">{t("Loading…", "جارٍ التحميل…")}</td></tr>}
+                {!rBusy && rShown.length === 0 && <tr><td colSpan={10} className="p-6 text-center text-slate-500">{t("No transfers in this period.", "لا توجد تحويلات في هذه الفترة.")}</td></tr>}
+                {rShown.slice(0, 500).map((r, i) => (
+                  <tr key={`${r.transferId}-${i}`} className="border-t border-slate-800">
+                    <td className="p-2 font-mono" dir="ltr">{r.label}</td><td className="p-2 tabular-nums" dir="ltr">{r.date}</td><td className="p-2">{r.fromName}</td><td className="p-2">{r.toName}</td>
+                    <td className="p-2"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_TXT[r.status].tone}`}>{STATUS_TXT[r.status][l2]}</span></td>
+                    <td className="p-2"><span className="font-mono text-slate-400" dir="ltr">{r.code}</span> {r.name}</td>
+                    <td className="p-2 tabular-nums">{qf(r.sent)}</td><td className="p-2 tabular-nums">{r.received == null ? "—" : qf(r.received)}</td>
+                    <td className={`p-2 tabular-nums font-bold ${r.shortage > 0 ? "text-amber-300" : "text-slate-500"}`}>{r.shortage > 0 ? qf(r.shortage) : "—"}</td><td className="p-2 tabular-nums">{fmt(r.sentValue)}</td>
+                  </tr>))}
+              </tbody>
+            </table>
+          </div>
+          {rShown.length > 500 && <div className="text-[11px] text-slate-500">{t("Showing the first 500 rows — export Excel for all.", "تُعرض أول 500 سطر — صدّر Excel لكل السطور.")}</div>}
+        </div>
+      ) : view === "new" ? (
         <div className={`${CARD} p-4 space-y-4`}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div><label className={LABEL}>{t("From branch", "من فرع (المرسِل)")}</label>

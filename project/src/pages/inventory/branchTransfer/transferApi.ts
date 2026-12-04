@@ -48,3 +48,18 @@ export const sendTransfer = (orgId: number, payload: Record<string, unknown>) =>
 export const receiveTransfer = (orgId: number, id: number, received?: { item_id: number; qty: number }[]) =>
   rpc("receive_branch_transfer", received ? { p_org: orgId, p_id: id, p_received: received } : { p_org: orgId, p_id: id });
 export const cancelTransfer = (orgId: number, id: number) => rpc("cancel_branch_transfer", { p_org: orgId, p_id: id });
+
+/** تقرير التحويلات: تحويلات الفترة (حسب تاريخ الإرسال) مع أصنافها. قراءة فقط. */
+export async function fetchTransferReport(orgId: number, from: string, to: string, names: Map<number, string>): Promise<{ list: import("./transferReport").RawTransfer[]; error: string | null }> {
+  const { data, error } = await supabase.from("branch_stock_transfers")
+    .select("id, transfer_no, transfer_year, from_branch, to_branch, status, sent_at, items:branch_stock_transfer_items(product_code, product_name, qty, received_qty, unit_cost)")
+    .eq("organization_id", orgId).gte("sent_at", `${from}T00:00:00`).lte("sent_at", `${to}T23:59:59`).order("id", { ascending: false }).limit(1000);
+  if (error) return { list: [], error: error.message };
+  const list = ((data as Record<string, unknown>[]) || []).map((r) => ({
+    id: Number(r.id), no: Number(r.transfer_no), year: Number(r.transfer_year), fromBranch: Number(r.from_branch), toBranch: Number(r.to_branch),
+    fromName: names.get(Number(r.from_branch)) ?? `#${r.from_branch}`, toName: names.get(Number(r.to_branch)) ?? `#${r.to_branch}`,
+    status: r.status as TransferStatus, sentAt: String(r.sent_at ?? ""),
+    items: ((r.items as Record<string, unknown>[]) || []).map((i) => ({ code: String(i.product_code ?? ""), name: String(i.product_name ?? ""), qty: Number(i.qty) || 0, received: i.received_qty == null ? null : Number(i.received_qty), cost: Number(i.unit_cost) || 0 })),
+  }));
+  return { list, error: null };
+}

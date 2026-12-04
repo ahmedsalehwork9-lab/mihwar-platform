@@ -1,0 +1,197 @@
+// =============================================================
+// src/pages/inventory/branchTransfer/BranchTransferPage.tsx
+// التحويل المخزني بين الفروع: خطوتان (إرسال ← استلام). منفصل عن «طلبات التحويل».
+// ثنائي اللغة RTL/LTR، بحث ذكي، ألوان مقروءة في الوضعين.
+// =============================================================
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import SearchSelect from "../../../components/ui/SearchSelect";
+import { useAuth } from "../../../context/AuthContext";
+import { useLang } from "../../../context/LanguageContext";
+import { confirmAsync } from "../../../components/ConfirmDialog";
+import { notify } from "../../../components/Toaster";
+import * as DB from "../../lib/accountingDb";
+import * as API from "./transferApi";
+import {
+  SEND_ERROR_TXT, STATUS_TXT, buildSendPayload, canCancel, canReceive, lineCost, matchStockItem, matchTransfer, newKey, parseQty, totalCost, transferLabel, validateSend,
+  type Line, type StockItem, type TransferRow, type TransferStatus,
+} from "./transferLogic";
+
+const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
+const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
+const LABEL = "text-[10px] text-slate-500 font-bold mb-1 block";
+const BTN_BLUE = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs transition-colors";
+const BTN_SOFT = "inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:text-white text-[11px] font-bold transition-colors disabled:opacity-50";
+const fmt = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const qf = (n: number): string => (Math.round(n * 1000) / 1000).toLocaleString("en-US", { maximumFractionDigits: 3 });
+type View = "new" | "history";
+
+export default function BranchTransferPage() {
+  const { t, lang, isRTL } = useLang();
+  const auth = (useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number; name: string }[] }) ?? { ownedShopId: null };
+  const branches = useMemo(() => auth.branches ?? [], [auth.branches]);
+  const myIds = useMemo(() => branches.map((b) => b.id), [branches]);
+  const l2 = lang === "en" ? "en" : "ar";
+  const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
+  const [allBranches, setAllBranches] = useState<{ id: number; name: string }[]>([]);
+  const [view, setView] = useState<View>("new");
+  const [from, setFrom] = useState<number | null>(auth.ownedShopId ?? branches[0]?.id ?? null);
+  const [to, setTo] = useState<number | null>(null);
+  const [items, setItems] = useState<StockItem[]>([]);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [pick, setPick] = useState<number | "">("");
+  const [qtyRaw, setQtyRaw] = useState("1");
+  const [notes, setNotes] = useState("");
+  const [key, setKey] = useState(newKey());
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [rows, setRows] = useState<TransferRow[]>([]);
+  const [q, setQ] = useState(""); const [st, setSt] = useState<"all" | TransferStatus>("all");
+  const [open, setOpen] = useState<number | null>(null);
+  const [openItems, setOpenItems] = useState<API.TransferItemRow[]>([]);
+
+  useEffect(() => { let alive = true; (async () => {
+    const o = await DB.getOrgForBranch(from ?? branches[0]?.id ?? null); if (!alive || !o) return; setOrg(o);
+    const { supabase } = await import("../../lib/supabase");
+    const { data } = await supabase.from("shops").select("id, shop_name").eq("organization_id", o.id).order("shop_name");
+    if (alive) setAllBranches(((data as { id: number; shop_name: string }[]) || []).map((s) => ({ id: Number(s.id), name: s.shop_name })));
+  })(); return () => { alive = false; }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+
+  useEffect(() => { let alive = true; setLines([]); setPick(""); setItems([]); if (from == null) return;
+    (async () => { const r = await API.fetchBranchItems(from); if (!alive) return; setItems(r.items); if (r.error) setMsg(r.error); })(); return () => { alive = false; }; }, [from]);
+
+  const names = useMemo(() => new Map(allBranches.map((b) => [b.id, b.name])), [allBranches]);
+  const loadHistory = useCallback(async () => { if (!org) return; const r = await API.fetchTransfers(org.id, names); setRows(r.rows); if (r.error) setMsg(r.error); }, [org, names]);
+  useEffect(() => { void loadHistory(); }, [loadHistory]);
+
+  const itemOpts = useMemo(() => items.filter((i) => i.qty > 0).map((i) => ({ value: i.id, label: `${i.code ? i.code + " — " : ""}${i.name} (${qf(i.qty)})`, keywords: `${i.code} ${i.name}` })), [items]);
+  const err = validateSend(from, to, lines);
+  const addLine = () => {
+    const it = items.find((i) => i.id === pick); const qn = parseQty(qtyRaw);
+    if (!it) return notify.warn(t("Choose an item.", "اختر صنفًا."));
+    if (qn == null || qn <= 0) return notify.warn(t("Enter a valid quantity.", "أدخل كمية صحيحة."));
+    const already = lines.find((l) => l.item.id === it.id)?.qty ?? 0;
+    if (already + qn > it.qty) return notify.warn(t("Quantity exceeds available stock.", "الكمية تتجاوز الرصيد المتاح."));
+    setLines((p) => p.some((l) => l.item.id === it.id) ? p.map((l) => l.item.id === it.id ? { ...l, qty: l.qty + qn } : l) : [...p, { item: it, qty: qn }]);
+    setPick(""); setQtyRaw("1");
+  };
+  const send = async () => {
+    if (!org || from == null || to == null) return;
+    const e = validateSend(from, to, lines); if (e) { notify.warn(SEND_ERROR_TXT[e][l2]); return; }
+    const ok = await confirmAsync({ title: t("Send transfer", "إرسال التحويل"), message: t(`Send ${lines.length} item(s) worth ${fmt(totalCost(lines))}? Stock leaves the sending branch now and joins the receiving branch on confirmation.`, `إرسال ${lines.length} صنف بقيمة ${fmt(totalCost(lines))}؟ تُخصم الكمية من الفرع المرسِل الآن وتُضاف للمستلِم عند تأكيد الاستلام.`), tone: "primary" });
+    if (!ok) return;
+    setBusy(true); const r = await API.sendTransfer(org.id, buildSendPayload(from, to, lines, notes, key)); setBusy(false);
+    if (!r.ok) { notify.error(r.error ?? t("Send failed", "تعذّر الإرسال")); return; }
+    notify.success(t("Transfer sent — in transit.", "تم إرسال التحويل — في الطريق."));
+    setLines([]); setNotes(""); setKey(newKey()); setView("history");
+    const f = await API.fetchBranchItems(from); setItems(f.items); void loadHistory();
+  };
+  const act = async (row: TransferRow, kind: "receive" | "cancel") => {
+    if (!org) return;
+    const ok = await confirmAsync({ title: kind === "receive" ? t("Confirm receipt", "تأكيد الاستلام") : t("Cancel transfer", "إلغاء التحويل"),
+      message: kind === "receive" ? t("Quantities will be added to your branch and a cost entry posted.", "ستُضاف الكميات لفرعك ويُسجَّل قيد بالتكلفة.") : t("Quantities return to the sending branch.", "ستعود الكميات للفرع المرسِل."), tone: kind === "receive" ? "primary" : "danger" });
+    if (!ok) return;
+    setBusy(true); const r = kind === "receive" ? await API.receiveTransfer(org.id, row.id) : await API.cancelTransfer(org.id, row.id); setBusy(false);
+    if (!r.ok) { notify.error(r.error ?? t("Failed", "تعذّر التنفيذ")); return; }
+    notify.success(kind === "receive" ? t("Received.", "تم الاستلام.") : t("Cancelled.", "تم الإلغاء."));
+    void loadHistory(); if (from != null) { const f = await API.fetchBranchItems(from); setItems(f.items); }
+  };
+  const toggle = async (id: number) => { if (open === id) { setOpen(null); return; } setOpen(id); setOpenItems(await API.fetchTransferItems(id)); };
+  const shown = useMemo(() => rows.filter((r) => (st === "all" || r.status === st) && matchTransfer(r, q)), [rows, st, q]);
+  const brOpts = (excl: number | null) => allBranches.filter((b) => b.id !== excl).map((b) => ({ value: b.id, label: b.name }));
+  const fromOpts = allBranches.filter((b) => myIds.includes(b.id)).map((b) => ({ value: b.id, label: b.name }));
+  const pending = rows.filter((r) => canReceive(r, myIds)).length;
+
+  return (
+    <div dir={isRTL ? "rtl" : "ltr"} className="p-4 md:p-6 space-y-4 max-w-6xl mx-auto" data-testid="branch-transfer-page">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <h1 className="text-lg font-black text-white flex items-center gap-2"><ArrowLeftRight size={18} />{t("Branch Stock Transfer", "التحويل المخزني بين الفروع")}</h1>
+        <div className="flex gap-1.5">
+          <button className={view === "new" ? BTN_BLUE : BTN_SOFT} onClick={() => setView("new")} data-testid="bt-tab-new">{t("New transfer", "تحويل جديد")}</button>
+          <button className={view === "history" ? BTN_BLUE : BTN_SOFT} onClick={() => setView("history")} data-testid="bt-tab-history">{t("Transfers", "سجل التحويلات")}{pending > 0 && <span className="ms-1 px-1.5 rounded-full bg-amber-500 text-black text-[10px]">{pending}</span>}</button>
+        </div>
+      </div>
+      {msg && <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">{msg}</div>}
+
+      {view === "new" ? (
+        <div className={`${CARD} p-4 space-y-4`}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div><label className={LABEL}>{t("From branch", "من فرع (المرسِل)")}</label>
+              <SearchSelect<number> value={from ?? ""} onChange={(v) => setFrom(v === "" ? null : Number(v))} options={fromOpts} className={`${INPUT} flex items-center justify-between`} testId="bt-from" /></div>
+            <div><label className={LABEL}>{t("To branch", "إلى فرع (المستلِم)")}</label>
+              <SearchSelect<number> value={to ?? ""} onChange={(v) => setTo(v === "" ? null : Number(v))} options={brOpts(from)} emptyLabel={t("— choose —", "— اختر —")} className={`${INPUT} flex items-center justify-between`} testId="bt-to" /></div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_120px_auto] gap-2 items-end">
+            <div><label className={LABEL}>{t("Item (search by code or name)", "الصنف (ابحث بالكود أو الاسم)")}</label>
+              <SearchSelect<number> value={pick} onChange={setPick} options={itemOpts} emptyLabel={t("— choose item —", "— اختر صنفًا —")} className={`${INPUT} flex items-center justify-between`} testId="bt-item" /></div>
+            <div><label className={LABEL}>{t("Quantity", "الكمية")}</label>
+              <input className={INPUT} dir="ltr" inputMode="decimal" value={qtyRaw} onChange={(e) => setQtyRaw(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addLine(); }} data-testid="bt-qty" /></div>
+            <button className={BTN_BLUE} onClick={addLine} data-testid="bt-add"><Plus size={14} />{t("Add", "إضافة")}</button>
+          </div>
+          <div className="overflow-x-auto rounded-xl border border-slate-800">
+            <table className="w-full text-xs text-slate-200">
+              <thead className="bg-slate-800/60 text-slate-400"><tr>
+                <th className="p-2 text-start">{t("Code", "الكود")}</th><th className="p-2 text-start">{t("Item", "الصنف")}</th><th className="p-2 text-end">{t("Available", "المتاح")}</th>
+                <th className="p-2 text-end">{t("Qty", "الكمية")}</th><th className="p-2 text-end">{t("Unit cost", "التكلفة")}</th><th className="p-2 text-end">{t("Value", "القيمة")}</th><th className="p-2" /></tr></thead>
+              <tbody>
+                {lines.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-slate-500">{t("No items yet.", "لم تُضَف أصناف بعد.")}</td></tr>}
+                {lines.map((l) => (
+                  <tr key={l.item.id} className="border-t border-slate-800">
+                    <td className="p-2 font-mono" dir="ltr">{l.item.code}</td><td className="p-2">{l.item.name}</td>
+                    <td className="p-2 text-end tabular-nums">{qf(l.item.qty)}</td>
+                    <td className="p-2 text-end"><input className="w-20 bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1 text-end tabular-nums" dir="ltr" value={l.qty}
+                      onChange={(e) => { const n = parseQty(e.target.value); setLines((p) => p.map((x) => x.item.id === l.item.id ? { ...x, qty: n ?? 0 } : x)); }} /></td>
+                    <td className="p-2 text-end tabular-nums">{fmt(l.item.cost)}</td><td className="p-2 text-end tabular-nums font-bold">{fmt(lineCost(l))}</td>
+                    <td className="p-2"><button aria-label={t("Remove", "حذف")} className="text-red-400 hover:text-red-300" onClick={() => setLines((p) => p.filter((x) => x.item.id !== l.item.id))}><Trash2 size={14} /></button></td>
+                  </tr>))}
+              </tbody>
+              {lines.length > 0 && <tfoot><tr className="border-t border-slate-700 font-black"><td colSpan={5} className="p-2 text-end">{t("Total at cost", "الإجمالي بالتكلفة")}</td><td className="p-2 text-end tabular-nums">{fmt(totalCost(lines))}</td><td /></tr></tfoot>}
+            </table>
+          </div>
+          <div><label className={LABEL}>{t("Notes", "ملاحظات")}</label><textarea className={INPUT} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <span className="text-[11px] text-slate-400">{lines.length > 0 && err ? SEND_ERROR_TXT[err][l2] : t("Two steps: send now, then the receiving branch confirms.", "خطوتان: إرسال الآن ثم يؤكد الفرع المستلِم الاستلام.")}</span>
+            <button className={BTN_BLUE} disabled={busy || !!err} onClick={() => void send()} data-testid="bt-send"><Send size={14} />{t("Send transfer", "إرسال التحويل")}</button>
+          </div>
+        </div>
+      ) : (
+        <div className={`${CARD} p-4 space-y-3`}>
+          <div className="flex gap-2 flex-wrap">
+            <input className={`${INPUT} md:max-w-xs`} placeholder={t("Search number, branch, notes…", "ابحث بالرقم أو الفرع أو الملاحظات…")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="bt-search" />
+            {(["all", "sent", "received", "cancelled"] as const).map((s) => (
+              <button key={s} className={st === s ? BTN_BLUE : BTN_SOFT} onClick={() => setSt(s)}>{s === "all" ? t("All", "الكل") : STATUS_TXT[s][l2]}</button>))}
+          </div>
+          <div className="overflow-x-auto rounded-xl border border-slate-800">
+            <table className="w-full text-xs text-slate-200">
+              <thead className="bg-slate-800/60 text-slate-400"><tr>
+                <th className="p-2 text-start">{t("No.", "الرقم")}</th><th className="p-2 text-start">{t("From", "من")}</th><th className="p-2 text-start">{t("To", "إلى")}</th>
+                <th className="p-2 text-end">{t("Value", "القيمة")}</th><th className="p-2 text-start">{t("Status", "الحالة")}</th><th className="p-2 text-start">{t("Date", "التاريخ")}</th><th className="p-2" /></tr></thead>
+              <tbody>
+                {shown.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-slate-500">{t("No transfers.", "لا توجد تحويلات.")}</td></tr>}
+                {shown.map((r) => (
+                  <Fragment key={r.id}>
+                    <tr className="border-t border-slate-800">
+                      <td className="p-2 font-mono" dir="ltr">{transferLabel(r.no, r.year)}</td><td className="p-2">{r.fromName}</td><td className="p-2">{r.toName}</td>
+                      <td className="p-2 text-end tabular-nums">{fmt(r.total)}</td>
+                      <td className="p-2"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_TXT[r.status].tone}`}>{STATUS_TXT[r.status][l2]}</span></td>
+                      <td className="p-2 tabular-nums" dir="ltr">{r.sentAt.slice(0, 10)}</td>
+                      <td className="p-2"><div className="flex gap-1 justify-end">
+                        {canReceive(r, myIds) && <button className={BTN_SOFT} disabled={busy} onClick={() => void act(r, "receive")} data-testid={`bt-receive-${r.id}`}><Check size={12} />{t("Receive", "استلام")}</button>}
+                        {canCancel(r, myIds) && <button className={BTN_SOFT} disabled={busy} onClick={() => void act(r, "cancel")}><Undo2 size={12} />{t("Cancel", "إلغاء")}</button>}
+                        <button className={BTN_SOFT} aria-label={t("Items", "الأصناف")} onClick={() => void toggle(r.id)}>{open === r.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}</button>
+                      </div></td>
+                    </tr>
+                    {open === r.id && <tr className="bg-slate-950/60"><td colSpan={7} className="p-3">
+                      {r.notes && <div className="text-[11px] text-slate-400 mb-2">{r.notes}</div>}
+                      <table className="w-full text-[11px]"><tbody>{openItems.map((i, k) => (
+                        <tr key={k}><td className="py-0.5 font-mono" dir="ltr">{i.code}</td><td>{i.name}</td><td className="text-end tabular-nums">{qf(i.qty)}</td><td className="text-end tabular-nums">{fmt(i.qty * i.cost)}</td></tr>))}</tbody></table>
+                    </td></tr>}
+                  </Fragment>))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -32,6 +32,7 @@ import { useOnline } from "../../lib/offline/useOffline";
 import { initKey, whKey, productsKey, queueSalesInvoice, refreshProductSnapshot, loadProductSnapshot } from "./offlineSales";
 import PartyQuickEditor from "../lib/PartyQuickEditor";
 import { ensurePartyAccount } from "../lib/partyAutoAccount";
+import NewCenterDialog from "./NewCenterDialog";
 import QuickProductDialog, { type NewProduct } from "../../components/QuickProductDialog";
 import { appendToCachedList, appendToCachedArray } from "../lib/offlineEntities";
 import { localSearch, localExact } from "./offlineSalesLogic";
@@ -121,6 +122,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   // ── العميل ──
   const [custQ, setCustQ] = useState("");
   const [centerId, setCenterId] = useState<number | "">("");
+  const [showNewCenter, setShowNewCenter] = useState(false);
   const [custOpen, setCustOpen] = useState(false);
   const [showNewParty, setShowNewParty] = useState(false); const [showNewProd, setShowNewProd] = useState(false);
   const [custHi, setCustHi] = useState(0);
@@ -533,7 +535,10 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const centers = useMemo(() => parties.filter((p) => p.is_active && p.account_id && p.type === "customer"), [parties]);
   const centerOf = (p: GLParty | null | undefined): GLParty | null => (p?.parent_id ? parties.find((x) => x.id === p.parent_id) ?? null : null);
   const pickCustomer = (id: number | ""): void => { setPartyId(id); if (id !== "") { const pc = parties.find((x) => x.id === id); if (pc?.parent_id) setCenterId(pc.parent_id); } setEndCustomerId(""); setCustOpen(false); setCustQ(""); };
-  const onPartyCreated = (p: GLParty): void => { setParties((prev) => [...prev.filter((x) => x.id !== p.id), p]); setPartyId(p.id); void appendToCachedList(initKey(ownedShopId), "pps", p); };
+  const onPartyCreated = (p0: GLParty): void => {
+    let p = p0;
+    if (centerId !== "" && p0.id > 0) { p = { ...p0, parent_id: centerId, account_id: null }; void DB.upsertParty({ id: p0.id, parent_id: centerId, account_id: null } as Partial<GLParty>); }
+    setParties((prev) => [...prev.filter((x) => x.id !== p.id), p]); setPartyId(p.id); void appendToCachedList(initKey(ownedShopId), "pps", p); };
   const onProductCreated = (np: NewProduct): void => {
     const sp: API.SaleProduct = { id: np.id, product_code: np.product_code, product_name: np.product_name, brand: np.brand, model: np.model, barcode: np.barcode, cost: np.cost, selling_price: np.selling_price, quantity: np.quantity, unit: null, warehouse_id: np.warehouse_id, image: null };
     if (branchId != null) void appendToCachedArray(productsKey(branchId), sp);
@@ -658,7 +663,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
               )}
             </div>
             <div data-testid="center-box">
-              <label className={labelCls}>{t("Category / center", "الفئة / المركز")} <span className="text-slate-500 font-normal">({t("optional", "اختياري")})</span></label>
+              <div className="flex items-center justify-between"><label className={labelCls}>{t("Category / center", "الفئة / المركز")} <span className="text-slate-500 font-normal">({t("optional", "اختياري")})</span></label><button type="button" onClick={() => setShowNewCenter(true)} className="text-[11px] text-blue-400 hover:text-blue-300 font-bold mb-1" data-testid="new-center">+ {t("New", "جديد")}</button></div>
               <SearchSelect<number> value={centerId} onChange={(v) => { const n = v === "" ? "" : Number(v); setCenterId(n); if (customer && n !== "" && customer.parent_id !== n && customer.id !== n) setPartyId(""); }} className={`${inputCls} flex items-center justify-between gap-2 text-start`} testId="center-select"
                 emptyLabel={t("— none —", "— بدون —")} options={centers.map((c) => ({ value: c.id, label: c.name }))} />
             </div>
@@ -702,6 +707,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                 value={prodQ} onFocus={() => setProdOpen(true)} onChange={(e) => { setProdQ(e.target.value); setProdOpen(true); }} onKeyDown={(e) => void onSearchKey(e)} />
             </div>
             <div className="mt-1 text-end"><button type="button" onClick={() => setShowNewProd(true)} className="text-[11px] text-blue-400 hover:text-blue-300 font-bold" data-testid="new-product">+ {t("New item", "صنف جديد")}</button></div>
+            {showNewCenter && org && <NewCenterDialog orgId={org.id} branchId={branchId} accounts={accounts} parties={parties} inputCls={inputCls} labelCls={labelCls} onClose={() => setShowNewCenter(false)} onCreated={(c) => { setParties((prev) => [...prev.filter((x) => x.id !== c.id), c]); setCenterId(c.id); void appendToCachedList(initKey(ownedShopId), "pps", c); }} />}
             {showNewParty && org && <PartyQuickEditor open onClose={() => setShowNewParty(false)} orgId={org.id} branchId={branchId} type="customer" accounts={accounts} onSaved={onPartyCreated} />}
             {showNewProd && org && branchId != null && <QuickProductDialog orgId={org.id} shopId={branchId} warehouseId={warehouseId === "" ? null : warehouseId} onClose={() => setShowNewProd(false)} onCreated={onProductCreated} />}
 

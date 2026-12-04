@@ -86,6 +86,13 @@ export function buildTr(t: (en: string, ar: string) => string) {
     transferAmount: t("Transfer amount", "مبلغ التحويل"), sameAccount: t("Source and destination must be different", "يجب أن يختلف حساب المصدر عن الوجهة"),
     lowBalance: t("Source balance is lower than the amount — the account will go negative.", "رصيد المصدر أقل من المبلغ — سيصبح رصيد الحساب سالبًا."),
     transferSaved: t("Transfer posted. It is not counted as a receipt or payment.", "تم ترحيل التحويل. لا يُحتسب كمقبوضات أو مدفوعات."),
+    netSettleHint: t("Network (mada) settlement: moves the pending network balance to the bank and books the bank commission.", "تسوية الشبكة (مدى): تنقل رصيد الشبكة المعلّق إلى البنك وتقيّد عمولة البنك."),
+    settleAll: t("Settle full balance", "تسوية كامل الرصيد"),
+    netFee: t("Bank / network commission (optional)", "عمولة البنك / الشبكة (اختياري)"),
+    netFeeAcc: t("Commission expense account", "حساب مصروف العمولة"),
+    netReceives: t("Bank receives", "يستلم البنك"),
+    feeTooBig: t("Commission must be less than the amount.", "العمولة يجب أن تكون أقل من المبلغ."),
+    netFeeLabel: t("Network commission", "عمولة الشبكة"),
     transferHint: t("Entry: Dr destination — Cr source (single balanced entry)", "القيد: من ح/ الوجهة إلى ح/ المصدر (قيد واحد متوازن)"),
     available: t("Balance", "الرصيد"),
     // details

@@ -145,27 +145,27 @@ export function entryState(e: { status?: string; notes?: string | null }): Entry
   return "posted";
 }
 
+import { buildTransferLines } from "./transferLogic";
 export const isTransferEntry = (notes?: string | null) => (notes || "").includes("[TRANSFER]");
 
 // ── التحويل بين الخزن/البنوك ─────────────────────────────────
 // قيد واحد متوازن: مدين = الوجهة، دائن = المصدر. لا يُحتسب قبضًا/صرفًا خارجيًا.
 export async function createTransfer(orgId: number, a: {
   date: string; from: Treasury; to: Treasury; amount: number; description: string | null; reference: string | null;
+  fee?: { account_id: number | null; amount: number; label: string } | null;
 }): Promise<{ ok: boolean; error?: string; id?: number }> {
-  const amt = Math.round((Number(a.amount) || 0) * 100) / 100;
-  if (amt <= 0) return { ok: false, error: "AMOUNT" };
-  if (!a.from.account_id || !a.to.account_id) return { ok: false, error: "UNLINKED" };
   if (a.from.id === a.to.id) return { ok: false, error: "SAME" };
-  if (a.from.account_id === a.to.account_id && (a.from.branch_id ?? null) === (a.to.branch_id ?? null)) return { ok: false, error: "SAME" };
-  const lines: GLLine[] = [
-    { account_id: a.to.account_id, debit: amt, credit: 0, branch_id: a.to.branch_id ?? null, note: a.to.name },
-    { account_id: a.from.account_id, debit: 0, credit: amt, branch_id: a.from.branch_id ?? null, note: a.from.name },
-  ];
-  const notes = ["[TRANSFER]", a.reference ? `ref: ${a.reference}` : ""].filter(Boolean).join(" ");
+  if (a.from.account_id && a.from.account_id === a.to.account_id && (a.from.branch_id ?? null) === (a.to.branch_id ?? null)) return { ok: false, error: "SAME" };
+  const b = buildTransferLines({
+    from: { account_id: a.from.account_id as number, branch_id: a.from.branch_id ?? null, name: a.from.name },
+    to: { account_id: a.to.account_id as number, branch_id: a.to.branch_id ?? null, name: a.to.name }, amount: a.amount, fee: a.fee ?? null,
+  });
+  if (!b.ok) return { ok: false, error: b.error };
+  const notes = ["[TRANSFER]", a.fee && a.fee.amount > 0 ? "[NETWORK-SETTLEMENT]" : "", a.reference ? `ref: ${a.reference}` : ""].filter(Boolean).join(" ");
   return DB.createEntry(orgId, {
     date: a.date, description: a.description, branch_id: a.from.branch_id ?? null,
     entry_type: "general", notes, status: "posted",
-  }, lines);
+  }, b.lines as GLLine[]);
 }
 
 // ── CSV (UTF-8 مع BOM ليفتح العربي صحيحًا في Excel) ────────────

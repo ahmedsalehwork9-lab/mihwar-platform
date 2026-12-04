@@ -8,7 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
 import { applyCountEntries, parseCountRows } from "./countImport";
-import { AlertTriangle, Check, ClipboardCheck, Download, Printer, Save, ScanLine, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Camera, Check, ClipboardCheck, Download, Printer, Save, ScanLine, Search, Trash2, Undo2, X } from "lucide-react";
+import CameraScanner from "./CameraScanner";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
@@ -67,6 +68,7 @@ export default function StocktakePage() {
   // step 2
   const [q, setQ] = useState(""); const [rowFilter, setRowFilter] = useState<RowFilter>("all"); const [page, setPage] = useState(0); const [blind, setBlind] = useState(false);
   const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [camOpen, setCamOpen] = useState(false); const [lastScan, setLastScan] = useState<number | null>(null);
   const inputRefs = useRef<Record<number, HTMLInputElement | null>>({}); const scanRef = useRef<HTMLInputElement>(null);
   // step 3
   const [revFilter, setRevFilter] = useState<ReviewFilter>("all");
@@ -141,8 +143,11 @@ export default function StocktakePage() {
   };
   const onScan = (code: string) => {
     const it = scanFind(inScope, code); if (!it) { setScanMsg({ ok: false, text: t(`Not in count scope: ${code}`, `غير موجود في نطاق الجرد: ${code}`) }); return; }
-    const v = ((counts[String(it.id)] ?? 0) * 1000 + 1000) / 1000; setCount(it.id, String(v)); setScanMsg({ ok: true, text: `${it.name} → ${qf(v)}` });
+    const v = ((counts[String(it.id)] ?? 0) * 1000 + 1000) / 1000; setCount(it.id, String(v)); setScanMsg({ ok: true, text: `${it.name} → ${qf(v)}` }); setLastScan(it.id);
   };
+  const onScanRef = useRef(onScan); onScanRef.current = onScan;
+  /** تراجع عن آخر مسح (ينقص 1، ولا ينزل عن الصفر). */
+  const undoScan = () => { if (lastScan == null) return; const cur = counts[String(lastScan)] ?? 0; const v = Math.max(0, (cur * 1000 - 1000) / 1000); setCount(lastScan, String(v)); setScanMsg({ ok: true, text: t(`Undone → ${qf(v)}`, `تم التراجع → ${qf(v)}`) }); setLastScan(null); };
 
   // ── المسودات ──
   const snapshot = (st: Step = step): Draft => ({ v: 1, id, no, name, date, shopId, scope, counts, uncounted, reason, step: st, updatedAt: new Date().toISOString() });
@@ -283,6 +288,9 @@ export default function StocktakePage() {
                   <div className={`${CARD} p-3 flex flex-wrap items-end gap-3`}>
                     <div className="grow basis-56"><label className={LABEL}><ScanLine size={11} className="inline" /> {t("Scan barcode / code (adds 1)", "مسح باركود / كود (يضيف 1)")}</label>
                       <input ref={scanRef} className={INPUT + " font-mono"} dir="ltr" data-testid="st-scan" autoComplete="off" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); const v = (e.target as HTMLInputElement).value; if (v.trim()) { onScan(v); (e.target as HTMLInputElement).value = ""; } } }} />
+                      <div className="mt-1 flex flex-wrap gap-1.5"><button type="button" className={BTN_SOFT} onClick={() => setCamOpen((v) => !v)} data-testid="st-camera-btn"><Camera size={13} /> {camOpen ? t("Close camera", "إغلاق الكاميرا") : t("Scan with camera", "مسح بالكاميرا")}</button>
+                        {lastScan != null && <button type="button" className={BTN_SOFT} onClick={undoScan} data-testid="st-undo-scan"><Undo2 size={13} /> {t("Undo last scan", "تراجع عن آخر مسح")}</button>}</div>
+                      {camOpen && <div className="mt-2"><CameraScanner onDetect={(c) => onScanRef.current(c)} onClose={() => setCamOpen(false)} /></div>}
                       {scanMsg && <div className={`mt-1 text-[11px] ${scanMsg.ok ? "text-emerald-300" : "text-red-300"}`} data-testid="st-scan-msg">{scanMsg.text}</div>}
                       {impMsg && <div className={`mt-1 text-[11px] ${impMsg.ok ? "text-emerald-300" : "text-red-300"}`} data-testid="st-import-msg">{impMsg.text}{impMsg.extra.map((x, i) => <div key={i} className="text-amber-300">{x}</div>)}</div>}</div>
                     <div className="shrink-0"><label className={LABEL}>{t("Import counts", "استيراد الكميات")}</label>

@@ -109,7 +109,7 @@ export function buildQuotationFormHTML(d: QFormData, org: PrintOrg, ui: "ar" | "
     `<tr><td>${esc(T("Total before VAT", "الإجمالي"))}</td><td class="num">${money(grossShown)}</td></tr>`,
     ...(discExcl > 0 || isQuote ? [`<tr><td>${esc(T("Discount", "الخصم"))}</td><td class="num">${money(discExcl)}</td></tr>`] : []),
     ...(discExcl > 0 || isQuote ? [`<tr><td>${esc(T("Net", "الصافي"))}</td><td class="num">${money(d.subtotal)}</td></tr>`] : []),
-    `<tr><td>${esc(T("VAT", "الضريبة"))} (${esc(String(d.taxRate))}%)</td><td class="num">${money(d.tax)}</td></tr>`,
+    `<tr><td>${esc(T("VAT", "الضريبة"))} <span dir="ltr">(${esc(String(d.taxRate))}%)</span></td><td class="num">${money(d.tax)}</td></tr>`,
     `<tr class="g"><td>${esc(T("Net with VAT", "الصافي مع الضريبة"))}</td><td class="num">${money(d.total)}${cur ? ` ${esc(cur)}` : ""}</td></tr>`,
     ...(paid != null ? [`<tr><td>${esc(T("Paid", "المدفوع"))}</td><td class="num">${money(paid)}</td></tr>`] : []),
     ...(rem != null ? [`<tr><td>${esc(T("Remaining", "المتبقي"))}</td><td class="num">${money(rem)}</td></tr>`] : []),

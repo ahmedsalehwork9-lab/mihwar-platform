@@ -73,3 +73,21 @@ export function matchStockItem(i: StockItem, q: string): boolean { return smartM
 /** هل يستطيع المستخدم الاستلام/الإلغاء؟ الاستلام لفرع المستلم، والإلغاء لفرع المرسِل، وكلاهما قبل الاستلام فقط. */
 export function canReceive(t: TransferRow, myBranches: number[]): boolean { return t.status === "sent" && myBranches.includes(t.toBranch); }
 export function canCancel(t: TransferRow, myBranches: number[]): boolean { return t.status === "sent" && myBranches.includes(t.fromBranch); }
+
+// ── تأكيد الكمية المستلمة فعليًا ──
+export type RecvItem = { id: number; name: string; code: string; sent: number; cost: number };
+export type RecvResult = { error: "bad-qty" | "over-sent" | null; entries: { item_id: number; qty: number }[]; shortages: { id: number; name: string; short: number }[]; receivedValue: number; hasShortage: boolean };
+
+/** يقرأ الكميات المكتوبة (نص فارغ = كامل المرسل). النقص يعود للفرع المرسِل. */
+export function evalReceived(items: RecvItem[], raw: Record<number, string>): RecvResult {
+  const entries: { item_id: number; qty: number }[] = []; const shortages: { id: number; name: string; short: number }[] = []; let value = 0; let error: RecvResult["error"] = null;
+  for (const it of items) {
+    const txt = (raw[it.id] ?? "").trim();
+    const q = txt === "" ? it.sent : parseQty(txt === "0" ? "0.0" : txt);
+    if (q == null || q < 0) { error = "bad-qty"; continue; }
+    if (q > it.sent) { error = error ?? "over-sent"; continue; }
+    entries.push({ item_id: it.id, qty: q }); value += q * it.cost;
+    if (q < it.sent) shortages.push({ id: it.id, name: it.name, short: r3(it.sent - q) });
+  }
+  return { error, entries, shortages, receivedValue: r2(value), hasShortage: shortages.length > 0 };
+}

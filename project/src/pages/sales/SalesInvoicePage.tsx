@@ -32,6 +32,8 @@ import { useOnline } from "../../lib/offline/useOffline";
 import { initKey, whKey, productsKey, queueSalesInvoice, refreshProductSnapshot, loadProductSnapshot } from "./offlineSales";
 import PartyQuickEditor from "../lib/PartyQuickEditor";
 import { ensurePartyAccount } from "../lib/partyAutoAccount";
+import { invoiceLabelLong } from "../branchSettings/docNumbers";
+import { browserStore, loadPrintPrefs } from "../branchSettings/printPrefs";
 import NewCenterDialog from "./NewCenterDialog";
 import QuickProductDialog, { type NewProduct } from "../../components/QuickProductDialog";
 import { appendToCachedList, appendToCachedArray } from "../lib/offlineEntities";
@@ -886,7 +888,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                   {hLoading && <tr><td colSpan={8} className="p-6 text-center text-slate-500">{t("Loading…", "جارٍ التحميل…")}</td></tr>}
                   {!hLoading && shownHistory.map((i) => (
                     <tr key={i.id} className="border-t border-slate-800 cursor-pointer hover:bg-white/[0.03]" onClick={() => void printInvoice(i)} title={t("Click to open the invoice for printing", "اضغط لفتح الفاتورة للطباعة")} data-testid="history-row">
-                      <td className="p-2" dir="ltr">{i.invoice_no}/{i.invoice_year}</td><td className="p-2" dir="ltr">{i.date}</td><td className="p-2">{i.customer_name || t("Cash customer", "عميل نقدي")}</td>
+                      <td className="p-2" dir="ltr">{invoiceLabelLong(Number(i.invoice_no), Number(i.invoice_year), loadPrintPrefs(browserStore(), i.branch_id ?? null).invPrefix)}</td><td className="p-2" dir="ltr">{i.date}</td><td className="p-2">{i.customer_name || t("Cash customer", "عميل نقدي")}</td>
                       <td className="p-2 text-center">{payLabel(i.payment_type)}</td><td className="p-2 text-center" dir="ltr">{fmt(i.total)}</td><td className="p-2 text-center" dir="ltr">{fmt(i.paid_amount)}</td>
                       <td className="p-2 text-center" dir="ltr">{fmt(r2(i.total - i.paid_amount))}</td>
                       <td className="p-2 text-center"><button className="text-blue-400" onClick={(e) => { e.stopPropagation(); void printInvoice(i); }}><Printer size={15} /></button></td>

@@ -196,6 +196,7 @@ const navSections: NavSection[] = [
     items: [
       { id: 'admin',             icon: <Shield size={17} />,       label: 'Platform Management',  labelAr: 'إدارة المنصة',     adminOnly: true },
       { id: 'subscription-requests', icon: <Inbox size={17} />,    label: 'Subscription Requests', labelAr: 'طلبات الاشتراك', adminOnly: true },
+      { id: 'branch-requests',     icon: <Inbox size={17} />,        label: 'Branch Requests',      labelAr: 'طلبات الفروع',     adminOnly: true },
     ],
   },
   {

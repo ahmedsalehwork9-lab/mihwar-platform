@@ -13,6 +13,9 @@ import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
 import { smartMatch } from "../../lib/smartSearch";
 import * as API from "./targetsApi";
+import QuickRepDialog from "../reps/QuickRepDialog";
+import { fetchReps, type Rep } from "../reps/repsApi";
+import { repOptions } from "../reps/repsLogic";
 import { TARGET_ERR_TXT, computeCommissions, monthStart, validateTarget, type SaleDoc, type Target } from "./targetsLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
@@ -31,6 +34,7 @@ export default function SalesTargetsPage() {
   const [month, setMonth] = useState(() => monthStart(new Date().toISOString().slice(0, 10)));
   const [targets, setTargets] = useState<Target[]>([]); const [docs, setDocs] = useState<SaleDoc[]>([]); const [people, setPeople] = useState<string[]>([]);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [q, setQ] = useState("");
+  const [reps, setReps] = useState<Rep[]>([]); const [showNewRep, setShowNewRep] = useState(false);
   const [form, setForm] = useState<Form | null>(null); const [formErr, setFormErr] = useState<string | null>(null);
   useEffect(() => { setFormErr(null); }, [lang]);
   const errText = (e: string | null): string | null => (e === "MISSING_TABLES" ? t("Targets tables are not enabled yet (the proposed SQL has not been applied).", "جداول الأهداف غير مفعّلة بعد (لم يُطبَّق ملف SQL المقترح).") : e);
@@ -42,6 +46,7 @@ export default function SalesTargetsPage() {
     setTargets(a.rows); setDocs(b.docs); setPeople(b.people); setErr(a.error ?? b.error); setBusy(false);
   }, [org, month]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { let alive = true; if (org) void fetchReps(org.id).then((r) => { if (alive) setReps(r.rows); }); return () => { alive = false; }; }, [org]);
 
   const { rows, totals } = useMemo(() => computeCommissions(targets, docs, month), [targets, docs, month]);
   const bName = (id: number | null): string => (id == null ? t("All branches", "كل الفروع") : branches.find((b) => b.id === id)?.name ?? `#${id}`);
@@ -87,7 +92,9 @@ export default function SalesTargetsPage() {
         {form && (
           <div className="rounded-xl border border-slate-700 bg-slate-950/50 p-3 space-y-2" data-testid="st-form">
             <div className="grid grid-cols-2 md:grid-cols-6 gap-2 items-end">
-              <label className="text-[11px] text-slate-400 font-bold col-span-2">{t("Salesperson", "المندوب")}<input list="st-people" className={INPUT} value={form.salesperson} onChange={(e) => setForm({ ...form, salesperson: e.target.value })} /><datalist id="st-people">{people.map((p) => <option key={p} value={p} />)}</datalist></label>
+              <div className="col-span-2"><label className="text-[11px] text-slate-400 font-bold">{t("Salesperson", "المندوب")}</label>
+                <SearchSelect<string> value={form.salesperson} onChange={(v) => { const nm = v === "" ? "" : String(v); const rp = reps.find((r) => r.name === nm); setForm({ ...form, salesperson: nm, commissionPct: rp && !form.commissionPct && form.id == null ? String(rp.commissionPct) : form.commissionPct }); }}
+                  options={repOptions(reps, form.branch, form.salesperson, people)} emptyLabel={t("— choose —", "— اختر —")} className={`${INPUT} flex items-center`} action={org ? { label: t("+ New salesperson", "+ مندوب جديد"), onClick: () => setShowNewRep(true) } : undefined} /></div>
               <div className="col-span-2"><label className="text-[11px] text-slate-400 font-bold">{t("Branch", "الفرع")}</label>
                 <SearchSelect<number> value={form.branch ?? ""} onChange={(v) => setForm({ ...form, branch: v === "" ? null : Number(v) })} options={branches.map((b) => ({ value: b.id, label: b.name }))} emptyLabel={t("All branches", "كل الفروع")} className={`${INPUT} flex items-center`} /></div>
               <label className="text-[11px] text-slate-400 font-bold">{t("Target", "الهدف")}<input inputMode="decimal" className={INPUT} value={form.target} onChange={(e) => num("target", e.target.value)} data-testid="st-target" /></label>
@@ -122,6 +129,7 @@ export default function SalesTargetsPage() {
           </table>
         </div>
       </div>
+      {showNewRep && org && <QuickRepDialog orgId={org.id} branchId={form?.branch ?? null} onClose={() => setShowNewRep(false)} onCreated={(name, pct) => { void fetchReps(org.id).then((r) => setReps(r.rows)); setForm((f) => (f ? { ...f, salesperson: name, commissionPct: f.commissionPct || String(pct) } : f)); }} />}
     </div>
   );
 }

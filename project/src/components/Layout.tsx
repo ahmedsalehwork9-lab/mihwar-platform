@@ -65,6 +65,7 @@ export type Page =
   | 'reorder'
   | 'bank-reconciliation'
   | 'sales-targets'
+  | 'sales-reps'
   | 'discount-rules'
   | 'party-import'
   | 'installments'
@@ -121,6 +122,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'discount-rules': { en: 'Discount Rules', ar: 'قواعد الخصم' },
   'party-import': { en: 'Import Customers & Suppliers', ar: 'استيراد العملاء والموردين' },
   'sales-targets': { en: 'Sales Targets & Commissions', ar: 'أهداف المبيعات والعمولات' },
+  'sales-reps': { en: 'Salespeople', ar: 'المناديب' },
   'installments': { en: 'Installments', ar: 'الأقساط' },
   'item-movement':   { en: 'Item Movement',    ar: 'حركة الصنف'      },
   'inventory-analytics': { en: 'Inventory & Products Analytics', ar: 'مركز تقارير المخزون والأصناف' },
@@ -277,6 +279,7 @@ const OPERATIONS: OpEntry[] = [
   { type: 'item', id: 'dashboard', icon: <LayoutDashboard size={17} />, labelEn: 'Dashboard', labelAr: 'الرئيسية' },
   { type: 'group', key: 'sales', icon: <TrendingUp size={17} />, labelEn: 'Sales', labelAr: 'المبيعات', homePage: 'sales-invoice', children: [
     { labelEn: 'Sales',                labelAr: 'المبيعات',       page: 'sales-invoice' },
+    { labelEn: 'Salespeople', labelAr: 'المناديب', page: 'sales-reps' },
     { labelEn: 'Targets & Commissions', labelAr: 'الأهداف والعمولات', page: 'sales-targets' },
     { labelEn: 'Discount Rules', labelAr: 'قواعد الخصم', page: 'discount-rules' },
     { labelEn: 'Installments', labelAr: 'الأقساط', page: 'installments' },
@@ -495,6 +498,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'reorder': ['inventory', 'stock-adjustments'],
   'bank-reconciliation': ['accounting'],
   'sales-targets': ['sales-invoice', 'accounting'],
+  'sales-reps': ['sales-invoice', 'accounting'],
   'discount-rules': ['sales-invoice', 'accounting'],
   'party-import': ['accounting'],
   'installments': ['sales-invoice', 'accounting'],

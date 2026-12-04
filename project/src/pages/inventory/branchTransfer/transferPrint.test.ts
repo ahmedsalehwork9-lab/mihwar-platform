@@ -11,6 +11,11 @@ describe("buildTransferHTML", () => {
     expect(html).toContain("TR-2026-0007"); expect(html).toContain("فرع الرياض"); expect(html).toContain("فرع جدة"); expect(html).toContain("فحمات");
   });
   it("states the transfer direction explicitly", () => { expect(html).toContain("من فرع «فرع الرياض» إلى فرع «فرع جدة»"); expect(buildTransferHTML(row, [], org, "SAR", "en")).toContain("From branch «فرع الرياض» to branch «فرع جدة»"); });
+  it("uses cost labels without VAT columns", () => { expect(html).toContain("التكلفة"); expect(html).toContain("القيمة"); expect(html).not.toContain("سعر البيع"); expect(html).not.toContain("<th>الضريبة</th>"); expect(html).toContain("إجمالي القيمة بالتكلفة"); });
+  it("states shortage per line on a partial receipt", () => {
+    const h = buildTransferHTML({ ...row, status: "received", receivedAt: "2026-12-04T12:00:00Z" }, [{ name: "فحمات", code: "BR-1", qty: 2, cost: 10, id: 1, received: 1 }], org, "SAR", "ar");
+    expect(h).toContain("مرسل 2، مستلم 1، النقص 1");
+  });
   it("shows the transfer title and notes", () => { expect(html).toContain("سند تحويل مخزني"); expect(html).toContain("عاجل"); });
   it("english title", () => expect(buildTransferHTML(row, [], org, "SAR", "en")).toContain("Stock Transfer Note"));
 });

@@ -11,12 +11,13 @@ import type { TransferItemRow } from "./transferApi";
 const META: FormMeta = {
   titleEn: "Stock Transfer Note", titleAr: "سند تحويل مخزني بين الفروع", numberEn: "Transfer No", numberAr: "رقم التحويل",
   partyEn: "Transfer", partyAr: "التحويل", left: ["Sent by", "أرسله"], right: ["Received by", "استلمه"], banks: false, typeEn: "Stock transfer", typeAr: "تحويل مخزني",
+  plain: { priceEn: "Unit cost", priceAr: "التكلفة", amountEn: "Value", amountAr: "القيمة", totalEn: "Total value at cost", totalAr: "إجمالي القيمة بالتكلفة" },
 };
 
 export function buildTransferHTML(r: TransferRow, items: TransferItemRow[], org: PrintOrg, currency: string, lang: "ar" | "en"): string {
   const pp = loadPrintPrefs(browserStore(), r.fromBranch);
   const T = makeT(pp, lang);
-  const qItems = items.map((i) => ({ code: i.code || null, description: i.name || "—", qty: i.received ?? i.qty, unit_price: i.cost, line_total: Math.round((i.received ?? i.qty) * i.cost * 100) / 100 }));
+  const qItems = items.map((i) => ({ code: i.code || null, description: (i.name || "—") + (i.received != null && i.received < i.qty ? T(` — sent ${i.qty}, received ${i.received}, shortage ${Math.round((i.qty - i.received) * 1000) / 1000} returned to sender`, ` — مرسل ${i.qty}، مستلم ${i.received}، النقص ${Math.round((i.qty - i.received) * 1000) / 1000} عاد للمرسِل`) : ""), qty: i.received ?? i.qty, unit_price: i.cost, line_total: Math.round((i.received ?? i.qty) * i.cost * 100) / 100 }));
   const total = Math.round(qItems.reduce((a, i) => a + i.line_total, 0) * 100) / 100;
   const st = STATUS_TXT[r.status];
   return buildQuotationFormHTML({

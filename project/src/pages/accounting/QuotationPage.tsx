@@ -4,6 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../context/LanguageContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
 import OtherBranchStockHint from "../sales/OtherBranchStockHint";
+import SubstituteHint from "../sales/SubstituteHint";
 import { fetchPrintOrg, searchProducts, findProductExact, sellPrice, filterCustomers, receivableAccountOf, customerBalance } from "../sales/salesInvoiceApi";
 import type { SaleProduct } from "../sales/salesInvoiceApi";
 import { printHTML } from "../sales/salesInvoicePrint";
@@ -491,7 +492,7 @@ export default function QuotationPage() {
       <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[700px] text-xs"><thead className="text-slate-400"><tr><th className="p-2 text-center w-8">#</th><th className="p-2 text-right">{t("Item / description", "الصنف / البيان")}</th><th className="p-2 w-28">{t("Qty", "الكمية")}</th><th className="p-2 w-32">{t("Unit price", "سعر الوحدة")}</th>{showMargin&&<th className="p-2 w-24">{t("Cost","التكلفة")}</th>}<th className="p-2 w-28">{t("Total", "الإجمالي")}</th><th className="w-8"/></tr></thead><tbody>
         {items.map((it,idx)=><tr key={it.key} className="border-t border-slate-800">
           <td className="p-2 text-center text-slate-500">{idx+1}</td>
-          <td className="p-2"><input className={input} value={it.description} onChange={e=>setItem(it.key,{description:e.target.value})} placeholder={t("Item name or free description","اسم الصنف أو وصف حر")}/>{it.stock!=null&&Number(it.qty)>it.stock&&<><div className="mt-1 text-[10px] text-amber-300">{t("Quantity exceeds current stock","الكمية أكبر من المخزون الحالي")} ({it.stock})</div>{org&&it.code&&<div className="mt-0.5"><OtherBranchStockHint orgId={org.id} branchId={branchId==null?null:Number(branchId)} code={it.code}/></div>}</>}</td>
+          <td className="p-2"><input className={input} value={it.description} onChange={e=>setItem(it.key,{description:e.target.value})} placeholder={t("Item name or free description","اسم الصنف أو وصف حر")}/>{it.stock!=null&&Number(it.qty)>it.stock&&<><div className="mt-1 text-[10px] text-amber-300">{t("Quantity exceeds current stock","الكمية أكبر من المخزون الحالي")} ({it.stock})</div>{org&&it.code&&<div className="mt-0.5"><OtherBranchStockHint orgId={org.id} branchId={branchId==null?null:Number(branchId)} code={it.code}/></div>}{it.code&&it.stock<=0&&<div className="mt-0.5"><SubstituteHint branchId={branchId==null?null:Number(branchId)} code={it.code}/></div>}</>}</td>
           <td className="p-2"><input data-cell="qty" data-row={it.key} className={`${input} text-center`} type="number" min="0" step="any" value={it.qty} onChange={e=>setItem(it.key,{qty:e.target.value})} onKeyDown={e=>onCellKey(e,idx,"qty")}/></td>
           <td className="p-2"><input data-cell="price" data-row={it.key} className={`${input} text-center`} type="number" min="0" step="any" value={it.unit_price} onChange={e=>setItem(it.key,{unit_price:e.target.value})} onKeyDown={e=>onCellKey(e,idx,"price")}/></td>
           {showMargin&&<td className="p-2 text-center tabular-nums text-slate-400">{it.cost!=null?money(it.cost):"—"}</td>}

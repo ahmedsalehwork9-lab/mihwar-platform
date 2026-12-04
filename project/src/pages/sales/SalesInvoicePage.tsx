@@ -22,6 +22,7 @@ import { addDays, buildTenders, computeInvoice, computeMargin, clampPct, daysBet
 import type { InvoiceLine, PayMethod, SaleType } from "./salesInvoiceCalc";
 import { buildInvoiceHTML, printHTML } from "./salesInvoicePrint";
 import OtherBranchStockHint from "./OtherBranchStockHint";
+import SubstituteHint from "./SubstituteHint";
 
 import { curAr, curEn } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
@@ -754,6 +755,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                       {showMargin && <span className={mp != null && mp < 0 ? "text-red-400" : "text-sky-300"} dir="ltr" data-testid="pd-margin">{t("Margin", "الهامش")}: {mp == null ? "—" : `${mp}%`}</span>}
                       {(cur.brand || cur.unit) && <span className="text-slate-500 text-xs">{[cur.brand, cur.unit].filter(Boolean).join(" · ")}</span>}
                       {org && (out || cur.quantity <= 2) && <div className="basis-full"><OtherBranchStockHint orgId={org.id} branchId={branchId} code={cur.product_code} /></div>}
+                      {out && <div className="basis-full"><SubstituteHint branchId={branchId} code={cur.product_code} /></div>}
                     </div>
                   );
                 })()}

@@ -15,7 +15,7 @@ import SmartSelect from "./SmartSelect";
 import { CARD, DATE_INPUT, INPUT, BTN_SOFT, BTN_BLUE, LABEL, Skeleton, Toasts, fmt, jv, monthStartLocal, todayLocal, type Toast } from "./ui";
 import { useTr } from "./i18n";
 import type { Ctx, Row } from "./types";
-import { treasuryOptions, branchOptions } from "./options";
+import { treasuryOptions, branchOptions, partyDisplayName } from "./options";
 import { scoreMatch, normalize, maskTail } from "./searchUtils";
 import {
   fetchNets, fetchMovements, fetchEntryLines, treasuryBalance, overlappingTreasuries, entryState, isTransferEntry, downloadCsv,
@@ -156,7 +156,7 @@ export default function TreasuryPage({ org, postable, accById, branches, parties
         key: l.id, lineId: l.id, entryId: l.entry_id, date: l.entry.date, entryNo: l.entry.entry_no, entryYear: l.entry.entry_year, jvLabel: jv(l.entry.entry_year, l.entry.entry_no),
         description: l.entry.description || "", notes: l.entry.notes || "", entryType: l.entry.entry_type || "general",
         treasuryId: tr?.id ?? null, treasuryName: tr?.name || String(l.account_id), accountId: l.account_id, debit: l.debit, credit: l.credit, balance: bal,
-        state, isTransfer: isTransfer(l), partyName: pid != null ? parties.find((p) => p.id === pid)?.name || "" : "", counter: Array.from(new Set(counter)).join("، "), createdAt: l.entry.created_at,
+        state, isTransfer: isTransfer(l), partyName: partyDisplayName(parties, pid), counter: Array.from(new Set(counter)).join("، "), createdAt: l.entry.created_at,
       });
     }
     return rows;

@@ -139,10 +139,7 @@ export default function ReportBuilderPage() {
       setAiNote({ ok: true, msg: r.reply.explanation || t("Report prepared — review it, then add it to the dashboard.", "تم إعداد التقرير — راجعه ثم أضفه إلى اللوحة.") });
       return;
     }
-    const msg = r.code === "NOT_DEPLOYED" ? t("The AI assistant is not enabled yet.", "المساعد الذكي غير مفعّل بعد.")
-      : r.code === "OFFLINE" ? t("An internet connection is required.", "يلزم اتصال بالإنترنت.")
-      : r.code === "BAD_REPLY" ? t("Could not understand the result. Rephrase the question.", "تعذّر فهم النتيجة. أعد صياغة السؤال.")
-      : r.code === "EMPTY" ? "" : t("The assistant failed: ", "تعذّر تنفيذ المساعد: ") + (r.message ?? "");
+    const msg = r.code === "NOT_UNDERSTOOD" ? t("I could not understand the question. Try: \"sales per branch this month as columns\".", "لم أفهم السؤال. جرّب مثلًا: «مبيعات كل فرع هذا الشهر أعمدة».") : "";
     if (msg) setAiNote({ ok: false, msg });
   };
 
@@ -162,7 +159,7 @@ export default function ReportBuilderPage() {
               <button data-testid="ai-go" onClick={() => void askAi()} disabled={aiBusy || !aiQ.trim()} className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-bold hover:bg-violet-500 disabled:opacity-40">{aiBusy ? "…" : t("Build", "إنشاء")}</button>
             </div>
             {aiNote && <div data-testid="ai-note" className={`mt-2 text-[11px] ${aiNote.ok ? "text-emerald-300" : "text-amber-300"}`}>{aiNote.msg}</div>}
-            <div className="mt-1 text-[10px] text-slate-400">{t("Only your question and the field names are sent — never your data.", "يُرسل سؤالك وأسماء الحقول فقط — لا تُرسل بياناتك أبدًا.")}</div>
+            <div className="mt-1 text-[10px] text-slate-400">{t("Runs inside your browser — free, and nothing is sent anywhere.", "يعمل داخل متصفحك — مجانًا ولا يُرسل شيئًا لأي جهة.")}</div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 mb-3" data-testid="presets">
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 me-1"><Sparkles size={13} className="text-amber-400" /> {t("Quick reports", "تقارير جاهزة")}</span>

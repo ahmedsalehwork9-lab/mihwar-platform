@@ -1,39 +1,61 @@
-import { describe, expect, it } from "vitest";
-import { buildSchema, cleanQuestion, extractJson, parseEnvelope, sanitizeReply, MAX_QUESTION, type SrcLite } from "./assistantLogic";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("../lib/supabase", () => ({ supabase: {} }));
+import { cleanQuestion, sanitizeReply, MAX_QUESTION } from "./assistantLogic";
+import { SOURCES } from "./builderSources";
+import { norm, parseQuestion } from "./localAssistant";
 
-const srcs: SrcLite[] = [{ id: "sales", en: "Sales", ar: "المبيعات", fields: [
-  { key: "branch", en: "Branch", ar: "الفرع", type: "category" }, { key: "date", en: "Date", ar: "التاريخ", type: "date" }, { key: "total", en: "Total", ar: "الإجمالي", type: "currency", measure: true } ] }];
+const ask = (q: string, lang: "ar" | "en" = "ar") => parseQuestion(q, SOURCES, lang);
 
-describe("assistantLogic", () => {
-  it("المخطط بلا بيانات", () => {
-    const s = buildSchema(srcs);
-    expect(s[0].fields.map((f) => f.key)).toEqual(["branch", "date", "total"]); expect(s[0].fields[2].measure).toBe(true);
-    expect(JSON.stringify(s)).not.toMatch(/rows|value/);
-  });
+describe("assistant (local)", () => {
   it("تنظيف السؤال وقصه", () => {
     expect(cleanQuestion("  مبيعات   كل \n فرع ")).toBe("مبيعات كل فرع");
     expect(cleanQuestion("x".repeat(1000)).length).toBe(MAX_QUESTION);
   });
-  it("استخراج JSON من سور markdown", () => {
-    expect(extractJson("هنا:\n```json\n{\"a\":1}\n```")).toEqual({ a: 1 });
-    expect(extractJson("لا شيء")).toBeNull(); expect(extractJson("{bad json}")).toBeNull();
+  it("تطبيع عربي وأرقام هندية", () => { expect(norm("أعلى ٥ فروع")).toBe("اعلي 5 فروع"); });
+  it("مبيعات كل فرع هذا الشهر بأعمدة", () => {
+    const r = ask("مبيعات كل فرع هذا الشهر برسم أعمدة");
+    expect(r?.cfg.srcId).toBe("sales"); expect(r?.cfg.dim).toBe("branch"); expect(r?.cfg.chart).toBe("column"); expect(r?.range).toBe("month"); expect(r?.cfg.meas).toBe("total");
   });
-  it("رد صالح", () => {
-    const r = sanitizeReply({ cfg: { srcId: "sales", chart: "column", dim: "branch", meas: "total", agg: "SUM", topN: 5 }, range: "month", explanation: "ok" }, srcs);
-    expect(r?.cfg.chart).toBe("column"); expect(r?.cfg.topN).toBe(5); expect(r?.range).toBe("month");
+  it("اتجاه شهري → خط على التاريخ", () => {
+    const r = ask("اتجاه المبيعات شهريا");
+    expect(r?.cfg.chart).toBe("line"); expect(r?.cfg.dim).toBe("date"); expect(r?.cfg.dateGroup).toBe("month");
   });
-  it("حقل مختلق يُصلَح لا ينهار", () => {
-    const r = sanitizeReply({ srcId: "sales", chart: "hologram", dim: "ghost", meas: "ghost", agg: "DROP" }, srcs);
-    expect(r?.cfg.chart).toBe("bar"); expect(r?.cfg.dim).toBe("branch"); expect(r?.cfg.meas).toBe("total"); expect(r?.cfg.agg).toBe("SUM");
+  it("أعلى 5 عملاء", () => {
+    const r = ask("اعلى ٥ عملاء بالمبيعات");
+    expect(r?.cfg.dim).toBe("customer"); expect(r?.cfg.topN).toBe(5); expect(r?.cfg.sortDir).toBe("desc");
   });
-  it("مصدر غير معروف يُرفض والنطاق المجهول يُتجاهل", () => {
-    expect(sanitizeReply({ srcId: "secrets", chart: "bar" }, srcs)).toBeNull();
-    expect(sanitizeReply({ srcId: "sales", range: "forever" }, srcs)?.range).toBeNull();
-    expect(sanitizeReply(null, srcs)).toBeNull();
+  it("الأكثر مبيعًا من الأصناف", () => {
+    const r = ask("اكثر 10 اصناف مبيعا بالكمية");
+    expect(r?.cfg.srcId).toBe("sales_items"); expect(r?.cfg.dim).toBe("product"); expect(r?.cfg.meas).toBe("qty"); expect(r?.cfg.topN).toBe(10);
   });
-  it("غلاف رد الدالة", () => {
-    expect(parseEnvelope({ text: "```json\n{\"srcId\":\"sales\"}\n```" })).toEqual({ srcId: "sales" });
-    expect(parseEnvelope("{\"a\":2}")).toEqual({ a: 2 });
-    expect(parseEnvelope({ srcId: "sales" })).toEqual({ srcId: "sales" });
+  it("إجمالي بلا تقسيم → مؤشر", () => {
+    const r = ask("إجمالي المشتريات هذه السنة");
+    expect(r?.cfg.srcId).toBe("purchases"); expect(r?.cfg.chart).toBe("kpi"); expect(r?.cfg.dim).toBe(""); expect(r?.range).toBe("year");
+  });
+  it("عدد الفواتير → COUNT", () => {
+    const r = ask("عدد فواتير المبيعات لكل فرع");
+    expect(r?.cfg.meas).toBe("__count"); expect(r?.cfg.agg).toBe("COUNT"); expect(r?.cfg.dim).toBe("branch");
+  });
+  it("متوسط + دائري + الشهر الماضي", () => {
+    const r = ask("متوسط المشتريات لكل مورد دائري الشهر الماضي");
+    expect(r?.cfg.agg).toBe("AVG"); expect(r?.cfg.dim).toBe("supplier"); expect(r?.cfg.chart).toBe("pie"); expect(r?.range).toBe("prev_month");
+  });
+  it("إنجليزي", () => {
+    const r = ask("total sales by branch as column chart last month", "en");
+    expect(r?.cfg.dim).toBe("branch"); expect(r?.cfg.chart).toBe("column"); expect(r?.range).toBe("prev_month"); expect(r?.explanation).toMatch(/Source/);
+  });
+  it("مخزون حسب التصنيف", () => {
+    const r = ask("قيمة المخزون حسب التصنيف");
+    expect(r?.cfg.srcId).toBe("inventory"); expect(r?.cfg.dim).toBe("category"); expect(r?.cfg.meas).toBe("value");
+  });
+  it("مصروفات حسب الحساب", () => {
+    const r = ask("المصروفات حسب الحساب");
+    expect(r?.cfg.srcId).toBe("expenses"); expect(r?.cfg.dim).toBe("account");
+  });
+  it("سؤال غير مفهوم أو فارغ", () => {
+    expect(ask("ما هو لون السماء")).toBeNull(); expect(ask("   ")).toBeNull();
+  });
+  it("sanitizeReply يرفض مصدرًا مجهولًا", () => {
+    expect(sanitizeReply({ srcId: "secrets" }, SOURCES)).toBeNull(); expect(sanitizeReply(null, SOURCES)).toBeNull();
   });
 });

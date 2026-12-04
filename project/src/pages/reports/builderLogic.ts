@@ -99,6 +99,8 @@ export type Preset = { id: string; en: string; ar: string; cfg: Partial<Cfg> & {
 export const PRESETS: Preset[] = [
   { id: "sales-month", en: "Sales by month", ar: "المبيعات شهريًا", cfg: { srcId: "sales", chart: "column", dim: "date", meas: "total", agg: "SUM", dateGroup: "month" } },
   { id: "sales-branch", en: "Sales by branch", ar: "المبيعات حسب الفرع", cfg: { srcId: "sales", chart: "bar", dim: "branch", meas: "total", agg: "SUM", topN: 10 } },
+  { id: "sales-center", en: "Sales by category / center", ar: "المبيعات حسب الفئة / المركز", cfg: { srcId: "sales", chart: "bar", dim: "center", meas: "total", agg: "SUM", topN: 10 } },
+  { id: "due-center", en: "Outstanding by category / center", ar: "المتبقي حسب الفئة / المركز", cfg: { srcId: "sales", chart: "bar", dim: "center", meas: "remaining", agg: "SUM", topN: 10 } },
   { id: "sales-pay", en: "Payment methods", ar: "طرق الدفع", cfg: { srcId: "sales", chart: "donut", dim: "payment", meas: "total", agg: "SUM" } },
   { id: "top-products", en: "Top products", ar: "أعلى المنتجات", cfg: { srcId: "sales_items", chart: "bar", dim: "product", meas: "net", agg: "SUM", topN: 10 } },
   { id: "purch-supplier", en: "Purchases by supplier", ar: "المشتريات حسب المورد", cfg: { srcId: "purchases", chart: "bar", dim: "supplier", meas: "total", agg: "SUM", topN: 10 } },

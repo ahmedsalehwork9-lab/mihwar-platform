@@ -31,6 +31,7 @@ import { isNetworkError } from "../../lib/offline/queue";
 import { useOnline } from "../../lib/offline/useOffline";
 import { initKey, whKey, productsKey, queueSalesInvoice, refreshProductSnapshot, loadProductSnapshot } from "./offlineSales";
 import PartyQuickEditor from "../lib/PartyQuickEditor";
+import { ensurePartyAccount } from "../lib/partyAutoAccount";
 import QuickProductDialog, { type NewProduct } from "../../components/QuickProductDialog";
 import { appendToCachedList, appendToCachedArray } from "../lib/offlineEntities";
 import { localSearch, localExact } from "./offlineSalesLogic";
@@ -422,6 +423,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   // ── الترحيل ──
   const post = async (): Promise<void> => {
     if (!org || branchId == null || postingRef.current) return;
+    let recvAcc: number | null = receivableAcc;
     setMsg(null);
     if (!lines.length) { setMsg({ kind: "err", text: t("Add at least one item.", "أضف صنفًا واحدًا على الأقل.") }); return; }
     if (issues.length) { setMsg({ kind: "err", text: t("Fix the highlighted lines first.", "صحّح الأسطر المظلّلة أولًا.") }); return; }
@@ -432,11 +434,16 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     if (payUnbacked) { setMsg({ kind: "err", text: t("The selected cash/bank account is not registered as a treasury for this branch. Open Company & Branch Settings → Accounting link → Cash drawer & bank account and save it, then retry.", "حساب الخزنة/البنك المختار غير مسجَّل كخزنة لهذا الفرع. افتح «إعدادات الشركة والفروع» ← «الربط المحاسبي» ← «الخزنة والحساب البنكي» واحفظه ثم أعد المحاولة.") }); return; }
     if (isCredit) {
       if (!customer) { setMsg({ kind: "err", text: t("Select a customer for credit sales.", "اختر العميل للبيع الآجل.") }); return; }
-      if (!receivableAcc) { setMsg({ kind: "err", text: t("This customer has no receivable account.", "هذا العميل بلا حساب ذمة.") }); return; }
+      if (!receivableAcc) {
+        // ربط تلقائي: ننشئ حساب ذمة فرعيًا للعميل ونربطه به ثم نكمل الترحيل
+        const er = await ensurePartyAccount(org.id, customer, accounts, parties);
+        if (!er.ok) { setMsg({ kind: "err", text: t("Could not create a receivable account for this customer: ", "تعذّر إنشاء حساب ذمة لهذا العميل: ") + er.error }); return; }
+        recvAcc = er.accountId; setParties((prev) => prev.map((x) => (x.id === customer.id ? { ...x, account_id: er.accountId } : x)));
+      }
       if (creditDays <= 0 && !dueDate) { setMsg({ kind: "err", text: t("Set the customer's credit days or a due date.", "حدّد مدة ائتمان العميل أو تاريخ استحقاق.") }); return; }
       if (dueDate && daysBetween(date, dueDate) < 0) { setMsg({ kind: "err", text: t("Due date is before the invoice date.", "تاريخ الاستحقاق قبل تاريخ الفاتورة.") }); return; }
     }
-    const tn = buildTenders({ saleType, total: totals.total, paidNow: paidValue, method: effMethod, paymentAccountId: payOpt?.id ?? null, receivableAccountId: receivableAcc });
+    const tn = buildTenders({ saleType, total: totals.total, paidNow: paidValue, method: effMethod, paymentAccountId: payOpt?.id ?? null, receivableAccountId: recvAcc });
     if (!tn.ok) {
       const text = tn.error === "treasury" ? t("Select the payment treasury/bank/POS account.", "اختر حساب الدفع (خزنة/بنك/شبكة).") : tn.error === "receivable" ? t("Customer receivable account is missing.", "حساب ذمة العميل غير موجود.") : t("Partial payment must be greater than 0 and less than the invoice total.", "الدفعة الجزئية يجب أن تكون أكبر من صفر وأقل من إجمالي الفاتورة.");
       setMsg({ kind: "err", text }); return;
@@ -681,7 +688,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                 <span><b>{customer.name}</b></span>
                 <span>{t("Credit days", "مدة الائتمان")}: <b dir="ltr">{creditDays}</b></span>
                 <span>{t("Balance", "الرصيد")}: <b dir="ltr" className={balance != null && balance > 0 ? "text-amber-300" : "text-emerald-300"}>{balance == null ? "…" : `${fmt(Math.abs(balance))} ${currency} ${balance > 0 ? t("(owed to us)", "(مدين)") : balance < 0 ? t("(credit)", "(دائن)") : ""}`}</b></span>
-                {!receivableAcc && <span className="text-red-300">{t("No receivable account", "بلا حساب ذمة")}</span>}
+                {!receivableAcc && <span className="text-amber-300" data-testid="auto-acc-note">{t("No ledger account yet — one is created and linked automatically when you post", "لا حساب ذمة بعد — يُنشأ ويُربط تلقائيًا عند الترحيل")}</span>}
               </div>
             )}
           </div>

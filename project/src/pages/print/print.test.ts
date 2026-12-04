@@ -109,7 +109,7 @@ describe("sales invoice document", () => {
       expect(h).toContain("border:1px solid #000");
       expect(h).toContain("font-size:12pt");
       expect(h).toContain('dir="rtl"');
-      expect(h.match(/<tr><td class="/g)?.length).toBe(n);
+      expect(h.match(/<tr><td class="num">\d+<\/td><td dir="ltr"/g)?.length).toBe(n);
       expect(h).toContain("data-zatca-qr");
       expect(h).toContain("المبلغ كتابةً");
       expect(h).toContain("البريد الإلكتروني");
@@ -212,7 +212,7 @@ describe("document templates (quotation / vouchers / journal)", () => {
   it("30-line quotation keeps one row per item", () => {
     const d = sampleDoc("quotation", false, "SAR");
     d.items = Array.from({ length: 30 }, (_, i) => ({ description: `Item ${i}`, qty: 1, price: 10, total: 10 }));
-    expect(buildDocHTML(d, org, "en").match(/<tr><td class="/g)?.length).toBe(30);
+    expect(buildDocHTML(d, org, "en").match(/<tr><td class="num">\d+<\/td><td dir="ltr"/g)?.length).toBe(30);
   });
   it("unbalanced journal is flagged", () => {
     const d = sampleDoc("journal_voucher", false, "SAR"); d.lines = [{ account: "A", debit: 10, credit: 0 }];
@@ -269,7 +269,7 @@ describe("purchase invoice document", () => {
       const h = buildPurchaseInvoiceHTML(inv(n), org, { paymentLabel: "آجل", currency: "ر.س" }, "ar");
       expect(h).toContain("@page{size:A4;margin:12mm}");
       expect(h).toContain("#e5e5e5");
-      expect(h.match(/<tr><td class="/g)?.length).toBe(n);
+      expect(h.match(/<tr><td class="num">\d+<\/td><td dir="ltr"/g)?.length).toBe(n);
       expect(h).toContain("المبلغ كتابةً");
       expect(h).not.toContain("data-zatca-qr");
     });

@@ -4,7 +4,7 @@
 // بدون إضافة فرع/مستخدم وبدون حذف. ثنائي اللغة RTL/LTR. تفضيلات الطباعة محفوظة في هذا المتصفح.
 // =============================================================
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
-import { Building2, Check, ChevronLeft, ChevronRight, Copy, Eye, FileText, Globe, Home, Layers, MonitorSmartphone, Package, Printer, RotateCcw, Save, Search, Settings, Store, Users, Warehouse, Wallet, X } from "lucide-react";
+import { Building2, Check, ChevronLeft, ChevronRight, Copy, Eye, FileText, Globe, Home, Layers, MonitorSmartphone, Package, Printer, RotateCcw, Save, Search, Settings, Store, Users, Warehouse, Wallet, X, Upload, Trash2 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { canManageLocalization, defaultTab, visibleTabs } from "./companyAccess";
 import { useLang } from "../../context/LanguageContext";
@@ -26,6 +26,7 @@ import {
 import { prefetchRemotePrefs, saveRemotePrefs } from "./printPrefsApi";
 import { DEFAULT_PREFS, DOC_LANGS, PAPERS, type DocLang, browserStore, clearPrintPrefs, isDefaultPrefs, loadPrintPrefs, savePrintPrefs, type PrintPrefs } from "./printPrefs";
 
+import { checkLogoFile, fileToLogoDataUrl, isDataImage } from "./logoUpload";
 import SearchSelect from "../../components/ui/SearchSelect";
 import { confirmAsync } from '../../components/ConfirmDialog';
 const PublicShopSettings = lazy(() => import("../ShopSettingsPage"));
@@ -206,8 +207,25 @@ export default function BranchSettingsPage() {
             {tab === "basic" && form && <div className={`${CARD} p-4`} data-testid="bs-panel-basic"><h3 className="font-bold mb-3">{t("Branch data", "بيانات الفرع")}</h3>
               <div className="grid gap-3 md:grid-cols-2">{field("shop_name", t("Branch name", "اسم الفرع") + " *")}{field("activity_type", t("Activity", "النشاط"))}{field("phone", t("Phone", "الهاتف"), { ltr: true })}{field("whatsapp", t("WhatsApp", "واتساب"), { ltr: true })}
                 {field("city", t("City", "المدينة"))}{field("email", t("Email", "البريد الإلكتروني"), { ltr: true })}{field("commercial_registration", t("Commercial registration", "السجل التجاري"), { ltr: true })}{field("website", t("Website", "الموقع الإلكتروني"), { ltr: true, ph: "https://" })}
-                <div className="md:col-span-2">{field("address", t("Address", "العنوان"))}</div>{field("google_maps_url", t("Google Maps link", "رابط خرائط جوجل"), { ltr: true, ph: "https://" })}{field("logo_url", t("Logo link", "رابط الشعار"), { ltr: true, ph: "https://" })}</div>
-              {form.logo_url && !errs.logo_url && <img src={form.logo_url} alt="" className="mt-3 h-14 object-contain rounded bg-white/5 p-1" />}{saveBar}</div>}
+                <div className="md:col-span-2">{field("address", t("Address", "العنوان"))}</div>{field("google_maps_url", t("Google Maps link", "رابط خرائط جوجل"), { ltr: true, ph: "https://" })}</div>
+              <div className="mt-4 rounded-xl border border-slate-800 p-3" data-testid="bs-logo-box">
+                <label className={LBL}>{t("Establishment logo (shown on all documents)", "شعار المنشأة (يظهر في كل المستندات)")}</label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex h-20 w-44 items-center justify-center rounded-lg bg-white p-1">{form.logo_url && !errs.logo_url ? <img src={form.logo_url} alt="" className="max-h-full max-w-full object-contain" /> : <span className="text-[11px] text-slate-500">{t("No logo", "لا يوجد شعار")}</span>}</div>
+                  <div className="flex flex-col gap-2">
+                    <label className={`${BTN_BLUE} cursor-pointer`}><Upload size={14} />{t("Upload logo", "رفع الشعار")}
+                      <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" data-testid="bs-logo-file" onChange={async (e) => {
+                        const f = e.target.files?.[0]; e.target.value = ""; if (!f) return;
+                        const c = checkLogoFile(f); if (!c.ok) { setMsg({ ok: false, text: t(c.en, c.ar) }); return; }
+                        try { setF("logo_url", await fileToLogoDataUrl(f)); setMsg({ ok: true, text: t("Logo ready — press Save to apply it.", "الشعار جاهز — اضغط حفظ لاعتماده.") }); } catch { setMsg({ ok: false, text: t("Could not read this image.", "تعذّر قراءة هذه الصورة.") }); }
+                      }} /></label>
+                    {form.logo_url && <button type="button" onClick={() => setF("logo_url", "")} className={BTN} data-testid="bs-logo-clear"><Trash2 size={14} />{t("Remove logo", "إزالة الشعار")}</button>}
+                  </div>
+                  {!isDataImage(form.logo_url) && <div className="min-w-[220px] flex-1"><input value={form.logo_url} onChange={(e) => setF("logo_url", e.target.value)} dir="ltr" placeholder={t("or paste a logo link https://", "أو الصق رابط الشعار https://")} className={`${INP} ${fe("logo_url") ? "border-red-500/60" : ""}`} data-testid="bs-f-logo_url" />{fe("logo_url") && <div className="mt-1 text-[11px] text-red-300" data-testid="bs-e-logo_url">{fe("logo_url")}</div>}</div>}
+                </div>
+                <div className="mt-2 text-[11px] text-slate-500">{t("PNG / JPG / WEBP, resized automatically. Prints in the header when “Show logo” is on in Print settings.", "PNG / JPG / WEBP ويُصغَّر تلقائيًا. يُطبع في الترويسة عند تفعيل «إظهار الشعار» من إعدادات الطباعة.")}</div>
+              </div>
+              {saveBar}</div>}
 
             {tab === "warehouses" && <div className={`${CARD} p-4 space-y-3`} data-testid="bs-panel-warehouses"><h3 className="font-bold">{t("Warehouses of this branch", "مخازن هذا الفرع")}</h3>
               {myWhs.length === 0 && <div className="text-sm text-slate-500 py-6 text-center" data-testid="wh-none">{t("No warehouses are linked to this branch.", "لا توجد مخازن مرتبطة بهذا الفرع.")}</div>}

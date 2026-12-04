@@ -204,11 +204,14 @@ export async function fetchPrintOrg(orgId: number, shopId: number | null): Promi
     supabase.from("organizations").select("name, legal_name, tax_number, country").eq("id", orgId).maybeSingle(),
     shopId ? supabase.from("shops").select("shop_name, logo_url, commercial_registration, phone, email, address").eq("id", shopId).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  // «كل الفروع»: لا فرع محدد فنأخذ أول شعار مرفوع لأي فرع من المنشأة (بدل ترويسة بلا شعار)
+  let orgLogo: string | null = null;
+  if (!shopId) { const { data: ls } = await supabase.from("shops").select("logo_url").eq("organization_id", orgId).not("logo_url", "is", null).order("id").limit(1); orgLogo = ((ls as { logo_url: string | null }[] | null)?.[0]?.logo_url) ?? null; }
   const od = (o.data ?? null) as { name?: string | null; legal_name?: string | null; tax_number?: string | null; country?: string | null } | null;
   const sd = (s.data ?? null) as { shop_name?: string | null; logo_url?: string | null; commercial_registration?: string | null; phone?: string | null; email?: string | null; address?: string | null } | null;
   return {
     name: od?.legal_name || od?.name || sd?.shop_name || null, tax_number: od?.tax_number ?? null, country: od?.country ?? null,
-    commercial_registration: sd?.commercial_registration ?? null, phone: sd?.phone ?? null, email: sd?.email ?? null, address: sd?.address ?? null, logo_url: sd?.logo_url ?? null,
+    commercial_registration: sd?.commercial_registration ?? null, phone: sd?.phone ?? null, email: sd?.email ?? null, address: sd?.address ?? null, logo_url: sd?.logo_url ?? orgLogo,
   };
 }
 
@@ -243,4 +246,11 @@ export function resolveMapped(rows: MapRow[], branchId: number | null, role: str
   const b = rows.find((r) => r.role === role && r.branch_id === branchId && branchId != null);
   if (b) return b.account_id;
   return rows.find((r) => r.role === role && r.branch_id == null)?.account_id ?? null;
+}
+
+/** بيانات الطرف للطباعة (رقم ضريبي/جوال/عنوان) — قراءة فقط، تُرجع null عند الغياب أو الخطأ. */
+export async function fetchPartyPrint(partyId: number | null | undefined): Promise<{ tax_number: string | null; phone: string | null; address: string | null } | null> {
+  if (!partyId) return null;
+  const { data } = await supabase.from("gl_parties").select("tax_number, phone, address").eq("id", partyId).maybeSingle();
+  return (data as { tax_number: string | null; phone: string | null; address: string | null } | null) ?? null;
 }

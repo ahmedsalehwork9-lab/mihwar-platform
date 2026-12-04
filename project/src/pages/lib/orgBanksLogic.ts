@@ -18,3 +18,8 @@ export function validateBank(b: BankInput): { ar: string; en: string } | null {
   return null;
 }
 
+
+// ذاكرة بنوك المنشأة للطباعة (تُحمَّل عند فتح التطبيق وتُحدَّث بعد تعديل البنوك) كي تظهر في كل المستندات دون تمرير يدوي.
+let printBanks: OrgBank[] = [];
+export const setPrintBanks = (rows: OrgBank[]): void => { printBanks = rows; };
+export const getPrintBanks = (): OrgBank[] => printBanks;

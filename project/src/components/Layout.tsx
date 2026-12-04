@@ -61,6 +61,7 @@ export type Page =
   | 'search'
   | 'inventory'
   | 'stock-adjustments'
+  | 'branch-transfer'
   | 'item-movement'
   | 'inventory-analytics'
   | 'orders'
@@ -107,6 +108,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'search':          { en: 'Store',         ar: 'المتجر'        },
   'inventory':       { en: 'Inventory',        ar: 'المخزون'         },
   'stock-adjustments': { en: 'Stock Adjustments', ar: 'الجرد والتسويات' },
+  'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
   'item-movement':   { en: 'Item Movement',    ar: 'حركة الصنف'      },
   'inventory-analytics': { en: 'Inventory & Products Analytics', ar: 'مركز تقارير المخزون والأصناف' },
   'orders':          { en: 'Orders',           ar: 'الطلبات'         },
@@ -279,6 +281,7 @@ const OPERATIONS: OpEntry[] = [
   { type: 'group', key: 'inventory', icon: <Package size={17} />, labelEn: 'Inventory', labelAr: 'المخزون', homePage: 'inventory', children: [
     { labelEn: 'Inventory',           labelAr: 'المخزون',          page: 'inventory' },
     { labelEn: 'Stock Count',         labelAr: 'الجرد والتسويات',  page: 'stock-adjustments' },
+    { labelEn: 'Branch Transfer',     labelAr: 'تحويل بين الفروع', page: 'branch-transfer' },
     { labelEn: 'Item Movement',       labelAr: 'حركة الصنف',       page: 'item-movement' },
     { labelEn: 'Inventory Reports',   labelAr: 'تقارير المخزون',   page: 'inventory-analytics' },
   ] },

@@ -16,3 +16,9 @@ describe("center (category) search", () => {
     expect(rows.find((x) => x.party.id === 3)?.parentName).toBeNull();
   });
 });
+
+import { statementHasSubParties } from "./partiesLogic";
+describe("statementHasSubParties", () => {
+  it("true when a row is tagged with another party", () => expect(statementHasSubParties([{ party_id: 5 }, { party_id: 9 }], 5)).toBe(true));
+  it("false for own/untagged rows", () => expect(statementHasSubParties([{ party_id: 5 }, { party_id: null }, {}], 5)).toBe(false));
+});

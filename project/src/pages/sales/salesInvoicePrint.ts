@@ -5,6 +5,7 @@
 import type { GLSalesInvoice } from "../lib/accountingDb";
 import type { PrintOrg } from "./salesInvoiceApi";
 import { browserStore, loadPrintPrefs, makeT } from "../branchSettings/printPrefs";
+import { invoiceLabel } from "../branchSettings/docNumbers";
 import { buildQuotationFormHTML, inferInclusive, type FormMeta } from "../print/quotationForm";
 import { effectiveRate } from "../print/vat";
 import { qrAllowed, zatcaQrHTML } from "../print/zatca";
@@ -42,7 +43,7 @@ export function buildInvoiceHTML(inv: GLSalesInvoice, org: PrintOrg, ex: PrintEx
     ? zatcaQrHTML({ seller: org.name ?? "", vatNumber: org.tax_number ?? "", timestamp: invoiceTimestamp(inv), total, vat: tax })
     : "";
   return buildQuotationFormHTML({
-    number: inv.invoice_no ? String(inv.invoice_no) : T("Draft preview", "معاينة — غير مرحّلة"), date: inv.date, info,
+    number: inv.invoice_no ? invoiceLabel(Number(inv.invoice_no), Number(inv.invoice_year) || Number(String(inv.date).slice(0, 4)), pp.invPrefix) : T("Draft preview", "معاينة — غير مرحّلة"), date: inv.date, info,
     customer: { name: inv.customer_name || T("Cash customer", "عميل نقدي"), taxNo: ex.customerTax ?? null, phone: ex.customerPhone ?? null, address: ex.customerAddress ?? null },
     items: qItems, subtotal: Number(inv.subtotal) || 0, discount: ex.discountTotal ?? 0, preDiscount: ex.discountTotal ?? 0, taxRate: rate, tax, total, taxInclusive: inferInclusive(sumLines, total, tax),
     paid, remaining, qr, currencyCode: ex.currencyCode, meta: INVOICE_META, banks: [], notes: inv.notes, currency: ex.currency, branchId: inv.branch_id ?? null,

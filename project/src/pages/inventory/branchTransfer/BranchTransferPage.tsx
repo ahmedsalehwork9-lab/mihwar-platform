@@ -18,6 +18,7 @@ import { buildTransferHTML } from "./transferPrint";
 import { DEFAULT_REPORT_FILTER, filterReport, reportTotals, toReportRows, type RawTransfer, type ReportFilter } from "./transferReport";
 import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
 import { printHTML } from "../../print/printCore";
+import { buildReportHTML } from "./transferReportPrint";
 import { useOrgConfig } from "../../../context/OrgConfigContext";
 import { curAr, curEn } from "../../lib/orgConfig";
 import {
@@ -143,6 +144,7 @@ export default function BranchTransferPage() {
     const body = rShown.map((r) => [r.label, r.date, r.fromName, r.toName, STATUS_TXT[r.status][l2], r.code, r.name, r.sent, r.received ?? "", r.shortage, r.unitCost, r.sentValue, r.receivedValue]);
     const ws = XLSX.utils.aoa_to_sheet([head, ...body]); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, t("Transfers", "التحويلات")); XLSX.writeFile(wb, `branch-transfers-${rFrom}_${rTo}.xlsx`);
   };
+  const printReport = () => { if (!org) return; printHTML(buildReportHTML(rShown, rTot, { orgName: org.name, from: rFrom, to: rTo, currency, lang: l2 })); };
   const toggle = async (id: number) => { if (open === id) { setOpen(null); return; } setOpen(id); setOpenItems(await API.fetchTransferItems(id)); };
   const shown = useMemo(() => rows.filter((r) => (st === "all" || r.status === st) && matchTransfer(r, q)), [rows, st, q]);
   const brOpts = (excl: number | null) => allBranches.filter((b) => b.id !== excl).map((b) => ({ value: b.id, label: b.name }));
@@ -169,6 +171,7 @@ export default function BranchTransferPage() {
             <div className="col-span-2"><label className={LABEL}>{t("Branch (sender or receiver)", "الفرع (مرسِل أو مستلِم)")}</label>
               <SearchSelect<number> value={rf.branch ?? ""} onChange={(v) => setRf({ ...rf, branch: v === "" ? null : Number(v) })} options={allBranches.map((b) => ({ value: b.id, label: b.name }))} emptyLabel={t("All branches", "كل الفروع")} className={`${INPUT} flex items-center justify-between`} testId="bt-r-branch" /></div>
             <button className={BTN_SOFT} onClick={exportReport} disabled={rShown.length === 0} data-testid="bt-r-export"><Download size={13} />{t("Export Excel", "تصدير Excel")}</button>
+            {canPrint && <button className={BTN_SOFT} onClick={printReport} disabled={rShown.length === 0} data-testid="bt-r-print"><Printer size={13} />{t("Print", "طباعة")}</button>}
           </div>
           <div className="flex gap-2 flex-wrap items-center">
             <input className={`${INPUT} md:max-w-xs`} placeholder={t("Search number, item, branch…", "ابحث بالرقم أو الصنف أو الفرع…")} value={rf.q} onChange={(e) => setRf({ ...rf, q: e.target.value })} data-testid="bt-r-search" />

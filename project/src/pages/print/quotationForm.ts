@@ -66,7 +66,7 @@ const CSS = `
 export function buildQuotationFormHTML(d: QFormData, org: PrintOrg, ui: "ar" | "en", ppIn?: PrintPrefs): string {
   const pp = ppIn ?? loadPrintPrefs(browserStore(), d.branchId ?? null);
   const { ar, lang } = resolveDocLang(pp, ui); const T = makeT(pp, ui);
-  const m = d.meta ?? QUOTE_META; const isQuote = m === QUOTE_META;
+  const m = d.meta ?? QUOTE_META; const isQuote = m === QUOTE_META; const full = isQuote || m.banks;
   const cur = d.currency ?? "";
   const logo = pp.showLogo ? safeUrl(org.logo_url) : null;
   const ln = (label: string, v: string | null | undefined): string => (v ? `<div style="font-size:10.5pt">${esc(label)}: <span dir="ltr">${esc(v)}</span></div>` : "");
@@ -88,10 +88,10 @@ export function buildQuotationFormHTML(d: QFormData, org: PrintOrg, ui: "ar" | "
   }
   const info = `<table class="qf-grid"><tbody>${gridRows.join("")}</tbody></table>`;
   const c = d.customer;
-  const partyRow = (label: string, v: string | null | undefined, ltr = false): string => (v || isQuote ? `<tr><td class="k">${esc(label)}</td><td${ltr ? ` dir="ltr" style="text-align:${ar ? "right" : "left"}"` : ""}>${esc(v || "")}</td></tr>` : "");
+  const partyRow = (label: string, v: string | null | undefined, ltr = false): string => (v || full ? `<tr><td class="k">${esc(label)}</td><td${ltr ? ` dir="ltr" style="text-align:${ar ? "right" : "left"}"` : ""}>${esc(v || "")}</td></tr>` : "");
   const cust = `<table class="qf-cust"><tbody>
     <tr><td class="k">${esc(T(m.partyEn, m.partyAr))}</td><td><b>${esc(c.name || "—")}</b></td></tr>
-    ${partyRow(isQuote ? T("Customer VAT No", "الرقم الضريبي للعميل") : T("VAT No", "الرقم الضريبي"), c.taxNo, true)}
+    ${partyRow(full ? T("Customer VAT No", "الرقم الضريبي للعميل") : T("VAT No", "الرقم الضريبي"), c.taxNo, true)}
     ${partyRow(T("Mobile", "الجوال"), c.phone, true)}${partyRow(T("Address", "العنوان"), c.address)}${partyRow(T("Representative", "الممثل"), c.rep)}</tbody></table>`;
   const incl = !!d.taxInclusive;
   const lines = lineBreakdown(d.items, d.taxRate, incl, d.discount, d.total, d.subtotal);
@@ -107,8 +107,8 @@ export function buildQuotationFormHTML(d: QFormData, org: PrintOrg, ui: "ar" | "
   const rem = d.remaining ?? (paid != null ? Math.max(0, Math.round((d.total - paid) * 100) / 100) : null);
   const sumRows = [
     `<tr><td>${esc(T("Total before VAT", "الإجمالي"))}</td><td class="num">${money(grossShown)}</td></tr>`,
-    ...(discExcl > 0 || isQuote ? [`<tr><td>${esc(T("Discount", "الخصم"))}</td><td class="num">${money(discExcl)}</td></tr>`] : []),
-    ...(discExcl > 0 || isQuote ? [`<tr><td>${esc(T("Net", "الصافي"))}</td><td class="num">${money(d.subtotal)}</td></tr>`] : []),
+    ...[`<tr><td>${esc(T("Discount", "الخصم"))}</td><td class="num">${money(discExcl)}</td></tr>`],
+    ...[`<tr><td>${esc(T("Net", "الصافي"))}</td><td class="num">${money(d.subtotal)}</td></tr>`],
     `<tr><td>${esc(T("VAT", "الضريبة"))} <span dir="ltr">(${esc(String(d.taxRate))}%)</span></td><td class="num">${money(d.tax)}</td></tr>`,
     `<tr class="g"><td>${esc(T("Net with VAT", "الصافي مع الضريبة"))}</td><td class="num">${money(d.total)}${cur ? ` ${esc(cur)}` : ""}</td></tr>`,
     ...(paid != null ? [`<tr><td>${esc(T("Paid", "المدفوع"))}</td><td class="num">${money(paid)}</td></tr>`] : []),
@@ -122,7 +122,7 @@ export function buildQuotationFormHTML(d: QFormData, org: PrintOrg, ui: "ar" | "
   const bankHtml = banks.length ? `<div class="qf-banks no-split">${banks.map((b) => `<div class="qf-bank"><div><b>${esc(ar || !b.bank_name_en ? b.bank_name : b.bank_name_en)}</b></div>
     ${b.account_holder ? `<div>${esc(b.account_holder)}</div>` : ""}${b.account_number ? `<div>${esc(T("Account No", "رقم الحساب"))}: <b dir="ltr">${esc(b.account_number)}</b></div>` : ""}${b.iban ? `<div>${esc(T("IBAN", "رقم الآيبان"))}: <b dir="ltr">${esc(ibanPretty(b.iban))}</b></div>` : ""}</div>`).join("")}</div>` : "";
   const sm = d.salesman?.name ? `${esc(d.salesman.name)}${d.salesman.phone ? ` <span dir="ltr">· ${esc(d.salesman.phone)}</span>` : ""}` : "";
-  const showSign = isQuote || pp.showSignature;
+  const showSign = full || pp.showSignature;
   const sign = showSign ? `<div class="qf-sign no-split"><div style="min-width:42%">${esc(T(m.left[0], m.left[1]))}${sm ? `<div style="margin-top:14px;font-weight:700">${sm}</div>` : ""}</div><div style="min-width:42%;text-align:${ar ? "left" : "right"}">${esc(T(m.right[0], m.right[1]))}</div></div>` : "";
   const main = `<style>${CSS}</style><div class="qf-title">${esc(T(m.titleEn, m.titleAr))}${d.draft ? ` — ${esc(T("Draft", "مسودة"))}` : ""}</div>${info}${cust}
     <table class="qf-items"><thead><tr>${th}</tr></thead><tbody>${rows}${fillRows}</tbody></table>

@@ -65,6 +65,7 @@ export type Page =
   | 'reorder'
   | 'bank-reconciliation'
   | 'sales-targets'
+  | 'installments'
   | 'item-movement'
   | 'inventory-analytics'
   | 'orders'
@@ -115,6 +116,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
   'bank-reconciliation': { en: 'Bank Reconciliation', ar: 'التسوية البنكية' },
   'sales-targets': { en: 'Sales Targets & Commissions', ar: 'أهداف المبيعات والعمولات' },
+  'installments': { en: 'Installments', ar: 'الأقساط' },
   'item-movement':   { en: 'Item Movement',    ar: 'حركة الصنف'      },
   'inventory-analytics': { en: 'Inventory & Products Analytics', ar: 'مركز تقارير المخزون والأصناف' },
   'orders':          { en: 'Orders',           ar: 'الطلبات'         },
@@ -270,6 +272,7 @@ const OPERATIONS: OpEntry[] = [
   { type: 'group', key: 'sales', icon: <TrendingUp size={17} />, labelEn: 'Sales', labelAr: 'المبيعات', homePage: 'sales-invoice', children: [
     { labelEn: 'Sales',                labelAr: 'المبيعات',       page: 'sales-invoice' },
     { labelEn: 'Targets & Commissions', labelAr: 'الأهداف والعمولات', page: 'sales-targets' },
+    { labelEn: 'Installments', labelAr: 'الأقساط', page: 'installments' },
     { labelEn: 'POS',                  labelAr: 'نقاط البيع',     page: 'pos' },
     { labelEn: 'POS Ledger',           labelAr: 'دفتر نقاط البيع', section: 'pos-ledger', perm: 'pos-ledger' },
     { labelEn: 'Sales Reconciliation', labelAr: 'تسوية المبيعات', page: 'sales-reconciliation' },
@@ -483,6 +486,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'reorder': ['inventory', 'stock-adjustments'],
   'bank-reconciliation': ['accounting'],
   'sales-targets': ['sales-invoice', 'accounting'],
+  'installments': ['sales-invoice', 'accounting'],
 };
 const hasPerm = (perms: string[] | null, id: string): boolean =>
   !perms || perms.includes(id) || (PERM_ALIASES[id] || []).some((a) => perms.includes(a));

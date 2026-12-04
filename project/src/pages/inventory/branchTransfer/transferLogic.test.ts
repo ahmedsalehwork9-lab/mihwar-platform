@@ -33,3 +33,12 @@ describe("search and permissions", () => {
     expect(canCancel(row(), [1])).toBe(true); expect(canCancel(row(), [2])).toBe(false); expect(canCancel(row({ status: "cancelled" }), [1])).toBe(false);
   });
 });
+
+import { evalReceived, type RecvItem } from "./transferLogic";
+describe("evalReceived", () => {
+  const items: RecvItem[] = [{ id: 1, name: "A", code: "a", sent: 2, cost: 10 }, { id: 2, name: "B", code: "b", sent: 5, cost: 3 }];
+  it("empty input = full receipt", () => { const r = evalReceived(items, {}); expect(r.hasShortage).toBe(false); expect(r.receivedValue).toBe(35); expect(r.error).toBeNull(); });
+  it("short receipt returns difference", () => { const r = evalReceived(items, { 1: "1" }); expect(r.shortages).toEqual([{ id: 1, name: "A", short: 1 }]); expect(r.receivedValue).toBe(25); });
+  it("zero is allowed", () => { const r = evalReceived(items, { 2: "0" }); expect(r.shortages[0].short).toBe(5); expect(r.receivedValue).toBe(20); });
+  it("rejects more than sent and garbage", () => { expect(evalReceived(items, { 1: "3" }).error).toBe("over-sent"); expect(evalReceived(items, { 1: "x" }).error).toBe("bad-qty"); });
+});

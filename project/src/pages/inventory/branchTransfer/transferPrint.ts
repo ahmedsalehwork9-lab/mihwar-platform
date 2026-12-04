@@ -16,7 +16,7 @@ const META: FormMeta = {
 export function buildTransferHTML(r: TransferRow, items: TransferItemRow[], org: PrintOrg, currency: string, lang: "ar" | "en"): string {
   const pp = loadPrintPrefs(browserStore(), r.fromBranch);
   const T = makeT(pp, lang);
-  const qItems = items.map((i) => ({ code: i.code || null, description: i.name || "—", qty: i.qty, unit_price: i.cost, line_total: Math.round(i.qty * i.cost * 100) / 100 }));
+  const qItems = items.map((i) => ({ code: i.code || null, description: i.name || "—", qty: i.received ?? i.qty, unit_price: i.cost, line_total: Math.round((i.received ?? i.qty) * i.cost * 100) / 100 }));
   const total = Math.round(qItems.reduce((a, i) => a + i.line_total, 0) * 100) / 100;
   const st = STATUS_TXT[r.status];
   return buildQuotationFormHTML({

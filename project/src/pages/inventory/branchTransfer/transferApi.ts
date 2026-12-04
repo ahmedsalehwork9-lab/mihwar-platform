@@ -32,10 +32,10 @@ export async function fetchTransfers(orgId: number, names: Map<number, string>):
   return { rows, error: null };
 }
 
-export type TransferItemRow = { name: string; code: string; qty: number; cost: number };
+export type TransferItemRow = { id: number; name: string; code: string; qty: number; cost: number; received: number | null };
 export async function fetchTransferItems(id: number): Promise<TransferItemRow[]> {
-  const { data } = await supabase.from("branch_stock_transfer_items").select("product_name, product_code, qty, unit_cost").eq("transfer_id", id).order("id");
-  return ((data as Record<string, unknown>[]) || []).map((r) => ({ name: String(r.product_name ?? ""), code: String(r.product_code ?? ""), qty: Number(r.qty) || 0, cost: Number(r.unit_cost) || 0 }));
+  const { data } = await supabase.from("branch_stock_transfer_items").select("*").eq("transfer_id", id).order("id");
+  return ((data as Record<string, unknown>[]) || []).map((r) => ({ id: Number(r.id), received: r.received_qty == null ? null : Number(r.received_qty), name: String(r.product_name ?? ""), code: String(r.product_code ?? ""), qty: Number(r.qty) || 0, cost: Number(r.unit_cost) || 0 }));
 }
 
 type Rpc = { ok: boolean; error: string | null; data: Record<string, unknown> | null };
@@ -45,5 +45,6 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<Rpc> {
   return { ok: true, error: null, data: (data as Record<string, unknown>) ?? null };
 }
 export const sendTransfer = (orgId: number, payload: Record<string, unknown>) => rpc("send_branch_transfer", { p_org: orgId, p: payload });
-export const receiveTransfer = (orgId: number, id: number) => rpc("receive_branch_transfer", { p_org: orgId, p_id: id });
+export const receiveTransfer = (orgId: number, id: number, received?: { item_id: number; qty: number }[]) =>
+  rpc("receive_branch_transfer", received ? { p_org: orgId, p_id: id, p_received: received } : { p_org: orgId, p_id: id });
 export const cancelTransfer = (orgId: number, id: number) => rpc("cancel_branch_transfer", { p_org: orgId, p_id: id });

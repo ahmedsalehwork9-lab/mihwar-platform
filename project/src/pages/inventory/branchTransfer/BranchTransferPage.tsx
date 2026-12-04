@@ -18,8 +18,8 @@ import { printHTML } from "../../print/printCore";
 import { useOrgConfig } from "../../../context/OrgConfigContext";
 import { curAr, curEn } from "../../lib/orgConfig";
 import {
-  SEND_ERROR_TXT, STATUS_TXT, buildSendPayload, canCancel, canReceive, lineCost, matchStockItem, matchTransfer, newKey, parseQty, totalCost, transferLabel, validateSend,
-  type Line, type StockItem, type TransferRow, type TransferStatus,
+  SEND_ERROR_TXT, STATUS_TXT, buildSendPayload, evalReceived, canCancel, canReceive, lineCost, matchStockItem, matchTransfer, newKey, parseQty, totalCost, transferLabel, validateSend,
+  type Line, type RecvItem, type StockItem, type TransferRow, type TransferStatus,
 } from "./transferLogic";
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -56,6 +56,9 @@ export default function BranchTransferPage() {
   const [q, setQ] = useState(""); const [st, setSt] = useState<"all" | TransferStatus>("all");
   const [open, setOpen] = useState<number | null>(null);
   const [openItems, setOpenItems] = useState<API.TransferItemRow[]>([]);
+  const [recvFor, setRecvFor] = useState<TransferRow | null>(null);
+  const [recvItems, setRecvItems] = useState<RecvItem[]>([]);
+  const [recvRaw, setRecvRaw] = useState<Record<number, string>>({});
 
   useEffect(() => { let alive = true; (async () => {
     const o = await DB.getOrgForBranch(from ?? branches[0]?.id ?? null); if (!alive || !o) return; setOrg(o);
@@ -93,14 +96,26 @@ export default function BranchTransferPage() {
     setLines([]); setNotes(""); setKey(newKey()); setView("history");
     const f = await API.fetchBranchItems(from); setItems(f.items); void loadHistory();
   };
-  const act = async (row: TransferRow, kind: "receive" | "cancel") => {
-    if (!org) return;
-    const ok = await confirmAsync({ title: kind === "receive" ? t("Confirm receipt", "تأكيد الاستلام") : t("Cancel transfer", "إلغاء التحويل"),
-      message: kind === "receive" ? t("Quantities will be added to your branch and a cost entry posted.", "ستُضاف الكميات لفرعك ويُسجَّل قيد بالتكلفة.") : t("Quantities return to the sending branch.", "ستعود الكميات للفرع المرسِل."), tone: kind === "receive" ? "primary" : "danger" });
-    if (!ok) return;
-    setBusy(true); const r = kind === "receive" ? await API.receiveTransfer(org.id, row.id) : await API.cancelTransfer(org.id, row.id); setBusy(false);
+  const openReceive = async (row: TransferRow) => {
+    const its = await API.fetchTransferItems(row.id);
+    setRecvItems(its.map((i) => ({ id: i.id, name: i.name, code: i.code, sent: i.qty, cost: i.cost }))); setRecvRaw({}); setRecvFor(row);
+  };
+  const recv = useMemo(() => evalReceived(recvItems, recvRaw), [recvItems, recvRaw]);
+  const confirmReceive = async () => {
+    if (!org || !recvFor || recv.error) return;
+    setBusy(true); const r = await API.receiveTransfer(org.id, recvFor.id, recv.hasShortage ? recv.entries : undefined); setBusy(false);
     if (!r.ok) { notify.error(r.error ?? t("Failed", "تعذّر التنفيذ")); return; }
-    notify.success(kind === "receive" ? t("Received.", "تم الاستلام.") : t("Cancelled.", "تم الإلغاء."));
+    notify.success(recv.hasShortage ? t("Received — the shortage returned to the sending branch.", "تم الاستلام — النقص عاد للفرع المرسِل.") : t("Received.", "تم الاستلام."));
+    setRecvFor(null); void loadHistory(); if (from != null) { const f = await API.fetchBranchItems(from); setItems(f.items); }
+  };
+  const act = async (row: TransferRow, kind: "receive" | "cancel") => {
+    if (kind === "receive") { void openReceive(row); return; }
+    if (!org) return;
+    const ok = await confirmAsync({ title: t("Cancel transfer", "إلغاء التحويل"), message: t("Quantities return to the sending branch.", "ستعود الكميات للفرع المرسِل."), tone: "danger" });
+    if (!ok) return;
+    setBusy(true); const r = await API.cancelTransfer(org.id, row.id); setBusy(false);
+    if (!r.ok) { notify.error(r.error ?? t("Failed", "تعذّر التنفيذ")); return; }
+    notify.success(t("Cancelled.", "تم الإلغاء."));
     void loadHistory(); if (from != null) { const f = await API.fetchBranchItems(from); setItems(f.items); }
   };
   const printRow = async (row: TransferRow) => {
@@ -197,11 +212,38 @@ export default function BranchTransferPage() {
                     {open === r.id && <tr className="bg-slate-950/60"><td colSpan={7} className="p-3">
                       {r.notes && <div className="text-[11px] text-slate-400 mb-2">{r.notes}</div>}
                       <table className="w-full text-[11px]"><tbody>{openItems.map((i, k) => (
-                        <tr key={k}><td className="py-0.5 font-mono" dir="ltr">{i.code}</td><td>{i.name}</td><td className="text-end tabular-nums">{qf(i.qty)}</td><td className="text-end tabular-nums">{fmt(i.qty * i.cost)}</td></tr>))}</tbody></table>
+                        <tr key={k}><td className="py-0.5 font-mono" dir="ltr">{i.code}</td><td>{i.name}</td><td className="text-end tabular-nums">{qf(i.qty)}{i.received != null && i.received !== i.qty ? <span className="text-amber-300"> → {qf(i.received)}</span> : null}</td><td className="text-end tabular-nums">{fmt((i.received ?? i.qty) * i.cost)}</td></tr>))}</tbody></table>
                     </td></tr>}
                   </Fragment>))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+      {recvFor && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setRecvFor(null)} data-testid="bt-recv-dialog">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[88vh] overflow-auto p-4 space-y-3" onClick={(e) => e.stopPropagation()} dir={isRTL ? "rtl" : "ltr"}>
+            <h2 className="text-sm font-black text-white">{t("Confirm received quantities", "تأكيد الكميات المستلمة")} — <span dir="ltr">{transferLabel(recvFor.no, recvFor.year)}</span></h2>
+            <p className="text-[11px] text-slate-400">{t("Enter what actually arrived. Any shortage returns to the sending branch's stock.", "أدخل ما وصل فعليًا. أي نقص يعود إلى رصيد الفرع المرسِل.")}</p>
+            <table className="w-full text-xs text-slate-200">
+              <thead className="bg-slate-800/60 text-slate-400"><tr><th className="p-2 text-start">{t("Item", "الصنف")}</th><th className="p-2 text-end">{t("Sent", "المرسل")}</th><th className="p-2 text-end">{t("Received", "المستلم فعليًا")}</th><th className="p-2 text-end">{t("Shortage", "النقص")}</th></tr></thead>
+              <tbody>{recvItems.map((i) => {
+                const sh = recv.shortages.find((x) => x.id === i.id);
+                return (
+                  <tr key={i.id} className="border-t border-slate-800">
+                    <td className="p-2"><span className="font-mono text-slate-400" dir="ltr">{i.code}</span> {i.name}</td>
+                    <td className="p-2 text-end tabular-nums">{qf(i.sent)}</td>
+                    <td className="p-2 text-end"><input className="w-20 bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1 text-end tabular-nums" dir="ltr" inputMode="decimal" placeholder={String(i.sent)} value={recvRaw[i.id] ?? ""} onChange={(e) => setRecvRaw((p) => ({ ...p, [i.id]: e.target.value }))} data-testid={`bt-recv-${i.id}`} /></td>
+                    <td className={`p-2 text-end tabular-nums font-bold ${sh ? "text-amber-300" : "text-slate-500"}`}>{sh ? qf(sh.short) : "—"}</td>
+                  </tr>);
+              })}</tbody>
+            </table>
+            {recv.error && <div className="text-xs text-red-300">{recv.error === "over-sent" ? t("Received cannot exceed the sent quantity.", "المستلم لا يتجاوز المرسل.") : t("Enter valid quantities.", "أدخل كميات صحيحة.")}</div>}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] text-slate-400">{t("Cost entry value:", "قيمة القيد بالتكلفة:")} <b className="text-slate-100 tabular-nums">{fmt(recv.receivedValue)}</b></span>
+              <div className="flex gap-2"><button className={BTN_SOFT} onClick={() => setRecvFor(null)}>{t("Close", "إغلاق")}</button>
+                <button className={BTN_BLUE} disabled={busy || !!recv.error} onClick={() => void confirmReceive()} data-testid="bt-recv-confirm"><Check size={14} />{recv.hasShortage ? t("Receive partially", "استلام جزئي") : t("Confirm receipt", "تأكيد الاستلام")}</button></div>
+            </div>
           </div>
         </div>
       )}

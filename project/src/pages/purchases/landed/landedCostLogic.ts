@@ -1,8 +1,8 @@
 // =============================================================
 // landedCostLogic.ts — توزيع تكاليف الاستيراد (شحن/جمارك/أخرى) على أصناف فاتورة مشتريات.
-// حساب فقط: لا يكتب مخزونًا ولا قيودًا.
+// الحساب هنا نقي؛ الترحيل الفعلي عبر landedApi (post_landed_cost) بعد تأكيد المستخدم.
 // =============================================================
-export type LcItem = { key: string; description: string; qty: number; unitCost: number; lineTotal: number };
+export type LcItem = { key: string; description: string; qty: number; unitCost: number; lineTotal: number; productId?: number | null };
 export type Basis = "value" | "qty" | "equal";
 export type ExtraCost = { id: string; label: string; amount: number; basis: Basis };
 export type LcRow = LcItem & { allocated: number; newUnitCost: number; newLineTotal: number; pct: number; byCost: Record<string, number> };
@@ -42,4 +42,22 @@ export function computeLanded(items: LcItem[], costs: ExtraCost[]): LcResult {
   const totalExtra = r2(valid.reduce((a, c) => a + c.amount, 0));
   const baseTotal = r2(items.reduce((a, i) => a + i.lineTotal, 0));
   return { rows, totalExtra, baseTotal, newTotal: r2(baseTotal + totalExtra) };
+}
+
+// ── معاينة الترحيل: تقسيم الحصة بين المخزون (الكمية المتبقية) وتكلفة المبيعات (الوحدات المباعة). تطابق منطق post_landed_cost. ──
+export type PostRow = { key: string; productId: number; allocated: number; toInventory: number; toCogs: number; sold: number };
+export type PostPreview = { rows: PostRow[]; sumInventory: number; sumCogs: number; blocked: string | null };
+
+/** onHand: الرصيد الحالي لكل صنف (مفتاح = productId). الوحدات المباعة = المشتراة − الرصيد، والرصيد يُستهلك بالترتيب عند تكرار الصنف. */
+export function previewPosting(rows: { key: string; productId?: number | null; qty: number; allocated: number }[], onHand: Map<number, number>): PostPreview {
+  const rem = new Map<number, number>(); const out: PostRow[] = []; let si = 0, sc = 0;
+  for (const r of rows) {
+    if (!r.productId || !(r.qty > 0)) return { rows: [], sumInventory: 0, sumCogs: 0, blocked: "UNLINKED" };
+    if (!rem.has(r.productId)) rem.set(r.productId, Math.max(0, onHand.get(r.productId) ?? 0));
+    const keep = Math.min(rem.get(r.productId) ?? 0, r.qty); rem.set(r.productId, (rem.get(r.productId) ?? 0) - keep);
+    const inv = r2((r.allocated * keep) / r.qty); const cogs = r2(r.allocated - inv);
+    si = r2(si + inv); sc = r2(sc + cogs);
+    out.push({ key: r.key, productId: r.productId, allocated: r.allocated, toInventory: inv, toCogs: cogs, sold: r2(r.qty - keep) });
+  }
+  return { rows: out, sumInventory: si, sumCogs: sc, blocked: null };
 }

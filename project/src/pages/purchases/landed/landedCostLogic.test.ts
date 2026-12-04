@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocateOne, computeLanded, type LcItem } from "./landedCostLogic";
+import { allocateOne, computeLanded, previewPosting, type LcItem } from "./landedCostLogic";
 
 const items: LcItem[] = [
   { key: "a", description: "A", qty: 10, unitCost: 10, lineTotal: 100 },
@@ -47,5 +47,24 @@ describe("landedCostLogic", () => {
   });
   it("قائمة فارغة", () => {
     expect(computeLanded([], [{ id: "1", label: "x", amount: 10, basis: "value" }]).rows).toEqual([]);
+  });
+  it("معاينة الترحيل: كله بالمخزون عند بقاء الكمية", () => {
+    const p = previewPosting([{ key: "a", productId: 1, qty: 10, allocated: 100 }], new Map([[1, 10]]));
+    expect(p.sumInventory).toBe(100); expect(p.sumCogs).toBe(0); expect(p.rows[0].sold).toBe(0);
+  });
+  it("معاينة الترحيل: جزء مباع يذهب لتكلفة المبيعات", () => {
+    const p = previewPosting([{ key: "a", productId: 1, qty: 10, allocated: 100 }], new Map([[1, 4]]));
+    expect(p.sumInventory).toBe(40); expect(p.sumCogs).toBe(60); expect(p.rows[0].sold).toBe(6);
+  });
+  it("معاينة الترحيل: رصيد صفر أو سالب = كله تكلفة مبيعات", () => {
+    expect(previewPosting([{ key: "a", productId: 1, qty: 5, allocated: 50 }], new Map([[1, -3]])).sumCogs).toBe(50);
+    expect(previewPosting([{ key: "a", productId: 1, qty: 5, allocated: 50 }], new Map()).sumInventory).toBe(0);
+  });
+  it("معاينة الترحيل: تكرار الصنف يستهلك الرصيد بالترتيب", () => {
+    const p = previewPosting([{ key: "a", productId: 1, qty: 5, allocated: 50 }, { key: "b", productId: 1, qty: 5, allocated: 50 }], new Map([[1, 6]]));
+    expect(p.rows[0].toInventory).toBe(50); expect(p.rows[1].toInventory).toBe(10); expect(p.sumCogs).toBe(40);
+  });
+  it("سطر غير مرتبط بصنف يمنع الترحيل", () => {
+    expect(previewPosting([{ key: "a", productId: null, qty: 5, allocated: 50 }], new Map()).blocked).toBe("UNLINKED");
   });
 });

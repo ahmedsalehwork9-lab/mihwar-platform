@@ -404,7 +404,7 @@ export default function UsersPage() {
                       </span>
                     </td>
                     <td className="px-6 py-5 text-center">
-                      <button type="button" onClick={() => void openAccess(user.id)} disabled={accessBusy === user.id} title={t('Permissions (pages, actions and branches)', 'الصلاحيات (صفحات وإجراءات وفروع)')} aria-label="الصلاحيات" className="inline-flex items-center justify-center p-2 rounded-xl bg-slate-800 hover:bg-emerald-600/20 text-slate-400 hover:text-emerald-400 border border-slate-700/60 hover:border-emerald-500/30 transition-all mr-1">
+                      <button type="button" onClick={() => void openAccess(user.id)} disabled={accessBusy === user.id} title={t('Permissions (pages, actions and branches)', 'الصلاحيات (صفحات وإجراءات وفروع)')} aria-label={t('Permissions', 'الصلاحيات')} className="inline-flex items-center justify-center p-2 rounded-xl bg-slate-800 hover:bg-emerald-600/20 text-slate-400 hover:text-emerald-400 border border-slate-700/60 hover:border-emerald-500/30 transition-all mr-1">
                         <KeyRound size={16} />
                       </button>
                       <button

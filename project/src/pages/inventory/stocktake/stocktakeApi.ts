@@ -41,14 +41,14 @@ export async function applyStocktake(a: ApplyArgs): Promise<ApplyResult> {
   for (const r of a.rows) {
     if (r.actual == null) { res.skipped++; continue; }
     const { data: p, error: pe } = await supabase.from("products").select("quantity, price").eq("id", r.item.id).single();
-    if (pe || !p) { res.failed.push({ id: r.item.id, name: r.item.name, error: pe?.message || "تعذّر قراءة الصنف" }); continue; }
+    if (pe || !p) { res.failed.push({ id: r.item.id, name: r.item.name, error: pe?.message || "ERR_READ" }); continue; }
     const cur = Number((p as { quantity: number }).quantity) || 0; const cost = Number((p as { price: number }).price) || 0; const delta = r3(r.actual - cur);
     if (delta === 0) { res.skipped++; continue; }
     const { data: mv, error: me } = await supabase.from("gl_stock_moves").insert({
       organization_id: a.orgId, branch_id: a.branchId, product_id: r.item.id, move_type: "adjust", qty: delta, unit_cost: cost,
       ref_type: "stocktake", ref_id: null, notes: `${a.no}: ${a.reason}`, created_by: a.userId,
     }).select("id").single();
-    if (me || !mv) { res.failed.push({ id: r.item.id, name: r.item.name, error: me?.message || "تعذّر تسجيل الحركة" }); continue; }
+    if (me || !mv) { res.failed.push({ id: r.item.id, name: r.item.name, error: me?.message || "ERR_MOVE" }); continue; }
     const { error: ue } = await supabase.from("products").update({ quantity: r.actual }).eq("id", r.item.id);
     if (ue) { await supabase.from("gl_stock_moves").delete().eq("id", (mv as { id: number }).id); res.failed.push({ id: r.item.id, name: r.item.name, error: ue.message }); continue; }
     res.applied.push({ id: r.item.id, name: r.item.name, delta, value: r2(delta * cost) });
@@ -60,7 +60,7 @@ export async function applyStocktake(a: ApplyArgs): Promise<ApplyResult> {
     if (d > 0) lines.push({ account_id: a.gl.counterAccountId, debit: d, credit: 0, branch_id: a.branchId }, { account_id: a.gl.inventoryAccountId, debit: 0, credit: d, branch_id: a.branchId });
     if (lines.length) {
       const e = await DB.createEntry(a.orgId, { date: a.date, description: `تسوية جرد ${a.no} — ${a.reason}`, branch_id: a.branchId, entry_type: "adjustment", notes: null, status: "posted" }, lines);
-      if (e.ok && e.id) res.entryId = e.id; else res.glError = e.error || "تعذّر إنشاء القيد";
+      if (e.ok && e.id) res.entryId = e.id; else res.glError = e.error || "ERR_ENTRY";
     }
   }
   return res;
@@ -73,3 +73,10 @@ export async function fetchHistory(orgId: number, branchId: number | null): Prom
   if (error) { console.error("fetchHistory", error); return []; }
   return (data as HistMove[]) || [];
 }
+
+/** رموز أخطاء الجرد → نص بلغة الواجهة (الأخطاء القادمة من الخادم تبقى كما هي). */
+export const STOCKTAKE_ERR: Record<string, { en: string; ar: string }> = {
+  ERR_READ: { en: "Could not read the item", ar: "تعذّر قراءة الصنف" },
+  ERR_MOVE: { en: "Could not record the stock movement", ar: "تعذّر تسجيل الحركة" },
+  ERR_ENTRY: { en: "Could not create the journal entry", ar: "تعذّر إنشاء القيد" },
+};

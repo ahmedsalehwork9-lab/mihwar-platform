@@ -1595,6 +1595,8 @@ export type GLQuotation = {
 
   invoice_id: number | null;
 
+  extra?: QuotationExtra | null;
+
   created_at?: string;
 
 };
@@ -1653,9 +1655,9 @@ export async function createQuotation(orgId: number, quotation: {
 
   party_id: number | null; customer_name: string | null; items: SalesItem[];
 
-  discount_amount: number; tax_rate: number; tax_inclusive: boolean; notes: string | null;
+  discount_amount: number; tax_rate: number; tax_inclusive: boolean; notes: string | null; extra?: QuotationExtra | null;
 
-}): Promise<{ ok: boolean; error?: string; id?: number; quotationNo?: number }> {
+}): Promise<{ ok: boolean; error?: string; id?: number; quotationNo?: number; extraSaved?: boolean }> {
 
   const gross = Math.round(quotation.items.reduce((sum, item) =>
 
@@ -1681,23 +1683,24 @@ export async function createQuotation(orgId: number, quotation: {
 
   catch (e) { return { ok: false, error: e instanceof Error ? e.message : "تعذر إنشاء رقم العرض." }; }
 
-  const { data, error } = await supabase.from("gl_sales_quotations").insert({
-
-    organization_id: orgId, branch_id: quotation.branch_id, quotation_no: quotationNo, quotation_year: year,
-
-    date: quotation.date, valid_until: quotation.valid_until, party_id: quotation.party_id,
-
-    customer_name: quotation.customer_name, items: quotation.items, subtotal: totals.subtotal,
-
-    discount_amount: discount, tax_rate: rate, tax_amount: totals.tax, tax_inclusive: quotation.tax_inclusive,
-
-    total: totals.total, notes: quotation.notes, status: "draft",
-
-  }).select("id").single();
-
-  if (error) { console.error("createQuotation", error); return { ok: false, error: error.message }; }
-
-  return { ok: true, id: Number((data as any).id), quotationNo };
+  const hasExtra = !!quotation.extra && Object.values(quotation.extra).some((v) => v != null && String(v).trim() !== "");
+  const row: Record<string, unknown> = {
+    organization_id: orgId, branch_id: quotation.branch_id, quotation_no: quotationNo, quotation_year: year,
+    date: quotation.date, valid_until: quotation.valid_until, party_id: quotation.party_id,
+    customer_name: quotation.customer_name, items: quotation.items, subtotal: totals.subtotal,
+    discount_amount: discount, tax_rate: rate, tax_amount: totals.tax, tax_inclusive: quotation.tax_inclusive,
+    total: totals.total, notes: quotation.notes, status: "draft",
+  };
+  let extraSaved = false;
+  let res = await supabase.from("gl_sales_quotations").insert(hasExtra ? { ...row, extra: quotation.extra } : row).select("id").single();
+  if (!res.error && hasExtra) extraSaved = true;
+  // العمود extra مقترح وقد لا يكون مُطبَّقًا بعد: نحفظ العرض بدونه بدل الفشل
+  if (res.error && hasExtra && /extra/i.test(res.error.message)) {
+    res = await supabase.from("gl_sales_quotations").insert(row).select("id").single();
+  }
+  const { data, error } = res;
+  if (error) { console.error("createQuotation", error); return { ok: false, error: error.message }; }
+  return { ok: true, id: Number((data as any).id), quotationNo, extraSaved };
 
 }
 
@@ -1737,7 +1740,10 @@ export async function markQuotationConverted(id: number, invoiceId: number): Pro
 
 
 
-export type SalesItem = { description: string; qty: number; unit_price: number; line_total: number; product_id?: number };
+export type SalesItem = { description: string; qty: number; unit_price: number; line_total: number; product_id?: number; code?: string; unit?: string };
+
+/** بيانات عرض السعر الإضافية (عمود extra اختياري؛ العروض القديمة بلا extra). */
+export type QuotationExtra = { ref_no?: string; delivery_time?: string; salesman_id?: string; salesman_name?: string; salesman_phone?: string; customer_rep?: string; customer_phone?: string; customer_address?: string; customer_tax?: string };
 
 export type SalesPayType = "cash" | "credit" | "partial" | "card" | "split";
 

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
+import { applyCountEntries, parseCountRows } from "./countImport";
 import { AlertTriangle, Check, ClipboardCheck, Download, Printer, Save, ScanLine, Search, Trash2, X } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
@@ -118,6 +119,25 @@ export default function StocktakePage() {
   const setCount = (itemId: number, text: string) => {
     setRaw((r) => ({ ...r, [itemId]: text })); const v = parseQty(text);
     setCounts((c) => { const n = { ...c }; if (v == null) delete n[String(itemId)]; else n[String(itemId)] = v; return n; });
+  };
+  const [impMsg, setImpMsg] = useState<{ ok: boolean; text: string; extra: string[] } | null>(null);
+  const importCounts = async (file: File): Promise<void> => {
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array" }); const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = ws ? (XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "", blankrows: false }) as unknown[][]) : [];
+      const p = parseCountRows(rows);
+      if (!p.ok) { setImpMsg({ ok: false, text: t("Could not find the code and quantity columns. Expected headers: Code + Counted (or الكود + الكمية).", "لم أجد عمودي الكود والكمية. المطلوب رأس: الكود + الكمية (أو Code + Counted)."), extra: [] }); return; }
+      const r = applyCountEntries(p.entries, inScope);
+      setRaw((o) => { const n = { ...o }; for (const m of r.matched) n[m.id] = String(m.qty); return n; });
+      setCounts((c) => { const n = { ...c }; for (const m of r.matched) n[String(m.id)] = m.qty; return n; });
+      const extra = [
+        ...(r.unknown.length ? [t(`Not in count scope (${r.unknown.length}): `, `خارج نطاق الجرد (${r.unknown.length}): `) + r.unknown.slice(0, 15).map((e) => `${e.code} (${e.line})`).join("، ")] : []),
+        ...(r.invalid.length ? [t(`Invalid quantity (${r.invalid.length}): `, `كمية غير صالحة (${r.invalid.length}): `) + r.invalid.slice(0, 15).map((e) => `${e.code} (${e.line})`).join("، ")] : []),
+        ...(r.negatives.length ? [t(`Negative quantity counted as 0 (${r.negatives.length}): `, `كمية سالبة اعتُبرت صفرًا (${r.negatives.length}): `) + r.negatives.slice(0, 15).map((e) => `${e.code} (${e.line})`).join("، ")] : []),
+        ...(r.merged.length ? [t(`Rows summed for the same item (${r.merged.length}): `, `صفوف جُمعت لنفس الصنف (${r.merged.length}): `) + r.merged.slice(0, 15).join("، ")] : []),
+      ];
+      setImpMsg({ ok: r.matched.length > 0, text: t(`Imported counts for ${r.matched.length} items.`, `تم استيراد كميات ${r.matched.length} صنف.`), extra });
+    } catch { setImpMsg({ ok: false, text: t("Could not read this file.", "تعذّرت قراءة هذا الملف."), extra: [] }); }
   };
   const onScan = (code: string) => {
     const it = scanFind(inScope, code); if (!it) { setScanMsg({ ok: false, text: t(`Not in count scope: ${code}`, `غير موجود في نطاق الجرد: ${code}`) }); return; }
@@ -263,7 +283,11 @@ export default function StocktakePage() {
                   <div className={`${CARD} p-3 flex flex-wrap items-end gap-3`}>
                     <div className="grow basis-56"><label className={LABEL}><ScanLine size={11} className="inline" /> {t("Scan barcode / code (adds 1)", "مسح باركود / كود (يضيف 1)")}</label>
                       <input ref={scanRef} className={INPUT + " font-mono"} dir="ltr" data-testid="st-scan" autoComplete="off" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); const v = (e.target as HTMLInputElement).value; if (v.trim()) { onScan(v); (e.target as HTMLInputElement).value = ""; } } }} />
-                      {scanMsg && <div className={`mt-1 text-[11px] ${scanMsg.ok ? "text-emerald-300" : "text-red-300"}`} data-testid="st-scan-msg">{scanMsg.text}</div>}</div>
+                      {scanMsg && <div className={`mt-1 text-[11px] ${scanMsg.ok ? "text-emerald-300" : "text-red-300"}`} data-testid="st-scan-msg">{scanMsg.text}</div>}
+                      {impMsg && <div className={`mt-1 text-[11px] ${impMsg.ok ? "text-emerald-300" : "text-red-300"}`} data-testid="st-import-msg">{impMsg.text}{impMsg.extra.map((x, i) => <div key={i} className="text-amber-300">{x}</div>)}</div>}</div>
+                    <div className="shrink-0"><label className={LABEL}>{t("Import counts", "استيراد الكميات")}</label>
+                      <label className={`${BTN_SOFT} cursor-pointer`} data-testid="st-import"><Download size={13} /> {t("From Excel / CSV", "من Excel / CSV")}
+                        <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importCounts(f); }} /></label></div>
                     <div className="grow basis-48"><label className={LABEL}>{t("Search", "بحث")}</label><input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} className={INPUT} data-testid="st-q" placeholder={t("name, code, barcode…", "اسم، كود، باركود…")} /></div>
                     <div className="flex flex-wrap gap-1.5">{([["all", t("All", "الكل")], ["uncounted", t("Not counted", "لم يُعَد")], ["counted", t("Counted", "المعدود")], ["diff", t("Different", "به فرق")]] as const).map(([k, l]) => chip(rowFilter === k, l, () => { setRowFilter(k); setPage(0); }, `rf-${k}`))}</div>
                     <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer"><input type="checkbox" className="accent-blue-500" checked={blind} onChange={(e) => setBlind(e.target.checked)} data-testid="st-blind" />{t("Blind count (hide book qty)", "جرد أعمى (إخفاء الرصيد الدفتري)")}</label>

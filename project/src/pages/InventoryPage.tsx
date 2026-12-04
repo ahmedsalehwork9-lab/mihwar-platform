@@ -1,3 +1,4 @@
+import { checkImportRows, ISSUE_LABEL, type ImportIssue } from './inventory/importCheck';
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import SearchSelect from "../components/ui/SearchSelect";
 import { supabase } from "./lib/supabase";
@@ -103,6 +104,7 @@ type ImportSummary = {
   inserted: number;
   updated: number;
   totalProcessed: number;
+  issues?: ImportIssue[];
 };
 
 const EMPTY_FORM: FormState = {
@@ -1282,57 +1284,14 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       );
 
       type ValidRow = Omit<Product, 'id'>;
-      const validatedRows: ValidRow[] = [];
-      let skippedRows = 0;
-
-      dataRows.forEach((cols, idx) => {
-        const line         = idx + 2;
-        const product_code = cols[0]?.trim() ?? '';
-        const product_name = cols[1]?.trim() ?? '';
-        const brand         = cols[2]?.trim() ?? '';
-        const model          = cols[3]?.trim() ?? '';
-        const quantity        = parseInt(cols[4]?.trim() ?? '', 10);
-        const price            = parseFloat(cols[5]?.trim() ?? '');
-
-        // visibility_scope from column index if present, else default 'public'
-        const rawScope = visibilityColIndex >= 0 ? (cols[visibilityColIndex]?.trim() ?? '') : '';
-        const visibility_scope = safeVisibilityScope(rawScope || undefined);
-
-        // barcode / product_image_url are optional pass-through columns.
-        // Absent column index (-1) or empty cell both resolve to
-        // `undefined`, which the DB stores as null — no error either way.
-        const rawBarcode  = barcodeColIndex >= 0 ? (cols[barcodeColIndex]?.trim() ?? '') : '';
-        const rawImageUrl = imageUrlColIndex >= 0 ? (cols[imageUrlColIndex]?.trim() ?? '') : '';
-        const barcode           = rawBarcode || undefined;
-        const product_image_url = rawImageUrl || undefined;
-
-        if (!product_code) {
-          skippedRows++;
-          console.warn(`[MIHWAR Import] SKIP line ${line}: missing product_code`);
-          return;
-        }
-        if (!product_name) {
-          skippedRows++;
-          console.warn(`[MIHWAR Import] SKIP line ${line}: missing product_name (pn: ${product_code})`);
-          return;
-        }
-        if (isNaN(quantity) || quantity < 0) {
-          skippedRows++;
-          console.warn(`[MIHWAR Import] SKIP line ${line}: invalid quantity for "${product_code}"`);
-          return;
-        }
-        if (isNaN(price) || price < 0) {
-          skippedRows++;
-          console.warn(`[MIHWAR Import] SKIP line ${line}: invalid price for "${product_code}"`);
-          return;
-        }
-
-        validatedRows.push({
-          product_code, product_name, brand, model, quantity, price,
-          shop_id: ownedShopId!, visibility_scope,
-          barcode, product_image_url,
-        });
-      });
+      const chk = checkImportRows(dataRows, { visibility: visibilityColIndex, barcode: barcodeColIndex, image: imageUrlColIndex });
+      const validatedRows: ValidRow[] = chk.valid.map((r) => ({
+        product_code: r.product_code, product_name: r.product_name, brand: r.brand, model: r.model, quantity: r.quantity, price: r.price,
+        shop_id: ownedShopId!, visibility_scope: safeVisibilityScope(r.rawScope || undefined),
+        barcode: r.barcode || undefined, product_image_url: r.imageUrl || undefined,
+      }));
+      const importIssues = chk.issues;
+      const skippedRows = importIssues.filter((i) => i.skipped).length;
 
       const validRows = validatedRows.length;
       console.log(`[MIHWAR Import] Valid: ${validRows}  Skipped: ${skippedRows}`);
@@ -1479,6 +1438,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
         inserted:       totalInserted,
         updated:        totalUpdated,
         totalProcessed: totalInserted + totalUpdated,
+        issues: importIssues,
       };
 
       console.log('[MIHWAR Import] ✔ Complete. Summary:', summary);
@@ -2388,6 +2348,26 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
               </div>
             ))}
           </div>
+          {!!importSummary.issues?.length && (
+            <details className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3" data-testid="import-issues" open={importSummary.issues.some((i) => i.skipped)}>
+              <summary className="cursor-pointer text-sm font-bold text-amber-300">{t('Import check report', 'تقرير فحص الاستيراد')} ({importSummary.issues.length})</summary>
+              <div className="mt-2 max-h-64 overflow-auto">
+                <table className="w-full text-xs">
+                  <thead><tr className="text-slate-400"><th className="text-start px-2 py-1">{t('Line', 'السطر')}</th><th className="text-start px-2 py-1">{t('Code', 'الكود')}</th><th className="text-start px-2 py-1">{t('Issue', 'الملاحظة')}</th></tr></thead>
+                  <tbody>
+                    {importSummary.issues.slice(0, 300).map((i, k) => (
+                      <tr key={k} className="border-t border-slate-800">
+                        <td className="px-2 py-1 tabular-nums" dir="ltr">{i.line}</td>
+                        <td className="px-2 py-1 font-mono" dir="ltr">{i.code || '—'}</td>
+                        <td className={`px-2 py-1 ${i.skipped ? 'text-red-300' : 'text-amber-300'}`}>{t(ISSUE_LABEL[i.kind].en, ISSUE_LABEL[i.kind].ar)}{i.kind === 'dup_code' && i.detail ? ` — ${t('first at line', 'الأول في السطر')} ${i.detail}` : ''}{!i.skipped ? '' : ` · ${t('skipped', 'تم التخطي')}`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {importSummary.issues.length > 300 && <div className="mt-1 text-[11px] text-slate-500">{t('Showing the first 300 notes.', 'أول 300 ملاحظة فقط.')}</div>}
+              </div>
+            </details>
+          )}
         </div>
       )}
 

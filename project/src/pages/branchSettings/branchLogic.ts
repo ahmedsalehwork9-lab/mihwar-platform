@@ -2,6 +2,7 @@
 // src/pages/branchSettings/branchLogic.ts
 // منطق إعدادات الفروع (دوال نقية): التحقق، الفروقات، قواعد المخازن، الربط المحاسبي، المؤشرات.
 // =============================================================
+import { logoDataOk } from "./logoUpload";
 export type Shop = {
   id: number; shop_name: string; phone: string | null; whatsapp: string | null; city: string | null; address: string | null; email: string | null; website: string | null;
   commercial_registration: string | null; google_maps_url: string | null; logo_url: string | null; is_active: boolean; shop_type: string | null; activity_type: string | null;
@@ -27,7 +28,8 @@ export function validateBasic(f: BasicForm): Partial<Record<keyof BasicForm, Fie
   if (f.whatsapp.trim() && !ph.test(latin(f.whatsapp))) e.whatsapp = "phone";
   if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) e.email = "email";
   const url = (v: string) => /^https?:\/\/[^\s]+\.[^\s]+$/i.test(v.trim());
-  for (const k of ["website", "google_maps_url", "logo_url"] as const) if (f[k].trim() && !url(f[k])) e[k] = "url";
+  for (const k of ["website", "google_maps_url"] as const) if (f[k].trim() && !url(f[k])) e[k] = "url";
+  if (f.logo_url.trim() && !url(f.logo_url) && !logoDataOk(f.logo_url)) e.logo_url = "url";
   if (f.commercial_registration.trim() && !/^[0-9]{6,15}$/.test(latin(f.commercial_registration))) e.commercial_registration = "cr";
   if (f.default_margin_percent.trim()) { const m = Number(latin(f.default_margin_percent)); if (!Number.isFinite(m) || m < 0 || m > 1000) e.default_margin_percent = "margin"; }
   return e;

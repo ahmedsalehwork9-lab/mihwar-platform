@@ -6,10 +6,11 @@
 import type { PrintOrg } from "../sales/salesInvoiceApi";
 import { loadPrintPrefs, browserStore, makeT, resolveDocLang, type PrintPrefs } from "../branchSettings/printPrefs";
 import { esc, money, printFooterHTML, printHeaderHTML } from "./brandPrint";
-import { documentHTML, itemsTableHTML, totalsTableHTML, type CellV, type Col } from "./printCore";
+import { documentHTML, itemsTableHTML, type CellV, type Col } from "./printCore";
 import { amountInWords, wordsCurrency } from "./tafqeet";
 import { qrAllowed, zatcaQrHTML } from "./zatca";
 import { PRO_CSS, proMainHTML } from "./voucherPro";
+import { QUOTE_META, buildQuotationFormHTML, inferInclusive, type FormMeta } from "./quotationForm";
 
 export type DocKind = "quotation" | "sales_invoice" | "sales_return" | "receipt_voucher" | "purchase_order" | "purchase_invoice" | "purchase_return" | "payment_voucher" | "journal_voucher";
 export type DocLayout = "items" | "voucher" | "journal";
@@ -27,6 +28,12 @@ export const DOC_KINDS: DocMeta[] = [
   { kind: "journal_voucher", layout: "journal", en: "Journal Voucher", ar: "قيد يومية", stage: "accounting", step: 1, accent: "#7c3aed", partyEn: "Reference", partyAr: "المرجع", numberEn: "Entry No", numberAr: "رقم القيد", sigs: [S("Prepared by", "أعدّه"), S("Reviewed by", "راجعه"), S("Approved by", "اعتماد")] },
 ];
 export const metaOf = (k: DocKind): DocMeta => DOC_KINDS.find((m) => m.kind === k) as DocMeta;
+/** هوية النموذج الموحّد (نفس تصميم عرض السعر) لكل مستند أصناف. البنوك تظهر في عرض السعر وفاتورة المبيعات فقط. */
+export function formMetaOf(k: DocKind): FormMeta {
+  if (k === "quotation") return QUOTE_META;
+  const m = metaOf(k);
+  return { titleEn: m.en, titleAr: m.ar, numberEn: m.numberEn, numberAr: m.numberAr, partyEn: m.partyEn, partyAr: m.partyAr, left: m.sigs[0] ?? ["Prepared by", "أعدّه"], right: m.sigs[m.sigs.length - 1] ?? ["Received by", "المستلم"], banks: k === "sales_invoice", typeEn: m.en, typeAr: m.ar };
+}
 
 export type DocItem = { description: string; code?: string | null; qty: number; price: number; total: number; discount?: number };
 export type DocJLine = { account: string; debit: number; credit: number; note?: string | null };
@@ -51,25 +58,23 @@ export function buildDocHTML(d: DocData, org: PrintOrg, ui: "ar" | "en", ppIn?: 
     return documentHTML({ title: `${title} ${d.number ?? ""}`, lang, ar, pp, header: printHeaderHTML({ org, pp, ar, T }), main, footer: printFooterHTML({ pp, T }), extraCss: PRO_CSS })
       .replace("<body>", `<body data-doc="${d.kind}" data-bi="${bi ? "1" : "0"}" data-style="pro">`);
   }
-  let body = "";
   if (m.layout === "items") {
-    const items = d.items ?? []; const hasDisc = items.some((i) => (i.discount ?? 0) > 0);
-    const cols: Col[] = [{ label: "#", width: "8mm", align: "center" }, { label: T("Item", "الصنف"), align: "start" }, { label: T("Qty", "الكمية") }, { label: T("Price", "السعر") }, ...(hasDisc ? [{ label: T("Discount", "الخصم") }] : []), { label: T("Total", "الإجمالي") }];
-    const rows: CellV[][] = items.map((it, i) => [String(i + 1), `${it.description || "—"}${it.code ? `  [${it.code}]` : ""}`, String(it.qty), it.price, ...(hasDisc ? [(it.discount ?? 0) > 0 ? it.discount : "—"] : []), it.total]);
+    const items = d.items ?? []; const sumLines = items.reduce((a, i) => a + (Number(i.total) || 0), 0); const tax = d.tax ?? 0;
     const rem = d.remaining ?? (d.paid != null ? Math.max(0, Math.round((d.total - d.paid) * 100) / 100) : null);
-    const totals = totalsTableHTML([
-      ...(d.subtotal != null ? [{ label: T("Total before VAT", "الإجمالي قبل الضريبة"), value: money(d.subtotal) }] : []),
-      ...((d.discount ?? 0) > 0 ? [{ label: T("Total discount", "إجمالي الخصم"), value: money(d.discount ?? 0) }] : []),
-      ...(d.tax != null ? [{ label: `${T("VAT", "الضريبة")}${d.taxRate != null ? ` (${d.taxRate}%)` : ""}`, value: money(d.tax) }] : []),
-      { label: T("Total", "الإجمالي"), value: `${money(d.total)} ${esc(d.currency)}`, grand: true },
-      ...(d.paid != null ? [{ label: T("Paid", "المدفوع"), value: money(d.paid) }] : []),
-      ...(rem != null ? [{ label: T("Remaining", "المتبقي"), value: money(rem) }] : []),
-    ], ar);
-    // رمز الزكاة: فواتير/إشعارات المبيعات المرحّلة لمنشآت السعودية فقط
     const qr = d.number && (d.kind === "sales_invoice" || d.kind === "sales_return") && qrAllowed(org)
       ? zatcaQrHTML({ seller: org.name ?? "", vatNumber: org.tax_number ?? "", timestamp: `${d.date}T00:00:00Z`, total: d.total, vat: d.tax ?? 0 }) : "";
-    body = `${itemsTableHTML(cols, rows)}<div class="sum-row no-split"><div>${qr}</div>${totals}</div>${words}`;
-  } else if (m.layout === "voucher") {
+    const info: [string, string][] = [...(d.kind !== "quotation" && d.dueDate ? [[T("Due date", "تاريخ الاستحقاق"), d.dueDate] as [string, string]] : []), ...(d.refs ?? []), ...(d.method ? [[T("Payment method", "طريقة الدفع"), d.method] as [string, string]] : [])];
+    const form = buildQuotationFormHTML({
+      number: d.number ?? T("Preview — unposted", "معاينة — غير مرحّلة"), date: d.date, validUntil: d.kind === "quotation" ? d.dueDate : null, info,
+      customer: { name: d.partyName || "—", taxNo: d.partyTax, phone: d.partyPhone },
+      items: items.map((i) => ({ code: i.code, description: i.description, qty: i.qty, unit_price: i.price, line_total: i.total })),
+      subtotal: d.subtotal ?? (tax ? d.total - tax : d.total), discount: d.discount ?? 0, taxRate: d.taxRate ?? 0, tax, total: d.total, taxInclusive: inferInclusive(sumLines, d.total, tax),
+      paid: d.paid ?? null, remaining: rem, qr, meta: formMetaOf(d.kind), banks: [], notes: d.notes, currency: d.currency, branchId: d.branchId, draft: d.draft,
+    }, org, ui, pp);
+    return form.replace("<body>", `<body data-doc="${d.kind}" data-bi="${bi ? "1" : "0"}">`);
+  }
+  let body = "";
+  if (m.layout === "voucher") {
     const rows: [string, string][] = [[T(m.partyEn, m.partyAr), esc(d.partyName || "—")], [T("Payment method", "طريقة الدفع"), esc(d.method || "—")], [T("Description", "البيان"), esc(d.description || "—")]];
     body = `<div class="no-split" style="border:2px solid #000;padding:12px 16px;margin:8px 0 12px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:12pt">${esc(T("Amount", "المبلغ"))}</span><b dir="ltr" style="font-size:22pt">${money(d.total)} ${esc(d.currency)}</b></div>
     <table class="no-split">${rows.map(([k, v]) => `<tr><th style="width:30%;text-align:start">${esc(k)}</th><td style="text-align:start">${v}</td></tr>`).join("")}</table>${words}`;
@@ -81,7 +86,7 @@ export function buildDocHTML(d: DocData, org: PrintOrg, ui: "ar" | "en", ppIn?: 
     body = `${itemsTableHTML(cols, rows)}<table class="no-split" style="margin-top:6px"><tr><th style="text-align:start">${esc(T("Total", "الإجمالي"))}${bal}</th><td class="num" style="width:30%;font-weight:800">${money(dr)}</td><td class="num" style="width:30%;font-weight:800">${money(cr)}</td></tr></table>
     ${d.description ? `<p style="font-size:11pt"><b>${esc(T("Description", "البيان"))}:</b> ${esc(d.description)}</p>` : ""}`;
   }
-  const sigs = pp.showSignature || m.layout !== "items" ? `<div class="no-split" style="margin-top:36px;display:flex;justify-content:space-between;gap:16px">${m.sigs.map(([en, a]) => `<div style="flex:1;border-top:1px solid #000;padding-top:4px;font-size:10.5pt;text-align:center">${esc(T(en, a))}</div>`).join("")}</div>` : "";
+  const sigs = `<div class="no-split" style="margin-top:36px;display:flex;justify-content:space-between;gap:16px">${m.sigs.map(([en, a]) => `<div style="flex:1;border-top:1px solid #000;padding-top:4px;font-size:10.5pt;text-align:center">${esc(T(en, a))}</div>`).join("")}</div>`;
   const main = `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:6px"><h2 class="doc-title" style="margin:0">${esc(title)}</h2>${d.draft ? `<span style="font-size:10.5pt;border:1px solid #000;padding:1px 8px">${esc(T("DRAFT", "مسودة"))}</span>` : ""}</div>
 <div style="font-size:11pt;margin-bottom:6px">${meta}</div>${party}${body}
 ${d.notes ? `<p style="font-size:11pt"><b>${esc(T("Notes", "ملاحظات"))}:</b> ${esc(d.notes)}</p>` : ""}${sigs}`;

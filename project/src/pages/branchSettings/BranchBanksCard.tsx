@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Landmark, Plus, Save, Search, X } from "lucide-react";
 import { fetchBanks, saveBank, setBankActive } from "../lib/orgBanks";
+import { setPrintBanks } from "../lib/orgBanksLogic";
 import { ibanPretty, validateBank } from "../lib/orgBanksLogic";
 import type { BankInput, OrgBank } from "../lib/orgBanksLogic";
 import { smartMatch } from "../lib/smartSearch";
@@ -26,6 +27,7 @@ export default function BranchBanksCard({ orgId, t, INP, LBL, BTN, onMsg }: Prop
     setLoading(true);
     const r = await fetchBanks(orgId, true);
     setRows(r.rows); setMissing(r.missing); setLoading(false);
+    setPrintBanks(r.rows.filter((b) => b.is_active));
   }, [orgId]);
   useEffect(() => { void load(); }, [load]);
 

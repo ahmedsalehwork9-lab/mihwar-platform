@@ -494,9 +494,9 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
 
   const printInvoice = async (inv: GLSalesInvoice): Promise<void> => {
     if (!org) return;
-    const info = await API.fetchPrintOrg(org.id, inv.branch_id ?? branchId);
+    const [info, party] = await Promise.all([API.fetchPrintOrg(org.id, inv.branch_id ?? branchId), API.fetchPartyPrint(inv.party_id)]);
     const ext = inv as GLSalesInvoice & { due_date?: string | null; customer_ref?: string | null; salesperson?: string | null; discount_total?: number | null };
-    printHTML(buildInvoiceHTML(inv, info, { dueDate: ext.due_date ?? null, customerRef: ext.customer_ref ?? null, salesperson: ext.salesperson ?? null, discountTotal: Number(ext.discount_total) || 0, paymentLabel: payLabel(inv.payment_type), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
+    printHTML(buildInvoiceHTML(inv, info, { dueDate: ext.due_date ?? null, customerRef: ext.customer_ref ?? null, salesperson: ext.salesperson ?? null, discountTotal: Number(ext.discount_total) || 0, customerTax: party?.tax_number ?? null, customerPhone: party?.phone ?? null, customerAddress: party?.address ?? null, paymentLabel: payLabel(inv.payment_type), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
   };
 
   const previewDraft = async (): Promise<void> => {
@@ -508,7 +508,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
       tax_amount: totals.tax, tax_inclusive: taxInclusive, total: totals.total, notes: notes || null, entry_id: null, status: "draft",
       items: totals.lines.map((l) => ({ description: l.name, product_code: l.code, qty: l.qty, unit_price: l.unitPrice, line_total: l.net, discount_pct: l.discountPct, discount_amount: l.discount, list_price: l.unitPrice })),
     } as unknown as GLSalesInvoice;
-    printHTML(buildInvoiceHTML(pseudo, info, { dueDate: dueDate || null, customerRef: customerRef || null, salesperson: salesperson || null, discountTotal: totals.discount, paymentLabel: payLabel(saleType === "cash" ? effMethod : saleType === "credit" ? "credit" : "partial"), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
+    printHTML(buildInvoiceHTML(pseudo, info, { dueDate: dueDate || null, customerRef: customerRef || null, salesperson: salesperson || null, discountTotal: totals.discount, customerTax: customer?.tax_number ?? null, customerPhone: customer?.phone ?? null, customerAddress: customer?.address ?? null, paymentLabel: payLabel(saleType === "cash" ? effMethod : saleType === "credit" ? "credit" : "partial"), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
   };
 
   const goReturns = (): void => { onSection?.("sales-returns"); onNavigate?.("accounting"); };

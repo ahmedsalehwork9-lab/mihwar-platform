@@ -503,6 +503,22 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
   }, [isAdmin]);
   // تفضيلات الطباعة المحفوظة على الخادم (تُحمَّل مرة لتسري على كل الأجهزة)
   useEffect(() => { void prefetchRemotePrefs(true); }, [ownedShopId]);
+  // حسابات البنوك للطباعة (عرض السعر/فاتورة المبيعات): تُحمَّل مرة لكل منشأة وتفشل بصمت
+  useEffect(() => {
+    if (!ownedShopId) return;
+    let off = false;
+    void (async () => {
+      try {
+        const DBm = await import('../pages/lib/accountingDb');
+        const org = await DBm.getOrgForBranch(ownedShopId as number);
+        if (!org || off) return;
+        const [{ fetchBanks }, { setPrintBanks }] = await Promise.all([import('../pages/lib/orgBanks'), import('../pages/lib/orgBanksLogic')]);
+        const r = await fetchBanks(org.id);
+        if (!off) setPrintBanks(r.rows);
+      } catch { /* لا يمنع الطباعة */ }
+    })();
+    return () => { off = true; };
+  }, [ownedShopId]);
   const { theme } = useTheme();
   const [sidebarOpen, setSidebarOpen]     = useState(false);
   const [showMore,    setShowMore]         = useState(false);

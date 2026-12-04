@@ -62,6 +62,7 @@ export type Page =
   | 'inventory'
   | 'stock-adjustments'
   | 'branch-transfer'
+  | 'reorder'
   | 'item-movement'
   | 'inventory-analytics'
   | 'orders'
@@ -109,6 +110,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'inventory':       { en: 'Inventory',        ar: 'المخزون'         },
   'stock-adjustments': { en: 'Stock Adjustments', ar: 'الجرد والتسويات' },
   'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
+  'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
   'item-movement':   { en: 'Item Movement',    ar: 'حركة الصنف'      },
   'inventory-analytics': { en: 'Inventory & Products Analytics', ar: 'مركز تقارير المخزون والأصناف' },
   'orders':          { en: 'Orders',           ar: 'الطلبات'         },
@@ -283,6 +285,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Inventory',           labelAr: 'المخزون',          page: 'inventory' },
     { labelEn: 'Stock Count',         labelAr: 'الجرد والتسويات',  page: 'stock-adjustments' },
     { labelEn: 'Branch Transfer',     labelAr: 'تحويل بين الفروع', page: 'branch-transfer' },
+    { labelEn: 'Reorder Suggestions', labelAr: 'اقتراحات إعادة الطلب', page: 'reorder' },
     { labelEn: 'Item Movement',       labelAr: 'حركة الصنف',       page: 'item-movement' },
     { labelEn: 'Inventory Reports',   labelAr: 'تقارير المخزون',   page: 'inventory-analytics' },
   ] },
@@ -471,6 +474,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'inventory-analytics': ['inventory', 'item-movement', 'reports-center', 'reports'],
   'item-movement': ['inventory', 'inventory-analytics'],
   'branch-transfer': ['inventory', 'stock-adjustments'],
+  'reorder': ['inventory', 'stock-adjustments'],
 };
 const hasPerm = (perms: string[] | null, id: string): boolean =>
   !perms || perms.includes(id) || (PERM_ALIASES[id] || []).some((a) => perms.includes(a));

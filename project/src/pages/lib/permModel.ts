@@ -15,15 +15,21 @@ export const ACTIONS: { id: Action; ar: string; en: string }[] = [
 ];
 export const ACTION_IDS: Action[] = ACTIONS.map((a) => a.id);
 
-export type PermPage = { id: string; ar: string; en: string; actions: Action[] };
+export type ActionLabel = { ar: string; en: string };
+export type PermPage = { id: string; ar: string; en: string; actions: Action[]; labels?: Partial<Record<Action, ActionLabel>> };
 export type PermGroup = { id: string; ar: string; en: string; pages: PermPage[] };
 const ALL: Action[] = ["create", "edit", "delete", "approve", "export"];
+/** التحويل بين الفروع: إجراءات مستقلة (إضافة=إرسال · اعتماد=استلام · حذف=إلغاء · تصدير=طباعة/تقرير). */
+const BRANCH_TRANSFER_PAGE: PermPage = {
+  id: "branch-transfer", ar: "التحويل بين الفروع", en: "Branch transfers", actions: ["create", "approve", "delete", "export"],
+  labels: { create: { ar: "إرسال تحويل", en: "Send transfer" }, approve: { ar: "استلام تحويل", en: "Receive transfer" }, delete: { ar: "إلغاء تحويل", en: "Cancel transfer" }, export: { ar: "طباعة/تقرير", en: "Print/Report" } },
+};
 const P = (id: string, ar: string, en: string, actions: Action[] = ALL): PermPage => ({ id, ar, en, actions });
 
 export const PERM_GROUPS: PermGroup[] = [
   { id: "ops", ar: "العمليات", en: "Operations", pages: [
     P("dashboard", "الرئيسية", "Dashboard", []), P("search", "المتجر", "Store", ["create", "edit", "export"]),
-    P("inventory", "المخزون", "Inventory"), P("stock-adjustments", "الجرد والتسويات", "Stock adjustments", ["create", "edit", "approve", "export"]),
+    P("inventory", "المخزون", "Inventory"), BRANCH_TRANSFER_PAGE, P("stock-adjustments", "الجرد والتسويات", "Stock adjustments", ["create", "edit", "approve", "export"]),
     P("item-movement", "حركة الصنف", "Item movement", ["export"]), P("inventory-analytics", "تقارير المخزون", "Inventory reports", ["export"]),
     P("orders", "الطلبات", "Orders", ["create", "edit", "delete", "approve", "export"]) ] },
   { id: "sales", ar: "المبيعات", en: "Sales", pages: [
@@ -76,6 +82,19 @@ export function canDo(a: Access & { isAdmin?: boolean }, page: string, action: A
   if (!hasPage(a.pages, page)) return false;
   if (!a.actions) return true;
   return (a.actions[page] || []).includes(action);
+}
+
+/**
+ * صلاحية إجراء على التحويل بين الفروع. للحسابات القديمة التي لا تحمل مدخلًا مستقلًا للصفحة
+ * (خريطة إجراءات بلا "branch-transfer") نرجع لصلاحية المخزون كما كانت قبل الفصل.
+ */
+export function canTransferAction(a: Access & { isAdmin?: boolean }, action: Action): boolean {
+  if (a.isAdmin) return true;
+  const ok = !a.pages || ["branch-transfer", "inventory", "stock-adjustments"].some((x) => a.pages!.includes(x));
+  if (!ok) return false;
+  if (!a.actions) return true;
+  if (Object.prototype.hasOwnProperty.call(a.actions, "branch-transfer")) return (a.actions["branch-transfer"] || []).includes(action);
+  return (a.actions["inventory"] || a.actions["stock-adjustments"] || []).includes(action === "approve" ? "create" : action);
 }
 
 /** تنظيف بيانات قادمة من قاعدة البيانات/الواجهة: يحذف المجهول ويقصر الإجراءات على الصفحات الممنوحة والمعرّفة لها. */

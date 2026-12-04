@@ -18,7 +18,7 @@ export default function AccessMatrix({ pages, actions, onPage, onAction, onGroup
             <tr key={p.id} className="border-t border-slate-800/60">
               <td className="py-1.5 px-2"><label className="inline-flex items-center gap-2 cursor-pointer text-slate-200"><input type="checkbox" data-testid={`pg-${p.id}`} checked={on} onChange={(e) => togglePageOn(p.id, e.target.checked)} className="w-4 h-4 accent-blue-500" />{t(p.en, p.ar)}</label></td>
               {ACTIONS.map((a) => <td key={a.id} className="text-center px-1">{p.actions.includes(a.id)
-                ? <input type="checkbox" aria-label={`${t(p.en, p.ar)} — ${t(a.en, a.ar)}`} data-testid={`ac-${p.id}-${a.id}`} checked={on && (actions[p.id] ?? []).includes(a.id)} disabled={!on} onChange={(e) => toggleAct(p.id, a.id, e.target.checked)} className="w-4 h-4 accent-emerald-500 disabled:opacity-30" />
+                ? <input type="checkbox" aria-label={`${t(p.en, p.ar)} — ${t(p.labels?.[a.id]?.en ?? a.en, p.labels?.[a.id]?.ar ?? a.ar)}`} title={t(p.labels?.[a.id]?.en ?? a.en, p.labels?.[a.id]?.ar ?? a.ar)} data-testid={`ac-${p.id}-${a.id}`} checked={on && (actions[p.id] ?? []).includes(a.id)} disabled={!on} onChange={(e) => toggleAct(p.id, a.id, e.target.checked)} className="w-4 h-4 accent-emerald-500 disabled:opacity-30" />
                 : <span className="text-slate-700" aria-hidden>—</span>}</td>)}
             </tr>); })}
         </tbody>); })}

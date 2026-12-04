@@ -8,6 +8,7 @@ import * as XLSX from "xlsx";
 import { ArrowLeftRight, Check, Download, ChevronDown, ChevronUp, Plus, Printer, Send, Trash2, Undo2 } from "lucide-react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { useAuth } from "../../../context/AuthContext";
+import { canTransferAction, type ActionMap } from "../../lib/permModel";
 import { useLang } from "../../../context/LanguageContext";
 import { confirmAsync } from "../../../components/ConfirmDialog";
 import { notify } from "../../../components/Toaster";
@@ -36,7 +37,9 @@ const ymdOf = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1
 
 export default function BranchTransferPage() {
   const { t, lang, isRTL } = useLang();
-  const auth = (useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number; name: string }[] }) ?? { ownedShopId: null };
+  const auth = (useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number; name: string }[]; isAdmin?: boolean; permissions?: string[] | null; actionPermissions?: ActionMap | null }) ?? { ownedShopId: null };
+  const acc = { pages: auth.permissions ?? null, actions: auth.actionPermissions ?? null, isAdmin: !!auth.isAdmin };
+  const canSend = canTransferAction(acc, "create"), canRecv = canTransferAction(acc, "approve"), canCanc = canTransferAction(acc, "delete"), canPrint = canTransferAction(acc, "export");
   const branches = useMemo(() => auth.branches ?? [], [auth.branches]);
   const myIds = useMemo(() => branches.map((b) => b.id), [branches]);
   const l2 = lang === "en" ? "en" : "ar";
@@ -144,7 +147,7 @@ export default function BranchTransferPage() {
   const shown = useMemo(() => rows.filter((r) => (st === "all" || r.status === st) && matchTransfer(r, q)), [rows, st, q]);
   const brOpts = (excl: number | null) => allBranches.filter((b) => b.id !== excl).map((b) => ({ value: b.id, label: b.name }));
   const fromOpts = allBranches.filter((b) => myIds.includes(b.id)).map((b) => ({ value: b.id, label: b.name }));
-  const pending = rows.filter((r) => canReceive(r, myIds)).length;
+  const pending = canRecv ? rows.filter((r) => canReceive(r, myIds)).length : 0;
 
   return (
     <div dir={isRTL ? "rtl" : "ltr"} className="p-4 md:p-6 space-y-4 max-w-6xl mx-auto" data-testid="branch-transfer-page">
@@ -232,8 +235,8 @@ export default function BranchTransferPage() {
           </div>
           <div><label className={LABEL}>{t("Notes", "ملاحظات")}</label><textarea className={INPUT} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <span className="text-[11px] text-slate-400">{lines.length > 0 && err ? SEND_ERROR_TXT[err][l2] : t("Two steps: send now, then the receiving branch confirms.", "خطوتان: إرسال الآن ثم يؤكد الفرع المستلِم الاستلام.")}</span>
-            <button className={BTN_BLUE} disabled={busy || !!err} onClick={() => void send()} data-testid="bt-send"><Send size={14} />{t("Send transfer", "إرسال التحويل")}</button>
+            <span className="text-[11px] text-slate-400">{!canSend ? t("You do not have permission to send transfers.", "ليست لديك صلاحية إرسال التحويلات.") : lines.length > 0 && err ? SEND_ERROR_TXT[err][l2] : t("Two steps: send now, then the receiving branch confirms.", "خطوتان: إرسال الآن ثم يؤكد الفرع المستلِم الاستلام.")}</span>
+            <button className={BTN_BLUE} disabled={busy || !!err || !canSend} onClick={() => void send()} data-testid="bt-send"><Send size={14} />{t("Send transfer", "إرسال التحويل")}</button>
           </div>
         </div>
       ) : (
@@ -258,9 +261,9 @@ export default function BranchTransferPage() {
                       <td className="p-2"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${STATUS_TXT[r.status].tone}`}>{STATUS_TXT[r.status][l2]}</span></td>
                       <td className="p-2 tabular-nums" dir="ltr">{r.sentAt.slice(0, 10)}</td>
                       <td className="p-2"><div className="flex gap-1 justify-end">
-                        {canReceive(r, myIds) && <button className={BTN_SOFT} disabled={busy} onClick={() => void act(r, "receive")} data-testid={`bt-receive-${r.id}`}><Check size={12} />{t("Receive", "استلام")}</button>}
-                        {canCancel(r, myIds) && <button className={BTN_SOFT} disabled={busy} onClick={() => void act(r, "cancel")}><Undo2 size={12} />{t("Cancel", "إلغاء")}</button>}
-                        <button className={BTN_SOFT} aria-label={t("Print", "طباعة")} onClick={() => void printRow(r)} data-testid={`bt-print-${r.id}`}><Printer size={12} /></button>
+                        {canRecv && canReceive(r, myIds) && <button className={BTN_SOFT} disabled={busy} onClick={() => void act(r, "receive")} data-testid={`bt-receive-${r.id}`}><Check size={12} />{t("Receive", "استلام")}</button>}
+                        {canCanc && canCancel(r, myIds) && <button className={BTN_SOFT} disabled={busy} onClick={() => void act(r, "cancel")}><Undo2 size={12} />{t("Cancel", "إلغاء")}</button>}
+                        {canPrint && <button className={BTN_SOFT} aria-label={t("Print", "طباعة")} onClick={() => void printRow(r)} data-testid={`bt-print-${r.id}`}><Printer size={12} /></button>}
                         <button className={BTN_SOFT} aria-label={t("Items", "الأصناف")} onClick={() => void toggle(r.id)}>{open === r.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}</button>
                       </div></td>
                     </tr>

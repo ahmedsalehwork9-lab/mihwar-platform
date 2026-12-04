@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import OtherBranchStockHint from "../sales/OtherBranchStockHint";
 import { Search, Barcode, Trash2, Plus, Minus, ShoppingCart, X, Printer, Wallet, Clock, RotateCcw, LayoutGrid, List, PauseCircle, User, Store, Tag, Percent, PlayCircle, Power, Banknote, AlertTriangle } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
@@ -716,6 +717,13 @@ export default function POSPage() {
             <div data-testid="pos-offline" className="mb-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 px-3 py-2 text-[11px] font-bold">
               {offlineMode && <div>{t("Offline mode — products and prices come from the last saved copy", "وضع بلا إنترنت — الأصناف والأسعار من آخر نسخة محفوظة")}{cacheAt ? <> <bdi dir="ltr" className="font-mono">({new Date(cacheAt).toLocaleString("en-GB")})</bdi></> : null}. {t("Sales, shifts, cash expenses, returns and parked invoices all work offline and upload automatically when the connection returns.", "المبيعات والورديات والمصروفات النقدية والمرتجعات والفواتير المعلّقة تعمل كلها بلا إنترنت وتُرفع تلقائيًا عند عودة الاتصال.")}</div>}
               {offNotice && <div data-testid="pos-offline-notice">{offNotice}</div>}
+            </div>
+          )}
+          {!loading && org && search.trim() !== "" && filtered.filter((p) => p.quantity <= 0).length > 0 && filtered.length <= 6 && (
+            <div className="mb-2 rounded-xl border border-sky-500/30 bg-sky-500/5 p-2 space-y-1" data-testid="pos-other-branches">
+              {filtered.filter((p) => p.quantity <= 0).slice(0, 3).map((p) => (
+                <div key={p.id} className="text-[11px] text-slate-300"><b className="text-slate-100">{p.product_name}</b>{" — "}<OtherBranchStockHint orgId={org.id} branchId={Number(ownedShopId)} code={p.product_code} /></div>
+              ))}
             </div>
           )}
           {loading ? <div className="p-10 text-center text-slate-500">{t("Loading products…", "جارٍ تحميل المنتجات…")}</div>

@@ -18,6 +18,8 @@ import { useLang } from "../context/LanguageContext";
 import type { Page } from "../components/Layout";
 import { readRecent, greetingKey } from "./home/recentPages";
 import InspirationBar from "../components/InspirationBar";
+import { fetchTransferEvents } from "./alerts/alertsApi";
+import { transferAlerts, type Alert as TrAlert } from "./alerts/alertsLogic";
 
 type Props = { onNavigate?: (p: Page) => void; onSection?: (s: string) => void };
 type Org = { id: number; name: string } | null;
@@ -31,13 +33,14 @@ const PAGE_LABEL: Partial<Record<Page, [string, string]>> = {
   purchases: ["Purchases", "المشتريات"], "purchase-invoices": ["Purchase invoices", "فواتير المشتريات"], "purchase-returns": ["Purchase returns", "مرتجعات المشتريات"],
   "supplier-payments": ["Supplier payments", "مدفوعات الموردين"], "fixed-expenses": ["Fixed expenses", "المصروفات الثابتة"], "reports-center": ["Reports center", "مركز التقارير"],
   "business-analytics": ["Business analytics", "تحليلات الأعمال"], "monthly-financial": ["Monthly financial", "التقرير المالي الشهري"], "report-builder": ["Report builder", "مُنشئ التقارير"],
-  accounting: ["Accounting", "الحسابات"], alerts: ["Alerts", "التنبيهات"], "shop-settings": ["Company settings", "إعدادات الشركة والفروع"],
+  accounting: ["Accounting", "الحسابات"], "branch-transfer": ["Branch transfer", "التحويل بين الفروع"], alerts: ["Alerts", "التنبيهات"], "shop-settings": ["Company settings", "إعدادات الشركة والفروع"],
 };
 const labelOf = (p: string, t: (e: string, a: string) => string): string => { const l = PAGE_LABEL[p as Page]; return l ? t(l[0], l[1]) : p; };
 
 
 
 type Counts = { orders: number | null; drafts: number | null };
+type TrDash = { incoming: TrAlert[]; short: TrAlert[]; ok: TrAlert[] };
 type Setup = { accounts: number; products: number; invoices: number; entries: number };
 
 export default function DashboardPage({ onNavigate, onSection }: Props) {
@@ -47,6 +50,7 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
   const [org, setOrg] = useState<Org | undefined>(undefined);
   const [counts, setCounts] = useState<Counts | null>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
+  const [tr, setTr] = useState<TrDash | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
@@ -62,18 +66,27 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
       setShopName(((shopRes.data as { shop_name?: string } | null)?.shop_name) || ""); setOrg(o);
       if (!o) { setLoading(false); return; }
       const cnt = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>): Promise<number> => { const r = await q; if (r.error) throw new Error(r.error.message); return r.count ?? 0; };
+      // لا نجلب إلا ما تسمح به الصلاحيات (مسؤول المبيعات فقط لا تُجلب له أرقام الحسابات)
+      const zero = Promise.resolve(0);
       const [orders, drafts, accounts, products, invoices, entries] = await Promise.all([
-        cnt(supabase.from("orders").select("id", { count: "exact", head: true }).eq("to_shop_id", ownedShopId).eq("status", "pending")),
-        cnt(supabase.from("gl_journal_entries").select("id", { count: "exact", head: true }).eq("organization_id", o.id).eq("status", "draft")),
-        cnt(supabase.from("gl_accounts").select("id", { count: "exact", head: true }).eq("organization_id", o.id)),
-        cnt(supabase.from("products").select("id", { count: "exact", head: true }).eq("shop_id", ownedShopId)),
-        cnt(supabase.from("gl_sales_invoices").select("id", { count: "exact", head: true }).eq("organization_id", o.id)),
-        cnt(supabase.from("gl_journal_entries").select("id", { count: "exact", head: true }).eq("organization_id", o.id).eq("status", "posted")),
+        can("orders") ? cnt(supabase.from("orders").select("id", { count: "exact", head: true }).eq("to_shop_id", ownedShopId).eq("status", "pending")) : zero,
+        can("accounting") ? cnt(supabase.from("gl_journal_entries").select("id", { count: "exact", head: true }).eq("organization_id", o.id).eq("status", "draft")) : zero,
+        can("accounting") ? cnt(supabase.from("gl_accounts").select("id", { count: "exact", head: true }).eq("organization_id", o.id)) : zero,
+        can("inventory") ? cnt(supabase.from("products").select("id", { count: "exact", head: true }).eq("shop_id", ownedShopId)) : zero,
+        can("sales-invoice") ? cnt(supabase.from("gl_sales_invoices").select("id", { count: "exact", head: true }).eq("organization_id", o.id)) : zero,
+        can("accounting") ? cnt(supabase.from("gl_journal_entries").select("id", { count: "exact", head: true }).eq("organization_id", o.id).eq("status", "posted")) : zero,
       ]);
       setCounts({ orders, drafts }); setSetup({ accounts, products, invoices, entries });
+      if (can("branch-transfer") || can("inventory")) {
+        try {
+          const evs = await fetchTransferEvents(o.id); const mine = (branches || []).map((b) => Number(b.id)); const day = new Date().toISOString().slice(0, 10);
+          const all = transferAlerts(evs, mine, day);
+          setTr({ incoming: all.filter((a) => a.kind === "tr_incoming"), short: all.filter((a) => a.kind === "tr_short"), ok: all.filter((a) => a.kind === "tr_ok") });
+        } catch { setTr(null); }
+      } else setTr(null);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setCounts(null); setSetup(null); }
     setLoading(false);
-  }, [ownedShopId]);
+  }, [ownedShopId, can, branches]);
   useEffect(() => { void load(); }, [load]);
 
   // العنوان الفرعي تحت الترحيب: كل الفروع → اسم المجموعة، وفرع محدّد من الفلتر → اسم ذلك الفرع، وإلا فرعك الحالي
@@ -176,6 +189,23 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
                     <I size={16} className="text-slate-400 shrink-0" /><span className="flex-1 text-sm text-slate-200">{t(a.en, a.ar)}</span>
                     <bdi dir="ltr" data-testid={`attn-${a.id}-n`} className={`font-mono font-black text-sm ${a.n > 0 ? "text-amber-400" : "text-slate-500"}`}>{a.n}</bdi></button></li>); })}</ul>}
           </section>
+
+          {/* التحويلات بين الفروع */}
+          {tr && (tr.incoming.length + tr.short.length + tr.ok.length > 0) && (
+            <section aria-labelledby="h-tr" data-testid="home-transfers" className={`${CARD} p-5 lg:col-span-12`}>
+              <div className="flex items-center justify-between mb-3 gap-2">
+                <h2 id="h-tr" className="text-sm font-black text-white flex items-center gap-2"><Inbox size={15} className="text-sky-400" />{t("Branch transfers", "التحويلات بين الفروع")}</h2>
+                <button onClick={() => go({ page: "branch-transfer" })} className="text-xs font-bold text-blue-400 hover:underline inline-flex items-center gap-1">{t("Open transfers", "فتح التحويلات")}<ArrowUpLeft size={12} /></button>
+              </div>
+              <ul className="space-y-2">
+                {tr.incoming.map((a) => (<li key={a.id}><button onClick={() => go({ page: "branch-transfer" })} className="w-full flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-start" data-testid="tr-incoming">
+                  <span className="flex-1 text-sm text-slate-200">{t(`Incoming ${a.ref} from ${a.name.split(" → ")[0]} — ${a.qty} pcs, confirm receipt`, `تحويل وارد ${a.ref} من ${a.name.split(" → ")[0]} — ${a.qty} قطعة، أكّد الاستلام`)}</span><bdi dir="ltr" className="font-mono text-xs text-amber-300">{a.days ?? 0}d</bdi></button></li>))}
+                {tr.short.map((a) => (<li key={a.id}><button onClick={() => go({ page: "branch-transfer" })} className="w-full flex items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-start" data-testid="tr-short">
+                  <span className="flex-1 text-sm text-slate-200">{t(`${a.ref} (${a.name}): received ${a.qty} of ${a.threshold} sent — shortage returned to the sender`, `${a.ref} (${a.name}): استُلم ${a.qty} من أصل ${a.threshold} مرسلة — عاد النقص للمرسِل`)}</span></button></li>))}
+                {tr.ok.map((a) => (<li key={a.id}><div className="w-full flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3" data-testid="tr-ok">
+                  <CheckCircle2 size={16} className="text-emerald-400 shrink-0" /><span className="flex-1 text-sm text-slate-200">{t(`${a.ref} (${a.name}) received in full — ${a.qty} pcs`, `${a.ref} (${a.name}) استُلم كاملًا — ${a.qty} قطعة`)}</span></div></li>))}
+              </ul>
+            </section>)}
 
           {/* آخر الصفحات */}
           <section aria-labelledby="h-recent" className={`${CARD} p-5 lg:col-span-5`}>

@@ -4,6 +4,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { Ban, ChevronDown, ChevronUp, Download, Plus, Wallet } from "lucide-react";
+import DatePicker from "../../../components/ui/DatePicker";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { confirmAsync } from "../../../components/ConfirmDialog";
 import { notify } from "../../../components/Toaster";
@@ -95,7 +96,7 @@ export default function InstallmentsPage() {
               <label className="text-[11px] text-slate-400 font-bold">{t("Total", "الإجمالي")}<input inputMode="decimal" className={INPUT} value={nw.total} onChange={(e) => upd({ total: e.target.value })} /></label>
               <label className="text-[11px] text-slate-400 font-bold">{t("Down payment", "دفعة أولى")}<input inputMode="decimal" className={INPUT} value={nw.down} onChange={(e) => upd({ down: e.target.value })} /></label>
               <label className="text-[11px] text-slate-400 font-bold">{t("Installments", "عدد الأقساط")}<input inputMode="numeric" className={INPUT} value={nw.count} onChange={(e) => upd({ count: e.target.value })} /></label>
-              <label className="text-[11px] text-slate-400 font-bold">{t("First due", "أول استحقاق")}<input type="date" className={INPUT} value={nw.first} onChange={(e) => upd({ first: e.target.value })} /></label>
+              <label className="text-[11px] text-slate-400 font-bold">{t("First due", "أول استحقاق")}<DatePicker className={INPUT} value={nw.first} onChange={(e) => upd({ first: e.target.value })} /></label>
               <label className="text-[11px] text-slate-400 font-bold">{t("Every", "كل")}<select className={INPUT} value={nw.interval} onChange={(e) => upd({ interval: e.target.value as Interval })}><option value="monthly">{t("Month", "شهر")}</option><option value="weekly">{t("Week", "أسبوع")}</option><option value="days">{t("N days", "عدد أيام")}</option></select></label>
               {nw.interval === "days" && <label className="text-[11px] text-slate-400 font-bold">{t("Days", "الأيام")}<input inputMode="numeric" className={INPUT} value={nw.days} onChange={(e) => upd({ days: e.target.value })} /></label>}
               <label className="text-[11px] text-slate-400 font-bold col-span-2">{t("Notes", "ملاحظات")}<input className={INPUT} value={nw.notes} onChange={(e) => setNw({ ...nw, notes: e.target.value })} /></label>
@@ -108,7 +109,7 @@ export default function InstallmentsPage() {
             <div className="text-xs text-slate-300">{pay.row.plan.customer || "—"} · {pay.row.plan.invoiceLabel} · #{pay.row.seq} · {t("remaining", "المتبقي")} <b className="tabular-nums">{m2(remaining(pay.row))}</b></div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2 items-end">
               <label className="text-[11px] text-slate-400 font-bold">{t("Amount", "المبلغ")}<input inputMode="decimal" className={INPUT} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value, error: null })} data-testid="in-pay-amount" /></label>
-              <label className="text-[11px] text-slate-400 font-bold">{t("Date", "التاريخ")}<input type="date" className={INPUT} value={pay.date} onChange={(e) => setPay({ ...pay, date: e.target.value })} /></label>
+              <label className="text-[11px] text-slate-400 font-bold">{t("Date", "التاريخ")}<DatePicker className={INPUT} value={pay.date} onChange={(e) => setPay({ ...pay, date: e.target.value })} /></label>
               <label className="text-[11px] text-slate-400 font-bold">{t("Note / voucher no.", "ملاحظة / رقم السند")}<input className={INPUT} value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} /></label>
               <div className="flex gap-2"><button className={BTN_BLUE} disabled={busy} onClick={() => void submitPay()} data-testid="in-pay-save">{t("Record", "تسجيل")}</button><button className={BTN} onClick={() => setPay(null)}>{t("Cancel", "إلغاء")}</button></div>
             </div>{pay.error && <div className="text-xs text-red-300">{pay.error}</div>}

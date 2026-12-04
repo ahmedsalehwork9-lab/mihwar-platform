@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { Download, Pencil, Plus, Trash2 } from "lucide-react";
+import DatePicker from "../../../components/ui/DatePicker";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { confirmAsync } from "../../../components/ConfirmDialog";
 import { notify } from "../../../components/Toaster";
@@ -76,7 +77,7 @@ export default function SalesTargetsPage() {
       {err && <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2" data-testid="st-error">{errText(err)}</div>}
       <div className={`${CARD} p-4 space-y-3`}>
         <div className="flex gap-2 flex-wrap items-end">
-          <label className="text-[11px] text-slate-400 font-bold">{t("Month", "الشهر")}<input type="month" className={INPUT} value={month.slice(0, 7)} onChange={(e) => e.target.value && setMonth(`${e.target.value}-01`)} data-testid="st-month" /></label>
+          <label className="text-[11px] text-slate-400 font-bold">{t("Month", "الشهر")}<DatePicker className={INPUT} value={month} onChange={(e) => e.target.value && setMonth(monthStart(e.target.value))} /></label>
           <input className={`${INPUT} md:max-w-xs`} placeholder={t("Search salesperson / branch…", "ابحث بالمندوب أو الفرع…")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="st-search" />
           <button className={BTN_BLUE} onClick={() => { setForm({ ...EMPTY }); setFormErr(null); }} data-testid="st-add"><Plus size={13} />{t("Add target", "إضافة هدف")}</button>
           <button className={BTN} onClick={() => void copyPrev()} disabled={busy}>{t("Copy last month", "نسخ الشهر السابق")}</button>

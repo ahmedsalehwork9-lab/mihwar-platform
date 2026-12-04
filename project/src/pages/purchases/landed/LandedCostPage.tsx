@@ -10,6 +10,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
 import type { GLPurchaseInvoice } from "../../lib/accountingDb";
+import DatePicker from "../../../components/ui/DatePicker";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { smartMatch } from "../../lib/smartSearch";
 import { computeLanded, type Basis, type ExtraCost, type LcItem } from "./landedCostLogic";
@@ -77,8 +78,8 @@ export default function LandedCostPage() {
       </div>
 
       <div className={`${CARD} p-3 grid gap-2 md:grid-cols-4`}>
-        <label className="text-xs text-slate-300">{t("From", "من")}<input type="date" className={INPUT} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="text-xs text-slate-300">{t("To", "إلى")}<input type="date" className={INPUT} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <label className="text-xs text-slate-300">{t("From", "من")}<DatePicker className={INPUT} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="text-xs text-slate-300">{t("To", "إلى")}<DatePicker className={INPUT} value={to} onChange={(e) => setTo(e.target.value)} /></label>
         <div className="md:col-span-2 text-xs text-slate-300">{t("Purchase invoice (inventory)", "فاتورة مشتريات (مخزون)")}
           <SearchSelect<string> value={invId} onChange={(v) => setInvId(v)} options={opts} emptyLabel={busy ? t("Loading…", "جارٍ التحميل…") : t("— Choose an invoice —", "— اختر فاتورة —")} className={INPUT} testId="lc-invoice" />
         </div>

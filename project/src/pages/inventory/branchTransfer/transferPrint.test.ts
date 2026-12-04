@@ -10,6 +10,7 @@ describe("buildTransferHTML", () => {
   it("shows number, both branches and item", () => {
     expect(html).toContain("TR-2026-0007"); expect(html).toContain("فرع الرياض"); expect(html).toContain("فرع جدة"); expect(html).toContain("فحمات");
   });
+  it("states the transfer direction explicitly", () => { expect(html).toContain("من فرع «فرع الرياض» إلى فرع «فرع جدة»"); expect(buildTransferHTML(row, [], org, "SAR", "en")).toContain("From branch «فرع الرياض» to branch «فرع جدة»"); });
   it("shows the transfer title and notes", () => { expect(html).toContain("سند تحويل مخزني"); expect(html).toContain("عاجل"); });
   it("english title", () => expect(buildTransferHTML(row, [], org, "SAR", "en")).toContain("Stock Transfer Note"));
 });

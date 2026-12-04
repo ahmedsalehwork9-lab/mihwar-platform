@@ -10,7 +10,7 @@ import type { TransferItemRow } from "./transferApi";
 
 const META: FormMeta = {
   titleEn: "Stock Transfer Note", titleAr: "سند تحويل مخزني بين الفروع", numberEn: "Transfer No", numberAr: "رقم التحويل",
-  partyEn: "To branch", partyAr: "إلى فرع", left: ["Sent by", "أرسله"], right: ["Received by", "استلمه"], banks: false, typeEn: "Stock transfer", typeAr: "تحويل مخزني",
+  partyEn: "Transfer", partyAr: "التحويل", left: ["Sent by", "أرسله"], right: ["Received by", "استلمه"], banks: false, typeEn: "Stock transfer", typeAr: "تحويل مخزني",
 };
 
 export function buildTransferHTML(r: TransferRow, items: TransferItemRow[], org: PrintOrg, currency: string, lang: "ar" | "en"): string {
@@ -21,8 +21,8 @@ export function buildTransferHTML(r: TransferRow, items: TransferItemRow[], org:
   const st = STATUS_TXT[r.status];
   return buildQuotationFormHTML({
     number: transferLabel(r.no, r.year), date: r.sentAt.slice(0, 10),
-    info: [[T("From branch", "من فرع"), r.fromName], [T("Status", "الحالة"), lang === "en" ? st.en : st.ar], ...(r.receivedAt ? [[T("Received on", "تاريخ الاستلام"), r.receivedAt.slice(0, 10)] as [string, string]] : [])],
-    customer: { name: r.toName }, items: qItems, subtotal: total, discount: 0, taxRate: 0, tax: 0, total, taxInclusive: false,
+    info: [[T("From branch", "من فرع"), r.fromName], [T("To branch", "إلى فرع"), r.toName], [T("Status", "الحالة"), lang === "en" ? st.en : st.ar], ...(r.receivedAt ? [[T("Received on", "تاريخ الاستلام"), r.receivedAt.slice(0, 10)] as [string, string]] : [])],
+    customer: { name: T(`From branch «${r.fromName}» to branch «${r.toName}»`, `من فرع «${r.fromName}» إلى فرع «${r.toName}»`) }, items: qItems, subtotal: total, discount: 0, taxRate: 0, tax: 0, total, taxInclusive: false,
     meta: META, banks: [], notes: r.notes || null, currency, branchId: r.fromBranch,
   }, org, lang, pp);
 }

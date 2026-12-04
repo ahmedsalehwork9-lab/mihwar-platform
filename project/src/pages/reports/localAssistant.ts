@@ -19,7 +19,7 @@ const DIM_WORDS: Record<string, string[]> = {
   product: ["صنف", "اصناف", "منتج", "منتجات", "product", "item"], name: ["صنف", "اصناف", "منتج", "منتجات", "product", "item"],
   category: ["تصنيف", "فئه", "فئات", "category"], brand: ["ماركه", "علامه", "brand"], payment: ["نوع الدفع", "طريقه الدفع", "دفع", "payment"],
   account: ["حساب", "حسابات", "account"], type: ["نوع الحساب", "account type"], move_type: ["نوع الحركه", "حركه", "movement"], kind: ["نوع", "kind"],
-  entry_type: ["مصدر", "source"], party: ["طرف", "اطراف", "party"], center: ["مركز", "center"],
+  salesperson: ["مندوب", "مناديب", "مندوبين", "salesperson", "salesman", "rep"], entry_type: ["مصدر", "source"], party: ["طرف", "اطراف", "party"], center: ["مركز", "center"],
 };
 const MEAS_WORDS: Record<string, string[]> = {
   total: ["اجمالي", "total"], subtotal: ["صافي", "net"], tax: ["ضريبه", "tax", "vat"], qty: ["كميه", "كميات", "quantity", "qty"], quantity: ["كميه", "كميات", "رصيد", "quantity", "qty"],

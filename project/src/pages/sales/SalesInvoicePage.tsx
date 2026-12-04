@@ -37,6 +37,9 @@ import { ensurePartyAccount } from "../lib/partyAutoAccount";
 import { invoiceLabelLong } from "../branchSettings/docNumbers";
 import { browserStore, loadPrintPrefs } from "../branchSettings/printPrefs";
 import NewCenterDialog from "./NewCenterDialog";
+import QuickRepDialog from "./reps/QuickRepDialog";
+import { fetchReps, type Rep } from "./reps/repsApi";
+import { repOptions } from "./reps/repsLogic";
 import QuickProductDialog, { type NewProduct } from "../../components/QuickProductDialog";
 import { appendToCachedList, appendToCachedArray } from "../lib/offlineEntities";
 import { localSearch, localExact } from "./offlineSalesLogic";
@@ -93,6 +96,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const [customerRef, setCustomerRef] = useState("");
   const [endCustomerId, setEndCustomerId] = useState<number | "">("");
   const [salesperson, setSalesperson] = useState("");
+  const [reps, setReps] = useState<Rep[]>([]); const [showNewRep, setShowNewRep] = useState(false);
   const [warehouseId, setWarehouseId] = useState<number | "">("");
   const [notes, setNotes] = useState("");
   const [taxInclusive, setTaxInclusive] = useState(false);
@@ -393,6 +397,8 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     idemKey.current = API.newIdempotencyKey(); setMsg(null);
   };
 
+  useEffect(() => { let alive = true; if (org) void fetchReps(org.id).then((r) => { if (alive) setReps(r.rows); }); return () => { alive = false; }; }, [org]);
+
   // ── المسودات ──
   const refreshDrafts = useCallback(async () => {
     if (!org) return;
@@ -688,7 +694,9 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
               {payUnbacked && <div className="mt-1 text-[11px] text-amber-300" data-testid="pay-unbacked">{t("Not registered as a treasury for this branch — save it in Branch Settings → Accounting link.", "غير مسجَّل كخزنة لهذا الفرع — احفظه من إعدادات الفرع ← الربط المحاسبي.")}</div>}
             </div>
             {!warehouses.length && !whMissing && <div className="md:col-span-6 text-xs text-amber-300" data-testid="wh-link-hint">{t("No warehouse is linked to this branch. Open Company & Branch Settings → Warehouses and link one to this branch.", "لا يوجد مستودع مرتبط بهذا الفرع. افتح «إعدادات الشركة والفروع» ← «المخازن» واربط مستودعًا بهذا الفرع.")}</div>}
-            <div><label className={labelCls}>{t("Salesperson", "مندوب المبيعات")}</label><input className={inputCls} value={salesperson} onChange={(e) => setSalesperson(e.target.value)} /></div>
+            <div><label className={labelCls}>{t("Salesperson", "مندوب المبيعات")}</label>
+              <SearchSelect<string> value={salesperson} onChange={(v) => setSalesperson(v === "" ? "" : String(v))} className={`${inputCls} flex items-center justify-between gap-2 text-start`} testId="salesperson" emptyLabel={t("— none —", "— بدون —")}
+                options={repOptions(reps, branchId ?? null, salesperson)} action={org ? { label: t("+ New salesperson", "+ مندوب جديد"), onClick: () => setShowNewRep(true) } : undefined} /></div>
             {org && customer && <EndCustomerPicker orgId={org.id} partyId={customer.id} value={endCustomerId} onChange={setEndCustomerId} disabled={!navigator.onLine} inputCls={inputCls} labelCls={labelCls} />}
             <div><label className={labelCls}>{t("Customer reference", "مرجع العميل")}</label><input className={inputCls} dir="ltr" value={customerRef} onChange={(e) => setCustomerRef(e.target.value)} /></div>
             <div className="flex items-end"><label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={taxInclusive} onChange={(e) => setTaxInclusive(e.target.checked)} data-testid="tax-inclusive" />{t("Prices include VAT", "الأسعار شاملة الضريبة")}</label></div>
@@ -711,6 +719,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                 value={prodQ} onFocus={() => setProdOpen(true)} onChange={(e) => { setProdQ(e.target.value); setProdOpen(true); }} onKeyDown={(e) => void onSearchKey(e)} />
             </div>
             <div className="mt-1 text-end"><button type="button" onClick={() => setShowNewProd(true)} className="text-[11px] text-blue-400 hover:text-blue-300 font-bold" data-testid="new-product">+ {t("New item", "صنف جديد")}</button></div>
+            {showNewRep && org && <QuickRepDialog orgId={org.id} branchId={branchId ?? null} onClose={() => setShowNewRep(false)} onCreated={(name) => { setSalesperson(name); void fetchReps(org.id).then((r) => setReps(r.rows)); }} />}
             {showNewCenter && org && <NewCenterDialog orgId={org.id} branchId={branchId} accounts={accounts} parties={parties} inputCls={inputCls} labelCls={labelCls} onClose={() => setShowNewCenter(false)} onCreated={(c) => { setParties((prev) => [...prev.filter((x) => x.id !== c.id), c]); setCenterId(c.id); void appendToCachedList(initKey(ownedShopId), "pps", c); }} />}
             {showNewParty && org && <PartyQuickEditor open onClose={() => setShowNewParty(false)} orgId={org.id} branchId={branchId} type="customer" accounts={accounts} onSaved={onPartyCreated} />}
             {showNewProd && org && branchId != null && <QuickProductDialog orgId={org.id} shopId={branchId} warehouseId={warehouseId === "" ? null : warehouseId} onClose={() => setShowNewProd(false)} onCreated={onProductCreated} />}

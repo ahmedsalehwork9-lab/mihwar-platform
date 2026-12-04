@@ -23,21 +23,23 @@ const typeLabel = (k: string | undefined, lang: "ar" | "en"): string => (k && TY
 const F = (key: string, en: string, ar: string, type: Field["type"], measure = false): Field => ({ key, en, ar, type, measure });
 const ok = (rows: Row[], truncated = false, error: string | null = null): LoadRes => ({ rows, truncated, error });
 
+const spOf = (s: unknown): string => String((s as { salesperson?: string | null }).salesperson ?? "").trim() || "—";
+
 export const SOURCES: Src[] = [
   {
     id: "sales", en: "Sales Invoices", ar: "فواتير المبيعات",
-    fields: [F("date", "Date", "التاريخ", "date"), F("branch", "Branch", "الفرع", "category"), F("customer", "Customer", "العميل", "text"), F("payment", "Payment type", "نوع الدفع", "category"), F("total", "Total", "الإجمالي", "currency", true), F("subtotal", "Net (excl. VAT)", "الصافي", "currency", true), F("tax", "VAT", "الضريبة", "currency", true), F("center", "Category / center", "الفئة / المركز", "category"), F("paid", "Paid", "المدفوع", "currency", true), F("remaining", "Remaining", "المتبقي", "currency", true)],
+    fields: [F("date", "Date", "التاريخ", "date"), F("branch", "Branch", "الفرع", "category"), F("customer", "Customer", "العميل", "text"), F("salesperson", "Salesperson", "المندوب", "category"), F("payment", "Payment type", "نوع الدفع", "category"), F("total", "Total", "الإجمالي", "currency", true), F("subtotal", "Net (excl. VAT)", "الصافي", "currency", true), F("tax", "VAT", "الضريبة", "currency", true), F("center", "Category / center", "الفئة / المركز", "category"), F("paid", "Paid", "المدفوع", "currency", true), F("remaining", "Remaining", "المتبقي", "currency", true)],
     load: async ({ orgId, from, to, branchId, branchName, lang }) => {
       const [r, pts] = await Promise.all([fetchSalesPaged(orgId, from, to, branchId), DB.fetchParties(orgId)]); const centerOf = buildCenterMap(pts, lang);
-      return ok(r.rows.filter((s) => isLiveInvoice(s.status)).map((s) => { const total = Number(s.total) || 0; const paid = Number(s.paid_amount) || 0; return { date: s.date, branch: branchName(s.branch_id), customer: s.customer_name || "—", center: centerOf(s.party_id), payment: s.payment_type, total, subtotal: Number(s.subtotal) || 0, tax: Number(s.tax_amount) || 0, paid, remaining: Math.max(0, Math.round((total - paid) * 100) / 100) }; }), r.truncated, r.error);
+      return ok(r.rows.filter((s) => isLiveInvoice(s.status)).map((s) => { const total = Number(s.total) || 0; const paid = Number(s.paid_amount) || 0; return { date: s.date, branch: branchName(s.branch_id), customer: s.customer_name || "—", salesperson: spOf(s), center: centerOf(s.party_id), payment: s.payment_type, total, subtotal: Number(s.subtotal) || 0, tax: Number(s.tax_amount) || 0, paid, remaining: Math.max(0, Math.round((total - paid) * 100) / 100) }; }), r.truncated, r.error);
     },
   },
   {
     id: "sales_items", en: "Sales Items", ar: "أصناف المبيعات",
-    fields: [F("date", "Date", "التاريخ", "date"), F("branch", "Branch", "الفرع", "category"), F("customer", "Customer", "العميل", "text"), F("product", "Product", "الصنف", "category"), F("qty", "Quantity", "الكمية", "number", true), F("net", "Line total", "إجمالي السطر", "currency", true), F("center", "Category / center", "الفئة / المركز", "category")],
+    fields: [F("date", "Date", "التاريخ", "date"), F("branch", "Branch", "الفرع", "category"), F("customer", "Customer", "العميل", "text"), F("salesperson", "Salesperson", "المندوب", "category"), F("product", "Product", "الصنف", "category"), F("qty", "Quantity", "الكمية", "number", true), F("net", "Line total", "إجمالي السطر", "currency", true), F("center", "Category / center", "الفئة / المركز", "category")],
     load: async ({ orgId, from, to, branchId, branchName, lang }) => {
       const [r, pts] = await Promise.all([fetchSalesPaged(orgId, from, to, branchId), DB.fetchParties(orgId)]); const centerOf = buildCenterMap(pts, lang); const out: Row[] = [];
-      for (const s of r.rows) { if (!isLiveInvoice(s.status)) continue; for (const it of s.items || []) out.push({ date: s.date, branch: branchName(s.branch_id), customer: s.customer_name || "—", center: centerOf(s.party_id), product: (it.description || "—").trim() || "—", qty: Number(it.qty) || 0, net: Number(it.line_total) || 0 }); }
+      for (const s of r.rows) { if (!isLiveInvoice(s.status)) continue; for (const it of s.items || []) out.push({ date: s.date, branch: branchName(s.branch_id), customer: s.customer_name || "—", salesperson: spOf(s), center: centerOf(s.party_id), product: (it.description || "—").trim() || "—", qty: Number(it.qty) || 0, net: Number(it.line_total) || 0 }); }
       return ok(out, r.truncated, r.error);
     },
   },

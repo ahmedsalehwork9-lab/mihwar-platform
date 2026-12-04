@@ -6,11 +6,11 @@ import { buildRows, EPS, type AssetLike } from "../accounting/assets/assetsLogic
 import { enrich, daysBetween, type PInv } from "../purchases/list/purchasesLogic";
 import { smartMatch } from "../lib/smartSearch";
 
-export type Cat = "stock" | "suppliers" | "customers" | "journal" | "assets" | "orders";
+export type Cat = "stock" | "suppliers" | "customers" | "journal" | "assets" | "orders" | "transfers";
 export type Prio = "critical" | "warning" | "info";
 export type Kind =
   | "out" | "low" | "sup_overdue" | "sup_soon" | "sup_open" | "cus_overdue" | "cus_soon" | "cus_open"
-  | "je_draft" | "asset_due" | "asset_noacct" | "asset_full" | "order";
+  | "je_draft" | "asset_due" | "asset_noacct" | "asset_full" | "order" | "tr_incoming" | "tr_pending" | "tr_short" | "tr_ok";
 export type Go = { page: string; section?: string };
 export type Alert = {
   id: string; cat: Cat; prio: Prio; kind: Kind;
@@ -21,7 +21,7 @@ export type Alert = {
   date: string | null; go: Go;
 };
 
-export const CATS: Cat[] = ["stock", "suppliers", "customers", "journal", "assets", "orders"];
+export const CATS: Cat[] = ["stock", "suppliers", "customers", "journal", "assets", "orders", "transfers"];
 export const PRIO_RANK: Record<Prio, number> = { critical: 0, warning: 1, info: 2 };
 export const SOON_DAYS = 7;
 export const OLD_OPEN_DAYS = 30;
@@ -153,7 +153,7 @@ export function loadThreshold(s: Storage | null, key: string): number { try { co
 // ── المؤشرات والفلاتر ──
 export type Kpis = { critical: number; warning: number; info: number; open: number; ack: number; snoozed: number; supOverdueAmt: number; cusOverdueAmt: number; byCat: Record<Cat, number> };
 export function kpisOf(v: View[]): Kpis {
-  const k: Kpis = { critical: 0, warning: 0, info: 0, open: 0, ack: 0, snoozed: 0, supOverdueAmt: 0, cusOverdueAmt: 0, byCat: { stock: 0, suppliers: 0, customers: 0, journal: 0, assets: 0, orders: 0 } };
+  const k: Kpis = { critical: 0, warning: 0, info: 0, open: 0, ack: 0, snoozed: 0, supOverdueAmt: 0, cusOverdueAmt: 0, byCat: { stock: 0, suppliers: 0, customers: 0, journal: 0, assets: 0, orders: 0, transfers: 0 } };
   for (const a of v) {
     if (a.status === "ack") { k.ack++; continue; } if (a.status === "snoozed") { k.snoozed++; continue; }
     k.open++; k[a.prio]++; k.byCat[a.cat]++;
@@ -168,4 +168,31 @@ export function filterViews(v: View[], f: AFilter): View[] {
   const s = f.q.trim().toLowerCase();
   return v.filter((a) => (f.cat === "all" || a.cat === f.cat) && (f.prio === "all" || a.prio === f.prio) && (f.status === "all" || a.status === f.status)
     && (!s || smartMatch(s, a.name, a.ref)));
+}
+
+// ── التحويلات بين الفروع ──
+export type TransferEvent = { id: number; no: number; year: number; fromBranch: number; toBranch: number; fromName: string; toName: string; status: "sent" | "received" | "cancelled"; sentAt: string; receivedAt: string | null; sentQty: number; receivedQty: number | null };
+export const TR_RECENT_DAYS = 14;
+const trRef = (e: Pick<TransferEvent, "no" | "year">): string => `TR-${e.year}-${String(e.no).padStart(4, "0")}`;
+/** تنبيهات التحويلات لفروع المستخدم: وارد بانتظار الاستلام، صادر لم يُستلم، مستلم بأقل من المرسل، مستلم كاملًا. (المستلم لا يتجاوز المرسل بتصميم الدالة.) */
+export function transferAlerts(list: TransferEvent[], myBranches: number[], today: string): Alert[] {
+  const mine = new Set(myBranches); const out: Alert[] = [];
+  for (const e of list) {
+    if (e.status === "cancelled") continue;
+    const sent = (e.sentAt || "").slice(0, 10); const rec = (e.receivedAt || "").slice(0, 10);
+    const base = { cat: "transfers" as Cat, name: `${e.fromName} → ${e.toName}`, ref: trRef(e), amount: null, go: { page: "branch-transfer" } };
+    if (e.status === "sent") {
+      const age = sent ? Math.max(0, daysBetween(sent, today)) : 0;
+      if (mine.has(e.toBranch)) out.push({ ...base, id: `tr:${e.id}:in`, prio: age >= 2 ? "warning" : "info", kind: "tr_incoming", qty: e.sentQty, threshold: null, days: age, date: sent || null });
+      else if (mine.has(e.fromBranch)) out.push({ ...base, id: `tr:${e.id}:pend`, prio: age >= 3 ? "warning" : "info", kind: "tr_pending", qty: e.sentQty, threshold: null, days: age, date: sent || null });
+      continue;
+    }
+    if (!mine.has(e.fromBranch) && !mine.has(e.toBranch)) continue;
+    const age = rec ? Math.max(0, daysBetween(rec, today)) : 0;
+    if (age > TR_RECENT_DAYS) continue;
+    const got = e.receivedQty ?? e.sentQty;
+    if (got < e.sentQty) out.push({ ...base, id: `tr:${e.id}:short`, prio: "warning", kind: "tr_short", qty: got, threshold: e.sentQty, days: age, date: rec || null });
+    else if (mine.has(e.fromBranch)) out.push({ ...base, id: `tr:${e.id}:ok`, prio: "info", kind: "tr_ok", qty: got, threshold: e.sentQty, days: age, date: rec || null });
+  }
+  return out;
 }

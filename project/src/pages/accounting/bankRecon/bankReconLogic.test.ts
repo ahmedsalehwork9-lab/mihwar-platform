@@ -1,0 +1,49 @@
+import { describe, it, expect } from "vitest";
+import { autoMatch, candidatesFor, parseAmount, parseDate, parseStatementRows, summarize, type BankLine, type GlLine } from "./bankReconLogic";
+
+describe("parseAmount/parseDate", () => {
+  it("أرقام", () => { expect(parseAmount("1,234.50")).toBe(1234.5); expect(parseAmount("(200.00)")).toBe(-200); expect(parseAmount("٣٠٫٥")).toBe(30.5); expect(parseAmount("")).toBeNull(); expect(parseAmount("abc")).toBeNull(); expect(parseAmount("50 DR")).toBe(-50); });
+  it("تواريخ", () => { expect(parseDate("2026-12-04")).toBe("2026-12-04"); expect(parseDate("04/12/2026")).toBe("2026-12-04"); expect(parseDate("٠٤/١٢/٢٠٢٦")).toBe("2026-12-04"); expect(parseDate(46360)).toBe("2026-12-04"); expect(parseDate("31/02/2026")).toBeNull(); expect(parseDate("x")).toBeNull(); });
+});
+describe("parseStatementRows", () => {
+  it("مدين/دائن: مدين البنك سحب (−) ودائنه إيداع (+)", () => {
+    const r = parseStatementRows([["كشف حساب"], ["التاريخ", "البيان", "المرجع", "مدين", "دائن", "الرصيد"], ["01/12/2026", "سحب", "R1", "100.00", "", "900"], ["02/12/2026", "إيداع", "R2", "", "250", "1150"], ["", "", "", "", "", ""]]);
+    expect(r.error).toBeNull(); expect(r.lines.map((l) => l.amount)).toEqual([-100, 250]); expect(r.lines[0].reference).toBe("R1");
+  });
+  it("عمود مبلغ واحد + عكس الإشارة", () => {
+    const rows = [["Date", "Description", "Amount"], ["2026-12-01", "x", "-40"]];
+    expect(parseStatementRows(rows).lines[0].amount).toBe(-40); expect(parseStatementRows(rows, true).lines[0].amount).toBe(40);
+  });
+  it("بلا عناوين → خطأ، وصفوف سيئة تُتخطى", () => {
+    expect(parseStatementRows([["a", "b"], ["1", "2"]]).error).toBe("NO_HEADER");
+    const r = parseStatementRows([["date", "amount"], ["bad", "5"], ["2026-12-01", "7"]]); expect(r.lines).toHaveLength(1); expect(r.skipped).toBe(1);
+  });
+});
+const B = (id: number, date: string, amount: number, m: number | null = null): BankLine => ({ id, date, amount, description: "", reference: "", matchedLineId: m });
+const G = (id: number, date: string, amount: number): GlLine => ({ id, date, amount, description: "", entryLabel: "" });
+describe("autoMatch", () => {
+  it("بنفس المبلغ ضمن المهلة، الأقرب تاريخًا، 1:1", () => {
+    const p = autoMatch([B(1, "2026-12-01", 100), B(2, "2026-12-03", 100)], [G(10, "2026-12-03", 100), G(11, "2026-12-01", 100)], new Set());
+    expect(p).toEqual([{ bankId: 1, glId: 11, dayDiff: 0 }, { bankId: 2, glId: 10, dayDiff: 0 }]);
+  });
+  it("خارج المهلة أو إشارة مختلفة أو مطابَق سابقًا → لا", () => {
+    expect(autoMatch([B(1, "2026-12-01", 100)], [G(10, "2026-12-20", 100)], new Set())).toHaveLength(0);
+    expect(autoMatch([B(1, "2026-12-01", 100)], [G(10, "2026-12-01", -100)], new Set())).toHaveLength(0);
+    expect(autoMatch([B(1, "2026-12-01", 100)], [G(10, "2026-12-01", 100)], new Set([10]))).toHaveLength(0);
+    expect(autoMatch([B(1, "2026-12-01", 100, 5)], [G(10, "2026-12-01", 100)], new Set())).toHaveLength(0);
+  });
+  it("مبلغ واحد لسطرين بنكيين → واحد فقط يُطابَق", () => {
+    expect(autoMatch([B(1, "2026-12-01", 100), B(2, "2026-12-01", 100)], [G(10, "2026-12-01", 100)], new Set())).toHaveLength(1);
+  });
+});
+describe("candidatesFor/summarize", () => {
+  it("مرشحون بنفس المبلغ مرتبين بالقرب", () => {
+    expect(candidatesFor(B(1, "2026-12-10", 50), [G(1, "2026-11-01", 50), G(2, "2026-12-09", 50), G(3, "2026-12-09", 60)], new Set()).map((g) => g.id)).toEqual([2, 1]);
+  });
+  it("الملخص: اتساق الكشف والفرق", () => {
+    const bank = [B(1, "2026-12-01", 100, 10), B(2, "2026-12-02", -30)];
+    const s = summarize(bank, [G(10, "2026-12-01", 100), G(11, "2026-12-03", 15)], new Set([10]), 1000, 1070, 1055);
+    expect(s).toMatchObject({ matched: 1, unmatchedBank: 1, unmatchedGl: 1, unmatchedBankTotal: -30, unmatchedGlTotal: 15, statementSum: 70, statementConsistent: true, diff: 15 });
+    expect(summarize(bank, [], new Set(), 1000, 999, 0).statementConsistent).toBe(false);
+  });
+});

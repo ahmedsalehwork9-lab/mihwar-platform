@@ -6,10 +6,14 @@ import { useOrgConfig } from "../../context/OrgConfigContext";
 import { fetchPrintOrg, searchProducts, findProductExact, sellPrice, filterCustomers, receivableAccountOf, customerBalance } from "../sales/salesInvoiceApi";
 import type { SaleProduct } from "../sales/salesInvoiceApi";
 import { printHTML } from "../sales/salesInvoicePrint";
-import { buildDocHTML } from "../print/docTemplates";
+import { buildQuotationFormHTML } from "../print/quotationForm";
+import { fetchBanks } from "../lib/orgBanks";
+import type { OrgBank } from "../lib/orgBanks";
+import { fetchBranchUsers } from "../branchSettings/branchApi";
+import type { BranchUser } from "../branchSettings/branchApi";
 import * as DB from "../lib/accountingDb";
 import PartyQuickEditor from "../lib/PartyQuickEditor";
-import type { GLAccount, GLParty, GLQuotation, GLTreasury, SalesItem } from "../lib/accountingDb";
+import type { GLAccount, GLParty, GLQuotation, GLTreasury, SalesItem, QuotationExtra } from "../lib/accountingDb";
 import { cashBankOptions } from "../lib/cashAccounts";
 
 import { curAr } from "../lib/orgConfig";
@@ -26,14 +30,14 @@ const money = (v: number) => (Number(v) || 0).toLocaleString("en-US", { minimumF
 const input = "w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-blue-500";
 const btn = "inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold";
 const kbd = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300";
-type DraftItem = { key: string; productId?: number; code: string; description: string; qty: string; unit_price: string; cost?: number; stock?: number };
-type FormSnapshot = { date: string; validUntil: string; branch: string; partyId: string; customerName: string; taxRate: string; taxInclusive: boolean; discount: string; discMode: "amt" | "pct"; notes: string; items: DraftItem[] };
+type DraftItem = { key: string; productId?: number; code: string; unit?: string; description: string; qty: string; unit_price: string; cost?: number; stock?: number };
+type FormSnapshot = { date: string; validUntil: string; branch: string; partyId: string; customerName: string; taxRate: string; taxInclusive: boolean; discount: string; discMode: "amt" | "pct"; notes: string; items: DraftItem[]; refNo?: string; deliveryTime?: string; custPhone?: string; custAddress?: string; custRep?: string; salesmanId?: string };
 const newKey = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const blankItem = (): DraftItem => ({ key: newKey(), code: "", description: "", qty: "1", unit_price: "" });
 const STATUS_ORDER: QStatus[] = ["draft", "sent", "accepted", "rejected", "expired", "converted"];
 
 export default function QuotationPage() {
-  const { ownedShopId, branches } = (useAuth() as any) ?? {};
+  const { ownedShopId, branches, user } = (useAuth() as any) ?? {};
   const { lang, t, isRTL } = useLang();
   const [org, setOrg] = useState<{id:number;name:string}|null>(null);
   const [accounts,setAccounts] = useState<GLAccount[]>([]);
@@ -71,6 +75,15 @@ export default function QuotationPage() {
   const [taxAcc,setTaxAcc] = useState("");
   const [partyEditorOpen,setPartyEditorOpen] = useState(false);
   const [partyEditorRow,setPartyEditorRow] = useState<GLParty|null>(null);
+  // بيانات النموذج الإضافية (مرجع، مدة التسليم، بيانات العميل، البائع) + بنوك المنشأة
+  const [refNo,setRefNo] = useState("");
+  const [deliveryTime,setDeliveryTime] = useState("");
+  const [custPhone,setCustPhone] = useState("");
+  const [custAddress,setCustAddress] = useState("");
+  const [custRep,setCustRep] = useState("");
+  const [salesmanId,setSalesmanId] = useState("");
+  const [users,setUsers] = useState<BranchUser[]>([]);
+  const [banks,setBanks] = useState<OrgBank[]>([]);
 
   // ── بحث الأصناف ──
   const [prodQ,setProdQ] = useState("");
@@ -100,6 +113,8 @@ export default function QuotationPage() {
       if(o){
         const [a,p,t]=await Promise.all([DB.fetchAccounts(o.id),DB.fetchParties(o.id,"customer"),DB.fetchTreasuries(o.id)]);
         if(live){setAccounts(a);setParties(p);setTreasuries(t);}
+        const bk=await fetchBanks(o.id);
+        if(live)setBanks(bk.rows);
       }
       setLoading(false);
     })();
@@ -115,6 +130,13 @@ export default function QuotationPage() {
   useEffect(()=>{void reload();},[reload]);
 
   const branchId=branch?Number(branch):(branches?.length===1?Number(branches[0].id):(ownedShopId??null));
+  useEffect(()=>{
+    if(branchId==null){setUsers([]);return;}
+    let live=true;
+    void fetchBranchUsers(Number(branchId)).then(u=>{if(live)setUsers(u.filter(x=>x.is_active!==false));}).catch(()=>{if(live)setUsers([]);});
+    return()=>{live=false;};
+  },[branchId]);
+  useEffect(()=>{if(!salesmanId&&user?.id&&users.some(u=>u.id===user.id))setSalesmanId(user.id);},[users,user,salesmanId]);
   const raw=useMemo(()=>{
     const its=items.map(i=>({qty:Number(i.qty)||0,unit_price:Number(i.unit_price)||0}));
     return DB.invoiceTotals(its,Number(taxRate)||0,taxInclusive);
@@ -130,11 +152,11 @@ export default function QuotationPage() {
   const marginAmt=totals.subtotal-costTotal;
   const setItem=(key:string,p:Partial<DraftItem>)=>setItems(old=>old.map(v=>v.key===key?{...v,...p}:v));
   const removeItem=(key:string)=>setItems(old=>{const n=old.filter(v=>v.key!==key);return n.length?n:[blankItem()];});
-  const reset=()=>{setDate(today());setValidUntil("");setBranch(branches?.length===1?String(branches[0].id):"");setPartyId("");setCustomerName("");setCustQ("");setTaxRate(defTax);setTaxInclusive(false);setDiscount("0");setDiscMode("amt");setNotes("");setItems([blankItem()]);setProdQ("");setProdRes([]);};
+  const reset=()=>{setDate(today());setValidUntil("");setBranch(branches?.length===1?String(branches[0].id):"");setPartyId("");setCustomerName("");setCustQ("");setTaxRate(defTax);setTaxInclusive(false);setDiscount("0");setDiscMode("amt");setNotes("");setItems([blankItem()]);setProdQ("");setProdRes([]);setRefNo("");setDeliveryTime("");setCustPhone("");setCustAddress("");setCustRep("");setSalesmanId("");};
 
   // ── مسودة محلية (حفظ تلقائي) ──
   const draftKey=org?`mihwar.quotation.draft.${org.id}`:"";
-  const snapshot=():FormSnapshot=>({date,validUntil,branch,partyId,customerName,taxRate,taxInclusive,discount,discMode,notes,items});
+  const snapshot=():FormSnapshot=>({date,validUntil,branch,partyId,customerName,taxRate,taxInclusive,discount,discMode,notes,items,refNo,deliveryTime,custPhone,custAddress,custRep,salesmanId});
   const isBlank=items.length===1&&!items[0].description&&!items[0].unit_price&&!partyId&&!customerName&&!notes;
   useEffect(()=>{
     if(!draftKey)return;
@@ -145,8 +167,8 @@ export default function QuotationPage() {
     const h=window.setTimeout(()=>{try{localStorage.setItem(draftKey,JSON.stringify(snapshot()));}catch{/* */}},800);
     return()=>window.clearTimeout(h);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[draftKey,showForm,date,validUntil,branch,partyId,customerName,taxRate,taxInclusive,discount,discMode,notes,items]);
-  const applySnapshot=(s:FormSnapshot)=>{setDate(s.date);setValidUntil(s.validUntil);setBranch(s.branch);setPartyId(s.partyId);setCustomerName(s.customerName);setTaxRate(s.taxRate);setTaxInclusive(s.taxInclusive);setDiscount(s.discount);setDiscMode(s.discMode);setNotes(s.notes);setItems(s.items?.length?s.items:[blankItem()]);};
+  },[draftKey,showForm,date,validUntil,branch,partyId,customerName,taxRate,taxInclusive,discount,discMode,notes,items,refNo,deliveryTime,custPhone,custAddress,custRep,salesmanId]);
+  const applySnapshot=(s:FormSnapshot)=>{setDate(s.date);setValidUntil(s.validUntil);setBranch(s.branch);setPartyId(s.partyId);setCustomerName(s.customerName);setTaxRate(s.taxRate);setTaxInclusive(s.taxInclusive);setDiscount(s.discount);setDiscMode(s.discMode);setNotes(s.notes);setItems(s.items?.length?s.items:[blankItem()]);setRefNo(s.refNo||"");setDeliveryTime(s.deliveryTime||"");setCustPhone(s.custPhone||"");setCustAddress(s.custAddress||"");setCustRep(s.custRep||"");setSalesmanId(s.salesmanId||"");};
   const restoreDraft=()=>{
     try{const raw=localStorage.getItem(draftKey);if(raw)applySnapshot(JSON.parse(raw) as FormSnapshot);}catch{/* */}
     setShowForm(true);
@@ -174,7 +196,7 @@ export default function QuotationPage() {
     setItems(old=>{
       const ex=old.find(i=>i.productId===p.id);
       if(ex){focusAfterAdd.current=ex.key;return old.map(i=>i.key===ex.key?{...i,qty:String((Number(i.qty)||0)+1)}:i);}
-      const line:DraftItem={key:newKey(),productId:p.id,code:p.product_code||"",description:desc,qty:"1",unit_price:sp.price?String(sp.price):"",cost:p.cost,stock:p.quantity};
+      const line:DraftItem={key:newKey(),productId:p.id,code:p.product_code||"",unit:p.unit||undefined,description:desc,qty:"1",unit_price:sp.price?String(sp.price):"",cost:p.cost,stock:p.quantity};
       focusAfterAdd.current=line.key;
       const blank=old.length===1&&!old[0].description&&!old[0].unit_price;
       return blank?[line]:[...old,line];
@@ -223,7 +245,7 @@ export default function QuotationPage() {
     void customerBalance(org.id,acc).then(v=>{if(live)setBalance(v);}).catch(()=>{});
     return()=>{live=false;};
   },[party,parties,org]);
-  const pickParty=(p:GLParty)=>{setPartyId(String(p.id));setCustomerName("");setCustQ("");setCustOpen(false);searchRef.current?.focus();};
+  const pickParty=(p:GLParty)=>{setPartyId(String(p.id));setCustPhone(v=>v||p.phone||"");setCustAddress(v=>v||p.address||"");setCustomerName("");setCustQ("");setCustOpen(false);searchRef.current?.focus();};
   const onCustKey=(e:React.KeyboardEvent<HTMLInputElement>)=>{
     if(e.key==="ArrowDown"){e.preventDefault();setCustOpen(true);setCustHi(h=>Math.min(h+1,Math.max(custList.length-1,0)));}
     else if(e.key==="ArrowUp"){e.preventDefault();setCustHi(h=>Math.max(h-1,0));}
@@ -232,8 +254,12 @@ export default function QuotationPage() {
   };
   useEffect(()=>{setCustHi(0);},[custQ]);
 
-  const cleanItems=():SalesItem[]=>items.map(i=>({description:i.description.trim(),qty:Number(i.qty)||0,unit_price:Number(i.unit_price)||0,line_total:Math.round((Number(i.qty)||0)*(Number(i.unit_price)||0)*100)/100,...(i.productId?{product_id:i.productId}:{})})).filter(i=>i.description&&i.qty>0&&i.line_total>0);
+  const cleanItems=():SalesItem[]=>items.map(i=>({description:i.description.trim(),qty:Number(i.qty)||0,unit_price:Number(i.unit_price)||0,line_total:Math.round((Number(i.qty)||0)*(Number(i.unit_price)||0)*100)/100,...(i.productId?{product_id:i.productId}:{}),...(i.code?{code:i.code}:{}),...(i.unit?{unit:i.unit}:{})})).filter(i=>i.description&&i.qty>0&&i.line_total>0);
 
+  const buildExtra=():QuotationExtra=>{
+    const sm=users.find(u=>u.id===salesmanId);
+    return {ref_no:refNo.trim()||undefined,delivery_time:deliveryTime.trim()||undefined,customer_phone:custPhone.trim()||undefined,customer_address:custAddress.trim()||undefined,customer_rep:custRep.trim()||undefined,customer_tax:party?.tax_number||undefined,salesman_id:sm?.id,salesman_name:sm?(sm.full_name||sm.email||undefined):undefined};
+  };
   const save=async()=>{
     if(!org||saving)return;
     const clean=cleanItems();
@@ -241,10 +267,11 @@ export default function QuotationPage() {
     if(branches?.length>1&&!branch){notify(t("Select a branch.", "اختر الفرع."));return;}
     if(validUntil&&validUntil<date){notify(t("Validity date is before the quotation date.", "تاريخ الصلاحية قبل تاريخ العرض."));return;}
     setSaving(true);
-    const r=await DB.createQuotation(org.id,{branch_id:branchId==null?null:Number(branchId),date,valid_until:validUntil||null,party_id:partyId?Number(partyId):null,customer_name:customerName.trim()||null,items:clean,discount_amount:totals.discount,tax_rate:Number(taxRate)||0,tax_inclusive:taxInclusive,notes:notes.trim()||null});
+    const r=await DB.createQuotation(org.id,{branch_id:branchId==null?null:Number(branchId),date,valid_until:validUntil||null,party_id:partyId?Number(partyId):null,customer_name:customerName.trim()||null,items:clean,discount_amount:totals.discount,tax_rate:Number(taxRate)||0,tax_inclusive:taxInclusive,notes:notes.trim()||null,extra:buildExtra()});
     setSaving(false);
     if(!r.ok){notify(t("Could not save the quotation: ", "تعذر حفظ العرض: ")+r.error);return;}
     notify(t(`Quotation no. ${r.quotationNo} saved`, `تم حفظ عرض السعر رقم ${r.quotationNo}`));
+    if(Object.values(buildExtra()).some(Boolean)&&!r.extraSaved)notify(t("Saved, but the extra form data (salesman, ref, delivery time) needs the pending SQL to be stored.", "تم الحفظ، لكن بيانات النموذج الإضافية (البائع، المرجع، مدة التسليم) تحتاج تطبيق SQL المقترح لتُحفظ."));
     clearDraft();setShowForm(false);reset();await reload();
   };
 
@@ -253,20 +280,30 @@ export default function QuotationPage() {
     setBranch(q.branch_id!=null?String(q.branch_id):(branches?.length===1?String(branches[0].id):""));
     setPartyId(q.party_id!=null?String(q.party_id):"");setCustomerName(q.customer_name||"");
     setTaxRate(String(q.tax_rate));setTaxInclusive(!!q.tax_inclusive);setDiscount(String(q.discount_amount||0));setDiscMode("amt");setNotes(q.notes||"");
-    setItems((q.items||[]).map(i=>({key:newKey(),productId:i.product_id,code:"",description:i.description,qty:String(i.qty),unit_price:String(i.unit_price)})));
+    setItems((q.items||[]).map(i=>({key:newKey(),productId:i.product_id,code:i.code||"",unit:i.unit,description:i.description,qty:String(i.qty),unit_price:String(i.unit_price)})));
+    const ex=q.extra||{};setRefNo(ex.ref_no||"");setDeliveryTime(ex.delivery_time||"");setCustPhone(ex.customer_phone||"");setCustAddress(ex.customer_address||"");setCustRep(ex.customer_rep||"");setSalesmanId(ex.salesman_id||"");
     setShowForm(true);
   };
 
-  const buildPrint=async(d:{number:string;date:string;validUntil:string|null;customer:string;items:{description:string;qty:number;unit_price:number;line_total:number}[];subtotal:number;discount:number;taxRate:number;tax:number;total:number;notes:string|null})=>{
+  type PrintSrc={number:string;date:string;validUntil:string|null;party:GLParty|null;customerName:string;items:SalesItem[];subtotal:number;discount:number;taxRate:number;tax:number;total:number;taxInclusive:boolean;notes:string|null;branchId:number|null;extra:QuotationExtra;draft?:boolean};
+  const buildPrint=async(d:PrintSrc)=>{
     const po=await fetchPrintOrg(org?.id??0, ownedShopId??null).catch(()=>({name:org?.name??null,tax_number:null,commercial_registration:null,phone:null,address:null,logo_url:null}));
-    const its=d.items.map(it=>({description:it.description,qty:Number(it.qty)||0,price:Number(it.unit_price)||0,total:Number(it.line_total)||0}));
-    printHTML(buildDocHTML({kind:"quotation",number:d.number,date:d.date,dueDate:d.validUntil,partyName:d.customer,items:its,subtotal:d.subtotal,discount:d.discount,taxRate:d.taxRate,tax:d.tax,total:d.total,notes:d.notes,currency:"",branchId:ownedShopId??null},po as any,lang==="en"?"en":"ar"));
+    const br=(branches||[]).find((b:any)=>Number(b.id)===d.branchId);
+    const ex=d.extra;
+    const html=buildQuotationFormHTML({
+      number:d.number,date:d.date,validUntil:d.validUntil,refNo:ex.ref_no,deliveryTime:ex.delivery_time,branchLabel:br?.name??null,
+      customer:{name:d.party?.name||d.customerName||"—",taxNo:ex.customer_tax||d.party?.tax_number,phone:ex.customer_phone||d.party?.phone,address:ex.customer_address||d.party?.address,rep:ex.customer_rep},
+      items:d.items.map(i=>({code:i.code,description:i.description,unit:i.unit,qty:i.qty,unit_price:i.unit_price,line_total:i.line_total})),
+      subtotal:d.subtotal,discount:d.discount,taxRate:d.taxRate,tax:d.tax,total:d.total,taxInclusive:d.taxInclusive,
+      banks,salesman:ex.salesman_name?{name:ex.salesman_name,phone:ex.salesman_phone}:null,notes:d.notes,currency:"",branchId:d.branchId??ownedShopId??null,draft:d.draft,
+    },po as any,lang==="en"?"en":"ar");
+    printHTML(html);
   };
-  const print=(q:GLQuotation)=>buildPrint({number:quoteNo(q),date:q.date,validUntil:q.valid_until,customer:q.customer_name||parties.find(p=>p.id===q.party_id)?.name||"—",items:q.items||[],subtotal:q.subtotal,discount:q.discount_amount,taxRate:q.tax_rate,tax:q.tax_amount,total:q.total,notes:q.notes});
+  const print=(q:GLQuotation)=>buildPrint({number:quoteNo(q),date:q.date,validUntil:q.valid_until,party:parties.find(p=>p.id===q.party_id)??null,customerName:q.customer_name||"",items:q.items||[],subtotal:q.subtotal,discount:q.discount_amount,taxRate:q.tax_rate,tax:q.tax_amount,total:q.total,taxInclusive:!!q.tax_inclusive,notes:q.notes,branchId:q.branch_id,extra:q.extra||{}});
   const preview=()=>{
     const clean=cleanItems();
     if(!clean.length){notify(t("Enter at least one item with quantity and price.", "أدخل صنفًا واحدًا على الأقل مع الكمية والسعر."));return;}
-    void buildPrint({number:t("Preview","معاينة"),date,validUntil:validUntil||null,customer:party?.name||customerName||"—",items:clean,subtotal:totals.subtotal,discount:totals.discount,taxRate:Number(taxRate)||0,tax:totals.tax,total:totals.total,notes:notes.trim()||null});
+    void buildPrint({number:t("Preview","معاينة"),date,validUntil:validUntil||null,party,customerName,items:clean,subtotal:totals.subtotal,discount:totals.discount,taxRate:Number(taxRate)||0,tax:totals.tax,total:totals.total,taxInclusive:taxInclusive,notes:notes.trim()||null,branchId:branchId==null?null:Number(branchId),extra:buildExtra(),draft:true});
   };
 
   const partyName=useCallback((q:GLQuotation)=>q.customer_name||parties.find(p=>p.id===q.party_id)?.name||"",[parties]);
@@ -323,7 +360,7 @@ export default function QuotationPage() {
       payment_type:payType,treasury_account_id:treasuryAcc?Number(treasuryAcc):null,
       customer_account_id:customerAcc?Number(customerAcc):null,revenue_account_id:Number(revenueAcc),
       tax_account_id:taxAcc?Number(taxAcc):null,tax_rate:convertRow.tax_rate,tax_inclusive:false,
-      items:convertRow.items.map(i=>{const unit=convertRow.subtotal>0?i.unit_price*convertRow.subtotal/Math.max(0.01,convertRow.items.reduce((s,x)=>s+x.line_total,0)):i.unit_price;return {...i,unit_price:unit,line_total:Math.round(i.qty*unit*100)/100};}),
+      items:convertRow.items.map(({code:_c,unit:_u,...i})=>{const unit=convertRow.subtotal>0?i.unit_price*convertRow.subtotal/Math.max(0.01,convertRow.items.reduce((s,x)=>s+x.line_total,0)):i.unit_price;return {...i,unit_price:unit,line_total:Math.round(i.qty*unit*100)/100};}),
       paid_amount:paid,notes:t(`Converted from quotation no. ${convertRow.quotation_no}. ${convertRow.notes||""}`, `تحويل من عرض السعر رقم ${convertRow.quotation_no}. ${convertRow.notes||""}`).trim()
     });
     if(!inv.ok||!inv.id){setSaving(false);notify(t("Could not create the invoice: ", "تعذر إنشاء الفاتورة: ")+inv.error);return;}
@@ -428,6 +465,16 @@ export default function QuotationPage() {
         </div>
         {!partyId&&<label className="text-xs text-slate-400 md:col-span-2">{t("Customer name", "اسم العميل")}<input className={`${input} mt-1`} value={customerName} onChange={e=>setCustomerName(e.target.value)} placeholder={t("Customer or establishment name","اسم العميل أو المنشأة")}/></label>}
       </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-4" data-testid="q-extra">
+        <label className="text-xs text-slate-400">{t("Reference no.","المرجع")}<input className={`${input} mt-1`} value={refNo} onChange={e=>setRefNo(e.target.value)} placeholder={t("Customer PO / ref","رقم أمر الشراء / المرجع")}/></label>
+        <label className="text-xs text-slate-400">{t("Delivery time","مدة التسليم")}<input className={`${input} mt-1`} value={deliveryTime} onChange={e=>setDeliveryTime(e.target.value)} placeholder={t("e.g. 3 days","مثال: 3 أيام")}/></label>
+        <label className="text-xs text-slate-400">{t("Customer mobile","جوال العميل")}<input dir="ltr" className={`${input} mt-1`} value={custPhone} onChange={e=>setCustPhone(e.target.value)}/></label>
+        <label className="text-xs text-slate-400">{t("Customer representative","ممثل العميل")}<input className={`${input} mt-1`} value={custRep} onChange={e=>setCustRep(e.target.value)}/></label>
+        <label className="text-xs text-slate-400 md:col-span-3">{t("Customer address","عنوان العميل")}<input className={`${input} mt-1`} value={custAddress} onChange={e=>setCustAddress(e.target.value)}/></label>
+        <label className="text-xs text-slate-400">{t("Sales man","البائع")}<div className="mt-1"><SearchSelect<string> value={salesmanId} onChange={(v)=>setSalesmanId(String(v))} className={`${input} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— none —","— بدون —")} options={users.map(u=>({value:u.id,label:u.full_name||u.email||u.id,hint:u.email??undefined}))}/></div></label>
+      </div>
+      {banks.length===0&&<p className="mt-2 text-[11px] text-slate-500">{t("Bank accounts printed on the quotation are managed in Branch settings → Forms & printing.","الحسابات البنكية التي تظهر في العرض المطبوع تُضاف من إعدادات الفرع ← النماذج والطباعة.")}</p>}
 
       <div className="relative mt-5">
         <div className="relative"><ScanLine size={16} className="pointer-events-none absolute top-3 text-slate-500 ltr:left-3 rtl:right-3"/><input ref={searchRef} data-testid="q-prod-search" className={`${input} !py-2.5 ltr:pl-10 rtl:pr-10`} value={prodQ} placeholder={t("Search items by name / code / barcode (F1)…","ابحث عن صنف بالاسم / الكود / الباركود (F1)…")} onFocus={()=>setProdOpen(true)} onBlur={()=>window.setTimeout(()=>setProdOpen(false),150)} onChange={e=>{setProdQ(e.target.value);setProdOpen(true);}} onKeyDown={e=>void onSearchKey(e)}/></div>

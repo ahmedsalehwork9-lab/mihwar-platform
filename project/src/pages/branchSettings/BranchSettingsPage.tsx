@@ -15,6 +15,7 @@ import { printHTML } from "../sales/salesInvoicePrint";
 import { fetchPrintOrg, type PrintOrg } from "../sales/salesInvoiceApi";
 import { DOC_KINDS, buildDocHTML, sampleDoc, type DocKind } from "../print/docTemplates";
 import BranchTreasuryCard from "./BranchTreasuryCard";
+import BranchBanksCard from "./BranchBanksCard";
 import MyDevicesPanel from "./MyDevicesPanel";
 import { AUTO_ROLES, suggestRoleAccounts } from "../lib/accountRoles";
 import * as API from "./branchApi";
@@ -276,6 +277,7 @@ export default function BranchSettingsPage() {
                   <span className="w-10 h-12 rounded-md bg-white flex items-center justify-center shrink-0 border-t-4" style={{ borderTopColor: k.accent }}><FileText size={18} className="text-slate-500" /></span>
                   <span className="min-w-0"><span className="block text-sm font-bold truncate">{t(k.en, k.ar)}</span><span className="block text-[11px] text-slate-500">{k.stage === "sales" ? t("Sales", "المبيعات") : k.stage === "purchases" ? t("Purchases", "المشتريات") : t("Accounting", "المحاسبة")} · {t("Preview", "معاينة")}</span></span></button>)}</div>
                 <p className="text-[11px] text-slate-500 mt-3">{t("Sales/purchase invoices, quotations and treasury vouchers already print with these templates; other templates are ready for their pages.", "فواتير المبيعات والمشتريات وعروض الأسعار وسندات الخزينة تُطبع بهذه القوالب الآن، وباقي القوالب جاهزة لربطها بصفحاتها.")}</p></div>
+              {org && <BranchBanksCard orgId={org.id} t={t} INP={INP} LBL={LBL} BTN={BTN_BLUE} onMsg={setMsg} />}
             </div>}
 
             {tab === "devices" && isAdmin === true && <MyDevicesPanel />}

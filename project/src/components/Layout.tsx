@@ -66,6 +66,7 @@ export type Page =
   | 'bank-reconciliation'
   | 'sales-targets'
   | 'discount-rules'
+  | 'party-import'
   | 'installments'
   | 'item-movement'
   | 'inventory-analytics'
@@ -118,6 +119,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
   'bank-reconciliation': { en: 'Bank Reconciliation', ar: 'التسوية البنكية' },
   'discount-rules': { en: 'Discount Rules', ar: 'قواعد الخصم' },
+  'party-import': { en: 'Import Customers & Suppliers', ar: 'استيراد العملاء والموردين' },
   'sales-targets': { en: 'Sales Targets & Commissions', ar: 'أهداف المبيعات والعمولات' },
   'installments': { en: 'Installments', ar: 'الأقساط' },
   'item-movement':   { en: 'Item Movement',    ar: 'حركة الصنف'      },
@@ -310,6 +312,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Journal',        labelAr: 'القيود اليومية',   section: 'journal' },
     { labelEn: 'Treasury',       labelAr: 'الخزن والبنوك',    section: 'treasury' },
     { labelEn: 'Bank Reconciliation', labelAr: 'التسوية البنكية', page: 'bank-reconciliation' },
+    { labelEn: 'Import Parties', labelAr: 'استيراد العملاء والموردين', page: 'party-import' },
     { labelEn: 'Parties',        labelAr: 'العملاء والموردين', section: 'parties' },
     { labelEn: 'Chart',          labelAr: 'دليل الحسابات',    section: 'chart' },
     { labelEn: 'Opening Balances', labelAr: 'الأرصدة الافتتاحية', section: 'opening' },
@@ -493,6 +496,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'bank-reconciliation': ['accounting'],
   'sales-targets': ['sales-invoice', 'accounting'],
   'discount-rules': ['sales-invoice', 'accounting'],
+  'party-import': ['accounting'],
   'installments': ['sales-invoice', 'accounting'],
   'landed-cost': ['purchase-invoices', 'accounting'],
 };

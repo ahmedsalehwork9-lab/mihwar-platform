@@ -27,6 +27,8 @@ import { isNetworkError } from "../lib/offline/queue";
 import { smartMatch } from "./lib/smartSearch";
 import { confirmAsync } from '../components/ConfirmDialog';
 import { notify } from '../components/Toaster';
+import BulkEditDialog from './inventory/bulk/BulkEditDialog';
+import { downloadItemTemplate } from './inventory/bulk/itemTemplate';
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 type VisibilityScope = 'public' | 'group' | 'specific' | 'private';
@@ -667,6 +669,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [bulkWh, setBulkWh] = useState<string>('');
   const [bulkMoving, setBulkMoving] = useState(false);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
 
   const [showModal, setShowModal]       = useState(false);
   const [editItem, setEditItem]         = useState<Product | null>(null);
@@ -2085,6 +2088,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
             <Plus size={17} /> {t('Add Product', 'إضافة صنف')}
           </button>
           <RailBtn icon={<Upload size={15} />} label={t('Import Excel', 'استيراد Excel')} onClick={() => importRef.current?.click()} />
+          <RailBtn icon={<Download size={15} />} label={t('Import Template', 'قالب الاستيراد')} onClick={() => void downloadItemTemplate(isRTL ? 'ar' : 'en')} />
           <RailBtn icon={<Download size={15} />} label={t('Export Excel', 'تصدير Excel')} onClick={handleExportXLSX} />
           <RailBtn icon={<Printer size={15} />} label={t('Print List', 'طباعة قائمة الأصناف')} onClick={handleExportPDF} />
           <div className="h-px bg-slate-800 my-1" />
@@ -2252,6 +2256,12 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
             className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-300 text-xs font-bold hover:bg-slate-800 transition-colors disabled:opacity-50"
           >
             <Upload size={14} /> {importing ? t('Importing…', 'جاري الاستيراد…') : t('Import', 'استيراد')}
+          </button>
+          <button
+            onClick={() => void downloadItemTemplate(isRTL ? 'ar' : 'en')}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-300 text-xs font-bold hover:bg-slate-800 transition-colors"
+          >
+            <Download size={14} /> {t('Template', 'القالب')}
           </button>
           <button
             onClick={handleExportXLSX}
@@ -2952,6 +2962,15 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
         </div>
       )}
 
+      {bulkEditOpen && (
+        <BulkEditDialog
+          items={products.filter(p => selected.has(p.id)).map(p => ({ id: p.id, code: p.product_code, name: p.product_name, brand: p.brand || '', category: p.category || '', cost: Number(p.price) || 0, selling: p.selling_price != null ? Number(p.selling_price) : null }))}
+          categories={categoryOptions}
+          onClose={() => setBulkEditOpen(false)}
+          onDone={() => { setBulkEditOpen(false); setSelected(new Set()); void fetchProducts(); }}
+        />
+      )}
+
       {/* ── Bulk delete floating bar ── */}
       {selected.size > 0 && (
         <div className="fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-[90] flex items-center gap-3 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl px-4 py-3">
@@ -2972,6 +2991,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
               </button>
             </>
           )}
+          <button onClick={() => setBulkEditOpen(true)} data-testid="bulk-edit-open" className="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-black hover:bg-blue-500 whitespace-nowrap">{t('Bulk Edit', 'تعديل جماعي')}</button>
           <button onClick={handleBulkDelete} disabled={bulkDeleting} className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-black hover:bg-red-500 transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap">
             {bulkDeleting ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
             {t('Delete Selected', 'حذف المحدد')}

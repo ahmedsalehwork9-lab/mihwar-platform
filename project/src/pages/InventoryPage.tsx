@@ -2091,7 +2091,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
           <RailBtn icon={<ClipboardCheck size={15} />} label={t('Stock Count', 'الجرد المخزني')} onClick={() => onNavigate?.('stock-adjustments')} />
           <RailBtn icon={<SlidersHorizontal size={15} />} label={t('Adjustments', 'تسويات المخزون')} onClick={() => onNavigate?.('stock-adjustments')} />
           <RailBtn icon={<Boxes size={15} />} label={t('Manage Warehouses', 'إدارة المستودعات')} onClick={() => setShowWhModal(true)} />
-          <RailBtn icon={<ArrowRightLeft size={15} />} label={t('Transfers', 'تحويل بين المستودعات')} onClick={() => showSuccess(t('Coming soon', 'قريبًا بإذن الله'))} />
+          <RailBtn icon={<ArrowRightLeft size={15} />} label={t('Branch Transfer', 'تحويل بين الفروع')} onClick={() => onNavigate?.('branch-transfer')} />
           <RailBtn icon={<LineChart size={15} />} label={t('Movement Report', 'تقرير حركة المخزون')} onClick={() => setShowMovesReport(true)} />
           <div className="h-px bg-slate-800 my-1" />
           <RailBtn icon={<Percent size={15} />} label={t('Profit Margin', 'هامش الربح')} onClick={openMarginModal} tone="amber" />

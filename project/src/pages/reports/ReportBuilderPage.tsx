@@ -66,6 +66,7 @@ export default function ReportBuilderPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
   const [aiQ, setAiQ] = useState(""); const [aiBusy, setAiBusy] = useState(false); const [aiNote, setAiNote] = useState<{ ok: boolean; msg: string } | null>(null);
+  useEffect(() => { setAiNote(null); }, [lang]);   // الرسالة نص مترجم محفوظ: تُمسح عند تبديل اللغة
 
   const { from, to } = useMemo(() => rangeFor(range, today, { from: cFrom, to: cTo }), [range, today, cFrom, cTo]);
   const branchId = fBranch ? Number(fBranch) : null;

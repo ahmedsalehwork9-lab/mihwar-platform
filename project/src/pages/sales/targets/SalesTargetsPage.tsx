@@ -32,6 +32,7 @@ export default function SalesTargetsPage() {
   const [targets, setTargets] = useState<Target[]>([]); const [docs, setDocs] = useState<SaleDoc[]>([]); const [people, setPeople] = useState<string[]>([]);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [q, setQ] = useState("");
   const [form, setForm] = useState<Form | null>(null); const [formErr, setFormErr] = useState<string | null>(null);
+  useEffect(() => { setFormErr(null); }, [lang]);
   const errText = (e: string | null): string | null => (e === "MISSING_TABLES" ? t("Targets tables are not enabled yet (the proposed SQL has not been applied).", "جداول الأهداف غير مفعّلة بعد (لم يُطبَّق ملف SQL المقترح).") : e);
 
   useEffect(() => { let alive = true; (async () => { const o = await DB.getOrgForBranch(auth.ownedShopId ?? branches[0]?.id ?? null); if (alive && o) setOrg(o); })(); return () => { alive = false; }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);

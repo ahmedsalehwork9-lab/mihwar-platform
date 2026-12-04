@@ -32,6 +32,7 @@ export default function DiscountRulesPage() {
   const [rows, setRows] = useState<Rule[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [items, setItems] = useState<ItemOpt[]>([]);
   const [q, setQ] = useState(""); const [form, setForm] = useState<Form | null>(null); const [formErr, setFormErr] = useState<string | null>(null);
+  useEffect(() => { setFormErr(null); }, [lang]);
   const kindLabel: Record<RuleKind, string> = { item_qty: t("Item quantity", "كمية صنف"), bundle: t("Bundle", "حزمة"), invoice_pct: t("Invoice total", "إجمالي الفاتورة") };
 
   useEffect(() => { let alive = true; (async () => { const o = await DB.getOrgForBranch(auth.ownedShopId ?? branches[0]?.id ?? null); if (alive && o) setOrg(o); })(); return () => { alive = false; }; }, [auth.ownedShopId, branches]);

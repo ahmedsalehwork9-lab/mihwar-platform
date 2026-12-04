@@ -30,6 +30,7 @@ export default function PartyImportPage() {
   const [valid, setValid] = useState<PartyRow[]>([]); const [issues, setIssues] = useState<PartyIssue[]>([]); const [fileName, setFileName] = useState("");
   const [q, setQ] = useState(""); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  useEffect(() => { setMsg(null); }, [lang]);
   const keys = useRef(new Map<number, string>()); const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { let alive = true; (async () => {

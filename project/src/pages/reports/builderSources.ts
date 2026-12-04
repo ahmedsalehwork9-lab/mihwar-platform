@@ -70,10 +70,10 @@ export const SOURCES: Src[] = [
   },
   {
     id: "journal", en: "Journal Lines", ar: "سطور القيود",
-    fields: [F("date", "Date", "التاريخ", "date"), F("branch", "Branch", "الفرع", "category"), F("account", "Account", "الحساب", "category"), F("type", "Account type", "نوع الحساب", "category"), F("entry_type", "Source", "المصدر", "category"), F("debit", "Debit", "مدين", "currency", true), F("credit", "Credit", "دائن", "currency", true)],
+    fields: [F("date", "Date", "التاريخ", "date"), F("branch", "Branch", "الفرع", "category"), F("account", "Account", "الحساب", "category"), F("type", "Account type", "نوع الحساب", "category"), F("entry_type", "Source", "المصدر", "category"), F("party", "Party", "الطرف", "category"), F("center", "Category / center", "الفئة / المركز", "category"), F("debit", "Debit", "مدين", "currency", true), F("credit", "Credit", "دائن", "currency", true)],
     load: async (c) => {
-      const [es, accounts] = await Promise.all([fetchEntriesPaged(c.orgId, c.from, c.to, c.branchId), DB.fetchAccounts(c.orgId)]); const by = new Map(accounts.map((a) => [a.id, a] as const)); const out: Row[] = [];
-      for (const e of es.rows) { if ((e.status || "posted") !== "posted") continue; for (const l of e.lines || []) { const a = by.get(l.account_id); out.push({ date: e.date, branch: c.branchName(((l as { branch_id?: number | null }).branch_id ?? e.branch_id ?? null) as number | null), account: a ? accName(a, c.lang) : String(l.account_id), type: typeLabel(a?.type, c.lang), entry_type: entryTypeLabel(e.entry_type, c.lang), debit: Number(l.debit) || 0, credit: Number(l.credit) || 0 }); } }
+      const [es, accounts, pts] = await Promise.all([fetchEntriesPaged(c.orgId, c.from, c.to, c.branchId), DB.fetchAccounts(c.orgId), DB.fetchParties(c.orgId)]); const centerOf = buildCenterMap(pts, c.lang); const partyBy = new Map(pts.map((x) => [x.id, x.name] as const)); const by = new Map(accounts.map((a) => [a.id, a] as const)); const out: Row[] = [];
+      for (const e of es.rows) { if ((e.status || "posted") !== "posted") continue; for (const l of e.lines || []) { const a = by.get(l.account_id); out.push({ date: e.date, branch: c.branchName(((l as { branch_id?: number | null }).branch_id ?? e.branch_id ?? null) as number | null), account: a ? accName(a, c.lang) : String(l.account_id), type: typeLabel(a?.type, c.lang), entry_type: entryTypeLabel(e.entry_type, c.lang), party: partyBy.get(Number((l as { party_id?: number | null }).party_id)) ?? "—", center: (l as { party_id?: number | null }).party_id != null ? centerOf((l as { party_id?: number | null }).party_id) : centerOf(null), debit: Number(l.debit) || 0, credit: Number(l.credit) || 0 }); } }
       return ok(out, es.truncated, es.error);
     },
   },
@@ -81,7 +81,7 @@ export const SOURCES: Src[] = [
     id: "expenses", en: "Expenses (ledger)", ar: "المصروفات (الدفتر)",
     fields: [F("date", "Date", "التاريخ", "date"), F("branch", "Branch", "الفرع", "category"), F("account", "Account", "الحساب", "category"), F("entry_type", "Source", "المصدر", "category"), F("amount", "Amount", "المبلغ", "currency", true)],
     load: async (c) => {
-      const [es, accounts] = await Promise.all([fetchEntriesPaged(c.orgId, c.from, c.to, c.branchId), DB.fetchAccounts(c.orgId)]); const by = new Map(accounts.map((a) => [a.id, a] as const)); const out: Row[] = [];
+      const [es, accounts, pts] = await Promise.all([fetchEntriesPaged(c.orgId, c.from, c.to, c.branchId), DB.fetchAccounts(c.orgId), DB.fetchParties(c.orgId)]); const centerOf = buildCenterMap(pts, c.lang); const partyBy = new Map(pts.map((x) => [x.id, x.name] as const)); const by = new Map(accounts.map((a) => [a.id, a] as const)); const out: Row[] = [];
       for (const e of es.rows) { if ((e.status || "posted") !== "posted") continue; for (const l of e.lines || []) { const a = by.get(l.account_id); if (!a || a.type !== "expense") continue; const v = (Number(l.debit) || 0) - (Number(l.credit) || 0); if (!v) continue; out.push({ date: e.date, branch: c.branchName(((l as { branch_id?: number | null }).branch_id ?? e.branch_id ?? null) as number | null), account: accName(a, c.lang), entry_type: entryTypeLabel(e.entry_type, c.lang), amount: Math.round(v * 100) / 100 }); } }
       return ok(out, es.truncated, es.error);
     },

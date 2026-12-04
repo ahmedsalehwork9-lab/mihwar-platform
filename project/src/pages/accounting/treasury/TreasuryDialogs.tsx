@@ -4,7 +4,7 @@
 // كل العمليات تمرّ عبر accountingDb (createVoucher/createEntry/reverseEntry) — لا منطق محاسبي موازٍ.
 // =============================================================
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownCircle, ArrowUpCircle, ArrowLeftRight, Paperclip, X, Check, Save, Plus, Pencil, Trash2, Settings, Eye, Printer, Undo2 } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
@@ -14,6 +14,7 @@ import type { Tr } from "./i18n";
 import { type Ctx, type Row, resolvePartyAccount } from "./types";
 import { treasuryOptions, ledgerAccountOptions, partyOptions, branchOptions } from "./options";
 import { createTransfer, type Treasury, type EntryLine } from "./treasuryDb";
+import { isNetworkLike } from "./transferLogic";
 import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
 import { printHTML } from "../../sales/salesInvoicePrint";
 import { buildDocHTML, type DocKind } from "../../print/docTemplates";
@@ -173,12 +174,18 @@ export function TransferDialog({ ctx, T, treasuries, balances, onClose, onSaved 
   const [ref, setRef] = useState("");
   const [desc, setDesc] = useState("");
   const [saving, setSaving] = useState(false);
+  const [fee, setFee] = useState(""); const [feeAcc, setFeeAcc] = useState<number | "">("");
   const [err, setErr] = useState<Record<string, string>>({});
   const linked = useMemo(() => treasuries.filter((x) => x.account_id), [treasuries]);
   const opts = useMemo(() => treasuryOptions(linked, ctx.accById, ctx.branches, T, balances), [linked, ctx.accById, ctx.branches, T, balances]);
   const from = linked.find((x) => x.id === fromId); const to = linked.find((x) => x.id === toId);
   const amt = parseFloat(amount) || 0;
   const fromBal = from ? balances.get(from.id) ?? 0 : 0;
+  // تسوية الشبكة: المصدر خزنة شبكة/مدى ⇒ نعرض العمولة (مصروف) ونملأ المبلغ برصيد الشبكة المعلّق
+  const netSrc = !!from && isNetworkLike(from.name, from.kind as string);
+  const feeAmt = parseFloat(fee) || 0;
+  const feeOpts = useMemo(() => ctx.postable.filter((a) => a.type === "expense").map((a) => ({ value: a.id, label: `${a.code} ${a.name}`, sub: "" })), [ctx.postable]);
+  useEffect(() => { if (netSrc && feeAcc === "") { const d = ctx.postable.find((a) => a.type === "expense" && /عمولة|رسوم بنك|مصاريف بنك|bank (fee|charge)|commission/i.test(a.name)); if (d) setFeeAcc(d.id); } }, [netSrc, feeAcc, ctx.postable]);
 
   const submit = async () => {
     const e: Record<string, string> = {};
@@ -186,11 +193,13 @@ export function TransferDialog({ ctx, T, treasuries, balances, onClose, onSaved 
     if (!to) e.to = T.required;
     if (from && to && from.id === to.id) e.to = T.sameAccount;
     if (amt <= 0) e.amount = T.amountPositive;
+    if (netSrc && feeAmt > 0) { if (feeAmt >= amt) e.fee = T.feeTooBig; else if (feeAcc === "") e.feeAcc = T.required; }
     setErr(e);
     if (Object.keys(e).length || !from || !to) return;
     setSaving(true);
     const r = await createTransfer(ctx.org.id, {
       date, from, to, amount: amt, reference: ref.trim() || null,
+      fee: netSrc && feeAmt > 0 ? { account_id: feeAcc === "" ? null : Number(feeAcc), amount: feeAmt, label: T.netFeeLabel } : null,
       description: desc.trim() || `تحويل من ${from.name} إلى ${to.name}`,
     });
     setSaving(false);
@@ -222,6 +231,17 @@ export function TransferDialog({ ctx, T, treasuries, balances, onClose, onSaved 
           {err.amount && <p className="text-[11px] text-red-300 mt-1">{err.amount}</p>}
           {from && amt > fromBal && <p className="text-[11px] text-amber-300 mt-1">{T.lowBalance} ({T.available}: {fmt(fromBal)})</p>}
         </Field>
+        {netSrc && (
+          <div className="sm:col-span-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="net-settle-box">
+            <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-amber-200"><span>{T.netSettleHint}</span>
+              <button type="button" className={BTN_SOFT} onClick={() => setAmount(String(Math.max(0, Math.round(fromBal * 100) / 100)))} data-testid="net-settle-all">{T.settleAll} ({fmt(fromBal)})</button></div>
+            <Field label={T.netFee}><input type="number" inputMode="decimal" step="0.01" min="0" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="0.00" className={INPUT + " [direction:ltr] text-center font-mono"} data-testid="net-fee" />
+              {err.fee && <p className="text-[11px] text-red-300 mt-1">{err.fee}</p>}</Field>
+            <Field label={T.netFeeAcc}><SmartSelect options={feeOpts} value={feeAcc} onChange={(v) => setFeeAcc(v === "" ? "" : Number(v))} placeholder={T.select} searchPlaceholder={T.searchPh} />
+              {err.feeAcc && <p className="text-[11px] text-red-300 mt-1">{err.feeAcc}</p>}</Field>
+            {feeAmt > 0 && amt > feeAmt && <div className="sm:col-span-2 text-[11px] text-slate-300">{T.netReceives}: <b dir="ltr">{fmt(Math.round((amt - feeAmt) * 100) / 100)}</b></div>}
+          </div>
+        )}
         <Field label={T.reference}><input value={ref} onChange={(e) => setRef(e.target.value)} className={INPUT + " [direction:ltr]"} /></Field>
         <Field label={T.descriptionOpt} className="sm:col-span-2"><input value={desc} onChange={(e) => setDesc(e.target.value)} className={INPUT} /></Field>
       </div>

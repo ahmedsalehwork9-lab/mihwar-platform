@@ -52,6 +52,7 @@ import InstallAppButton from '../pwa/InstallAppButton';
 import { registerNavPages, type NavPageInput } from '../pages/lib/permModel';
 import { smartMatch } from "../pages/lib/smartSearch";
 import { familyOf, hubActive, hubTarget, hubVisible, isHiddenTab, navKey, visibleTabs } from "./navTabs";
+import { tabIcon } from "./navTabIcons";
 
 // ══════════════════════════════════════════════════════════════════════
 // PAGE TYPE
@@ -1113,11 +1114,16 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
             const tabs = fam ? visibleTabs(fam, canKey) : [];
             if (!fam || tabs.length < 2) return null;
             return (
-              <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60 p-1" role="tablist" data-testid="nav-tabs">
-                {tabs.map((tb) => { const on = tb.page === cur; return (
-                  <button key={tb.page} type="button" role="tab" aria-selected={on} data-testid={`nav-tab-${tb.page}`} onClick={() => goKey(tb.page)}
-                    className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${on ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>{t(tb.labelEn, tb.labelAr)}</button>
-                ); })}
+              <div className="mb-4 overflow-x-auto rounded-xl border border-slate-600 bg-slate-900 p-1.5" data-testid="nav-tabs">
+                <div className="flex gap-1 min-w-max" role="tablist">
+                  {tabs.map((tb) => { const on = tb.page === cur; const Ico = tabIcon(tb.page); return (
+                    <button key={tb.page} type="button" role="tab" aria-selected={on} aria-current={on ? 'page' : undefined} data-testid={`nav-tab-${tb.page}`} onClick={() => goKey(tb.page)}
+                      ref={on ? (el) => { el?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); } : undefined}
+                      className={`shrink-0 inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm whitespace-nowrap transition-colors ${on ? 'bg-blue-600 text-white font-bold shadow-[inset_0_-3px_0_0_rgba(255,255,255,0.7)]' : 'font-medium text-slate-300 hover:text-white hover:bg-slate-800'}`}>
+                      <Ico size={16} aria-hidden="true" /><span>{t(tb.labelEn, tb.labelAr)}</span>
+                    </button>
+                  ); })}
+                </div>
               </div>
             );
           })()}

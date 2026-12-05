@@ -10,6 +10,7 @@ import { Upload, Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send,
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
 import { supabase } from "../../lib/supabase";
+import { pickCurrency } from "./journalImportLogic";
 import { smartMatch } from "../../lib/smartSearch";
 import { ShiftEntryDialog, type ShiftEntryRow } from "../pos/ShiftEntryDialog";
 import type { GLAccount, GLLine } from "../../lib/accountingDb";
@@ -98,9 +99,13 @@ export default function JournalTab(P: Props) {
   const toggleSort = (k: "no" | "date" | "debit") => { if (sortKey === k) setSortDir((d) => (d === "asc" ? "desc" : "asc")); else { setSortKey(k); setSortDir("desc"); } };
   const creators = useMemo(() => [...new Set(entries.map((e) => e.created_by).filter(Boolean) as string[])], [entries]);
 
+  // العملة الافتراضية للقيد اليدوي: الأكثر تكرارًا في آخر القيود، وإلا عملة الشركة
+  useEffect(() => { let a = true; if (!caps.applied) return; void (async () => { const { data } = await supabase.from("gl_journal_entries").select("currency_code").eq("organization_id", org.id).order("id", { ascending: false }).limit(30); const c = pickCurrency(((data as { currency_code: string | null }[]) ?? []).map((x) => x.currency_code), ""); if (a && c) { setDefCur(c); setCurrency(c); } })(); return () => { a = false; }; }, [caps.applied, org.id]);
+
   // ── نموذج الإدخال ──
   const [showForm, setShowForm] = useState(false); const [editingId, setEditingId] = useState<number | null>(null); const [editingNo, setEditingNo] = useState(""); const [nextNo, setNextNo] = useState(0); const [saving, setSaving] = useState(false); const [saveTick, setSaveTick] = useState(0);
   const [date, setDate] = useState(today()); const [eType, setEType] = useState("general"); const [desc, setDesc] = useState(""); const [notes, setNotes] = useState(""); const [eBranch, setEBranch] = useState(""); const [lines, setLines] = useState<Draft[]>([emptyLine(), emptyLine()]);
+  const [defCur, setDefCur] = useState(curEn());
   const [currency, setCurrency] = useState(curEn()); const [fx, setFx] = useState("1"); const [extRef, setExtRef] = useState(""); const [project, setProject] = useState(""); const [costCenter, setCostCenter] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]); const [existingAtts, setExistingAtts] = useState<DB.GLAttachment[]>([]); const attRef = useRef<HTMLInputElement>(null);
   const [formErr, setFormErr] = useState(""); const [tplName, setTplName] = useState<string | null>(null); const [tplKeep, setTplKeep] = useState(false); const [tplMsg, setTplMsg] = useState(""); const [tpls, setTpls] = useState<API.Template[]>([]);
@@ -233,7 +238,7 @@ export default function JournalTab(P: Props) {
   const sugBranch = useMemo(() => (showForm && editingId == null && multiBranch && eBranch === "" && !sugOff.includes("branch") ? suggestBranch(lines, accById, branches) : null), [showForm, editingId, multiBranch, eBranch, sugOff, lines, accById, branches]);
   const sugType = useMemo(() => { if (!showForm || editingId != null || eType !== "general" || sugOff.includes("type")) return null; const t = suggestEntryType(lines, accById); return t && typeOpts.some((o) => o.value === t) ? t : null; }, [showForm, editingId, eType, sugOff, lines, accById, typeOpts]);
   const setLine = (i: number, patch: Partial<Draft>) => setLines((p) => p.map((l, k) => (k === i ? { ...l, ...patch } : l)));
-  const resetForm = () => { setDate(today()); setEType("general"); setDesc(""); setNotes(""); setEBranch(""); setLines([emptyLine(), emptyLine()]); setPendingFiles([]); setExistingAtts([]); setCurrency(curEn()); setFx("1"); setExtRef(""); setProject(""); setCostCenter(""); setFormErr(""); setTplName(null); setTplMsg(""); };
+  const resetForm = () => { setDate(today()); setEType("general"); setDesc(""); setNotes(""); setEBranch(""); setLines([emptyLine(), emptyLine()]); setPendingFiles([]); setExistingAtts([]); setCurrency(defCur); setFx("1"); setExtRef(""); setProject(""); setCostCenter(""); setFormErr(""); setTplName(null); setTplMsg(""); };
   const scrollForm = () => window.setTimeout(() => { try { formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* noop */ } }, 50);
   // مسودة القيد غير المحفوظ: تُحفظ تلقائيًا في المتصفح وتعود عند الرجوع للشاشة (حتى بعد الانتقال لتبويب/صفحة أخرى أو إعادة التحميل).
   // المرفقات (ملفات) لا تُحفظ؛ تُحذف المسودة عند الترحيل أو الإلغاء أو فتح قيد جديد صراحةً.
@@ -432,7 +437,7 @@ export default function JournalTab(P: Props) {
             {multiBranch && <div><label className={LABEL}>{T("Branch / default cost center", "الفرع / مركز التكلفة الافتراضي")}</label><SearchSelect<string> value={eBranch} onChange={(v) => setEBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="je-branch" emptyLabel={T("— None", "— بدون")} options={branches.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
             <div className={multiBranch ? "" : "lg:col-span-2"}><label className={LABEL}>{T("Main description", "البيان الرئيسي")} *</label><input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={T("Describe the entry", "وصف القيد")} className={INPUT} data-testid="je-desc" /></div>
             {caps.applied && <>
-              <div><label className={LABEL}>{T("Currency", "العملة")}</label><select value={currency} onChange={(e) => { setCurrency(e.target.value); if (e.target.value === curEn()) setFx("1"); }} className={INPUT} data-testid="je-cur"><option value={curEn()}>{curEn()} — {T("company currency", "عملة الشركة")}</option>{["USD", "EUR", "SAR", "AED", "EGP"].filter((c) => c !== curEn()).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+              <div><label className={LABEL}>{T("Currency", "العملة")}</label><select value={currency} onChange={(e) => { setCurrency(e.target.value); if (e.target.value === curEn()) setFx("1"); }} className={INPUT} data-testid="je-cur"><option value={curEn()}>{curEn()} — {T("company currency", "عملة الشركة")}</option>{Array.from(new Set(["USD", "EUR", "SAR", "AED", "EGP", defCur])).filter((c) => c !== curEn()).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
               {currency !== curEn() && <div><label className={LABEL}>{T(`Exchange rate to ${curEn()}`, `سعر الصرف إلى ${curAr()}`)}</label><input inputMode="decimal" value={fx} onChange={(e) => setFx(normalizeDigits(e.target.value))} className={INPUT + " [direction:ltr] text-center"} data-testid="je-fx" /></div>}
               <div><label className={LABEL}>{T("External reference", "المرجع الخارجي")}</label><input value={extRef} onChange={(e) => setExtRef(e.target.value)} placeholder={T("Invoice / document no.", "رقم فاتورة أو مستند")} className={INPUT} data-testid="je-ref" />{dups.length > 0 && <div className="mt-1 text-[11px] text-amber-300" role="alert" data-testid="je-dup">{lines.some((l) => l.party_id != null) || lines.some((l) => { const a = l.account_id === "" ? undefined : accById.get(Number(l.account_id)); return !!a && roleOf(a) === "supplier"; }) ? T("Warning: this reference is already used for the same supplier in", "تنبيه: هذا المرجع مسجَّل سابقًا لنفس المورد في") : T("Warning: this reference is already used in", "تنبيه: هذا المرجع مسجَّل سابقًا في")} {dups.map((d) => `${jvLabel(d.entry_year, d.entry_no)} (${d.date})`).join("، ")}</div>}</div>
               <div><label className={LABEL}>{T("Project", "المشروع")}</label><input value={project} onChange={(e) => setProject(e.target.value)} className={INPUT} /></div>
@@ -617,7 +622,7 @@ export default function JournalTab(P: Props) {
           onReverse={st === "posted" && !isReversal(e) ? () => askReverse(e) : undefined} />); })()}
       {shiftOpen && <ShiftEntryDialog orgId={org.id} shift={shiftOpen.row} jv={shiftOpen.jv} shopName={org.name} branchName={shiftOpen.row.branch_id != null ? branchName(shiftOpen.row.branch_id) : ""} t={T} dir={dir} onClose={() => setShiftOpen(null)} />}
       {draftAsk && <ReasonDialog tr={T} title={`${T("Return to draft", "إعادة لمسودة")} — ${plans.draft.eligible.length}`} hint={T("Pending or approved entries go back to draft so they can be edited. Posted entries are never affected. The reason is recorded in the audit log.", "القيود بانتظار الاعتماد أو المعتمدة تعود مسودات قابلة للتعديل. القيود المُرحّلة لا تتأثر أبدًا. يُسجَّل السبب في سجل التدقيق.")} confirmLabel={T("Return to draft", "إعادة لمسودة")} onCancel={() => setDraftAsk(false)} onConfirm={(r) => { setDraftAsk(false); void bulkRun("draft", r); }} />}
-      {showImport && <JournalImportDialog orgId={org.id} accounts={[...accById.values()]} caps={caps} lockThrough={settings?.lock_through ?? null} onClose={() => setShowImport(false)} onDone={reload} />}
+      {showImport && <JournalImportDialog orgId={org.id} accounts={[...accById.values()]} caps={caps} lockThrough={settings?.lock_through ?? null} onClose={() => setShowImport(false)} onDone={async (r) => { if (r) { if (r.from < from) period.setFrom(r.from); if (r.to > to) period.setTo(r.to); } await reload(); }} />}
       {revTarget && <ReasonDialog tr={T} withDate title={`${T("Reverse entry", "قيد عكسي للقيد")} ${jvOf(revTarget)}`} hint={T("A new posted reversal entry is created and linked; the original stays unchanged. This cannot be done twice.", "سيُنشأ قيد عكسي مُرحّل ومرتبط، ويبقى القيد الأصلي كما هو. لا يمكن العكس مرتين.")} confirmLabel={T("Create reversal", "إنشاء القيد العكسي")} onCancel={() => setRevTarget(null)} onConfirm={(r, d) => reverse(revTarget, r, d)} />}
     </div>
   );

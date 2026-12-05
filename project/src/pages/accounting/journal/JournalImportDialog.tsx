@@ -21,7 +21,7 @@ import {
   type ImpEntry, type ImpIssue, type ParsedRow,
 } from "./journalImportLogic";
 
-type Props = { orgId: number; accounts: GLAccount[]; caps: API.Caps; lockThrough: string | null; onClose: () => void; onDone: () => void | Promise<void> };
+type Props = { orgId: number; accounts: GLAccount[]; caps: API.Caps; lockThrough: string | null; onClose: () => void; onDone: (range?: { from: string; to: string }) => void | Promise<void> };
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900";
 const INPUT = "rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
 const BTN = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold bg-slate-800 text-slate-100 hover:bg-slate-700 disabled:opacity-40";
@@ -91,16 +91,16 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
     if (!entries.length || busy) return;
     const ok = await confirmAsync({ title: t("Import journal entries", "استيراد القيود"), message: t(`Save ${entries.length} entries as drafts? Nothing is posted automatically.`, `حفظ ${entries.length} قيد كمسودات؟ لا يُرحَّل شيء تلقائيًا.`), confirmLabel: t("Save drafts", "حفظ المسودات"), icon: "save" });
     if (!ok) return;
-    setBusy(true); setProgress({ done: 0, total: entries.length }); const failed: { ref: string; error: string }[] = []; let saved = 0;
+    setBusy(true); setProgress({ done: 0, total: entries.length }); const failed: { ref: string; error: string }[] = []; let saved = 0; const okDates: string[] = [];
     for (const [i, e] of entries.entries()) {
       const lines: GLLine[] = e.lines.map((l) => ({ account_id: l.accountId, debit: l.debitC / 100, credit: l.creditC / 100, branch_id: null, note: l.note || null, party_id: null }));
       const header: API.HeaderX = { date: e.date, description: e.description, branch_id: null, entry_type: "general", notes: t("Imported from Excel", "مستورد من Excel"), status: "draft", ...(caps.applied ? { currency_code: cur, fx_rate: 1, external_ref: EXT_PREFIX + e.ref, project: null, cost_center: null } : {}) };
       const r = await API.saveEntry(caps, orgId, null, header, lines, "draft", ar);
-      if (r.ok) saved++; else failed.push({ ref: e.ref, error: r.error || "error" });
+      if (r.ok) { saved++; okDates.push(e.date); } else failed.push({ ref: e.ref, error: r.error || "error" });
       setProgress({ done: i + 1, total: entries.length });
     }
     setBusy(false); setProgress(null); setResult({ saved, failed });
-    if (saved) { setEntries([]); setIssues([]); notify.success(t(`${saved} draft entries saved`, `تم حفظ ${saved} قيد كمسودة`)); await onDone(); }
+    if (saved) { setEntries([]); setIssues([]); notify.success(t(`${saved} draft entries saved`, `تم حفظ ${saved} قيد كمسودة`)); const ds = [...okDates].sort(); await onDone({ from: ds[0], to: ds[ds.length - 1] }); }
     if (failed.length) notify.error(t(`${failed.length} entries failed to save`, `تعذّر حفظ ${failed.length} قيد`));
   };
 

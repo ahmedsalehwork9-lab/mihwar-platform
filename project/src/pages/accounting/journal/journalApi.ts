@@ -113,3 +113,11 @@ export async function fetchEntriesPaged(orgId: number, from: string, to: string,
   }
   return { rows, truncated: true, error: null };
 }
+
+
+export type DupRow = { id: number; entry_no: number; entry_year: number; date: string; reversed_by: number | null; reversed_of: number | null; gl_journal_lines: { account_id: number; party_id: number | null }[] };
+/** قيود سابقة بنفس المرجع الخارجي؛ الفلترة بالمورد تتم في dupMatches. أي خطأ → قائمة فارغة (تنبيه اختياري لا يوقف العمل). */
+export async function fetchRefCandidates(orgId: number, ref: string): Promise<DupRow[]> {
+  const { data, error } = await supabase.from("gl_journal_entries").select("id, entry_no, entry_year, date, reversed_by, reversed_of, gl_journal_lines(account_id, party_id)").eq("organization_id", orgId).eq("external_ref", ref.trim()).limit(20);
+  return error ? [] : ((data as unknown as DupRow[]) ?? []);
+}

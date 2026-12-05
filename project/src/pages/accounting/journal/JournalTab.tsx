@@ -14,7 +14,7 @@ import { smartMatch } from "../../lib/smartSearch";
 import { ShiftEntryDialog, type ShiftEntryRow } from "../pos/ShiftEntryDialog";
 import type { GLAccount, GLLine } from "../../lib/accountingDb";
 import InvoiceReadDialog from "../invoiceRead/InvoiceReadDialog";
-import { lineNoteFor, suggestBranch, suggestEntryType } from "../ledger/journalSuggest";
+import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAuto, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
 import { fmtCents, normalizeDigits, toCents } from "./money";
@@ -194,6 +194,15 @@ export default function JournalTab(P: Props) {
   });
   const [dragFrom, setDragFrom] = useState<number | null>(null); const [dragOver, setDragOver] = useState<number | null>(null);
   const endDrag = (): void => { setDragFrom(null); setDragOver(null); };
+  const [dups, setDups] = useState<DupCand[]>([]);
+  useEffect(() => {
+    const ref = extRef.trim(); if (!showForm || !ref) { setDups([]); return; }
+    const pids = [...new Set(lines.map((l) => l.party_id).filter((x): x is number => x != null))];
+    const sacc = [...new Set(lines.filter((l) => l.account_id !== "").map((l) => Number(l.account_id)).filter((id) => { const a = accById.get(id); return !!a && roleOf(a) === "supplier"; }))];
+    if (!pids.length && !sacc.length) { setDups([]); return; }
+    let alive = true; const h = window.setTimeout(() => { void API.fetchRefCandidates(org.id, ref).then((c) => { if (alive) setDups(dupMatches(c, pids, sacc, editingId)); }); }, 500);
+    return () => { alive = false; window.clearTimeout(h); };
+  }, [showForm, extRef, lines, accById, org.id, editingId]);
   const [showRead, setShowRead] = useState(false);
   const [sugOff, setSugOff] = useState<string[]>([]);
   useEffect(() => { setSugOff([]); }, [showForm]);
@@ -268,6 +277,7 @@ export default function JournalTab(P: Props) {
   const glLines = (): GLLine[] => lines.filter((l) => l.account_id && (toCents(l.debit) || toCents(l.credit))).map((l) => ({ account_id: Number(l.account_id), debit: toCents(l.debit) / 100, credit: toCents(l.credit) / 100, branch_id: l.branch_id === "" ? null : Number(l.branch_id), note: l.note || null, party_id: l.party_id ?? null }));
   const persist = async (status: "posted" | "draft", opt?: { andNew?: boolean; sendApproval?: boolean }) => {
     setFormErr("");
+    if (dups.length > 0 && !await confirmAsync(T(`This reference ("${extRef.trim()}") is already used for the same supplier in ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join(", ")}. Save anyway?`, `المرجع «${extRef.trim()}» مسجَّل سابقًا لنفس المورد في ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join("، ")}. هل تحفظ رغم ذلك؟`))) return;
     if (status === "posted" && (!balanced || blocking.length || !desc.trim())) { setFormErr(blockMsg || ISSUE.unbalanced); return; }
     if (status === "draft" && (issues.some((x) => x.code === "bad_amount" || x.code === "both_sides" || x.code === "parent_account") || glLines().length < 1)) { setFormErr(blockMsg || T("Add at least one line to save a draft", "أضف سطرًا واحدًا على الأقل لحفظ المسودة")); return; }
     setSaving(true); const r = await API.saveEntry(caps, org.id, editingId, buildHeader(status), glLines(), status, ar);
@@ -399,7 +409,7 @@ export default function JournalTab(P: Props) {
             {caps.applied && <>
               <div><label className={LABEL}>{T("Currency", "العملة")}</label><select value={currency} onChange={(e) => { setCurrency(e.target.value); if (e.target.value === curEn()) setFx("1"); }} className={INPUT} data-testid="je-cur"><option value={curEn()}>{curEn()} — {T("company currency", "عملة الشركة")}</option>{["USD", "EUR", "SAR", "AED", "EGP"].filter((c) => c !== curEn()).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
               {currency !== curEn() && <div><label className={LABEL}>{T(`Exchange rate to ${curEn()}`, `سعر الصرف إلى ${curAr()}`)}</label><input inputMode="decimal" value={fx} onChange={(e) => setFx(normalizeDigits(e.target.value))} className={INPUT + " [direction:ltr] text-center"} data-testid="je-fx" /></div>}
-              <div><label className={LABEL}>{T("External reference", "المرجع الخارجي")}</label><input value={extRef} onChange={(e) => setExtRef(e.target.value)} placeholder={T("Invoice / document no.", "رقم فاتورة أو مستند")} className={INPUT} data-testid="je-ref" /></div>
+              <div><label className={LABEL}>{T("External reference", "المرجع الخارجي")}</label><input value={extRef} onChange={(e) => setExtRef(e.target.value)} placeholder={T("Invoice / document no.", "رقم فاتورة أو مستند")} className={INPUT} data-testid="je-ref" />{dups.length > 0 && <div className="mt-1 text-[11px] text-amber-300" role="alert" data-testid="je-dup">{T("Warning: this reference is already used for the same supplier in", "تنبيه: هذا المرجع مسجَّل سابقًا لنفس المورد في")} {dups.map((d) => `${jvLabel(d.entry_year, d.entry_no)} (${d.date})`).join("، ")}</div>}</div>
               <div><label className={LABEL}>{T("Project", "المشروع")}</label><input value={project} onChange={(e) => setProject(e.target.value)} className={INPUT} /></div>
               <div><label className={LABEL}>{T("Cost center", "مركز التكلفة")}</label><input value={costCenter} onChange={(e) => setCostCenter(e.target.value)} className={INPUT} /></div></>}
           </div>

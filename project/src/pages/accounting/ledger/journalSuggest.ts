@@ -5,7 +5,7 @@
 // =============================================================
 import { normalizeText } from "../../lib/smartSearch";
 
-export type SugAccount = { id: number; type: string; name: string; name_en?: string | null };
+export type SugAccount = { id: number; type: string; name: string; name_en?: string | null; branch_id?: number | null };
 export type SugLine = { account_id: number | ""; debit: string; credit: string };
 export type SugBranch = { id: number; name: string };
 
@@ -21,12 +21,14 @@ export function distinctiveTokens(branches: SugBranch[]): Map<number, Set<string
   return out;
 }
 
-/** فرع مقترح إن دلّت عليه حسابات القيد كلها على فرع واحد بالضبط؛ وإلا null. */
+/** فرع مقترح إن دلّت عليه حسابات القيد كلها على فرع واحد بالضبط؛ وإلا null. الربط الصريح (branch_id) أولى من كلمات الاسم. */
 export function suggestBranch(lines: SugLine[], accById: Map<number, SugAccount>, branches: SugBranch[]): SugBranch | null {
   if (branches.length < 2) return null;
   const tok = distinctiveTokens(branches); const hit = new Set<number>();
   for (const l of lines) {
     if (l.account_id === "") continue; const a = accById.get(Number(l.account_id)); if (!a) continue;
+    // الربط الصريح بفرع يتقدّم على تخمين الاسم
+    if (a.branch_id != null && branches.some((b) => b.id === a.branch_id)) { hit.add(a.branch_id); continue; }
     const w = new Set([...words(a.name), ...words(a.name_en ?? "")]);
     for (const b of branches) { const t = tok.get(b.id); if (t && [...t].some((x) => w.has(x))) hit.add(b.id); }
   }

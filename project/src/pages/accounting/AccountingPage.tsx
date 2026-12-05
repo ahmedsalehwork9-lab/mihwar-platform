@@ -394,7 +394,7 @@ export default function AccountingPage({ section, onSection, onNavigate }: { sec
       </div>
 
       {tab === "dashboard" && <AccountingDashboard org={org} accounts={accounts} parties={parties} branches={branches || []} onSection={(k: string) => setTab(k as Tab)} onNavigate={onNavigate} />}
-      {tab === "chart" && <ChartTab org={org} shop={shopInfo} accounts={accounts} reload={reloadAccounts} busy={busy} setBusy={setBusy} />}
+      {tab === "chart" && <ChartTab org={org} shop={shopInfo} accounts={accounts} branches={branches || []} reload={reloadAccounts} busy={busy} setBusy={setBusy} />}
       {tab === "opening" && <OpeningTab org={org} accounts={accounts} postable={postable} branches={branches} />}
       {tab === "journal" && <JournalCenter org={org} postable={postable} accById={accById} branches={branches || []} branchName={(id: number) => branchName(id)} parties={parties} ui={{ AccountPicker, PartyPicker, resolvePartyAccount }} onAccountsChanged={reloadAccounts} onSection={onSection ? (k: string) => setTab(k as Tab) : undefined} shopInfo={shopInfo} isAdmin={!!isAdminFlag} />}
       {tab === "sales-returns" && <SalesTab returnsMode org={org} postable={postable} accById={accById} branches={branches} branchName={branchName} parties={parties} onPartiesChange={refreshParties} shop={shopInfo} onNavigate={onNavigate} />}

@@ -47,7 +47,13 @@ export function autoFillPatch(lines: JLine[], i: number): { debit: string; credi
   const l = lines[i]; if (!l || toCents(l.debit) || toCents(l.credit)) return null;
   return balancePatch(lines, i);
 }
-export function duplicateLine(lines: JLine[], i: number): JLine[] { const copy: JLine & { files?: unknown; atts?: unknown } = { ...lines[i], debit: "", credit: "" }; delete copy.files; delete copy.atts; /* المرفقات لا تُنسخ مع السطر */ return [...lines.slice(0, i + 1), copy, ...lines.slice(i + 1)]; }
+/** سطر الموازنة التلقائية يتبع الفرق: بعد تعديل مبلغ سطر آخر يُعاد حساب السطر المعلَّم auto؛ وتعديله يدويًا يفكّ عنه التبعية. */
+export function rebalanceAuto<T extends JLine & { auto?: boolean }>(lines: T[], changed: number): T[] {
+  const j = lines.findIndex((l, k) => k !== changed && l.auto === true); if (j < 0) return lines;
+  const bp = balancePatch(lines, j) ?? { debit: "", credit: "" };
+  return lines.map((l, k) => (k === j ? { ...l, ...bp } : l));
+}
+export function duplicateLine(lines: JLine[], i: number): JLine[] { const copy: JLine & { files?: unknown; atts?: unknown; auto?: unknown } = { ...lines[i], debit: "", credit: "" }; delete copy.files; delete copy.atts; delete copy.auto; /* المرفقات لا تُنسخ مع السطر */ return [...lines.slice(0, i + 1), copy, ...lines.slice(i + 1)]; }
 export function moveLine(lines: JLine[], i: number, dir: -1 | 1): JLine[] {
   const j = i + dir; if (j < 0 || j >= lines.length) return lines; const a = [...lines]; [a[i], a[j]] = [a[j], a[i]]; return a;
 }

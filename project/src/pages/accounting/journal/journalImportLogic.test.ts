@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkJournalRows, parseDate, parseJournalRows, type ImpAccount, type ParsedRow } from "./journalImportLogic";
+import { checkJournalRows, parseDate, parseJournalRows, pickCurrency, type ImpAccount, type ParsedRow } from "./journalImportLogic";
 
 const ACCS: ImpAccount[] = [
   { id: 1, code: "1101", name: "الصندوق", isGroup: false, active: true },
@@ -76,4 +76,10 @@ describe("checkJournalRows", () => {
     const rs = [row({ debit: "0.10" }), row({ line: 3, debit: "0.20" }), row({ line: 4, accountCode: "1101", debit: "", credit: "0.30" })];
     expect(checkJournalRows(rs, ACCS).entries).toHaveLength(1);
   });
+});
+
+describe("pickCurrency", () => {
+  it("takes the most used currency among recent entries", () => { expect(pickCurrency(["SAR", "EGP", "SAR", null, "sar"], "EGP")).toBe("SAR"); });
+  it("breaks ties by the most recent (first) entry", () => { expect(pickCurrency(["EGP", "SAR"], "USD")).toBe("EGP"); });
+  it("ignores invalid values and falls back to the organization currency", () => { expect(pickCurrency([null, "", "ريال", "SA"], "EGP")).toBe("EGP"); expect(pickCurrency([], "SAR")).toBe("SAR"); });
 });

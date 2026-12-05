@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 
 type Language = 'en' | 'ar';
 
@@ -55,9 +55,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   };
   const isRTL = lang === 'ar';
 
+  // مزامنة لغة الصفحة واتجاهها مع لغة التطبيق، حتى لا يعتبر المتصفح الصفحة إنجليزية فيترجم العربية آليًا ويشوّهها
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = isRTL ? 'rtl' : 'ltr';
+  }, [lang, isRTL]);
+
   return (
     <LanguageContext.Provider value={{ lang, setLang, t, isRTL }}>
-      <div dir={isRTL ? 'rtl' : 'ltr'} className={isRTL ? 'font-arabic' : ''}>
+      <div dir={isRTL ? 'rtl' : 'ltr'} lang={lang} translate="no" className={`notranslate ${isRTL ? 'font-arabic' : ''}`}>
         {children}
       </div>
     </LanguageContext.Provider>

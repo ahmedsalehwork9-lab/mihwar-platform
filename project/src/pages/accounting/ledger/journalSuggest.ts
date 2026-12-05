@@ -65,3 +65,22 @@ export function suggestEntryType(lines: SugLine[], accById: Map<number, SugAccou
   if ([...d].every((r) => r === "cash") && [...c].every((r) => r === "customer")) return "receipt";
   return null;
 }
+
+const BANK_RX = /(بنك|مصرف|شبكه|bank)/;
+export const isBankAccount = (a: SugAccount): boolean => BANK_RX.test(normalizeText(`${a.name} ${a.name_en ?? ""}`));
+
+const NOTE: Record<string, Partial<Record<Role | "bank", [string, string]>>> = {
+  sales: { cash: ["مبيعات نقدًا", "Cash sales"], bank: ["مبيعات بنك", "Bank sales"], customer: ["مبيعات آجل", "Credit sales"], sales: ["صافي مبيعات", "Net sales"] },
+  sales_return: { cash: ["مرتجع مبيعات نقدًا", "Cash sales return"], bank: ["مرتجع مبيعات بنك", "Bank sales return"], customer: ["مرتجع مبيعات آجل", "Credit sales return"], sales_ret: ["صافي مرتجعات مبيعات", "Net sales returns"] },
+  purchases: { cash: ["مشتريات نقدًا", "Cash purchases"], bank: ["مشتريات بنك", "Bank purchases"], supplier: ["مشتريات آجل", "Credit purchases"], inventory: ["صافي مشتريات", "Net purchases"], purchases: ["صافي مشتريات", "Net purchases"] },
+  purchase_return: { cash: ["مرتجع مشتريات نقدًا", "Cash purchase return"], bank: ["مرتجع مشتريات بنك", "Bank purchase return"], supplier: ["مرتجع مشتريات آجل", "Credit purchase return"], inventory: ["صافي مرتجعات مشتريات", "Net purchase returns"], purchases: ["صافي مرتجعات مشتريات", "Net purchase returns"] },
+  receipt: { cash: ["قبض نقدي", "Cash receipt"], bank: ["قبض بنك", "Bank receipt"], customer: ["سداد عميل", "Customer payment"] },
+  payment: { cash: ["صرف نقدي", "Cash payment"], bank: ["صرف بنك", "Bank payment"], supplier: ["سداد مورد", "Supplier payment"] },
+};
+
+/** بيان تفصيلي مقترح للسطر من نوع القيد ودور الحساب (نقدًا/بنك/آجل/صافي)؛ فارغ إن لم يتضح. */
+export function lineNoteFor(entryType: string, a: SugAccount | undefined, lang: "ar" | "en"): string {
+  if (!a) return "";
+  const role = roleOf(a); const key: Role | "bank" = role === "cash" && isBankAccount(a) ? "bank" : role;
+  const v = NOTE[entryType]?.[key]; return v ? v[lang === "en" ? 1 : 0] : "";
+}

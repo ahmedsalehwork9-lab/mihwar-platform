@@ -14,7 +14,7 @@ import { smartMatch } from "../../lib/smartSearch";
 import { ShiftEntryDialog, type ShiftEntryRow } from "../pos/ShiftEntryDialog";
 import type { GLAccount, GLLine } from "../../lib/accountingDb";
 import InvoiceReadDialog from "../invoiceRead/InvoiceReadDialog";
-import { suggestBranch, suggestEntryType } from "../ledger/journalSuggest";
+import { lineNoteFor, suggestBranch, suggestEntryType } from "../ledger/journalSuggest";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAuto, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
 import { fmtCents, normalizeDigits, toCents } from "./money";
@@ -35,7 +35,7 @@ import { notify } from '../../../components/Toaster';
 export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string; onCreate?: () => void }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
 export type Period = { from: string; to: string; branch: string; setFrom: (v: string) => void; setTo: (v: string) => void; setBranch: (v: string) => void };
 export type JCmd = { nonce: number; kind: "new" | "copy" | "reverse" | "status" | "template" | "open"; id?: number; status?: StatusFilter; template?: API.Template } | null;
-type Draft = { account_id: number | ""; debit: string; credit: string; branch_id: number | ""; note: string; party_id: number | null; auto?: boolean; files?: File[]; atts?: DB.GLAttachment[] };
+type Draft = { account_id: number | ""; debit: string; credit: string; branch_id: number | ""; note: string; party_id: number | null; auto?: boolean; autoNote?: string; files?: File[]; atts?: DB.GLAttachment[] };
 const emptyLine = (): Draft => ({ account_id: "", debit: "", credit: "", branch_id: "", note: "", party_id: null });
 const today = (): string => new Date().toISOString().slice(0, 10);
 const yearOf = (d: string): number => Number((d || "").slice(0, 4)) || new Date().getFullYear();
@@ -174,8 +174,16 @@ export default function JournalTab(P: Props) {
   const [autoFill, setAutoFill] = useState<boolean>(() => { try { return localStorage.getItem("je_autofill") !== "0"; } catch { return true; } });
   const toggleAutoFill = (v: boolean): void => { setAutoFill(v); try { localStorage.setItem("je_autofill", v ? "1" : "0"); } catch { /* التخزين غير متاح */ } };
   /** اختيار حساب/طرف لسطر: يملأ الفرق تلقائيًا في سطر فارغ المبلغ (قيد جديد فقط)، والمبلغ يبقى قابلًا للتعديل. */
+  /** البيان التلقائي: يُملأ فقط إن كان البيان فارغًا أو هو نفسه الذي ولّدناه سابقًا؛ ولا يمس ما كتبه المستخدم. */
+  const withNote = (l: Draft, type: string): Draft => {
+    if (l.note.trim() !== "" && l.note !== l.autoNote) return l;
+    const n = l.account_id === "" ? "" : lineNoteFor(type, accById.get(Number(l.account_id)), ar ? "ar" : "en");
+    return n ? { ...l, note: n, autoNote: n } : l.note === l.autoNote ? { ...l, note: "", autoNote: undefined } : l;
+  };
+  useEffect(() => { if (editingId == null && showForm) setLines((p) => p.map((l) => withNote(l, eType))); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [eType, ar]);
   const pickAccount = (i: number, patch: Partial<Draft>): void => setLines((p) => {
-    const next = p.map((l, k) => (k === i ? { ...l, ...patch } : l));
+    let next = p.map((l, k) => (k === i ? { ...l, ...patch } : l));
+    if (editingId == null && !("note" in patch)) next = next.map((l, k) => (k === i ? withNote(l, eType) : l));
     if (!autoFill || editingId != null || !next[i].account_id) return next;
     const fp = autoFillPatch(next as JLine[], i); return fp ? next.map((l, k) => (k === i ? { ...l, ...fp, auto: true } : { ...l, auto: false })) : next;
   });

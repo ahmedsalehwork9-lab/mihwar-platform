@@ -46,7 +46,9 @@ export default function ManagerDashboardPage({ onNavigate, onSection }: Props): 
     if (!org) return; const today = ymd(new Date()); const w = windowsOf(today);
     const setAll = (s: "loading"): void => { setSales({ state: s }); setCash({ state: s }); setRecv({ state: s }); setStock({ state: s }); };
     setAll("loading");
-    void (async () => { try { const inv = await DB.fetchSalesInvoices(org.id, w.prevFrom, today, branchId); setSales({ state: "ok", data: { stats: salesStats(inv, w), series: dailySeries(inv, w) } }); } catch { setSales({ state: "error" }); } })();
+    void (async () => { try { const [inv, ret] = await Promise.all([DB.fetchSalesInvoices(org.id, w.prevFrom, today, branchId), DB.fetchSalesReturns(org.id)]);
+      const rets = ret.filter((r) => branchId == null || r.branch_id == null || r.branch_id === branchId);
+      setSales({ state: "ok", data: { stats: salesStats(inv, w, rets), series: dailySeries(inv, w) } }); } catch { setSales({ state: "error" }); } })();
     void (async () => { try {
       const trs = (await DB.fetchTreasuries(org.id, branchId)).filter((x) => x.is_active !== false && x.account_id != null);
       const rows: CashRow[] = await Promise.all(trs.map(async (x) => ({ name: x.name, kind: x.kind || "cash", balance: await DB.fetchAccountNet(org.id, x.account_id as number, branchId, today) })));
@@ -86,18 +88,18 @@ export default function ManagerDashboardPage({ onNavigate, onSection }: Props): 
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className={`${CARD} p-4 lg:col-span-2`} aria-label={t("Sales", "المبيعات")} data-testid="mgr-sales">
-          <Head icon={<TrendingUp size={15} className="text-blue-400" />} title={t("Sales this month", "مبيعات الشهر")} to={() => go("business-analytics")} />
+          <Head icon={<TrendingUp size={15} className="text-blue-400" />} title={t("Net sales this month", "صافي مبيعات الشهر")} to={() => go("business-analytics")} />
           {sales.state === "loading" ? <Load /> : sales.state === "error" ? <Err /> : (
             <div className="grid gap-4 sm:grid-cols-[auto_1fr] items-end">
               <div className="grid grid-cols-3 sm:grid-cols-1 gap-3">
-                <div><div className="text-[11px] font-bold text-slate-400">{t("Today", "اليوم")}</div><div className="text-xl font-black font-mono text-white" dir="ltr" data-testid="mgr-sales-today">{money(sales.data.stats.today)}</div><div className="text-[11px] text-slate-400">{sales.data.stats.todayCount} {t("invoice(s)", "فاتورة")}</div></div>
-                <div><div className="text-[11px] font-bold text-slate-400">{t("This month", "هذا الشهر")}</div><div className="text-xl font-black font-mono text-white" dir="ltr" data-testid="mgr-sales-month">{money(sales.data.stats.month)}</div><div className="text-[11px] text-slate-400">{sales.data.stats.monthCount} {t("invoice(s)", "فاتورة")}</div></div>
+                <div><div className="text-[11px] font-bold text-slate-400">{t("Today", "اليوم")}</div><div className="text-xl font-black font-mono text-white" dir="ltr" data-testid="mgr-sales-today">{money(sales.data.stats.netToday)}</div><div className="text-[11px] text-slate-400">{sales.data.stats.todayCount} {t("invoice(s)", "فاتورة")}</div></div>
+                <div><div className="text-[11px] font-bold text-slate-400">{t("This month", "هذا الشهر")}</div><div className="text-xl font-black font-mono text-white" dir="ltr" data-testid="mgr-sales-month">{money(sales.data.stats.netMonth)}</div><div className="text-[11px] text-slate-400" dir="ltr" data-testid="mgr-sales-breakdown">{money(sales.data.stats.month)} − {money(sales.data.stats.returnsMonth)} {t("returns", "مرتجعات")} · {sales.data.stats.monthCount} {t("invoice(s)", "فاتورة")}</div></div>
                 <div><div className="text-[11px] font-bold text-slate-400">{t("vs same period last month", "مقابل نفس الفترة الشهر السابق")}</div>
                   {sales.data.stats.delta == null ? <div className="text-sm text-slate-400 mt-1">{t("No baseline", "لا أساس للمقارنة")}</div> : (
                     <div className={`text-xl font-black font-mono inline-flex items-center gap-1 ${sales.data.stats.delta >= 0 ? "text-emerald-300" : "text-red-300"}`} dir="ltr" data-testid="mgr-sales-delta">{sales.data.stats.delta >= 0 ? <TrendingUp size={16} /> : <TrendingDown size={16} />}{sales.data.stats.delta}%</div>)}
-                  <div className="text-[11px] text-slate-400" dir="ltr">{money(sales.data.stats.prev)}</div></div>
+                  <div className="text-[11px] text-slate-400" dir="ltr">{money(sales.data.stats.netPrev)}</div></div>
               </div>
-              <div><Spark pts={sales.data.series} /><div className="text-[11px] text-slate-500">{t("Daily invoices total, gross before returns.", "إجمالي الفواتير اليومي، قبل المرتجعات.")}</div></div>
+              <div><Spark pts={sales.data.series} /><div className="text-[11px] text-slate-500">{t("Net sales (after returns) in the cards; the chart shows daily gross invoices.", "البطاقات بصافي المبيعات بعد المرتجعات؛ الرسم يعرض إجمالي الفواتير اليومي.")}</div></div>
             </div>)}
         </section>
 

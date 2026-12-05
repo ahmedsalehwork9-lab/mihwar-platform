@@ -19,8 +19,14 @@ export function windowsOf(today: string): Windows {
 
 export const deltaPct = (cur: number, prev: number): number | null => (prev > 0.004 ? Math.round(((cur - prev) / prev) * 1000) / 10 : null);
 
-export type SalesStats = { today: number; todayCount: number; month: number; monthCount: number; prev: number; delta: number | null };
-export function salesStats(invs: InvLite[], w: Windows): SalesStats {
+export type SalesStats = {
+  today: number; todayCount: number; month: number; monthCount: number; prev: number; delta: number | null;
+  /** المرتجعات (بنفس نوافذ التواريخ) والصافي = المبيعات − المرتجعات */
+  returnsToday: number; returnsMonth: number; returnsPrev: number; netToday: number; netMonth: number; netPrev: number;
+};
+const sumIn = (rows: InvLite[], from: string, to: string): number => r2(rows.filter((i) => !(i.status && EXCLUDED.test(i.status)) && i.date >= from && i.date <= to).reduce((s, i) => s + (Number(i.total) || 0), 0));
+/** إحصاءات المبيعات؛ تمرير المرتجعات يجعل الدلتا على الصافي (المبيعات − المرتجعات). */
+export function salesStats(invs: InvLite[], w: Windows, returns: InvLite[] = []): SalesStats {
   let today = 0, todayCount = 0, month = 0, monthCount = 0, prev = 0;
   for (const i of invs) {
     if (i.status && EXCLUDED.test(i.status)) continue;
@@ -29,7 +35,10 @@ export function salesStats(invs: InvLite[], w: Windows): SalesStats {
     if (i.date >= w.monthFrom && i.date <= w.today) { month += v; monthCount++; }
     else if (i.date >= w.prevFrom && i.date <= w.prevTo) prev += v;
   }
-  return { today: r2(today), todayCount, month: r2(month), monthCount, prev: r2(prev), delta: deltaPct(month, prev) };
+  today = r2(today); month = r2(month); prev = r2(prev);
+  const returnsToday = sumIn(returns, w.today, w.today), returnsMonth = sumIn(returns, w.monthFrom, w.today), returnsPrev = sumIn(returns, w.prevFrom, w.prevTo);
+  const netToday = r2(today - returnsToday), netMonth = r2(month - returnsMonth), netPrev = r2(prev - returnsPrev);
+  return { today, todayCount, month, monthCount, prev, delta: deltaPct(netMonth, netPrev), returnsToday, returnsMonth, returnsPrev, netToday, netMonth, netPrev };
 }
 
 export type DayPoint = { date: string; value: number };

@@ -20,7 +20,7 @@ import {
   type ImpEntry, type ImpIssue,
 } from "./journalImportLogic";
 
-type Props = { orgId: number; postable: GLAccount[]; caps: API.Caps; lockThrough: string | null; onClose: () => void; onDone: () => void | Promise<void> };
+type Props = { orgId: number; accounts: GLAccount[]; caps: API.Caps; lockThrough: string | null; onClose: () => void; onDone: () => void | Promise<void> };
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900";
 const INPUT = "rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
 const BTN = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold bg-slate-800 text-slate-100 hover:bg-slate-700 disabled:opacity-40";
@@ -42,7 +42,7 @@ export async function downloadJournalTemplate(lang: "ar" | "en"): Promise<void> 
   XLSX.writeFile(wb, "journal-import-template.xlsx");
 }
 
-export default function JournalImportDialog({ orgId, postable, caps, lockThrough, onClose, onDone }: Props): JSX.Element {
+export default function JournalImportDialog({ orgId, accounts: allAccounts, caps, lockThrough, onClose, onDone }: Props): JSX.Element {
   const { t, lang } = useLang(); const ar = lang !== "en"; const l2 = ar ? "ar" : "en";
   const [fileName, setFileName] = useState(""); const [entries, setEntries] = useState<ImpEntry[]>([]); const [issues, setIssues] = useState<ImpIssue[]>([]);
   const [headerBad, setHeaderBad] = useState(false); const [reading, setReading] = useState(false); const [busy, setBusy] = useState(false);
@@ -51,7 +51,7 @@ export default function JournalImportDialog({ orgId, postable, caps, lockThrough
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => { const h = (e: KeyboardEvent): void => { if (e.key === "Escape" && !busy) onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [busy, onClose]);
 
-  const accounts = useMemo(() => postable.map((a) => ({ id: a.id, code: a.code, isGroup: !!a.is_group, active: a.is_active !== false })), [postable]);
+  const accounts = useMemo(() => allAccounts.map((a) => ({ id: a.id, code: a.code, isGroup: !!a.is_group, active: a.is_active !== false })), [allAccounts]);
 
   const onFile = async (f: File | undefined): Promise<void> => {
     if (!f) return; setReading(true); setResult(null); setHeaderBad(false); setFileName(f.name); setEntries([]); setIssues([]);

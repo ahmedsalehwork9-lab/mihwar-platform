@@ -1,0 +1,151 @@
+// =============================================================
+// src/pages/accounting/journal/JournalImportDialog.tsx
+// استيراد قيود يومية من Excel/CSV: قالب للتنزيل، فحص كامل مع معاينة، ثم حفظ القيود الصالحة «مسودات» فقط.
+// لا ترحيل تلقائي ولا تعديل لأي قيد قائم؛ إعادة رفع نفس الملف لا تكرر القيود (مرجع خارجي IMP:<مرجع>).
+// عربي/إنجليزي، بحث ذكي في النتائج، ووضوح في الوضعين.
+// =============================================================
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, Upload, X } from "lucide-react";
+import { useLang } from "../../../context/LanguageContext";
+import { confirmAsync } from "../../../components/ConfirmDialog";
+import { notify } from "../../../components/Toaster";
+import { supabase } from "../../lib/supabase";
+import { smartMatch } from "../../lib/smartSearch";
+import { curEn } from "../../lib/orgConfig";
+import type { GLAccount, GLLine } from "../../lib/accountingDb";
+import * as API from "./journalApi";
+import { fmtCents } from "./money";
+import {
+  IMPORT_ISSUE_TXT, JOURNAL_TEMPLATE_HEADERS, JOURNAL_TEMPLATE_HELP, checkJournalRows, parseJournalRows,
+  type ImpEntry, type ImpIssue,
+} from "./journalImportLogic";
+
+type Props = { orgId: number; postable: GLAccount[]; caps: API.Caps; lockThrough: string | null; onClose: () => void; onDone: () => void | Promise<void> };
+const CARD = "rounded-2xl border border-slate-800 bg-slate-900";
+const INPUT = "rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
+const BTN = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold bg-slate-800 text-slate-100 hover:bg-slate-700 disabled:opacity-40";
+const BTN_BLUE = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-40";
+const EXT_PREFIX = "IMP:";
+
+export async function downloadJournalTemplate(lang: "ar" | "en"): Promise<void> {
+  const XLSX = await import("xlsx"); const ar = lang === "ar";
+  const wb = XLSX.utils.book_new();
+  const data = XLSX.utils.aoa_to_sheet([[...JOURNAL_TEMPLATE_HEADERS]]); data["!cols"] = JOURNAL_TEMPLATE_HEADERS.map((h) => ({ wch: Math.max(14, h.length + 4) }));
+  XLSX.utils.book_append_sheet(wb, data, "journal");
+  const help = XLSX.utils.aoa_to_sheet([
+    [ar ? "العمود" : "Column", ar ? "الوصف" : "Description", ar ? "مطلوب" : "Required", ar ? "مثال" : "Example"],
+    ...JOURNAL_TEMPLATE_HELP.map((h) => [h.col, ar ? h.ar : h.en, h.required ? (ar ? "نعم" : "Yes") : (ar ? "لا" : "No"), h.example]),
+    [], [ar ? "ملاحظة: يُقرأ الورقة الأولى فقط، والقيود تُحفظ كمسودات لتراجعها ثم ترحّلها." : "Note: only the first sheet is read. Entries are saved as drafts for you to review and post."],
+  ]);
+  help["!cols"] = [{ wch: 16 }, { wch: 80 }, { wch: 10 }, { wch: 16 }]; XLSX.utils.book_append_sheet(wb, help, ar ? "تعليمات" : "help");
+  (wb as unknown as { Workbook: unknown }).Workbook = { Views: [{ RTL: ar }] };
+  XLSX.writeFile(wb, "journal-import-template.xlsx");
+}
+
+export default function JournalImportDialog({ orgId, postable, caps, lockThrough, onClose, onDone }: Props): JSX.Element {
+  const { t, lang } = useLang(); const ar = lang !== "en"; const l2 = ar ? "ar" : "en";
+  const [fileName, setFileName] = useState(""); const [entries, setEntries] = useState<ImpEntry[]>([]); const [issues, setIssues] = useState<ImpIssue[]>([]);
+  const [headerBad, setHeaderBad] = useState(false); const [reading, setReading] = useState(false); const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null); const [q, setQ] = useState("");
+  const [result, setResult] = useState<{ saved: number; failed: { ref: string; error: string }[] } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { const h = (e: KeyboardEvent): void => { if (e.key === "Escape" && !busy) onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [busy, onClose]);
+
+  const accounts = useMemo(() => postable.map((a) => ({ id: a.id, code: a.code, isGroup: !!a.is_group, active: a.is_active !== false })), [postable]);
+
+  const onFile = async (f: File | undefined): Promise<void> => {
+    if (!f) return; setReading(true); setResult(null); setHeaderBad(false); setFileName(f.name); setEntries([]); setIssues([]);
+    try {
+      const XLSX = await import("xlsx");
+      const wb = XLSX.read(await f.arrayBuffer(), { type: "array" }); const ws = wb.Sheets[wb.SheetNames[0]];
+      const all = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: "" });
+      const p = parseJournalRows(all); if (!p.headerOk) { setHeaderBad(true); return; }
+      let existing = new Set<string>();
+      if (caps.applied) {
+        const refs = [...new Set(p.rows.map((r) => r.ref.trim()).filter(Boolean))];
+        for (let i = 0; i < refs.length; i += 100) {
+          const { data } = await supabase.from("gl_journal_entries").select("external_ref").eq("organization_id", orgId).in("external_ref", refs.slice(i, i + 100).map((r) => EXT_PREFIX + r));
+          for (const r of (data as { external_ref: string | null }[]) ?? []) if (r.external_ref) existing.add(r.external_ref.slice(EXT_PREFIX.length));
+        }
+      } else existing = new Set();
+      const r = checkJournalRows(p.rows, accounts, { lockThrough, existingRefs: existing });
+      setEntries(r.entries); setIssues(r.issues);
+    } catch { notify.error(t("Could not read the file", "تعذّرت قراءة الملف")); setHeaderBad(true); }
+    finally { setReading(false); if (fileRef.current) fileRef.current.value = ""; }
+  };
+
+  const totalC = useMemo(() => entries.reduce((s, e) => s + e.lines.reduce((x, l) => x + l.debitC, 0), 0), [entries]);
+  const shownEntries = useMemo(() => (q.trim() ? entries.filter((e) => smartMatch(q, e.ref, e.description, e.date)) : entries), [entries, q]);
+  const shownIssues = useMemo(() => (q.trim() ? issues.filter((i) => smartMatch(q, i.ref, IMPORT_ISSUE_TXT[i.kind][l2], i.detail ?? "", i.line)) : issues), [issues, q, l2]);
+
+  const doImport = async (): Promise<void> => {
+    if (!entries.length || busy) return;
+    const ok = await confirmAsync({ title: t("Import journal entries", "استيراد القيود"), message: t(`Save ${entries.length} entries as drafts? Nothing is posted automatically.`, `حفظ ${entries.length} قيد كمسودات؟ لا يُرحَّل شيء تلقائيًا.`), confirmLabel: t("Save drafts", "حفظ المسودات"), icon: "save" });
+    if (!ok) return;
+    setBusy(true); setProgress({ done: 0, total: entries.length }); const failed: { ref: string; error: string }[] = []; let saved = 0;
+    for (const [i, e] of entries.entries()) {
+      const lines: GLLine[] = e.lines.map((l) => ({ account_id: l.accountId, debit: l.debitC / 100, credit: l.creditC / 100, branch_id: null, note: l.note || null, party_id: null }));
+      const header: API.HeaderX = { date: e.date, description: e.description, branch_id: null, entry_type: "general", notes: t("Imported from Excel", "مستورد من Excel"), status: "draft", ...(caps.applied ? { currency_code: curEn(), fx_rate: 1, external_ref: EXT_PREFIX + e.ref, project: null, cost_center: null } : {}) };
+      const r = await API.saveEntry(caps, orgId, null, header, lines, "draft", ar);
+      if (r.ok) saved++; else failed.push({ ref: e.ref, error: r.error || "error" });
+      setProgress({ done: i + 1, total: entries.length });
+    }
+    setBusy(false); setProgress(null); setResult({ saved, failed });
+    if (saved) { setEntries([]); setIssues([]); notify.success(t(`${saved} draft entries saved`, `تم حفظ ${saved} قيد كمسودة`)); await onDone(); }
+    if (failed.length) notify.error(t(`${failed.length} entries failed to save`, `تعذّر حفظ ${failed.length} قيد`));
+  };
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-3" role="dialog" aria-modal="true" dir={ar ? "rtl" : "ltr"} data-testid="je-import">
+      <div className={`${CARD} w-full max-w-4xl max-h-[92vh] overflow-y-auto p-4`}>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-base font-extrabold text-white">{t("Import journal entries from Excel", "استيراد القيود اليومية من Excel")}</h3>
+          <button type="button" onClick={onClose} disabled={busy} aria-label={t("Close", "إغلاق")} className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center"><X size={16} /></button>
+        </div>
+        <p className="text-xs text-slate-400 mb-3">{t("Download the template, fill one row per entry line (rows with the same reference form one entry), then upload it. Valid entries are saved as drafts for you to review and post.", "نزّل القالب واملأ سطرًا لكل سطر قيد (الأسطر ذات المرجع الواحد تكوّن قيدًا واحدًا) ثم ارفعه. تُحفظ القيود الصالحة مسودات لتراجعها وترحّلها.")}</p>
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <button type="button" className={BTN} onClick={() => void downloadJournalTemplate(l2)} data-testid="je-import-template"><Download size={14} /> {t("Download template", "تنزيل القالب")}</button>
+          <button type="button" className={BTN_BLUE} onClick={() => fileRef.current?.click()} disabled={busy || reading} data-testid="je-import-pick"><Upload size={14} /> {reading ? t("Reading…", "جارٍ القراءة…") : t("Choose file", "اختيار ملف")}</button>
+          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" data-testid="je-import-file" onChange={(e) => void onFile(e.target.files?.[0])} />
+          {fileName && <span className="text-xs text-slate-300" dir="ltr">{fileName}</span>}
+        </div>
+        {headerBad && <div className="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300" data-testid="je-import-badheader">{t("The file must have the columns account_code and debit/credit (use the template).", "يجب أن يحوي الملف عمودي كود الحساب والمدين/الدائن (استخدم القالب).")}</div>}
+        {(entries.length > 0 || issues.length > 0) && (
+          <>
+            <div className="flex flex-wrap items-center gap-3 mb-2 text-xs" data-testid="je-import-summary">
+              <span className="px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 font-bold">{t("Valid entries", "قيود صالحة")}: {entries.length}</span>
+              <span className="px-2 py-1 rounded bg-red-500/15 text-red-300 font-bold">{t("Issues", "مشاكل")}: {issues.length}</span>
+              <span className="text-slate-300">{t("Total debit", "إجمالي المدين")}: <b dir="ltr">{fmtCents(totalC)}</b></span>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search…", "بحث…")} className={`${INPUT} ms-auto w-48`} data-testid="je-import-search" />
+            </div>
+            {shownIssues.length > 0 && (
+              <div className="mb-3 max-h-44 overflow-y-auto rounded-lg border border-red-500/30" data-testid="je-import-issues">
+                <table className="w-full text-xs"><tbody>
+                  {shownIssues.slice(0, 200).map((i, k) => <tr key={k} className="border-b border-slate-800"><td className="px-2 py-1 text-slate-300 font-mono" dir="ltr">{i.ref || "—"}</td><td className="px-2 py-1 text-slate-400">{t("Row", "سطر")} {i.line || "—"}</td><td className="px-2 py-1 text-red-300">{IMPORT_ISSUE_TXT[i.kind][l2]}{i.detail && i.kind !== "unbalanced" ? ` (${i.detail})` : ""}</td></tr>)}
+                </tbody></table>
+              </div>
+            )}
+            {shownEntries.length > 0 && (
+              <div className="mb-3 max-h-60 overflow-y-auto rounded-lg border border-slate-800" data-testid="je-import-preview">
+                <table className="w-full text-xs">
+                  <thead className="sticky top-0 bg-slate-950 text-slate-400"><tr><th className="px-2 py-1.5 text-start">{t("Ref", "المرجع")}</th><th className="px-2 py-1.5 text-start">{t("Date", "التاريخ")}</th><th className="px-2 py-1.5 text-start">{t("Description", "البيان")}</th><th className="px-2 py-1.5 text-center">{t("Lines", "الأسطر")}</th><th className="px-2 py-1.5 text-end">{t("Amount", "المبلغ")}</th></tr></thead>
+                  <tbody>{shownEntries.slice(0, 300).map((e) => <tr key={e.ref} className="border-b border-slate-800"><td className="px-2 py-1 font-mono text-slate-200" dir="ltr">{e.ref}</td><td className="px-2 py-1 font-mono text-slate-300" dir="ltr">{e.date}</td><td className="px-2 py-1 text-slate-200">{e.description}</td><td className="px-2 py-1 text-center text-slate-300">{e.lines.length}</td><td className="px-2 py-1 text-end font-mono text-slate-100" dir="ltr">{fmtCents(e.lines.reduce((s, l) => s + l.debitC, 0))}</td></tr>)}</tbody>
+                </table>
+              </div>
+            )}
+            <div className="flex items-center gap-3">
+              <button type="button" className={BTN_BLUE} disabled={!entries.length || busy} onClick={() => void doImport()} data-testid="je-import-save">{busy && progress ? `${progress.done}/${progress.total}` : t("Save as drafts", "حفظ كمسودات")}</button>
+              <span className="text-[11px] text-slate-400">{t("Entries with any issue are skipped entirely; fix them in the file and upload again.", "أي قيد فيه مشكلة يُستبعد كاملًا؛ صحّحه في الملف وأعد الرفع.")}</span>
+            </div>
+          </>
+        )}
+        {result && (
+          <div className="mt-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200" data-testid="je-import-result">
+            {t("Saved", "تم حفظ")}: <b>{result.saved}</b>{result.failed.length > 0 && <> · {t("Failed", "فشل")}: <b className="text-red-300">{result.failed.length}</b>
+              <ul className="mt-1 list-disc ms-5 text-red-300">{result.failed.slice(0, 20).map((f) => <li key={f.ref}><span dir="ltr" className="font-mono">{f.ref}</span>: {f.error}</li>)}</ul></>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

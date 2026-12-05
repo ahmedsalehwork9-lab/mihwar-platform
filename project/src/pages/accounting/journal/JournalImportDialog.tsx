@@ -11,6 +11,7 @@ import { confirmAsync } from "../../../components/ConfirmDialog";
 import { notify } from "../../../components/Toaster";
 import { supabase } from "../../lib/supabase";
 import { smartMatch } from "../../lib/smartSearch";
+import SearchSelect, { type SelOption } from "../../../components/ui/SearchSelect";
 import { curEn } from "../../lib/orgConfig";
 import type { GLAccount, GLLine } from "../../lib/accountingDb";
 import * as API from "./journalApi";
@@ -53,11 +54,15 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
 
   const accounts = useMemo(() => allAccounts.map((a) => ({ id: a.id, code: a.code, name: a.name, nameEn: a.name_en ?? undefined, isGroup: !!a.is_group, active: a.is_active !== false })), [allAccounts]);
   const [infer, setInfer] = useState(true); const parsedRef = useRef<{ rows: ParsedRow[]; existing: Set<string> } | null>(null);
-  const recheck = (infOn: boolean): void => { const pr = parsedRef.current; if (!pr) return; const r = checkJournalRows(pr.rows, accounts, { lockThrough, existingRefs: pr.existing, infer: infOn }); setEntries(r.entries); setIssues(r.issues); };
+  const ovRef = useRef<Map<string, number>>(new Map());
+  const recheck = (infOn: boolean): void => { const pr = parsedRef.current; if (!pr) return; const r = checkJournalRows(pr.rows, accounts, { lockThrough, existingRefs: pr.existing, infer: infOn, overrides: ovRef.current }); setEntries(r.entries); setIssues(r.issues); };
+  const accOptions = useMemo<SelOption<number>[]>(() => allAccounts.filter((a) => !a.is_group && a.is_active !== false).sort((a, b) => a.code.localeCompare(b.code)).map((a) => ({ value: a.id, label: a.name, hint: a.code, keywords: a.name_en ?? "" })), [allAccounts]);
+  const optsFor = (ids?: number[]): SelOption<number>[] => { if (!ids?.length) return accOptions; const set = new Set(ids); return [...accOptions.filter((o) => set.has(o.value)).map((o) => ({ ...o, group: t("Matching accounts", "حسابات مطابقة") })), ...accOptions.filter((o) => !set.has(o.value)).map((o) => ({ ...o, group: t("All accounts", "كل الحسابات") }))]; };
+  const choose = (key: string, id: number): void => { ovRef.current = new Map(ovRef.current).set(key, id); recheck(infer); };
   const inferredLines = useMemo(() => entries.flatMap((e) => e.lines.filter((l) => l.inferred).map((l) => ({ ref: e.ref, l }))), [entries]);
 
   const onFile = async (f: File | undefined): Promise<void> => {
-    if (!f) return; setReading(true); setResult(null); setHeaderBad(false); setFileName(f.name); setEntries([]); setIssues([]); parsedRef.current = null;
+    if (!f) return; setReading(true); setResult(null); setHeaderBad(false); setFileName(f.name); setEntries([]); setIssues([]); parsedRef.current = null; ovRef.current = new Map();
     try {
       const XLSX = await import("xlsx");
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array" }); const ws = wb.Sheets[wb.SheetNames[0]];
@@ -104,7 +109,7 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
           <h3 className="text-base font-extrabold text-white">{t("Import journal entries from Excel", "استيراد القيود اليومية من Excel")}</h3>
           <button type="button" onClick={onClose} disabled={busy} aria-label={t("Close", "إغلاق")} className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center"><X size={16} /></button>
         </div>
-        <p className="text-xs text-slate-400 mb-3">{t("Download the template, fill one row per entry line (rows with the same reference form one entry), then upload it. Valid entries are saved as drafts for you to review and post.", "نزّل القالب واملأ سطرًا لكل سطر قيد (الأسطر ذات المرجع الواحد تكوّن قيدًا واحدًا) ثم ارفعه. تُحفظ القيود الصالحة مسودات لتراجعها وترحّلها.")}</p>
+        <p className="text-xs text-slate-400 mb-3">{t("No account codes needed: write the account in plain words (rent, salaries, cash, bank transfer…) and the system infers it. When several accounts match, or none does, pick the account from the list. Valid entries are saved as drafts for you to review and post.", "لا حاجة لأكواد الحسابات: اكتب الحساب بالكلام العادي (إيجار، رواتب، نقدًا، تحويل بنكي…) ويستنتجه النظام. وإذا تطابق عدة حسابات أو لم يطابق شيء فاختر الحساب من القائمة. تُحفظ القيود الصالحة مسودات لتراجعها وترحّلها.")}</p>
         <div className="flex flex-wrap items-center gap-2 mb-3">
           <button type="button" className={BTN} onClick={() => void downloadJournalTemplate(l2)} data-testid="je-import-template"><Download size={14} /> {t("Download template", "تنزيل القالب")}</button>
           <button type="button" className={BTN_BLUE} onClick={() => fileRef.current?.click()} disabled={busy || reading} data-testid="je-import-pick"><Upload size={14} /> {reading ? t("Reading…", "جارٍ القراءة…") : t("Choose file", "اختيار ملف")}</button>
@@ -112,7 +117,7 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
           <label className="inline-flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer"><input type="checkbox" checked={infer} onChange={(e) => { setInfer(e.target.checked); recheck(e.target.checked); }} className="w-4 h-4 accent-blue-500" data-testid="je-import-infer" />{t("Infer accounts from the text (name / line note / description)", "استنتاج الحساب من النص (اسم الحساب / ملاحظة السطر / بيان القيد)")}</label>
           {fileName && <span className="text-xs text-slate-300" dir="ltr">{fileName}</span>}
         </div>
-        {headerBad && <div className="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300" data-testid="je-import-badheader">{t("The file must have an account_code (or account_name) column and debit/credit columns (use the template).", "يجب أن يحوي الملف عمود كود الحساب (أو اسم الحساب) وعمودي المدين/الدائن (استخدم القالب).")}</div>}
+        {headerBad && <div className="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300" data-testid="je-import-badheader">{t("The file must have an account_name column and debit/credit columns (use the template).", "يجب أن يحوي الملف عمود اسم الحساب وعمودي المدين/الدائن (استخدم القالب).")}</div>}
         {(entries.length > 0 || issues.length > 0) && (
           <>
             <div className="flex flex-wrap items-center gap-3 mb-2 text-xs" data-testid="je-import-summary">
@@ -122,9 +127,9 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search…", "بحث…")} className={`${INPUT} ms-auto w-48`} data-testid="je-import-search" />
             </div>
             {shownIssues.length > 0 && (
-              <div className="mb-3 max-h-44 overflow-y-auto rounded-lg border border-red-500/30" data-testid="je-import-issues">
+              <div className="mb-3 max-h-56 overflow-y-auto rounded-lg border border-red-500/30" data-testid="je-import-issues">
                 <table className="w-full text-xs"><tbody>
-                  {shownIssues.slice(0, 200).map((i, k) => <tr key={k} className="border-b border-slate-800"><td className="px-2 py-1 text-slate-300 font-mono" dir="ltr">{i.ref || "—"}</td><td className="px-2 py-1 text-slate-400">{t("Row", "سطر")} {i.line || "—"}</td><td className="px-2 py-1 text-red-300">{IMPORT_ISSUE_TXT[i.kind][l2]}{i.detail && i.kind !== "unbalanced" ? ` (${i.detail})` : ""}</td></tr>)}
+                  {shownIssues.slice(0, 200).map((i, k) => <tr key={k} className="border-b border-slate-800"><td className="px-2 py-1 text-slate-300 font-mono" dir="ltr">{i.ref || "—"}</td><td className="px-2 py-1 text-slate-400">{t("Row", "سطر")} {i.line || "—"}</td><td className="px-2 py-1 text-red-300">{IMPORT_ISSUE_TXT[i.kind][l2]}{i.text ? ` «${i.text}»` : ""}{i.detail && i.kind !== "unbalanced" && i.kind !== "ambiguous_account" ? ` (${i.detail})` : ""}</td><td className="px-2 py-1 w-56">{i.key && (i.kind === "ambiguous_account" || i.kind === "no_match") && <SearchSelect<number> value="" onChange={(v) => { if (v !== "") choose(i.key!, Number(v)); }} options={optsFor(i.optionIds)} emptyLabel={t("— Choose the account —", "— اختر الحساب —")} testId={`je-import-pick-${i.line}`} ariaLabel={t("Choose the account", "اختر الحساب")} className="!py-1 !text-xs" />}</td></tr>)}
                 </tbody></table>
               </div>
             )}
@@ -132,7 +137,7 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
               <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/5" data-testid="je-import-inferred">
                 <div className="px-3 py-1.5 text-xs font-bold text-amber-300">{t(`Inferred accounts — review before saving (${inferredLines.length})`, `حسابات مستنتجة — راجعها قبل الحفظ (${inferredLines.length})`)}</div>
                 <div className="max-h-40 overflow-y-auto"><table className="w-full text-xs"><tbody>
-                  {inferredLines.slice(0, 100).map(({ ref, l }) => <tr key={`${ref}-${l.line}`} className="border-t border-slate-800"><td className="px-2 py-1 font-mono text-slate-300" dir="ltr">{ref}</td><td className="px-2 py-1 text-slate-400">{t("Row", "سطر")} {l.line}</td><td className="px-2 py-1 text-slate-300">{l.inferred?.text}</td><td className="px-2 py-1 text-emerald-300">← <span dir="ltr" className="font-mono">{l.accountCode}</span> {l.accountName}</td><td className="px-2 py-1 text-slate-400" dir="ltr">{Math.round((l.inferred?.score ?? 0) * 100)}%</td></tr>)}
+                  {inferredLines.slice(0, 100).map(({ ref, l }) => <tr key={`${ref}-${l.line}`} className="border-t border-slate-800"><td className="px-2 py-1 font-mono text-slate-300" dir="ltr">{ref}</td><td className="px-2 py-1 text-slate-400">{t("Row", "سطر")} {l.line}</td><td className="px-2 py-1 text-slate-300">{l.inferred?.text}</td><td className="px-2 py-1 text-emerald-300">← <span dir="ltr" className="font-mono">{l.accountCode}</span> {l.accountName}</td><td className="px-2 py-1 text-slate-400" dir="ltr">{l.inferred?.chosen ? t("your choice", "اختيارك") : `${Math.round((l.inferred?.score ?? 0) * 100)}%`}</td></tr>)}
                 </tbody></table></div>
               </div>
             )}

@@ -5,28 +5,30 @@
 // =============================================================
 import { hasValidScale, normalizeDigits, toCents } from "./money";
 import { inferAccount, type InfAccount } from "./accountInference";
+import { normalizeText } from "../../lib/smartSearch";
 
-export type ImpInferred = { text: string; score: number };
+export type ImpInferred = { text: string; score: number; chosen?: boolean };
 export type ImpLine = { line: number; accountId: number; accountCode: string; accountName: string; debitC: number; creditC: number; note: string; inferred?: ImpInferred };
 export type ImpEntry = { ref: string; date: string; description: string; lines: ImpLine[]; firstLine: number };
 export type ImpIssueKind =
   | "no_ref" | "no_date" | "bad_date" | "date_mismatch" | "no_desc" | "no_account" | "unknown_account" | "not_postable"
   | "ambiguous_account" | "no_match" | "bad_amount" | "both_sides" | "no_amount" | "unbalanced" | "few_lines" | "locked" | "exists" | "too_many";
-export type ImpIssue = { ref: string; line: number; kind: ImpIssueKind; detail?: string };
+/** key: مفتاح الحسم (النص المطبَّع، أو معرّف السطر عند غياب النص). optionIds: المرشحون عند الغموض. */
+export type ImpIssue = { ref: string; line: number; kind: ImpIssueKind; detail?: string; key?: string; text?: string; optionIds?: number[] };
+export const overrideKey = (text: string, ref: string, line: number): string => { const t = normalizeText(text).trim(); return t ? `t:${t}` : `l:${ref}:${line}`; };
 
-export const JOURNAL_TEMPLATE_HEADERS = ["entry_ref", "date", "description", "account_code", "account_name", "debit", "credit", "note"] as const;
+export const JOURNAL_TEMPLATE_HEADERS = ["entry_ref", "date", "description", "account_name", "debit", "credit", "note"] as const;
 export const JOURNAL_TEMPLATE_HELP: { col: string; ar: string; en: string; required: boolean; example: string }[] = [
   { col: "entry_ref", ar: "رقم/مرجع القيد: الأسطر التي لها نفس المرجع تُجمع في قيد واحد. اتركه فارغًا ليتبع السطر السابق.", en: "Entry reference: rows with the same reference form one entry. Leave blank to continue the previous entry.", required: true, example: "1001" },
   { col: "date", ar: "التاريخ بصيغة YYYY-MM-DD أو DD/MM/YYYY (يوم/شهر/سنة).", en: "Date as YYYY-MM-DD or DD/MM/YYYY (day first).", required: true, example: "2026-12-01" },
   { col: "description", ar: "بيان القيد (مطلوب).", en: "Entry description (required).", required: true, example: "إيجار ديسمبر" },
-  { col: "account_code", ar: "كود الحساب كما في دليل الحسابات (حساب فرعي قابل للترحيل).", en: "Account code from the chart of accounts (a postable, non-parent account).", required: true, example: "5101" },
-  { col: "account_name", ar: "اسم الحساب أو وصف السطر (اختياري): إن تُرك الكود فارغًا أو كان حسابًا أبًا يُستنتج الحساب المناسب من هذا النص ثم من ملاحظة السطر ثم من بيان القيد.", en: "Account name or line text (optional): when the code is blank or a parent account, the matching account is inferred from this text, then the line note, then the entry description.", required: false, example: "إيجار" },
+  { col: "account_name", ar: "اسم الحساب بالكلام العادي: إيجار، رواتب، نقدًا، تحويل بنكي، مبيعات… يستنتج النظام الحساب المناسب. إن تُرك فارغًا لسطر واحد فقط يُستنتج من بيان القيد.", en: "Account in plain words: rent, salaries, cash, bank transfer, sales… The matching account is inferred. If left blank for a single line, it is inferred from the entry description.", required: true, example: "إيجار" },
   { col: "debit", ar: "المدين (حتى منزلتين عشريتين).", en: "Debit (up to 2 decimals).", required: false, example: "3500.00" },
   { col: "credit", ar: "الدائن (حتى منزلتين عشريتين). السطر إما مدين أو دائن.", en: "Credit (up to 2 decimals). A line is either debit or credit.", required: false, example: "0" },
   { col: "note", ar: "ملاحظة السطر (اختياري).", en: "Line note (optional).", required: false, example: "" },
 ];
 
-const COLS: Record<(typeof JOURNAL_TEMPLATE_HEADERS)[number], string[]> = {
+const COLS: Record<(typeof JOURNAL_TEMPLATE_HEADERS)[number] | "account_code", string[]> = {
   entry_ref: ["entry_ref", "ref", "reference", "entry", "entry no", "رقم القيد", "مرجع القيد", "المرجع", "رقم"],
   date: ["date", "entry_date", "التاريخ", "تاريخ"],
   description: ["description", "desc", "narration", "statement", "البيان", "الوصف", "بيان القيد"],
@@ -75,7 +77,7 @@ const normCode = (s: string): string => normalizeDigits(s).trim().toLowerCase();
 
 export type CheckResult = { entries: ImpEntry[]; issues: ImpIssue[]; skippedRefs: string[] };
 /** يجمّع الصفوف في قيود ويفحصها. القيد الذي فيه أي مشكلة يُستبعد كاملًا (لا قيود ناقصة). */
-export function checkJournalRows(rows: ParsedRow[], accounts: ImpAccount[], opts: { lockThrough?: string | null; existingRefs?: Set<string>; infer?: boolean } = {}): CheckResult {
+export function checkJournalRows(rows: ParsedRow[], accounts: ImpAccount[], opts: { lockThrough?: string | null; existingRefs?: Set<string>; infer?: boolean; overrides?: ReadonlyMap<string, number> } = {}): CheckResult {
   const byCode = new Map<string, ImpAccount>(); for (const a of accounts) byCode.set(normCode(a.code), a);
   const groups = new Map<string, ParsedRow[]>(); const order: string[] = []; let cur = "";
   const issues: ImpIssue[] = [];
@@ -85,7 +87,8 @@ export function checkJournalRows(rows: ParsedRow[], accounts: ImpAccount[], opts
     if (!groups.has(cur)) { groups.set(cur, []); order.push(cur); }
     groups.get(cur)!.push(r);
   }
-  const bad = new Set<string>(); const flag = (ref: string, line: number, kind: ImpIssueKind, detail?: string) => { issues.push({ ref, line, kind, detail }); bad.add(ref); };
+  const bad = new Set<string>(); const flag = (ref: string, line: number, kind: ImpIssueKind, detail?: string, extra?: Partial<ImpIssue>) => { issues.push({ ref, line, kind, detail, ...extra }); bad.add(ref); };
+  const byId = new Map<number, ImpAccount>(); for (const a of accounts) byId.set(a.id, a);
   const entries: ImpEntry[] = [];
   if (order.length > MAX_IMPORT_ENTRIES) { issues.push({ ref: "", line: 0, kind: "too_many", detail: String(order.length) }); return { entries: [], issues, skippedRefs: order }; }
   for (const ref of order) {
@@ -107,13 +110,12 @@ export function checkJournalRows(rows: ParsedRow[], accounts: ImpAccount[], opts
       if (opts.infer && (!acc || acc.isGroup || !acc.active)) {
         const own = r.accountName || r.note; const useDesc = !own && blank === 1 && !!description;
         const text = own || (useDesc ? description : "");
-        if (text) {
-          const pool = accounts.filter((a) => !a.isGroup && a.active && (!acc || (a.code !== acc.code && a.code.startsWith(acc.code))));
-          const res = inferAccount(text, pool);
-          if (res.kind === "ok") { acc = res.acc; inferred = { text, score: res.score }; }
-          else if (res.kind === "ambiguous") { flag(ref, r.line, "ambiguous_account", res.options.map((o) => o.code).join(" / ")); continue; }
-        }
-        if (!acc && !r.accountCode) { flag(ref, r.line, "no_match"); continue; }
+        const key = overrideKey(text, ref, r.line); const chosen = opts.overrides?.get(key); const ch = chosen != null ? byId.get(chosen) : undefined;
+        const res = text ? inferAccount(text, accounts.filter((a) => !a.isGroup && a.active && (!acc || (a.code !== acc.code && a.code.startsWith(acc.code))))) : ({ kind: "none" } as const);
+        if (res.kind === "ok") { acc = res.acc; inferred = { text, score: res.score }; }
+        else if (ch && !ch.isGroup && ch.active) { acc = ch; inferred = { text: text || "—", score: 1, chosen: true }; }
+        else if (res.kind === "ambiguous") { flag(ref, r.line, "ambiguous_account", res.options.map((o) => o.code).join(" / "), { key, text, optionIds: res.options.map((o) => o.id) }); continue; }
+        else if (!acc && !r.accountCode) { flag(ref, r.line, "no_match", undefined, { key, text }); continue; }
       }
       if (!r.accountCode && !acc) { flag(ref, r.line, "no_account"); continue; }
       if (!acc) { flag(ref, r.line, "unknown_account", r.accountCode); continue; }

@@ -1,0 +1,67 @@
+// =============================================================
+// journalSuggest.ts — اقتراح الفرع ونوع القيد من الحسابات المختارة (منطق نقي، اقتراح فقط ولا يُطبَّق تلقائيًا).
+// • الفرع: كلمة مميِّزة لفرع واحد فقط (لا تتكرر في أسماء بقية الفروع) تظهر في اسم الحساب (مثل «دلة»).
+// • النوع: من نوع الحساب واسمه والجهة (مدين/دائن)؛ عند التعارض أو الشك لا اقتراح.
+// =============================================================
+import { normalizeText } from "../../lib/smartSearch";
+
+export type SugAccount = { id: number; type: string; name: string; name_en?: string | null };
+export type SugLine = { account_id: number | ""; debit: string; credit: string };
+export type SugBranch = { id: number; name: string };
+
+const num = (s: string): number => Number(String(s).replace(/,/g, "")) || 0;
+const words = (s: string): string[] => normalizeText(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** كلمات مميِّزة لكل فرع: تظهر في اسم فرع واحد فقط (وطولها 3 أحرف فأكثر). */
+export function distinctiveTokens(branches: SugBranch[]): Map<number, Set<string>> {
+  const df = new Map<string, number>();
+  for (const b of branches) for (const w of new Set(words(b.name))) df.set(w, (df.get(w) ?? 0) + 1);
+  const out = new Map<number, Set<string>>();
+  for (const b of branches) out.set(b.id, new Set(words(b.name).filter((w) => w.length >= 3 && df.get(w) === 1)));
+  return out;
+}
+
+/** فرع مقترح إن دلّت عليه حسابات القيد كلها على فرع واحد بالضبط؛ وإلا null. */
+export function suggestBranch(lines: SugLine[], accById: Map<number, SugAccount>, branches: SugBranch[]): SugBranch | null {
+  if (branches.length < 2) return null;
+  const tok = distinctiveTokens(branches); const hit = new Set<number>();
+  for (const l of lines) {
+    if (l.account_id === "") continue; const a = accById.get(Number(l.account_id)); if (!a) continue;
+    const w = new Set([...words(a.name), ...words(a.name_en ?? "")]);
+    for (const b of branches) { const t = tok.get(b.id); if (t && [...t].some((x) => w.has(x))) hit.add(b.id); }
+  }
+  return hit.size === 1 ? branches.find((b) => b.id === [...hit][0]) ?? null : null;
+}
+
+type Role = "inventory" | "cash" | "supplier" | "customer" | "sales" | "sales_ret" | "purchases" | "vat" | "other";
+const has = (n: string, ...k: string[]): boolean => k.some((x) => n.includes(normalizeText(x)));
+export function roleOf(a: SugAccount): Role {
+  const n = normalizeText(`${a.name} ${a.name_en ?? ""}`);
+  if (has(n, "ضريبه القيمه", "ضريبة القيمة", "vat")) return "vat";
+  if (a.type === "revenue" || has(n, "مبيعات", "sales")) return has(n, "مرتجع", "return") ? "sales_ret" : has(n, "مبيعات", "sales") ? "sales" : "other";
+  if (has(n, "مخزون", "inventory", "stock")) return "inventory";
+  if (has(n, "مشتريات", "purchases")) return "purchases";
+  if (a.type === "liability" && has(n, "مورد", "موردين", "دائنون", "payable", "supplier")) return "supplier";
+  if (a.type === "asset" && has(n, "عميل", "عملاء", "مدينون", "receivable", "customer")) return "customer";
+  if (a.type === "asset" && has(n, "بنك", "مصرف", "bank", "خزنه", "خزينه", "صندوق", "نقد", "cash")) return "cash";
+  return "other";
+}
+
+/** نوع القيد المقترح من الأدوار على الجهتين (أدوار الضريبة تُتجاهل)؛ null إن لم يتضح. */
+export function suggestEntryType(lines: SugLine[], accById: Map<number, SugAccount>): string | null {
+  const d = new Set<Role>(), c = new Set<Role>();
+  for (const l of lines) {
+    if (l.account_id === "") continue; const a = accById.get(Number(l.account_id)); if (!a) continue;
+    const r = roleOf(a); if (r === "vat") continue;
+    if (num(l.debit) > 0) d.add(r); if (num(l.credit) > 0) c.add(r);
+  }
+  if (!d.size || !c.size) return null;
+  const money = (s: Set<Role>): boolean => [...s].every((r) => r === "cash" || r === "customer" || r === "supplier");
+  if (c.has("sales") && !d.has("sales") && ![...d].includes("inventory") && money(d) && !d.has("supplier")) return "sales";
+  if (d.has("sales_ret") && [...c].every((r) => r === "cash" || r === "customer")) return "sales_return";
+  if ((d.has("inventory") || d.has("purchases")) && c.size > 0 && [...c].every((r) => r === "cash" || r === "supplier")) return "purchases";
+  if ((c.has("inventory") || c.has("purchases")) && [...d].every((r) => r === "cash" || r === "supplier")) return "purchase_return";
+  if ([...d].every((r) => r === "supplier") && [...c].every((r) => r === "cash")) return "payment";
+  if ([...d].every((r) => r === "cash") && [...c].every((r) => r === "customer")) return "receipt";
+  return null;
+}

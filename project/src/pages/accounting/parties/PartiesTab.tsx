@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
-import { ArrowDownUp, Download, FileText, Keyboard, Pencil, Plus, Printer, RotateCcw, Save, Search, Trash2, Users, X } from "lucide-react";
+import { ArrowDownUp, Download, FileText, Keyboard, MessageCircle, Pencil, Plus, Printer, RotateCcw, Save, Search, Trash2, Users, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
 import type { GLAccount, GLParty, LedgerLine } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
@@ -27,6 +27,7 @@ import { confirmAsync } from '../../../components/ConfirmDialog';
 import { notify } from '../../../components/Toaster';
 import { supabase } from "../../lib/supabase";
 import { findOrphanAccounts } from "./orphanAccounts";
+import { canRemind, reminderLink } from "./reminderLogic";
 import { accountPayload, resolveParent, suggestCode, type LinkedInput } from "../chart/linkedAccountLogic";
 import { checkParent, makeGroup } from "../chart/linkedAccountApi";
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -349,6 +350,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
                     {BUCKETS.map((k) => <td key={k} className={`${numCell} ${k === "d90p" ? "text-red-400" : k === "d90" ? "text-amber-400" : k === "d60" ? "text-amber-300" : "text-slate-300"}`} dir="ltr">{g && g[k] ? fmt(g[k]) : ""}</td>)}
                     <td className={td}><div className="flex items-center gap-1 justify-center">
                       <button type="button" onClick={(e) => { e.stopPropagation(); void openStmt(p); }} title={t("Statement", "كشف حساب")} data-testid="open-stmt" className="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:text-white"><FileText size={13} /></button>
+                      {ptype === "customer" && canRemind(r.balance, p.phone) && <button type="button" onClick={(e) => { e.stopPropagation(); const l = reminderLink({ name: p.name, balance: r.balance, overdue: r.overdue, asOf, orgName: org.name, lang: lang === "en" ? "en" : "ar", phone: p.phone }); if (l) window.open(l, "_blank", "noopener"); }} title={t("WhatsApp payment reminder", "تذكير بالسداد عبر واتساب")} data-testid="remind-party" className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20"><MessageCircle size={13} /></button>}
                       <button type="button" onClick={(e) => { e.stopPropagation(); setEdit({ ...p }); }} title={t("Edit", "تعديل")} data-testid="edit-party" className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20"><Pencil size={13} /></button>
                       <button type="button" onClick={(e) => { e.stopPropagation(); void delP(p); }} title={t("Delete", "حذف")} data-testid="del-party" className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><Trash2 size={13} /></button>
                     </div></td>

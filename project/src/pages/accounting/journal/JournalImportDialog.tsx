@@ -17,7 +17,7 @@ import type { GLAccount, GLLine } from "../../lib/accountingDb";
 import * as API from "./journalApi";
 import { fmtCents } from "./money";
 import {
-  IMPORT_ISSUE_TXT, JOURNAL_TEMPLATE_HEADERS, JOURNAL_TEMPLATE_HELP, checkJournalRows, parseJournalRows,
+  IMPORT_ISSUE_TXT, JOURNAL_TEMPLATE_HEADERS, JOURNAL_TEMPLATE_HELP, checkJournalRows, parseJournalRows, pickCurrency,
   type ImpEntry, type ImpIssue, type ParsedRow,
 } from "./journalImportLogic";
 
@@ -54,6 +54,8 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
 
   const accounts = useMemo(() => allAccounts.map((a) => ({ id: a.id, code: a.code, name: a.name, nameEn: a.name_en ?? undefined, isGroup: !!a.is_group, active: a.is_active !== false })), [allAccounts]);
   const [infer, setInfer] = useState(true); const parsedRef = useRef<{ rows: ParsedRow[]; existing: Set<string> } | null>(null);
+  const [cur, setCur] = useState<string>(curEn()); const [curFrom, setCurFrom] = useState<"org" | "recent">("org");
+  useEffect(() => { let a = true; if (!caps.applied) return; void (async () => { const { data } = await supabase.from("gl_journal_entries").select("currency_code").eq("organization_id", orgId).order("id", { ascending: false }).limit(30); const c = pickCurrency(((data as { currency_code: string | null }[]) ?? []).map((x) => x.currency_code), ""); if (a && c) { setCur(c); setCurFrom("recent"); } })(); return () => { a = false; }; }, [caps.applied, orgId]);
   const ovRef = useRef<Map<string, number>>(new Map());
   const recheck = (infOn: boolean): void => { const pr = parsedRef.current; if (!pr) return; const r = checkJournalRows(pr.rows, accounts, { lockThrough, existingRefs: pr.existing, infer: infOn, overrides: ovRef.current }); setEntries(r.entries); setIssues(r.issues); };
   const accOptions = useMemo<SelOption<number>[]>(() => allAccounts.filter((a) => !a.is_group && a.is_active !== false).sort((a, b) => a.code.localeCompare(b.code)).map((a) => ({ value: a.id, label: a.name, hint: a.code, keywords: a.name_en ?? "" })), [allAccounts]);
@@ -92,7 +94,7 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
     setBusy(true); setProgress({ done: 0, total: entries.length }); const failed: { ref: string; error: string }[] = []; let saved = 0;
     for (const [i, e] of entries.entries()) {
       const lines: GLLine[] = e.lines.map((l) => ({ account_id: l.accountId, debit: l.debitC / 100, credit: l.creditC / 100, branch_id: null, note: l.note || null, party_id: null }));
-      const header: API.HeaderX = { date: e.date, description: e.description, branch_id: null, entry_type: "general", notes: t("Imported from Excel", "مستورد من Excel"), status: "draft", ...(caps.applied ? { currency_code: curEn(), fx_rate: 1, external_ref: EXT_PREFIX + e.ref, project: null, cost_center: null } : {}) };
+      const header: API.HeaderX = { date: e.date, description: e.description, branch_id: null, entry_type: "general", notes: t("Imported from Excel", "مستورد من Excel"), status: "draft", ...(caps.applied ? { currency_code: cur, fx_rate: 1, external_ref: EXT_PREFIX + e.ref, project: null, cost_center: null } : {}) };
       const r = await API.saveEntry(caps, orgId, null, header, lines, "draft", ar);
       if (r.ok) saved++; else failed.push({ ref: e.ref, error: r.error || "error" });
       setProgress({ done: i + 1, total: entries.length });
@@ -124,6 +126,7 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
               <span className="px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 font-bold">{t("Valid entries", "قيود صالحة")}: {entries.length}</span>
               <span className="px-2 py-1 rounded bg-red-500/15 text-red-300 font-bold">{t("Issues", "مشاكل")}: {issues.length}</span>
               <span className="text-slate-300">{t("Total debit", "إجمالي المدين")}: <b dir="ltr">{fmtCents(totalC)}</b></span>
+              {caps.applied && <span className="text-slate-300" data-testid="je-import-currency">{t("Currency", "العملة")}: <b dir="ltr">{cur}</b> <span className="text-slate-500">({curFrom === "recent" ? t("from recent entries", "من القيود السابقة") : t("organization setting", "إعداد المنظمة")})</span></span>}
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search…", "بحث…")} className={`${INPUT} ms-auto w-48`} data-testid="je-import-search" />
             </div>
             {shownIssues.length > 0 && (

@@ -156,3 +156,11 @@ export const IMPORT_ISSUE_TXT: Record<ImpIssueKind, { en: string; ar: string }> 
   exists: { en: "An entry with this reference was already imported", ar: "قيد بهذا المرجع مستورد سابقًا" },
   too_many: { en: `More than ${MAX_IMPORT_ENTRIES} entries in one file — split the file`, ar: `أكثر من ${MAX_IMPORT_ENTRIES} قيد في ملف واحد — قسّم الملف` },
 };
+
+/** عملة الاستيراد: الأكثر استعمالًا في آخر القيود (الأحدث أولًا يكسر التعادل)، وإلا الاحتياطي (عملة المنظمة). */
+export function pickCurrency(recent: ReadonlyArray<string | null | undefined>, fallback: string): string {
+  const count = new Map<string, number>(); const order: string[] = [];
+  for (const raw of recent) { const c = String(raw ?? "").trim().toUpperCase(); if (!/^[A-Z]{3}$/.test(c)) continue; if (!count.has(c)) order.push(c); count.set(c, (count.get(c) ?? 0) + 1); }
+  let best = ""; let n = 0; for (const c of order) { const k = count.get(c) ?? 0; if (k > n) { best = c; n = k; } }
+  return best || fallback;
+}

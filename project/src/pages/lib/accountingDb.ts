@@ -40,6 +40,8 @@ export type GLAccount = {
 
   is_active: boolean;
 
+  branch_id?: number | null;   // ربط اختياري بفرع (null = كل الفروع)
+
 };
 
 

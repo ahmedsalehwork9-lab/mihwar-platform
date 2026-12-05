@@ -53,9 +53,9 @@ const loadPrefs = (): Prefs => {
 };
 const savePrefs = (p: Prefs): void => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* تجاهل */ } };
 
-type Props = { org: { id: number; name: string }; shop?: { shop_name?: string; logo_url?: string; tax_number?: string; address?: string } | null; accounts: GLAccount[]; reload: () => Promise<void>; busy: boolean; setBusy: (b: boolean) => void };
+type Props = { org: { id: number; name: string }; shop?: { shop_name?: string; logo_url?: string; tax_number?: string; address?: string } | null; accounts: GLAccount[]; branches?: { id: number; name: string }[]; reload: () => Promise<void>; busy: boolean; setBusy: (b: boolean) => void };
 
-export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }: Props) {
+export default function ChartTab({ org, shop, accounts, branches = [], reload, busy, setBusy }: Props) {
   const { t, lang, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
   const typeLabel = (x: AccType): string => (lang === "ar" ? TYPE_LABEL_AR[x] : TYPE_LABEL_EN[x]);
@@ -162,6 +162,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
     const payload: Partial<GLAccount> & { organization_id: number } = {
       organization_id: org.id, code, name, name_en: (edit.name_en || "").trim() || null,
       type: edit.type || "asset", is_group: !!edit.is_group, is_active: edit.is_active !== false, parent_id: edit.parent_id ?? null,
+      branch_id: edit.branch_id ?? null,
     };
     if (edit.id) payload.id = edit.id;
     setBusy(true);
@@ -449,6 +450,7 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
                     <span className={`text-sm truncate ${a.is_group ? "text-white font-bold" : "text-slate-200"}`}><Hl text={displayName(a)} />
                       {other && <span className="ms-2 text-[11px] font-normal text-slate-500"><Hl text={other} /></span>}</span>
                     {!a.is_active && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-400 shrink-0">{t("Inactive", "موقوف")}</span>}
+                    {a.branch_id != null && branches.find((b) => b.id === a.branch_id) && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 shrink-0" data-testid="acct-branch">{branches.find((b) => b.id === a.branch_id)?.name}</span>}
                   </span>
                   <span><span className={`text-[10px] px-2 py-0.5 rounded-full ${TYPE_TONE[a.type]}`}>{typeLabel(a.type)}</span></span>
                   <span><span className={`text-[10px] px-2 py-0.5 rounded-full ${a.is_group ? "bg-blue-500/15 text-blue-300" : "bg-slate-700/40 text-slate-400"}`}>{a.is_group ? t("Group", "رئيسي") : t("Posting", "فرعي")}</span></span>
@@ -501,6 +503,12 @@ export default function ChartTab({ org, shop, accounts, reload, busy, setBusy }:
                     if (!edit.id) { patch.code = nextChildCode(accounts, pid); const p = pid != null ? byId.get(pid) : undefined; if (p) patch.type = p.type; }
                     setEdit(patch);
                   }} /></div>
+              {branches.length > 1 && (
+                <div><label className={LABEL}>{t("Branch (optional)", "الفرع (اختياري)")}</label>
+                  <SearchSelect<number> value={edit.branch_id ?? ""} onChange={(v) => setEdit({ ...edit, branch_id: v === "" ? null : Number(v) })} className={`${INPUT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— All branches —", "— كل الفروع —")} testId="m-branch"
+                    options={branches.map((b) => ({ value: b.id, label: b.name }))} />
+                  <p className="text-[11px] text-slate-500 mt-1">{t("Used to suggest the branch in journal entries.", "يُستخدم لاقتراح الفرع في القيود اليومية.")}</p></div>
+              )}
               <div className="flex items-center gap-4 flex-wrap">
                 <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={!!edit.is_group} onChange={(e) => setEdit({ ...edit, is_group: e.target.checked })} className="w-4 h-4 accent-blue-500" data-testid="m-group" /> {t("Group account (no direct postings)", "حساب تجميعي (لا يُرحَّل عليه مباشرة)")}</label>
                 <label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={edit.is_active !== false} onChange={(e) => setEdit({ ...edit, is_active: e.target.checked })} className="w-4 h-4 accent-blue-500" data-testid="m-active" /> {t("Active", "نشط")}</label>

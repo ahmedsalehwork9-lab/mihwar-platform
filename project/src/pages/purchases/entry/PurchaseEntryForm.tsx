@@ -23,6 +23,7 @@ import {
 } from "./entryLogic";
 import DatePicker from '../../../components/ui/DatePicker';
 import SearchSelect from '../../../components/ui/SearchSelect';
+import InvoiceReadDialog, { type PurchaseReadApply } from '../../accounting/invoiceRead/InvoiceReadDialog';
 
 import { confirmChoice } from '../../../components/ConfirmDialog';
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -55,7 +56,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   const [shop, setShop] = useState<PrintOrg | null>(null); const [showKeys, setShowKeys] = useState(false);
   // بحث الأصناف
   const [q, setQ] = useState(""); const [hits, setHits] = useState<Hit[]>([]); const [hitsQ, setHitsQ] = useState<string | null>(null); const [hi, setHi] = useState(0); const [open, setOpen] = useState(false); const [searching, setSearching] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [showRead, setShowRead] = useState(false); const [readNote, setReadNote] = useState<string | null>(null);
   const [dups, setDups] = useState<DupInv[]>([]); const [dupOk, setDupOk] = useState(false);
   const [restore, setRestore] = useState<EntryDraft | null>(null); const [draftAt, setDraftAt] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null); const refs = useRef<Record<string, HTMLInputElement | null>>({}); const seq = useRef(0);
@@ -148,6 +149,14 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   const addLine = () => { const l = emptyLine(); setLines((ls) => [...ls, l]); if (fKind !== "inventory") window.setTimeout(() => refs.current[`${l.key}:desc`]?.focus(), 30); else searchRef.current?.focus(); };
   const delLine = (key: number) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : [emptyLine()]));
 
+  const applyRead = (r: PurchaseReadApply): void => {
+    const inv = r.inv; if (inv.date) setFDate(inv.date); setFSupplierInvNo(inv.invoiceNo);
+    if (r.supplierId != null) { setFSupplierAcc(r.supplierId); setFSupplierName(""); } else { setFSupplierAcc(""); setFSupplierName(inv.supplier); }
+    const rate = inv.vatRatePct ?? (inv.subtotal > 0 ? Math.round((inv.vat / inv.subtotal) * 100) : 0); setFRate(String(rate)); setFInclusive(false);
+    if (inv.paid === "cash") setFPay("cash"); else if (inv.paid === "credit") setFPay("credit");
+    if (fKind === "inventory") { setReadNote(t(`Read from the file: subtotal ${inv.subtotal.toFixed(2)} · VAT ${inv.vat.toFixed(2)} · total ${inv.total.toFixed(2)}. Add the items by search; the total should match.`, `المقروء من الملف: قبل الضريبة ${inv.subtotal.toFixed(2)} · الضريبة ${inv.vat.toFixed(2)} · الإجمالي ${inv.total.toFixed(2)}. أضف الأصناف من البحث وتأكد أن الإجمالي يطابق.`)); }
+    else { setReadNote(null); setLines([{ ...emptyLine(), description: [inv.supplier, inv.invoiceNo && `#${inv.invoiceNo}`].filter(Boolean).join(" ") || t("Supplier invoice", "فاتورة مورد"), qty: "1", unit_cost: String(inv.subtotal) }]); }
+  };
   const addSupplier = async () => {
     if (!defaultSupplierAcc) { setErr(t("Account 2101 (Suppliers) not found in the chart.", "لا يوجد حساب «الموردون (2101)» في دليل الحسابات.")); return; }
     const nm = nsName.trim(); if (!nm) { setErr(t("Enter the supplier name.", "اكتب اسم المورد.")); return; }
@@ -282,6 +291,9 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
       ) : (<>
         {restore && <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 px-4 py-3 text-xs text-sky-200 flex flex-wrap items-center gap-3" data-testid="pe-restore"><span>{t("An unsaved draft exists", "توجد مسودة غير محفوظة")} ({new Date(restore.savedAt).toLocaleString(lang === "en" ? "en-US" : "ar-SA-u-nu-latn")}) — {restore.lines.filter((l) => l.product_id != null || l.description).length} {t("line(s)", "سطر")}</span>
           <button type="button" onClick={() => applyDraft(restore)} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold" data-testid="pe-restore-yes">{t("Restore", "استعادة")}</button><button type="button" onClick={discardDraft} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300" data-testid="pe-restore-no">{t("Discard", "تجاهل")}</button></div>}
+        <div className="flex justify-end"><button type="button" onClick={() => setShowRead(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-blue-300 hover:text-white" data-testid="pe-read-invoice"><FileText size={14} />{t("Read a supplier invoice (PDF/image)", "قراءة فاتورة مورد (PDF/صورة)")}</button></div>
+        {readNote && <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 px-4 py-2.5 text-xs text-sky-200" data-testid="pe-read-note">{readNote}</div>}
+        {showRead && <InvoiceReadDialog postable={[]} parties={[]} resolvePartyAccount={() => null} onClose={() => setShowRead(false)} onApply={() => undefined} purchase={{ suppliers: supplierAccounts.map((a) => ({ id: a.id, name: a.name })), onApply: applyRead }} />}
         {err && <div className="rounded-xl border border-red-500/40 bg-red-500/10 text-red-200 text-sm p-3" data-testid="pe-err">{err}</div>}
 
         <div className={`${CARD} p-4 grid gap-3 md:grid-cols-3 xl:grid-cols-6`}>

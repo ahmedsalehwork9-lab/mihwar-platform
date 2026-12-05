@@ -13,6 +13,7 @@ import { supabase } from "../../lib/supabase";
 import { smartMatch } from "../../lib/smartSearch";
 import { ShiftEntryDialog, type ShiftEntryRow } from "../pos/ShiftEntryDialog";
 import type { GLAccount, GLLine } from "../../lib/accountingDb";
+import InvoiceReadDialog from "../invoiceRead/InvoiceReadDialog";
 import { suggestBranch, suggestEntryType } from "../ledger/journalSuggest";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAuto, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
@@ -183,6 +184,7 @@ export default function JournalTab(P: Props) {
     const next = p.map((l, k) => (k === i ? { ...l, ...patch, auto: false } : l));
     return autoFill && editingId == null ? (rebalanceAuto(next as (JLine & { auto?: boolean })[], i) as Draft[]) : next;
   });
+  const [showRead, setShowRead] = useState(false);
   const [sugOff, setSugOff] = useState<string[]>([]);
   useEffect(() => { setSugOff([]); }, [showForm]);
   const sugBranch = useMemo(() => (showForm && editingId == null && multiBranch && eBranch === "" && !sugOff.includes("branch") ? suggestBranch(lines, accById, branches) : null), [showForm, editingId, multiBranch, eBranch, sugOff, lines, accById, branches]);
@@ -392,6 +394,7 @@ export default function JournalTab(P: Props) {
               <div><label className={LABEL}>{T("Cost center", "مركز التكلفة")}</label><input value={costCenter} onChange={(e) => setCostCenter(e.target.value)} className={INPUT} /></div></>}
           </div>
 
+          {showRead && <InvoiceReadDialog postable={postable} parties={parties} resolvePartyAccount={ui.resolvePartyAccount} onClose={() => setShowRead(false)} onApply={(r) => { if (r.date) setDate(r.date); setDesc(r.description); setExtRef(r.extRef); setEType("purchases"); setLines(r.lines.map((l) => ({ ...emptyLine(), ...l })) as Draft[]); setPendingFiles((f) => [...f, r.file]); }} />}
           {(sugBranch || sugType) && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs text-blue-100" data-testid="je-suggest">
               <span className="font-bold">{T("Suggestions from the chosen accounts:", "اقتراحات من الحسابات المختارة:")}</span>
@@ -442,7 +445,7 @@ export default function JournalTab(P: Props) {
 
           <div className="mt-3">
             <label className={LABEL}>{T("Attachments (PDF or image, up to 10 MB)", "المرفقات (PDF أو صورة، حتى 10 ميجابايت)")}</label>
-            <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setShowTaxes(true)} className={PBTN} data-testid="je-taxes"><Percent size={14} /> {T("Taxes setup", "إعداد الضرائب")}</button><button type="button" onClick={() => attRef.current?.click()} className={PBTN} data-testid="je-attach"><Paperclip size={14} /> {T("Add attachment", "إضافة مرفق")}</button>
+            <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setShowTaxes(true)} className={PBTN} data-testid="je-taxes"><Percent size={14} /> {T("Taxes setup", "إعداد الضرائب")}</button><button type="button" onClick={() => setShowRead(true)} className={PBTN} data-testid="je-read-invoice"><FileText size={14} /> {T("Read supplier invoice", "قراءة فاتورة مورد")}</button><button type="button" onClick={() => attRef.current?.click()} className={PBTN} data-testid="je-attach"><Paperclip size={14} /> {T("Add attachment", "إضافة مرفق")}</button>
               <input ref={lineAttRef} type="file" accept="image/*,application/pdf" multiple className="hidden" data-testid="je-line-file" onChange={(e) => { addLineFiles(e.target.files); e.target.value = ""; }} />
               <input ref={attRef} type="file" accept="image/*,application/pdf" multiple className="hidden" data-testid="je-file" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} /></div>
             {(existingAtts.length > 0 || pendingFiles.length > 0) && (

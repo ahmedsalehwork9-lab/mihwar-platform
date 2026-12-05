@@ -1,0 +1,87 @@
+// =============================================================
+// InvoiceReadDialog.tsx — قراءة فاتورة مورد (صورة/PDF) وتعبئة القيد اليومي للمراجعة.
+// بمفتاح Claude الخاص بالمستخدم (التكلفة على حسابه). لا ترحيل تلقائي؛ يراجع المستخدم القيد ثم يحفظ.
+// =============================================================
+import { useEffect, useMemo, useState } from "react";
+import { FileText, X } from "lucide-react";
+import { notify } from "../../../components/Toaster";
+import { useLang } from "../../../context/LanguageContext";
+import type { GLAccount, GLParty } from "../../lib/accountingDb";
+import { roleOf } from "../ledger/journalSuggest";
+import { MAX_BYTES, getKey, readInvoiceFile, setKey, type CallError } from "./invoiceReadApi";
+import { buildLines, matchByName, parseReadResult, type DraftLine, type ReadInvoice } from "./invoiceReadLogic";
+
+export type ReadApply = { date: string; description: string; extRef: string; lines: DraftLine[]; file: File };
+type Props = { postable: GLAccount[]; parties: GLParty[]; resolvePartyAccount: (p: GLParty, all: GLParty[]) => number | null; onClose: () => void; onApply: (r: ReadApply) => void };
+const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
+
+export default function InvoiceReadDialog({ postable, parties, resolvePartyAccount, onClose, onApply }: Props): JSX.Element {
+  const { t, lang } = useLang(); const ar = lang !== "en";
+  const [key, setKeyState] = useState(getKey()); const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<CallError | "PARSE" | "EMPTY" | null>(null);
+  const [res, setRes] = useState<{ inv: ReadInvoice; warnings: string[] } | null>(null);
+  useEffect(() => { const h = (e: KeyboardEvent): void => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
+
+  const ERR: Record<string, { en: string; ar: string }> = {
+    NO_KEY: { en: "Enter your Claude API key first.", ar: "أدخل مفتاح Claude الخاص بك أولًا." }, TOO_BIG: { en: `File is larger than ${MAX_BYTES / 1048576} MB.`, ar: `الملف أكبر من ${MAX_BYTES / 1048576} ميجابايت.` },
+    TYPE: { en: "Use a PDF or an image (PNG/JPG/WebP).", ar: "استخدم ملف PDF أو صورة (PNG/JPG/WebP)." }, AUTH: { en: "The API key was rejected. Check it.", ar: "رُفض المفتاح. تحقق منه." },
+    RATE: { en: "Rate limit reached on your account. Try again shortly.", ar: "بلغ حسابك حد الطلبات. جرّب بعد قليل." }, NETWORK: { en: "Could not reach the service.", ar: "تعذّر الوصول للخدمة." },
+    API: { en: "The service returned an error.", ar: "أعادت الخدمة خطأ." }, PARSE: { en: "Could not understand the result. Try a clearer file.", ar: "تعذّر فهم النتيجة. جرّب ملفًا أوضح." }, EMPTY: { en: "No amounts were found in the file.", ar: "لم تُوجد مبالغ في الملف." },
+  };
+  const WARN: Record<string, { en: string; ar: string }> = { TOTAL_MISMATCH: { en: "Subtotal + VAT does not equal the total — check the amounts.", ar: "المجموع قبل الضريبة + الضريبة لا يساوي الإجمالي — راجع المبالغ." }, NO_DATE: { en: "No date was found; today's date is kept.", ar: "لم يُعثر على تاريخ؛ يبقى تاريخ اليوم." } };
+
+  const read = async (): Promise<void> => {
+    if (!file) { notify(t("Choose a file first", "اختر ملفًا أولًا")); return; }
+    setBusy(true); setErr(null); setRes(null); setKey(key);
+    const r = await readInvoiceFile(file, key);
+    if (r.error) { setErr(r.error); setBusy(false); return; }
+    const p = parseReadResult(r.text); setBusy(false);
+    if (!p.ok) { setErr(p.error); return; }
+    setRes({ inv: p.inv, warnings: p.warnings });
+  };
+
+  const guess = useMemo(() => {
+    const live = postable.filter((a) => !a.is_group && a.is_active !== false);
+    const only = (role: string, pref?: RegExp): number | "" => { const c = live.filter((a) => roleOf(a) === role); const pf = pref ? c.filter((a) => pref.test(`${a.name} ${a.name_en ?? ""}`)) : []; return pf.length === 1 ? pf[0].id : c.length === 1 ? c[0].id : ""; };
+    return { expense: only("inventory"), vat: only("vat", /مدخلات|input/i) };
+  }, [postable]);
+
+  const apply = (): void => {
+    if (!res || !file) return;
+    const sup = matchByName(res.inv.supplier, parties.filter((p) => /supplier|مورد/i.test(p.type)).map((p) => ({ id: p.id, name: p.name })));
+    const party = sup ? parties.find((p) => p.id === sup.id) ?? null : null;
+    const credit = party ? resolvePartyAccount(party, parties) : null;
+    const lines = buildLines(res.inv, { expense: guess.expense, vat: guess.vat, credit: credit ?? "", supplierPartyId: party?.id ?? null });
+    onApply({ date: res.inv.date, description: [t("Purchase invoice", "فاتورة مشتريات"), res.inv.supplier, res.inv.invoiceNo && `#${res.inv.invoiceNo}`].filter(Boolean).join(" "), extRef: res.inv.invoiceNo, lines, file });
+    notify(t("Entry filled — review accounts and amounts, then save.", "تمت تعبئة القيد — راجع الحسابات والمبالغ ثم احفظ."));
+    onClose();
+  };
+  const m = (n: number): string => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" dir={ar ? "rtl" : "ltr"}>
+      <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto" data-testid="ir-dialog">
+        <div className="flex items-center justify-between"><h3 className="font-bold flex items-center gap-2"><FileText size={16} />{t("Read a supplier invoice", "قراءة فاتورة مورد")}</h3><button type="button" onClick={onClose} aria-label={t("Close", "إغلاق")} className="text-slate-400 hover:text-white"><X size={16} /></button></div>
+        <p className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2">{t("The file is sent to Claude (Anthropic) with YOUR API key; the cost is on your account. The key is stored only on this device. Always review the result before saving.", "يُرسل الملف إلى Claude (Anthropic) بمفتاحك أنت؛ والتكلفة على حسابك. يُحفظ المفتاح على هذا الجهاز فقط. راجع النتيجة دائمًا قبل الحفظ.")}</p>
+        <div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Your Claude API key", "مفتاح Claude الخاص بك")}</label><input type="password" autoComplete="off" dir="ltr" className={INPUT} value={key} onChange={(e) => setKeyState(e.target.value)} placeholder="sk-ant-…" data-testid="ir-key" /></div>
+        <div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Invoice file (PDF or image)", "ملف الفاتورة (PDF أو صورة)")}</label><input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setRes(null); setErr(null); }} className="block w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-slate-100" data-testid="ir-file" /></div>
+        {err && <div className="text-xs text-red-300" role="alert">{ERR[err][ar ? "ar" : "en"]}</div>}
+        {res && (
+          <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 text-sm space-y-1" data-testid="ir-result">
+            <div className="flex justify-between"><span className="text-slate-400">{t("Supplier", "المورد")}</span><b>{res.inv.supplier || "—"}</b></div>
+            <div className="flex justify-between"><span className="text-slate-400">{t("Invoice no. / date", "رقم الفاتورة / التاريخ")}</span><b dir="ltr">{res.inv.invoiceNo || "—"} · {res.inv.date || "—"}</b></div>
+            <div className="flex justify-between"><span className="text-slate-400">{t("Subtotal", "قبل الضريبة")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.subtotal)}</b></div>
+            <div className="flex justify-between"><span className="text-slate-400">{t("VAT", "الضريبة")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.vat)}</b></div>
+            <div className="flex justify-between border-t border-slate-700 pt-1"><span className="text-slate-300">{t("Total", "الإجمالي")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.total)}</b></div>
+            {res.warnings.map((w) => <div key={w} className="text-xs text-amber-300">⚠ {WARN[w][ar ? "ar" : "en"]}</div>)}
+          </div>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm font-bold">{t("Cancel", "إلغاء")}</button>
+          <button type="button" disabled={busy || !file} onClick={() => void read()} className="px-4 py-2 rounded-lg bg-slate-700 text-white text-sm font-bold disabled:opacity-40" data-testid="ir-read">{busy ? t("Reading…", "جارٍ القراءة…") : t("Read", "قراءة")}</button>
+          <button type="button" disabled={!res} onClick={apply} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold disabled:opacity-40" data-testid="ir-apply">{t("Fill the entry", "تعبئة القيد")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

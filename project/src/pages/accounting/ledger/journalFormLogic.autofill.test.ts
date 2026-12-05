@@ -12,3 +12,19 @@ describe("autoFillPatch", () => {
   it("لا شيء إن كان القيد متوازنًا", () => { expect(autoFillPatch([L("100", ""), L("", "100"), L("", "", 4)], 2)).toBeNull(); });
   it("سطر غير موجود", () => { expect(autoFillPatch([L("1", "")], 5)).toBeNull(); });
 });
+
+import { rebalanceAuto } from "./journalFormLogic";
+type AL = JLine & { auto?: boolean };
+const AL1 = (debit: string, credit: string, auto = false): AL => ({ ...L(debit, credit), auto } as AL);
+describe("rebalanceAuto", () => {
+  it("بعد تعديل مدين يتبعه سطر الموازنة", () => {
+    const out = rebalanceAuto([AL1("206", ""), AL1("30.90", ""), AL1("", "2185", true)], 0);
+    expect(out[2].credit).toBe("236.90");
+  });
+  it("لا سطر تلقائي → لا تغيير", () => { const a = [AL1("10", ""), AL1("", "5")]; expect(rebalanceAuto(a, 0)).toBe(a); });
+  it("لا يعيد حساب السطر المعدَّل نفسه", () => { const a = [AL1("", "5", true), AL1("10", "")]; expect(rebalanceAuto(a, 0)).toBe(a); });
+  it("عند التوازن يفرغ سطر الموازنة", () => {
+    const out = rebalanceAuto([AL1("100", ""), AL1("", "", true)], 0); expect(out[1].credit).toBe("100");
+    const out2 = rebalanceAuto([AL1("0", ""), AL1("", "55", true)], 0); expect(out2[1].credit).toBe("");
+  });
+});

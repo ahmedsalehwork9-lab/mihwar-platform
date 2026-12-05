@@ -14,7 +14,7 @@ import { smartMatch } from "../../lib/smartSearch";
 import { ShiftEntryDialog, type ShiftEntryRow } from "../pos/ShiftEntryDialog";
 import type { GLAccount, GLLine } from "../../lib/accountingDb";
 import { suggestBranch, suggestEntryType } from "../ledger/journalSuggest";
-import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
+import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAuto, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
 import { fmtCents, normalizeDigits, toCents } from "./money";
 import * as API from "./journalApi";
@@ -34,7 +34,7 @@ import { notify } from '../../../components/Toaster';
 export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string; onCreate?: () => void }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
 export type Period = { from: string; to: string; branch: string; setFrom: (v: string) => void; setTo: (v: string) => void; setBranch: (v: string) => void };
 export type JCmd = { nonce: number; kind: "new" | "copy" | "reverse" | "status" | "template" | "open"; id?: number; status?: StatusFilter; template?: API.Template } | null;
-type Draft = { account_id: number | ""; debit: string; credit: string; branch_id: number | ""; note: string; party_id: number | null; files?: File[]; atts?: DB.GLAttachment[] };
+type Draft = { account_id: number | ""; debit: string; credit: string; branch_id: number | ""; note: string; party_id: number | null; auto?: boolean; files?: File[]; atts?: DB.GLAttachment[] };
 const emptyLine = (): Draft => ({ account_id: "", debit: "", credit: "", branch_id: "", note: "", party_id: null });
 const today = (): string => new Date().toISOString().slice(0, 10);
 const yearOf = (d: string): number => Number((d || "").slice(0, 4)) || new Date().getFullYear();
@@ -176,7 +176,12 @@ export default function JournalTab(P: Props) {
   const pickAccount = (i: number, patch: Partial<Draft>): void => setLines((p) => {
     const next = p.map((l, k) => (k === i ? { ...l, ...patch } : l));
     if (!autoFill || editingId != null || !next[i].account_id) return next;
-    const fp = autoFillPatch(next as JLine[], i); return fp ? next.map((l, k) => (k === i ? { ...l, ...fp } : l)) : next;
+    const fp = autoFillPatch(next as JLine[], i); return fp ? next.map((l, k) => (k === i ? { ...l, ...fp, auto: true } : { ...l, auto: false })) : next;
+  });
+  /** تعديل مبلغ سطر: يفكّ التبعية عن السطر المعدَّل يدويًا، ويُعيد حساب سطر الموازنة التلقائية (إن وُجد) ليبقى القيد متوازنًا. */
+  const setAmount = (i: number, patch: Partial<Draft>): void => setLines((p) => {
+    const next = p.map((l, k) => (k === i ? { ...l, ...patch, auto: false } : l));
+    return autoFill && editingId == null ? (rebalanceAuto(next as (JLine & { auto?: boolean })[], i) as Draft[]) : next;
   });
   const [sugOff, setSugOff] = useState<string[]>([]);
   useEffect(() => { setSugOff([]); }, [showForm]);
@@ -419,12 +424,12 @@ export default function JournalTab(P: Props) {
                           {(l.files || []).map((f, fi) => (<span key={fi} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-200" data-testid="je-line-pending"><span className="max-w-[160px] truncate" title={f.name}>{f.name}</span><button type="button" onClick={() => setLines((p) => p.map((x, k) => (k === i ? { ...x, files: (x.files || []).filter((_, z) => z !== fi) } : x)))} aria-label={T("Remove", "إزالة")} className="text-slate-400 hover:text-white"><X size={11} /></button></span>))}
                         </div>)}</td>
                       {multiBranch && <td className="px-2 py-1.5"><SearchSelect<number> value={l.branch_id} onChange={(v) => setLine(i, { branch_id: v === "" ? "" : Number(v) })} className={"w-full min-w-[120px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs flex items-center justify-between gap-2 text-start"} ariaLabel={T("Cost center", "مركز التكلفة")} emptyLabel={T("Default", "افتراضي")} options={branches.map((b) => ({ value: b.id, label: b.name }))} /></td>}
-                      <td className="px-2 py-1.5"><input data-nav={`${i}-debit`} data-testid="je-debit" inputMode="decimal" value={l.debit} onChange={(e) => { const v = normalizeDigits(e.target.value); setLine(i, { debit: v, credit: v ? "" : l.credit }); }} onKeyDown={onAmtKey(i, "debit")} placeholder="0.00" aria-label={`${T("Debit", "مدين")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>
-                      <td className="px-2 py-1.5"><input data-nav={`${i}-credit`} data-testid="je-credit" inputMode="decimal" value={l.credit} onChange={(e) => { const v = normalizeDigits(e.target.value); setLine(i, { credit: v, debit: v ? "" : l.debit }); }} onKeyDown={onAmtKey(i, "credit")} placeholder="0.00" aria-label={`${T("Credit", "دائن")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>
+                      <td className="px-2 py-1.5"><input data-nav={`${i}-debit`} data-testid="je-debit" inputMode="decimal" value={l.debit} onChange={(e) => { const v = normalizeDigits(e.target.value); setAmount(i, { debit: v, credit: v ? "" : l.credit }); }} onKeyDown={onAmtKey(i, "debit")} placeholder="0.00" aria-label={`${T("Debit", "مدين")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>
+                      <td className="px-2 py-1.5"><input data-nav={`${i}-credit`} data-testid="je-credit" inputMode="decimal" value={l.credit} onChange={(e) => { const v = normalizeDigits(e.target.value); setAmount(i, { credit: v, debit: v ? "" : l.debit }); }} onKeyDown={onAmtKey(i, "credit")} placeholder="0.00" aria-label={`${T("Credit", "دائن")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>
                       <td className="px-2 py-1.5"><div className="flex items-center justify-center gap-1">
                         <button type="button" data-testid={`je-up-${i}`} disabled={i === 0} onClick={() => setLines((p) => moveLine(p as JLine[], i, -1) as Draft[])} aria-label={T("Move up", "تحريك لأعلى")} className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700 disabled:opacity-30"><ArrowUp size={13} /></button>
                         <button type="button" data-testid={`je-down-${i}`} disabled={i === lines.length - 1} onClick={() => setLines((p) => moveLine(p as JLine[], i, 1) as Draft[])} aria-label={T("Move down", "تحريك لأسفل")} className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700 disabled:opacity-30"><ArrowDown size={13} /></button>
-                        <button type="button" data-testid={`je-bal-${i}`} disabled={!canBal} onClick={() => { const pt = balancePatch(lines as JLine[], i); if (pt) setLine(i, pt); }} title={T("Balance: put the difference on this line", "موازنة: ضع الفرق في هذا السطر")} aria-label={T("Balance", "موازنة")} className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20 disabled:opacity-30"><Scale size={13} /></button>
+                        <button type="button" data-testid={`je-bal-${i}`} disabled={!canBal} onClick={() => { const pt = balancePatch(lines as JLine[], i); if (pt) setLines((p) => p.map((x, k) => (k === i ? { ...x, ...pt, auto: true } : { ...x, auto: false }))); }} title={T("Balance: put the difference on this line", "موازنة: ضع الفرق في هذا السطر")} aria-label={T("Balance", "موازنة")} className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20 disabled:opacity-30"><Scale size={13} /></button>
                         <button type="button" data-testid={`je-dup-${i}`} onClick={() => setLines((p) => duplicateLine(p as JLine[], i) as Draft[])} title={T("Copy line (same account, no amount)", "نسخ السطر (نفس الحساب بدون مبلغ)")} aria-label={T("Copy line", "نسخ السطر")} className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Copy size={13} /></button>
                         <button type="button" data-testid={`je-del-${i}`} onClick={() => setLines((p) => (p.length > 2 ? p.filter((_, k) => k !== i) : p))} title={T("Delete line", "حذف السطر")} aria-label={T("Delete line", "حذف السطر")} className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><X size={13} /></button></div>
 </td>

@@ -5,5 +5,5 @@ describe("dupMatches", () => {
   it("نفس الطرف", () => { expect(dupMatches([E(1, 5, 9), E(2, 6, 9)], [5], [], null).map((e) => e.id)).toEqual([1]); });
   it("نفس حساب الذمة دون طرف", () => { expect(dupMatches([E(1, null, 33)], [], [33], null).map((e) => e.id)).toEqual([1]); });
   it("يستبعد القيد الجاري والمعكوس وعكسه", () => { expect(dupMatches([E(1, 5, 9), E(2, 5, 9, { reversed_by: 7 }), E(3, 5, 9, { reversed_of: 2 })], [5], [], 1)).toEqual([]); });
-  it("بلا مورد → لا تنبيه", () => { expect(dupMatches([E(1, 5, 9)], [], [], null)).toEqual([]); });
+  it("بلا مورد (نقدي/بنك) → أي قيد بنفس المرجع", () => { expect(dupMatches([E(1, 5, 9), E(2, null, 4)], [], [], null).map((e) => e.id)).toEqual([1, 2]); expect(dupMatches([E(1, 5, 9)], [], [], 1)).toEqual([]); });
 });

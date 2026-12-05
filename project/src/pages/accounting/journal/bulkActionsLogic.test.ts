@@ -30,6 +30,18 @@ describe("canBulk with approval workflow", () => {
   });
 });
 
+describe("canBulk return to draft", () => {
+  it("only pending/approved unposted entries; never draft, posted or reversed", () => {
+    for (const na of [true, false]) {
+      expect(canBulk(pending, "draft", na)).toBe(true);
+      expect(canBulk(approved, "draft", na)).toBe(true);
+      expect(canBulk(draft, "draft", na)).toBe(false);
+      expect(canBulk(posted, "draft", na)).toBe(false);
+      expect(canBulk(reversed, "draft", na)).toBe(false);
+    }
+  });
+});
+
 describe("planBulk", () => {
   it("splits the selection into eligible and skipped, ignoring unselected rows", () => {
     const p = planBulk([draft, pending, approved, posted], new Set([1, 3, 4]), "post", false);

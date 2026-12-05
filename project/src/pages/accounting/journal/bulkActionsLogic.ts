@@ -5,13 +5,14 @@
 // =============================================================
 import { stateOf, type JEntry } from "./reviewLogic";
 
-export type BulkAction = "post" | "approve" | "request";
+export type BulkAction = "post" | "approve" | "request" | "draft";
 
 /** هل يصلح القيد لهذا الإجراء؟ (نفس شروط أزرار الصف والدرج) */
 export function canBulk(e: JEntry, action: BulkAction, needApproval: boolean): boolean {
   const st = stateOf(e);
   if (action === "post") return needApproval ? st === "approved" : st === "draft" || st === "approved";
   if (action === "approve") return needApproval && st === "pending";
+  if (action === "draft") return st === "pending" || st === "approved";   // غير المُرحّل فقط؛ المُرحّل يُصحَّح بقيد عكسي
   return needApproval && st === "draft";
 }
 

@@ -14,10 +14,13 @@ import { parseInvoiceText } from "./freeParse";
 import { buildLines, matchByName, parseReadResult, type DraftLine, type ReadInvoice } from "./invoiceReadLogic";
 
 export type ReadApply = { date: string; description: string; extRef: string; lines: DraftLine[]; file: File };
-type Props = { postable: GLAccount[]; parties: GLParty[]; resolvePartyAccount: (p: GLParty, all: GLParty[]) => number | null; onClose: () => void; onApply: (r: ReadApply) => void };
+type Props = { postable: GLAccount[]; parties: GLParty[]; resolvePartyAccount: (p: GLParty, all: GLParty[]) => number | null; onClose: () => void; onApply: (r: ReadApply) => void;
+  /** وضع صفحة فواتير الشراء: يُرجع البيانات المقروءة فقط (بلا أسطر قيد) مع المورد المطابق من حسابات الموردين */
+  purchase?: { suppliers: { id: number; name: string }[]; onApply: (r: PurchaseReadApply) => void } };
+export type PurchaseReadApply = { inv: ReadInvoice; supplierId: number | null; file: File };
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
 
-export default function InvoiceReadDialog({ postable, parties, resolvePartyAccount, onClose, onApply }: Props): JSX.Element {
+export default function InvoiceReadDialog({ postable, parties, resolvePartyAccount, onClose, onApply, purchase }: Props): JSX.Element {
   const { t, lang } = useLang(); const ar = lang !== "en";
   const [engine, setEngine] = useState<"free" | "claude">("free"); const [status, setStatus] = useState("");
   const [key, setKeyState] = useState(getKey()); const [file, setFile] = useState<File | null>(null);
@@ -34,7 +37,7 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
   };
   const WARN: Record<string, { en: string; ar: string }> = { TOTAL_MISMATCH: { en: "Subtotal + VAT does not equal the total — check the amounts.", ar: "المجموع قبل الضريبة + الضريبة لا يساوي الإجمالي — راجع المبالغ." }, NO_VAT: { en: "No VAT line was found — the total is used as the subtotal.", ar: "لم يُعثر على سطر ضريبة — يُستخدم الإجمالي كمبلغ قبل الضريبة." }, NO_DATE: { en: "No date was found; today's date is kept.", ar: "لم يُعثر على تاريخ؛ يبقى تاريخ اليوم." } };
 
-  const supplierNames = useMemo(() => parties.filter((p) => /supplier|مورد/i.test(p.type)).map((p) => p.name), [parties]);
+  const supplierNames = useMemo(() => purchase ? purchase.suppliers.map((x) => x.name) : parties.filter((p) => /supplier|مورد/i.test(p.type)).map((p) => p.name), [parties, purchase]);
   const read = async (): Promise<void> => {
     if (!file) { notify(t("Choose a file first", "اختر ملفًا أولًا")); return; }
     setBusy(true); setErr(null); setRes(null); setStatus("");
@@ -60,6 +63,12 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
 
   const apply = (): void => {
     if (!res || !file) return;
+    if (purchase) {
+      const m1 = matchByName(res.inv.supplier, purchase.suppliers);
+      purchase.onApply({ inv: res.inv, supplierId: m1?.id ?? null, file });
+      notify(t("Invoice filled — review the supplier, items and amounts, then save.", "تمت تعبئة الفاتورة — راجع المورد والأصناف والمبالغ ثم احفظ."));
+      onClose(); return;
+    }
     const sup = matchByName(res.inv.supplier, parties.filter((p) => /supplier|مورد/i.test(p.type)).map((p) => ({ id: p.id, name: p.name })));
     const party = sup ? parties.find((p) => p.id === sup.id) ?? null : null;
     const credit = party ? resolvePartyAccount(party, parties) : null;
@@ -97,7 +106,7 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm font-bold">{t("Cancel", "إلغاء")}</button>
           <button type="button" disabled={busy || !file} onClick={() => void read()} className="px-4 py-2 rounded-lg bg-slate-700 text-white text-sm font-bold disabled:opacity-40" data-testid="ir-read">{busy ? `${t("Reading…", "جارٍ القراءة…")} ${status}`.trim() : t("Read", "قراءة")}</button>
-          <button type="button" disabled={!res} onClick={apply} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold disabled:opacity-40" data-testid="ir-apply">{t("Fill the entry", "تعبئة القيد")}</button>
+          <button type="button" disabled={!res} onClick={apply} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold disabled:opacity-40" data-testid="ir-apply">{purchase ? t("Fill the invoice", "تعبئة الفاتورة") : t("Fill the entry", "تعبئة القيد")}</button>
         </div>
       </div>
     </div>

@@ -51,6 +51,7 @@ import TrialBanner from './TrialBanner';
 import InstallAppButton from '../pwa/InstallAppButton';
 import { registerNavPages, type NavPageInput } from '../pages/lib/permModel';
 import { smartMatch } from "../pages/lib/smartSearch";
+import { familyOf, hubActive, hubTarget, hubVisible, isHiddenTab, navKey, visibleTabs } from "./navTabs";
 
 // ══════════════════════════════════════════════════════════════════════
 // PAGE TYPE
@@ -526,6 +527,14 @@ registerNavPages(OPERATIONS.flatMap((e): NavPageInput[] => {
 
 export default function Layout({ page, setPage, accSection, setAccSection, children }: LayoutProps) {
   const { signOut, isAdmin, ownedShopId, permissions, branches } = useAuth();
+  // صلاحية مفتاح تبويب/إدخال: صفحة عادية أو قسم من الحسابات
+  const canKey = (k: string): boolean => {
+    if (k.startsWith('accounting:')) { const sec = k.slice(11); return SECTION_PERM[sec] ? sectionAllowed(permissions, sec) : (!permissions || permissions.includes('accounting')); }
+    return hasPerm(permissions, k);
+  };
+  const goKey = (k: string): void => {
+    if (k.startsWith('accounting:')) { setAccSection?.(k.slice(11)); setPage('accounting'); } else { setPage(k as Page); }
+  };
   const { lang, setLang, t, isRTL }       = useLang();
   // عدد طلبات الاشتراك الجديدة (للأدمن فقط) — يظهر كشارة بجانب البند
   const [newSubReqs, setNewSubReqs] = useState(0);
@@ -725,11 +734,17 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
                   const groupVisible = isAcc ? (accOk || anyRealChild) : anyRealChild;
                   if (!groupVisible) return null;
 
+                  // مفتاح الإدخال: اسم الصفحة أو accounting:<قسم>؛ والصلاحية بحسب نوعه
+                  const keyOf = (c: OpChild): string => (c.section ? `accounting:${c.section}` : (c.page ?? ''));
                   const childActive = (c: OpChild) =>
                     c.section ? (page === 'accounting' && (accSection || 'journal') === c.section) : (page === c.page);
+                  // إدخال المحور في القائمة نشط عند الوقوف على أي تبويب من عائلته
+                  const navActive = (c: OpChild) => (familyOf(keyOf(c)) ? hubActive(keyOf(c), navKey(page, accSection)) : childActive(c));
                   const groupActive = entry.children.some(childActive);
-                  const childVisible = (c: OpChild) =>
-                    c.section ? (c.perm ? (!permissions || permissions.includes(c.perm)) : accOk) : (c.placeholder ? true : hasPerm(permissions, c.page!));
+                  const childVisible = (c: OpChild) => {
+                    if (familyOf(keyOf(c))) return hubVisible(keyOf(c), canKey);
+                    return c.section ? (c.perm ? (!permissions || permissions.includes(c.perm)) : accOk) : (c.placeholder ? true : hasPerm(permissions, c.page!));
+                  };
                   const onParent = () => {
                     if (entry.homeSection) { setAccSection?.(entry.homeSection); setPage('accounting'); }
                     else if (entry.homePage) {
@@ -750,14 +765,14 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
                       />
                       {groupActive && (
                         <div className="mr-4 pr-2 border-r-2 border-slate-700/50 space-y-0.5">
-                          {entry.children.filter(childVisible).map((c, i) => {
-                            const active = childActive(c);
+                          {entry.children.filter((c) => childVisible(c) && !isHiddenTab(keyOf(c))).map((c, i) => {
+                            const active = navActive(c);
                             return (
                               <button
                                 key={i}
                                 data-nav-sub
                                 data-active={active ? 'true' : 'false'}
-                                onClick={() => { if (c.section) { setAccSection?.(c.section); setPage('accounting'); } else { setPage(c.page!); } setSidebarOpen(false); }}
+                                onClick={() => { goKey(familyOf(keyOf(c)) ? hubTarget(keyOf(c), canKey) : keyOf(c)); setSidebarOpen(false); }}
                                 className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${active ? 'bg-blue-500/15 text-blue-300' : 'text-slate-500 hover:text-slate-200 hover:bg-slate-800/50'}`}
                               >
                                 <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${active ? 'bg-blue-400' : 'bg-slate-600'}`} />
@@ -1089,6 +1104,20 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
         {/* Main content */}
         <main className="flex-1 overflow-y-auto p-4 lg:p-6 pb-20 lg:pb-6">
           <TrialBanner />
+          {(() => {
+            const cur = navKey(page, accSection);
+            const fam = familyOf(cur);
+            const tabs = fam ? visibleTabs(fam, canKey) : [];
+            if (!fam || tabs.length < 2) return null;
+            return (
+              <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60 p-1" role="tablist" data-testid="nav-tabs">
+                {tabs.map((tb) => { const on = tb.page === cur; return (
+                  <button key={tb.page} type="button" role="tab" aria-selected={on} data-testid={`nav-tab-${tb.page}`} onClick={() => goKey(tb.page)}
+                    className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${on ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>{t(tb.labelEn, tb.labelAr)}</button>
+                ); })}
+              </div>
+            );
+          })()}
           {children}
         </main>
 

@@ -1,0 +1,80 @@
+// =============================================================
+// navTabs.ts — دمج صفحات متقاربة تحت إدخال واحد في القائمة الجانبية مع شريط تبويبات.
+// لا تُحذف صفحة ولا تتغير مساراتها؛ القائمة تعرض إدخالًا واحدًا (المحور) وباقي الصفحات تظهر كتبويبات.
+// منطق نقي قابل للاختبار.
+// مفتاح الصفحة: اسم الصفحة، أو accounting:<قسم> لأقسام صفحة الحسابات.
+// =============================================================
+export type TabDef = { page: string; labelEn: string; labelAr: string };
+export type TabFamily = { key: string; hub: string; tabs: TabDef[] };
+
+export const TAB_FAMILIES: TabFamily[] = [
+  { key: "reports", hub: "reports-center", tabs: [
+    { page: "reports-center", labelEn: "Overview", labelAr: "نظرة عامة" },
+    { page: "business-analytics", labelEn: "Business Analytics", labelAr: "تحليلات الأعمال" },
+    { page: "monthly-financial", labelEn: "Monthly Financial", labelAr: "التقرير الشهري" },
+    { page: "report-builder", labelEn: "Report Builder", labelAr: "مُنشئ التقارير" },
+    { page: "reports", labelEn: "Business Reports", labelAr: "تقارير الأعمال" },
+  ] },
+  { key: "reconciliation", hub: "bank-reconciliation", tabs: [
+    { page: "bank-reconciliation", labelEn: "Bank Reconciliation", labelAr: "التسوية البنكية" },
+    { page: "sales-reconciliation", labelEn: "Sales Reconciliation", labelAr: "تسوية المبيعات" },
+  ] },
+  { key: "purchases", hub: "purchase-invoices", tabs: [
+    { page: "purchase-invoices", labelEn: "Invoices", labelAr: "الفواتير" },
+    { page: "purchase-returns", labelEn: "Returns", labelAr: "المرتجعات" },
+    { page: "landed-cost", labelEn: "Landed Cost", labelAr: "تكلفة الاستيراد" },
+  ] },
+  { key: "inventory", hub: "inventory", tabs: [
+    { page: "inventory", labelEn: "Items", labelAr: "الأصناف" },
+    { page: "item-movement", labelEn: "Item Movement", labelAr: "حركة الصنف" },
+    { page: "stock-adjustments", labelEn: "Stock Count", labelAr: "الجرد والتسويات" },
+    { page: "reorder", labelEn: "Reorder", labelAr: "إعادة الطلب" },
+    { page: "inventory-analytics", labelEn: "Inventory Reports", labelAr: "تقارير المخزون" },
+  ] },
+  { key: "parties", hub: "accounting:parties", tabs: [
+    { page: "accounting:parties", labelEn: "Customers & Suppliers", labelAr: "العملاء والموردون" },
+    { page: "party-import", labelEn: "Import", labelAr: "استيراد" },
+  ] },
+  { key: "assets", hub: "accounting:assets", tabs: [
+    { page: "accounting:assets", labelEn: "Fixed Assets", labelAr: "الأصول" },
+    { page: "accounting:prepaid", labelEn: "Prepaid Expenses", labelAr: "المصروفات المقدمة" },
+    { page: "fixed-expenses", labelEn: "Fixed Expenses", labelAr: "المصروفات الثابتة" },
+  ] },
+  { key: "reps", hub: "sales-reps", tabs: [
+    { page: "sales-reps", labelEn: "Salespeople", labelAr: "المناديب" },
+    { page: "sales-targets", labelEn: "Targets & Commissions", labelAr: "الأهداف والعمولات" },
+    { page: "discount-rules", labelEn: "Discount Rules", labelAr: "قواعد الخصم" },
+  ] },
+];
+
+/** مفتاح الموضع الحالي: صفحة الحسابات تُميَّز بقسمها */
+export function navKey(page: string, accSection?: string | null): string {
+  return page === "accounting" ? `accounting:${accSection || "journal"}` : page;
+}
+
+/** العائلة التي تنتمي لها الصفحة (كمحور أو كتبويب) */
+export function familyOf(page: string): TabFamily | null {
+  return TAB_FAMILIES.find((f) => f.tabs.some((t) => t.page === page)) ?? null;
+}
+/** هل الصفحة تبويب غير محوري (تُخفى من القائمة الجانبية)؟ */
+export function isHiddenTab(page: string | undefined): boolean {
+  if (!page) return false;
+  const f = familyOf(page); return !!f && f.hub !== page;
+}
+/** تبويبات العائلة المسموحة للمستخدم */
+export function visibleTabs(f: TabFamily, can: (page: string) => boolean): TabDef[] {
+  return f.tabs.filter((t) => can(t.page));
+}
+/** هل يظهر إدخال المحور في القائمة؟ إن كانت أي صفحة من العائلة مسموحة */
+export function hubVisible(page: string, can: (page: string) => boolean): boolean {
+  const f = familyOf(page); return f ? visibleTabs(f, can).length > 0 : can(page);
+}
+/** وجهة النقر على إدخال المحور: المحور إن كان مسموحًا وإلا أول تبويب مسموح */
+export function hubTarget(page: string, can: (page: string) => boolean): string {
+  const f = familyOf(page); if (!f) return page;
+  return can(f.hub) ? f.hub : visibleTabs(f, can)[0]?.page ?? page;
+}
+/** هل إدخال المحور نشط عند الوقوف على صفحة ما؟ */
+export function hubActive(hubPage: string, current: string): boolean {
+  const f = familyOf(hubPage); return f ? f.tabs.some((t) => t.page === current) : hubPage === current;
+}

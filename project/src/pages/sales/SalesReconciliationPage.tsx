@@ -50,7 +50,6 @@ const REASON_OPTS = [
 const SHIFT_OPTS: { v: string; l: string }[] = [
   { v: "", l: "— الشفت" }, { v: "am", l: "صباحي" }, { v: "pm", l: "مسائي" }, { v: "both", l: "الاثنين" },
 ];
-const STAFF_SUGGEST = ["الطيب", "الين", "عابد", "ياس"];
 
 type Reason = { id: number; shift: string; employees: string; reason: string; amount: string; note: string };
 

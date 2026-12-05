@@ -32,7 +32,7 @@ export default function PurchaseReturnsPage() {
   const dir = isRTL ? "rtl" : "ltr";
   const KIND_LABEL: Record<PurchaseKind, string> = { inventory: t("Inventory", "مخزون"), expense: t("Expense", "مصروف"), asset: t("Fixed asset", "أصل ثابت") };
   const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
-  const [accounts, setAccounts] = useState<GLAccount[]>([]);
+  const [, setAccounts] = useState<GLAccount[]>([]);
   const [treasuries, setTreasuries] = useState<GLTreasury[]>([]);
   const [list, setList] = useState<GLPurchaseReturn[]>([]);
   const [invoices, setInvoices] = useState<GLPurchaseInvoice[]>([]);

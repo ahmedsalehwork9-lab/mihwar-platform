@@ -521,7 +521,7 @@ function TrialTab({ org, shop, accById, branches }: any) {
 
 // ══════════════ الأرصدة الافتتاحية ══════════════
 function OpeningTab({ org, accounts, postable, branches }: any) {
-  const { t, isRTL } = useLang(); const dir = isRTL ? "rtl" : "ltr";
+  const { t } = useLang();
   const multiBranch = branches && branches.length > 1;
   const [date, setDate] = useState(`${new Date().getFullYear() - 1}-12-31`);
   const [fBranch, setFBranch] = useState<string>("");
@@ -715,7 +715,6 @@ function OpeningTab({ org, accounts, postable, branches }: any) {
 }
 
 // رسوم SVG خفيفة بلا مكتبات
-const CHART_PALETTE = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#ec4899"];
 // ══════════════ فواتير المبيعات (نقدي/آجل/جزئي + ضريبة) ══════════════
 /** أرقام الفواتير التي مصدرها نقاط البيع من بين الفواتير الأصلية للمرتجعات المعطاة (لفصل دفتر نقاط البيع). */
 function usePosInvoiceIds(orgId: number, returns: DB.GLSalesReturn[]): Set<number> {
@@ -732,7 +731,7 @@ function usePosInvoiceIds(orgId: number, returns: DB.GLSalesReturn[]): Set<numbe
   return ids;
 }
 
-function SalesTab({ org, postable, accById, branches, branchName, parties, shop, onNavigate, returnsMode = false, channel = "sales" }: any) {
+function SalesTab({ org, postable, branches, branchName, parties, shop, onNavigate, returnsMode = false, channel = "sales" }: any) {
   const { t, isRTL } = useLang();
   const { cfg: orgCfg } = useOrgConfig(); const cfgCur = orgCfg.currency;
   const isPosCh = channel === "pos";
@@ -785,7 +784,6 @@ function SalesTab({ org, postable, accById, branches, branchName, parties, shop,
   const tTotal = invoices.reduce((s, i) => s + (Number(i.total) || 0), 0);
   const tPaid = invoices.reduce((s, i) => s + (Number(i.paid_amount) || 0), 0);
   const tDue = tTotal - tPaid;
-  const tTax = invoices.reduce((s, i) => s + (Number(i.tax_amount) || 0), 0);
 
   // المرتجعات (لحساب الحالة ومؤشّر المرتجعات)
   const [returns, setReturns] = useState<DB.GLSalesReturn[]>([]);
@@ -805,16 +803,6 @@ function SalesTab({ org, postable, accById, branches, branchName, parties, shop,
   const srcLabel = (inv: DB.GLSalesInvoice) => ((inv as any).source === "pos" ? "POS" : t("Manual", "يدوي"));
 
   // تجميعات اللوحة
-  const byBranchData = useMemo(() => {
-    const m = new Map<string, number>();
-    invoices.forEach((inv) => { const key = inv.branch_id != null ? branchName(inv.branch_id) : t("Organization", "المؤسسة"); m.set(key, (m.get(key) || 0) + (Number(inv.total) || 0)); });
-    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([label, value], i) => ({ label, value, color: CHART_PALETTE[i % CHART_PALETTE.length] }));
-  }, [invoices]); // eslint-disable-line
-  const byDayData = useMemo(() => {
-    const m = new Map<string, number>();
-    invoices.forEach((inv) => m.set(inv.date, (m.get(inv.date) || 0) + (Number(inv.total) || 0)));
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, value]) => ({ label, value }));
-  }, [invoices]);
 
   return (
     <div>

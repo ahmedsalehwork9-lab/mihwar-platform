@@ -892,11 +892,10 @@ export default function OrganizationDetailsPage({ organizationId, onBack }: Prop
         <div className="flex items-center gap-3 w-full lg:w-auto flex-wrap">
           <button
             onClick={fetchData}
-            disabled={fetchState === 'loading'}
-            aria-label={t('Refresh', 'تحديث')}
+                        aria-label={t('Refresh', 'تحديث')}
             className="p-3 bg-slate-900 border border-slate-800 rounded-2xl text-slate-400 hover:text-white transition-all disabled:opacity-50"
           >
-            <RefreshCw size={20} className={fetchState === 'loading' ? 'animate-spin' : ''} />
+            <RefreshCw size={20} className="" />
           </button>
 
           {/* Date/time widget */}
@@ -1177,7 +1176,6 @@ export default function OrganizationDetailsPage({ organizationId, onBack }: Prop
                 </thead>
                 <tbody className="divide-y divide-slate-800/40">
                   {filteredBranches.map(branch => {
-                    const vis = visibilityConfig(branch.visibility_mode, t);
                     return (
                       <tr key={branch.id} className="group hover:bg-slate-800/30 transition-all duration-200">
                         <td className="px-8 py-5">

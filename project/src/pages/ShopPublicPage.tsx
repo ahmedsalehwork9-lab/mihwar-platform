@@ -5,7 +5,7 @@ import { smartMatch } from './lib/smartSearch';
 import {
   Search, ShoppingCart, Plus, Minus, Trash2, X,
   MessageCircle, MapPin, Store, Tag,
-  PackageSearch, AlertCircle, Check, Copy,
+  PackageSearch, Check, Copy,
   Globe, ImageOff,
 } from 'lucide-react';
 
@@ -34,6 +34,8 @@ type Product = {
   price: number;
   product_image_url?: string | null;
   visibility_scope?: string | null;
+  selling_price?: number | null;
+  margin_percent?: number | null;
 };
 
 type CartItem = Product & { cartQty: number; displayPrice: number };

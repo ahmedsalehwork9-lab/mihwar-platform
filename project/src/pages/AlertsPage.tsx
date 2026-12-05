@@ -1,7 +1,7 @@
 import { useMemo, useCallback } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
-import { useNotifications } from "../context/NotificationContext";
+import { useNotifications, type PendingOrderAlert, type StockAlert } from "../context/NotificationContext";
 import { type Page } from "../components/Layout";
 import {
   Bell,
@@ -18,21 +18,6 @@ import {
 
 import { curAr, curEn } from "./lib/orgConfig";
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-type ProductAlert = {
-  id: number;
-  part_name: string;
-  part_number?: string;
-  quantity: number;
-};
-
-type PendingOrder = {
-  id: number;
-  status: string;
-  total_amount?: number;
-  created_at: string;
-  to_shop?: { shop_name: string };
-};
 
 type AlertCounts = {
   critical: number;
@@ -257,7 +242,7 @@ export default function AlertsPage({ setPage }: AlertsPageProps) {
                   icon={emptyStates.stockout.icon}
                 />
               ) : (
-                outOfStockItems.map((item: ProductAlert) => (
+                outOfStockItems.map((item: StockAlert) => (
                   <div
                     key={item.id}
                     onClick={() => setPage("inventory")}
@@ -269,10 +254,10 @@ export default function AlertsPage({ setPage }: AlertsPageProps) {
                       </div>
                       <div className="min-w-0">
                         <p className="text-white font-bold text-base truncate mb-1">
-                          {item.part_name}
+                          {item.product_name}
                         </p>
                         <p className="text-slate-500 text-xs font-mono tracking-tighter opacity-70">
-                          {item.part_number || "—"}
+                          {item.product_code || "—"}
                         </p>
                       </div>
                     </div>
@@ -301,7 +286,7 @@ export default function AlertsPage({ setPage }: AlertsPageProps) {
                   icon={emptyStates.lowStock.icon}
                 />
               ) : (
-                lowStockItems.map((item: ProductAlert) => (
+                lowStockItems.map((item: StockAlert) => (
                   <div
                     key={item.id}
                     onClick={() => setPage("inventory")}
@@ -313,10 +298,10 @@ export default function AlertsPage({ setPage }: AlertsPageProps) {
                       </div>
                       <div className="min-w-0">
                         <p className="text-white font-bold text-base truncate mb-1">
-                          {item.part_name}
+                          {item.product_name}
                         </p>
                         <p className="text-slate-500 text-xs font-mono tracking-tighter opacity-70">
-                          {item.part_number || "—"}
+                          {item.product_code || "—"}
                         </p>
                       </div>
                     </div>
@@ -344,7 +329,7 @@ export default function AlertsPage({ setPage }: AlertsPageProps) {
                   icon={emptyStates.orders.icon}
                 />
               ) : (
-                pendingOrders.map((order: PendingOrder) => (
+                pendingOrders.map((order: PendingOrderAlert) => (
                   <div
                     key={order.id}
                     onClick={() => setPage("orders")}

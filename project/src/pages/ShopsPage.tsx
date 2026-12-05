@@ -5,8 +5,6 @@ import { smartMatch } from './lib/smartSearch';
 import {
   Store,
   CheckCircle,
-  XCircle,
-  Phone,
   MapPin,
   Activity,
   RefreshCw,
@@ -17,7 +15,6 @@ import {
   ShieldCheck,
   AlertCircle,
   Filter,
-  MoreVertical,
   Edit2,
   Key,
   Eye,
@@ -37,7 +34,6 @@ import {
   Upload,
   ImageIcon,
   Loader2,
-  Building2,
 } from 'lucide-react';
 
 import { confirmAsync } from '../components/ConfirmDialog';

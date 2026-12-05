@@ -5,9 +5,9 @@ import { useLang } from '../context/LanguageContext';
 import { supabase } from './lib/supabase';
 import {
   Store, User, Mail, Phone, MapPin, Lock, CheckCircle,
-  Building2, FileText, ShieldCheck, Zap, Crown, Users,
-  ToggleLeft, ToggleRight, X, ArrowRight, Plus,
-  MessageCircle, Navigation, Camera, Upload, ImageIcon,
+  Building2, Users,
+  X, ArrowRight, Plus,
+  Camera, Upload, ImageIcon,
   Layers, LayoutGrid, Globe, Shield, Lock as LockIcon,
 } from 'lucide-react';
 import { notify } from '../components/Toaster';
@@ -268,7 +268,7 @@ const CardHeader = ({ icon, title, subtitle }: {
 );
 
 function LogoUploader({
-  preview, onChange, uploading, t, isRtl,
+  preview, onChange, uploading, t,
 }: {
   preview: string | null;
   onChange: (file: File) => void;
@@ -425,8 +425,8 @@ export default function CreateShopPage() {
   const [logoPreview, setLogoPreview]     = useState<string | null>(null);
   const [logoUploading, setLogoUploading] = useState(false);
 
-  const [accountStatus, setAccountStatus] = useState<AccountStatus>('active');
-  const [accountType, setAccountType]     = useState<AccountType>('basic');
+  const [accountStatus] = useState<AccountStatus>('active');
+  const [accountType]     = useState<AccountType>('basic');
 
   const [form, setForm] = useState({ ...BLANK_FORM });
 
@@ -641,14 +641,6 @@ export default function CreateShopPage() {
   };
 
   // ── Config objects ──────────────────────────────────────────
-
-  const accountTypeConfig: Record<AccountType, {
-    label: string; icon: React.ReactNode; color: string; active: string;
-  }> = {
-    basic:      { label: t('basic'),      icon: <Zap size={15} />,        color: 'border-slate-600 text-slate-400', active: 'border-blue-500 bg-blue-500/10 text-blue-400'     },
-    pro:        { label: t('pro'),        icon: <ShieldCheck size={15} />, color: 'border-slate-600 text-slate-400', active: 'border-purple-500 bg-purple-500/10 text-purple-400' },
-    enterprise: { label: t('enterprise'), icon: <Crown size={15} />,       color: 'border-slate-600 text-slate-400', active: 'border-amber-500 bg-amber-500/10 text-amber-400'   },
-  };
 
   // FIX: keys are lowercase to match VisibilityMode type
   const visibilityConfig: Record<VisibilityMode, {

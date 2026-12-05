@@ -62,7 +62,6 @@ const ItemMovementPage = lazy(() => import('./pages/inventory/itemMovement/ItemM
 // ── Admin pages ─────────────────────────────────────────────────────────────
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'));
 const ShopsPage = lazy(() => import('./pages/ShopsPage'));
-const CreateShopPage = lazy(() => import('./pages/CreateShopPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const PermissionsPage = lazy(() => import('./pages/PermissionsPage'));
 const OrganizationsPage = lazy(() => import('./pages/OrganizationsPage'));
@@ -139,15 +138,6 @@ function AppContent() {
     return <LoginPage />;
   }
 
-  const renderAdminPlaceholder = (title: string) => (
-    <div className="flex items-center justify-center h-[70vh]">
-      <div className="bg-blue-500/10 border border-blue-500/20 rounded-3xl p-10 text-center">
-        <h2 className="text-2xl font-bold text-blue-400 mb-3">{title}</h2>
-        <p className="text-slate-400">{tNow('This page is under development', 'هذه الصفحة تحت التطوير')}</p>
-      </div>
-    </div>
-  );
-
   return (
     <NotificationProvider>
       <Layout page={page} setPage={setPage} accSection={accSection} setAccSection={setAccSection}>
@@ -183,7 +173,7 @@ function AppContent() {
           {page === 'business-analytics' && <BusinessAnalyticsPage onNavigate={setPage} onSection={setAccSection} />}
           {page === 'monthly-financial' && <MonthlyFinancialPage onNavigate={setPage} onSection={setAccSection} />}
           {page === 'report-builder' && <ReportBuilderPage />}
-          {page === 'accounting' && <AccountingPage section={accSection} onSection={setAccSection} onNavigate={setPage} />}
+          {page === 'accounting' && <AccountingPage section={accSection} onSection={setAccSection} onNavigate={(p) => setPage(p as Page)} />}
 
           {/* صفحات قيد التطوير (مجموعات المبيعات/المشتريات) */}
           {page === 'sales' && <ComingSoon title={tNow('Sales', 'المبيعات')} />}

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { checkJournalRows, parseDate, parseJournalRows, type ImpAccount, type ParsedRow } from "./journalImportLogic";
 
 const ACCS: ImpAccount[] = [
-  { id: 1, code: "1101", isGroup: false, active: true },
-  { id: 2, code: "5101", isGroup: false, active: true },
-  { id: 3, code: "1", isGroup: true, active: true },
-  { id: 4, code: "9999", isGroup: false, active: false },
+  { id: 1, code: "1101", name: "الصندوق", isGroup: false, active: true },
+  { id: 2, code: "5101", name: "تكلفة المشتريات", isGroup: false, active: true },
+  { id: 3, code: "1", name: "الأصول", isGroup: true, active: true },
+  { id: 4, code: "9999", name: "موقوف", isGroup: false, active: false },
 ];
 const row = (o: Partial<ParsedRow>): ParsedRow => ({ line: 2, ref: "A", date: "2026-12-01", description: "إيجار", accountCode: "5101", debit: "100", credit: "", note: "", ...o });
 

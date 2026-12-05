@@ -5,6 +5,7 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
+import DatePicker from "../../../components/ui/DatePicker";
 import { Download, Loader2, Plus, Search } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
@@ -83,8 +84,8 @@ export default function EndCustomersPage() {
       {err && <div role="alert" className={`rounded-xl border p-3 text-sm ${P.redBox}`}>{err}</div>}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
         {tab !== "manage" && <>
-          <label className="flex flex-col gap-1 text-xs font-medium">{t("From", "من")}<input type="date" className={inp} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label className="flex flex-col gap-1 text-xs font-medium">{t("To", "إلى")}<input type="date" className={inp} value={to} onChange={(e) => setTo(e.target.value)} /></label></>}
+          <label className="flex flex-col gap-1 text-xs font-medium">{t("From", "من")}<DatePicker className={inp} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label className="flex flex-col gap-1 text-xs font-medium">{t("To", "إلى")}<DatePicker className={inp} value={to} onChange={(e) => setTo(e.target.value)} /></label></>}
         <label className="flex flex-col gap-1 text-xs font-medium">{t("Center", "المركز")}
           <SearchSelect<number> value={centerId} onChange={(v) => setCenterId(v === "" ? "" : Number(v))} className={`${inp} flex items-center justify-between gap-2 text-start`} emptyLabel={t("All centers", "كل المراكز")} testId="ec-center" options={centers.map((c) => ({ value: c.id, label: c.name }))} /></label>
         <label className="flex flex-col gap-1 text-xs font-medium col-span-2 md:col-span-1">{t("Search", "بحث")}

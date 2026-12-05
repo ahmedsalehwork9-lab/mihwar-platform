@@ -7,6 +7,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { ArrowLeftRight, Check, Download, ChevronDown, ChevronUp, Plus, Printer, Send, Trash2, Undo2 } from "lucide-react";
 import SearchSelect from "../../../components/ui/SearchSelect";
+import DatePicker from "../../../components/ui/DatePicker";
 import { useAuth } from "../../../context/AuthContext";
 import { canTransferAction, type ActionMap } from "../../lib/permModel";
 import { useLang } from "../../../context/LanguageContext";
@@ -166,8 +167,8 @@ export default function BranchTransferPage() {
       {view === "report" ? (
         <div className={`${CARD} p-4 space-y-3`} data-testid="bt-report">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
-            <div><label className={LABEL}>{t("From date", "من تاريخ")}</label><input type="date" className={INPUT} value={rFrom} onChange={(e) => setRFrom(e.target.value)} /></div>
-            <div><label className={LABEL}>{t("To date", "إلى تاريخ")}</label><input type="date" className={INPUT} value={rTo} onChange={(e) => setRTo(e.target.value)} /></div>
+            <div><label className={LABEL}>{t("From date", "من تاريخ")}</label><DatePicker className={INPUT} value={rFrom} onChange={(e) => setRFrom(e.target.value)} /></div>
+            <div><label className={LABEL}>{t("To date", "إلى تاريخ")}</label><DatePicker className={INPUT} value={rTo} onChange={(e) => setRTo(e.target.value)} /></div>
             <div className="col-span-2"><label className={LABEL}>{t("Branch (sender or receiver)", "الفرع (مرسِل أو مستلِم)")}</label>
               <SearchSelect<number> value={rf.branch ?? ""} onChange={(v) => setRf({ ...rf, branch: v === "" ? null : Number(v) })} options={allBranches.map((b) => ({ value: b.id, label: b.name }))} emptyLabel={t("All branches", "كل الفروع")} className={`${INPUT} flex items-center justify-between`} testId="bt-r-branch" /></div>
             <button className={BTN_SOFT} onClick={exportReport} disabled={rShown.length === 0} data-testid="bt-r-export"><Download size={13} />{t("Export Excel", "تصدير Excel")}</button>

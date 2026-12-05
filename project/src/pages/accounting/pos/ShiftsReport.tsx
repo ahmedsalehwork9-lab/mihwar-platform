@@ -5,6 +5,7 @@
 // =============================================================
 import { useEffect, useMemo, useState } from "react";
 import { X, Printer, Download } from "lucide-react";
+import DatePicker from "../../../components/ui/DatePicker";
 import { supabase } from "../../lib/supabase";
 import { saveCache, loadCache, cacheKey } from "../../../lib/offline/cache";
 import { listOps } from "../../../lib/offline/queue";
@@ -95,8 +96,8 @@ export function ShiftsReport({ orgId, branchId, branchName, shopName, t, dir, on
         <div className="p-3 border-b border-slate-800 flex items-center gap-2 flex-wrap">
           <b className="text-sm text-white flex-1">{t("Shift closings report", "تقرير الإغلاقات")} — {branchName}</b>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search cashier / #", "بحث بالكاشير أو الرقم")} className="bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs w-40 outline-none focus:border-blue-500" />
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1 text-xs" />
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1 text-xs" />
+          <DatePicker value={from} onChange={(e) => setFrom(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1 text-xs" />
+          <DatePicker value={to} onChange={(e) => setTo(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1 text-xs" />
           <button onClick={exportCsv} title="CSV" className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Download size={14} /></button>
           <button onClick={doPrint} title={t("Print", "طباعة")} className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Printer size={14} /></button>
           <button onClick={onClose} className="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:bg-slate-700"><X size={14} /></button>

@@ -6,7 +6,7 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
-import { Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send, Paperclip, ExternalLink, RotateCcw, Eye, ArrowUpDown, Printer, Copy, ArrowUp, ArrowDown, Percent, Scale, CheckCircle2, AlertTriangle, ShieldCheck, GripVertical, FileText, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
+import { Upload, Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send, Paperclip, ExternalLink, RotateCcw, Eye, ArrowUpDown, Printer, Copy, ArrowUp, ArrowDown, Percent, Scale, CheckCircle2, AlertTriangle, ShieldCheck, GripVertical, FileText, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
 import { supabase } from "../../lib/supabase";
@@ -14,6 +14,8 @@ import { smartMatch } from "../../lib/smartSearch";
 import { ShiftEntryDialog, type ShiftEntryRow } from "../pos/ShiftEntryDialog";
 import type { GLAccount, GLLine } from "../../lib/accountingDb";
 import InvoiceReadDialog from "../invoiceRead/InvoiceReadDialog";
+import JournalImportDialog from "./JournalImportDialog";
+import { planBulk, runBulk, type BulkAction } from "./bulkActionsLogic";
 import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAuto, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
@@ -203,6 +205,27 @@ export default function JournalTab(P: Props) {
     return () => { alive = false; window.clearTimeout(h); };
   }, [showForm, extRef, lines, accById, org.id, editingId]);
   const [showRead, setShowRead] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [bsel, setBsel] = useState<Set<number>>(new Set()); const [bulkProg, setBulkProg] = useState<{ done: number; total: number } | null>(null);
+  const [bulkRes, setBulkRes] = useState<{ label: string; done: number; failed: { id: number; error: string }[] } | null>(null);
+  useEffect(() => { setBsel(new Set()); }, [from, to, fBranch]);
+  const toggleSel = (id: number) => setBsel((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const pageAllSel = pg.slice.length > 0 && pg.slice.every((e) => bsel.has(e.id));
+  const togglePage = () => setBsel((p) => { const n = new Set(p); if (pageAllSel) pg.slice.forEach((e) => n.delete(e.id)); else pg.slice.forEach((e) => n.add(e.id)); return n; });
+  const plans = useMemo(() => ({ post: planBulk(sorted, bsel, "post", needApproval), approve: planBulk(sorted, bsel, "approve", needApproval), request: planBulk(sorted, bsel, "request", needApproval) }), [sorted, bsel, needApproval]);
+  const bulkRun = async (action: BulkAction): Promise<void> => {
+    const ids = plans[action].eligible; if (!ids.length || bulkProg) return;
+    const label = action === "post" ? T("Post", "ترحيل") : action === "approve" ? T("Approve", "اعتماد") : T("Send for approval", "إرسال للاعتماد");
+    const ok = await confirmAsync({ title: `${label} — ${ids.length}`, message: action === "post" ? T(`Post ${ids.length} entries? Posted entries cannot be edited; they can only be corrected with a reversal entry.`, `ترحيل ${ids.length} قيد؟ القيد المُرحّل لا يُعدَّل، ويُصحَّح بقيد عكسي فقط.`) : action === "approve" ? T(`Approve ${ids.length} entries?`, `اعتماد ${ids.length} قيد؟`) : T(`Send ${ids.length} entries for approval?`, `إرسال ${ids.length} قيد للاعتماد؟`), confirmLabel: label, icon: action === "post" ? "check" : "save" });
+    if (!ok) return;
+    setBulkRes(null); setBulkProg({ done: 0, total: ids.length });
+    const fn = (id: number) => (action === "post" ? API.postEntry(caps, id, ar) : action === "approve" ? API.approveEntry(id, ar) : API.requestApproval(id, ar));
+    const r = await runBulk(ids, fn, (d, t2) => setBulkProg({ done: d, total: t2 }));
+    setBulkProg(null); setBulkRes({ label, done: r.done, failed: r.failed }); setBsel(new Set());
+    if (r.done) notify.success(T(`${label}: ${r.done} done`, `${label}: تم ${r.done}`));
+    if (r.failed.length) notify.error(T(`${r.failed.length} entries could not be processed`, `تعذّر تنفيذ ${r.failed.length} قيد`));
+    await reload();
+  };
   const [sugOff, setSugOff] = useState<string[]>([]);
   useEffect(() => { setSugOff([]); }, [showForm]);
   const sugBranch = useMemo(() => (showForm && editingId == null && multiBranch && eBranch === "" && !sugOff.includes("branch") ? suggestBranch(lines, accById, branches) : null), [showForm, editingId, multiBranch, eBranch, sugOff, lines, accById, branches]);
@@ -384,6 +407,7 @@ export default function JournalTab(P: Props) {
           <div><label className={LABEL}>{T("Amount to", "المبلغ إلى")}</label><input inputMode="decimal" value={amtTo} onChange={(e) => setAmtTo(normalizeDigits(e.target.value))} className={INPUT + " [direction:ltr] text-center"} data-testid="f-amt-to" /></div>
           <div className="col-span-2"><label className={LABEL}>{T("Search (number / description / note / reference)", "بحث (رقم / بيان / ملاحظة / مرجع)")}</label><div className="relative"><Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-400" /><input value={flt.text} onChange={(e) => setFlt({ ...flt, text: e.target.value })} className={INPUT + " ps-9"} data-testid="f-text" /></div></div>
           <button onClick={() => { setFlt({ text: "", type: "", status: "", account: "", user: "", amountFromC: null, amountToC: null, accountText: "" }); setAmtFrom(""); setAmtTo(""); }} className={PBTN} data-testid="f-clear"><X size={13} /> {T("Clear filters", "مسح الفلاتر")}</button>
+          <button type="button" onClick={() => setShowImport(true)} className={PBTN} data-testid="je-import-open"><Upload size={14} /> {T("Import from Excel", "استيراد من Excel")}</button>
           <button onClick={openNew} className={PBTN_BLUE} data-testid="btn-new"><Plus size={14} /> {T("New entry", "قيد جديد")}</button>
         </div>
       </div>
@@ -512,12 +536,30 @@ export default function JournalTab(P: Props) {
         <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-2.5"><span className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400"><BookOpen size={16} /></span><h2 className="text-sm font-bold text-white">{T("Daily journal", "دفتر القيود اليومية")}</h2><span className="ms-auto text-[11px] text-slate-400" data-testid="ledger-count">{sorted.length} {T("entries", "قيد")}</span></div>
         {truncated && <div className="px-4 py-2 text-xs text-amber-400 bg-amber-500/5 border-b border-slate-800" data-testid="trunc-warn">{T("Showing the first 5,000 entries of the period — narrow the date range for the full picture.", "يعرض أول 5000 قيد من الفترة — ضيّق نطاق التاريخ لرؤية الباقي.")}</div>}
         {loadErr && <div className="px-4 py-2 text-xs text-red-400 border-b border-slate-800" data-testid="load-err">{loadErr}</div>}
+        {bsel.size > 0 && (
+          <div className="px-4 py-2 border-b border-slate-800 bg-blue-500/5 flex flex-wrap items-center gap-2 text-xs" data-testid="je-bulk-bar">
+            <b className="text-blue-300">{T(`${bsel.size} selected`, `${bsel.size} محدد`)}</b>
+            {plans.post.eligible.length > 0 && <button type="button" onClick={() => void bulkRun("post")} disabled={!!bulkProg} className={GHOST_EM} data-testid="je-bulk-post"><Send size={13} /> {T("Post", "ترحيل")} ({plans.post.eligible.length})</button>}
+            {plans.approve.eligible.length > 0 && <button type="button" onClick={() => void bulkRun("approve")} disabled={!!bulkProg} className={GHOST_EM} data-testid="je-bulk-approve"><CheckCircle2 size={13} /> {T("Approve", "اعتماد")} ({plans.approve.eligible.length})</button>}
+            {plans.request.eligible.length > 0 && <button type="button" onClick={() => void bulkRun("request")} disabled={!!bulkProg} className={GHOST_EM} data-testid="je-bulk-request"><ShieldCheck size={13} /> {T("Send for approval", "إرسال للاعتماد")} ({plans.request.eligible.length})</button>}
+            {!plans.post.eligible.length && !plans.approve.eligible.length && !plans.request.eligible.length && <span className="text-slate-400" data-testid="je-bulk-none">{T("None of the selected entries can be processed in bulk.", "لا يوجد بين المحدد ما يصلح للتنفيذ بالجملة.")}</span>}
+            {bulkProg && <span className="font-mono text-slate-300" dir="ltr">{bulkProg.done}/{bulkProg.total}</span>}
+            <button type="button" onClick={() => setBsel(new Set())} disabled={!!bulkProg} className="ms-auto text-slate-400 underline" data-testid="je-bulk-clear">{T("Clear selection", "إلغاء التحديد")}</button>
+          </div>
+        )}
+        {bulkRes && (
+          <div className="px-4 py-2 border-b border-slate-800 text-xs text-slate-200" data-testid="je-bulk-result">
+            {bulkRes.label}: <b className="text-emerald-400">{bulkRes.done}</b>{bulkRes.failed.length > 0 && <> · {T("Failed", "فشل")}: <b className="text-red-400">{bulkRes.failed.length}</b>
+              <ul className="mt-1 list-disc ms-5 text-red-300">{bulkRes.failed.slice(0, 20).map((f) => { const en = entries.find((x) => x.id === f.id); return <li key={f.id}><span dir="ltr" className="font-mono">{en ? jvOf(en) : f.id}</span>: {f.error}</li>; })}</ul></>}
+            <button type="button" onClick={() => setBulkRes(null)} className="ms-3 text-slate-400 underline">{T("Dismiss", "إخفاء")}</button>
+          </div>
+        )}
         {loading ? <div className="p-10 text-center text-slate-400 text-sm">…</div> : sorted.length === 0 ? <div className="p-10 text-center text-slate-400 text-sm" data-testid="ledger-empty">{T("No entries match this period / filters.", "لا توجد قيود مطابقة ضمن هذه الفترة/الفلاتر.")}</div> : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse" style={{ minWidth: 1180 }} data-testid="ledger-table">
+              <table className="w-full border-collapse" style={{ minWidth: 1220 }} data-testid="ledger-table">
                 <thead><tr className="bg-slate-950/40 border-b border-slate-800 text-[10px] text-slate-400">
-                  <Th k="no" label={T("Entry no.", "رقم القيد")} /><Th k="date" label={T("Date", "التاريخ")} />
+                  <th className="px-3 py-2.5 w-9"><input type="checkbox" checked={pageAllSel} onChange={togglePage} className="w-4 h-4 accent-blue-500 cursor-pointer align-middle" title={T("Select page", "تحديد الصفحة")} aria-label={T("Select page", "تحديد الصفحة")} data-testid="je-sel-all" /></th><Th k="no" label={T("Entry no.", "رقم القيد")} /><Th k="date" label={T("Date", "التاريخ")} />
                   <th className="px-3 py-2.5 font-bold text-start">{T("Description", "البيان")}</th><th className="px-3 py-2.5 font-bold text-start">{T("Type", "نوع القيد")}</th>
                   {multiBranch && <th className="px-3 py-2.5 font-bold text-start">{T("Branch", "الفرع")}</th>}
                   {caps.applied && <th className="px-3 py-2.5 font-bold text-start">{T("Currency", "العملة")}</th>}
@@ -529,6 +571,7 @@ export default function JournalTab(P: Props) {
                   {pg.slice.map((e) => { const { d, c } = sumCents(e); const st = stateOf(e); const b = stateBadge(T)[st];
                     return (
                       <tr key={e.id} data-testid="ledger-row" data-state={st} onClick={() => setDrawer(e)} className="text-xs hover:bg-slate-800/30 cursor-pointer transition-colors">
+                        <td className="px-3 py-2.5 w-9" onClick={(ev) => ev.stopPropagation()}><input type="checkbox" checked={bsel.has(e.id)} onChange={() => toggleSel(e.id)} className="w-4 h-4 accent-blue-500 cursor-pointer align-middle" aria-label={T("Select entry", "تحديد القيد")} data-testid="je-sel" /></td>
                         <td className="px-3 py-2.5 font-mono font-bold text-blue-400 [direction:ltr] whitespace-nowrap">{shiftByEntry[e.id] ? <button onClick={() => setShiftOpen({ row: shiftByEntry[e.id], jv: jvOf(e) })} data-testid="je-open-shift" title={T("Open the POS shift", "فتح وردية نقطة البيع")} className="underline decoration-dotted hover:text-blue-300">{jvOf(e)}<span className="ms-1.5 px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] no-underline">{T("Shift", "وردية")} #{shiftByEntry[e.id].id}</span></button> : jvOf(e)}{attMap[e.id] ? <Paperclip size={10} className="inline ms-1 text-slate-400" /> : null}</td>
                         <td className="px-3 py-2.5 font-mono text-slate-400 [direction:ltr] whitespace-nowrap">{e.date}</td>
                         <td className="px-3 py-2.5 text-slate-200 max-w-[260px] truncate">{e.description || "—"}{endByEntry[e.id] && <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/30 ms-1" title={endByEntry[e.id].center ?? undefined}>{T("Center customer", "عميل المركز")}: {endByEntry[e.id].name}</span>}{isReversal(e) && <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 ms-1">{T("Reversal", "قيد عكسي")}</span>}</td>
@@ -570,6 +613,7 @@ export default function JournalTab(P: Props) {
           onApprove={caps.applied && st === "pending" ? () => { void run(() => API.approveEntry(e.id, ar), T("Entry approved", "تم اعتماد القيد")); } : undefined}
           onReverse={st === "posted" && !isReversal(e) ? () => askReverse(e) : undefined} />); })()}
       {shiftOpen && <ShiftEntryDialog orgId={org.id} shift={shiftOpen.row} jv={shiftOpen.jv} shopName={org.name} branchName={shiftOpen.row.branch_id != null ? branchName(shiftOpen.row.branch_id) : ""} t={T} dir={dir} onClose={() => setShiftOpen(null)} />}
+      {showImport && <JournalImportDialog orgId={org.id} postable={postable} caps={caps} lockThrough={settings?.lock_through ?? null} onClose={() => setShowImport(false)} onDone={reload} />}
       {revTarget && <ReasonDialog tr={T} withDate title={`${T("Reverse entry", "قيد عكسي للقيد")} ${jvOf(revTarget)}`} hint={T("A new posted reversal entry is created and linked; the original stays unchanged. This cannot be done twice.", "سيُنشأ قيد عكسي مُرحّل ومرتبط، ويبقى القيد الأصلي كما هو. لا يمكن العكس مرتين.")} confirmLabel={T("Create reversal", "إنشاء القيد العكسي")} onCancel={() => setRevTarget(null)} onConfirm={(r, d) => reverse(revTarget, r, d)} />}
     </div>
   );

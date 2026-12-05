@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../pages/lib/supabase";
-import { Shield, UserPlus, Trash2, Search, RefreshCw, AlertCircle, X } from "lucide-react";
+import { Shield, UserPlus, Trash2, Search, RefreshCw, AlertCircle } from "lucide-react";
 
 import { confirmAsync } from './ConfirmDialog';
 import { notify } from './Toaster';

@@ -13,7 +13,7 @@ import { escapeHTML, effectiveApproved } from "../utils/orderHelpers";
 import { calculateApprovedTotal } from "../utils/calculateApprovedTotal";
 import { buildVerifyUrl } from "../utils/generateVerificationQR";
 import { buildPurchaseVerificationCard } from "./DocumentVerificationCard";
-import { buildPurchaseSignatureGrid, PURCHASE_SIGS_AR, PURCHASE_SIGS_EN } from "./DocumentSignatures";
+import { buildPurchaseSignatureGrid, PURCHASE_SIGS_EN } from "./DocumentSignatures";
 
 import { curAr } from "../../lib/orgConfig";
 type PrintLabels = {
@@ -114,7 +114,7 @@ function buildItemRows(items: OrderItem[], hasBrand: boolean, hasAnyApproved: bo
   }).join("");
 }
 
-export function buildPurchaseOrderPrintHTML(order: Order, items: OrderItem[], printLang: "ar" | "en" = "ar"): string {
+export function buildPurchaseOrderPrintHTML(order: Order, items: OrderItem[], printLang: "ar" | "en" = "ar", _qrDataUrl?: string): string {
   const now        = new Date();
   const dateLocale = printLang === "en" ? "en-SA" : "ar-SA";
   const date       = new Date(order.created_at).toLocaleDateString(dateLocale, { year: "numeric", month: "long", day: "numeric" });

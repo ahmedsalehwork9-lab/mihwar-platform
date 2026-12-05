@@ -23,7 +23,7 @@ import { buildReportHTML } from "./transferReportPrint";
 import { useOrgConfig } from "../../../context/OrgConfigContext";
 import { curAr, curEn } from "../../lib/orgConfig";
 import {
-  SEND_ERROR_TXT, STATUS_TXT, buildSendPayload, evalReceived, canCancel, canReceive, lineCost, matchStockItem, matchTransfer, newKey, parseQty, totalCost, transferLabel, validateSend,
+  SEND_ERROR_TXT, STATUS_TXT, buildSendPayload, evalReceived, canCancel, canReceive, lineCost, matchTransfer, newKey, parseQty, totalCost, transferLabel, validateSend,
   type Line, type RecvItem, type StockItem, type TransferRow, type TransferStatus,
 } from "./transferLogic";
 

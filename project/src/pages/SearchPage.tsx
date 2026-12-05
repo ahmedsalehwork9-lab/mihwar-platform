@@ -788,7 +788,7 @@ const CartSummary = memo(({
 
 const CartSidebar = memo(({
   cart, cartTotal, cartItemCount, cartShopCount,
-  onRemove, onChangeQty, onCreateOrder, t, isRTL,
+  onRemove, onChangeQty, onCreateOrder, t,
 }: {
   cart: CartItem[]; cartTotal: number; cartItemCount: number; cartShopCount: number;
   onRemove: (id: number) => void; onChangeQty: (id: number, qty: number) => void;

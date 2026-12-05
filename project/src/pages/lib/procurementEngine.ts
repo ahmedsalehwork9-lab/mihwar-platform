@@ -472,9 +472,11 @@ export type ProcurementScopeLabel =
   | 'السوق العام'
   | 'المجموعة فقط'
   | 'مخفي'
+  | 'منشآت محددة'
   | 'Public Marketplace'
   | 'Group Only'
-  | 'Hidden';
+  | 'Hidden'
+  | 'Specific Branches';
  
 /**
  * Returns the localized label for a product visibility scope
@@ -503,11 +505,13 @@ export function getProcurementScopeLabel(
       public:  'السوق العام',
       group:   'المجموعة فقط',
       private: 'مخفي',
+      specific: 'منشآت محددة',
     },
     en: {
       public:  'Public Marketplace',
       group:   'Group Only',
       private: 'Hidden',
+      specific: 'Specific Branches',
     },
   };
  

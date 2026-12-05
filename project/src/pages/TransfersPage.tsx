@@ -28,7 +28,6 @@ import {
   ShieldCheck,
   CheckCheck,
   XCircle,
-  MoreVertical,
   Printer,
 } from 'lucide-react';
 
@@ -872,10 +871,10 @@ export default function TransfersPage() {
           approved_by:     r.approved_by as string | null,
           approved_at:     r.approved_at as string | null,
           completed_at:    r.completed_at as string | null,
-          from_shop_name:  pick(r.from_shop as Record<string, unknown> | null, 'shop_name', '—'),
-          to_shop_name:    pick(r.to_shop   as Record<string, unknown> | null, 'shop_name', '—'),
-          product_name:    pick(r.product   as Record<string, unknown> | null, 'part_name',  '—'),
-          product_number:  pick(r.product   as Record<string, unknown> | null, 'part_number', ''),
+          from_shop_name:  pick(r.from_shop as unknown as Record<string, unknown> | null, 'shop_name', '—'),
+          to_shop_name:    pick(r.to_shop   as unknown as Record<string, unknown> | null, 'shop_name', '—'),
+          product_name:    pick(r.product   as unknown as Record<string, unknown> | null, 'part_name',  '—'),
+          product_number:  pick(r.product   as unknown as Record<string, unknown> | null, 'part_number', ''),
         };
         return mapRow(row);
       }),

@@ -90,6 +90,8 @@ export type GLLine = {
 
   party_id?: number | null;   // وسم الطرف (عميل/مورد فرعي) لتفصيل كشفه*
 
+  due_date?: string | null;   // تاريخ استحقاق السطر (فواتير آجلة)
+
 };
 
 
@@ -2299,7 +2301,7 @@ export async function shiftSummary(orgId: number, shift: GLShift): Promise<Shift
   return { count: list.length, cashCollected: Math.round(cash * 100) / 100, cardCollected: Math.round(card * 100) / 100, creditTotal: Math.round(credit * 100) / 100, salesTotal: Math.round(salesTotal * 100) / 100, expenses, expected };
 }
 
-export async function closeShift(orgId: number, shiftId: number, closing_cash: number, expected_cash: number, closedAt?: string): Promise<{ ok: boolean; error?: string }> {
+export async function closeShift(_orgId: number, shiftId: number, closing_cash: number, expected_cash: number, closedAt?: string): Promise<{ ok: boolean; error?: string }> {
   const { error } = await supabase.from("gl_pos_shifts").update({ status: "closed", closed_at: closedAt ?? new Date().toISOString(), closing_cash: Math.round((Number(closing_cash) || 0) * 100) / 100, expected_cash: Math.round((Number(expected_cash) || 0) * 100) / 100 }).eq("id", shiftId);
   return { ok: !error, error: error?.message };
 }

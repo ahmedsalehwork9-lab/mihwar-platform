@@ -1963,7 +1963,6 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     win.focus();
   }, [filtered, t]);
 
-  const handleExport = handleExportXLSX;
 
   const toggleSelectAll = useCallback(() => {
     setSelected(prev => prev.size === pageItems.length ? new Set() : new Set(pageItems.map(p => p.id)));

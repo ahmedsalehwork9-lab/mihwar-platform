@@ -71,15 +71,6 @@ export default defineConfig({
             './src/pages/PermissionsPage',
             './src/pages/OrganizationsPage',
           ],
-          'chunk-orders': ['./src/pages/orders/OrdersPage'],
-          'chunk-shop': [
-            './src/pages/DashboardPage',
-            './src/pages/SearchPage',
-            './src/pages/InventoryPage',
-            './src/pages/ReportsPage',
-            './src/pages/AlertsPage',
-            './src/pages/ShopSettingsPage',
-          ],
           'chunk-public': [
             './src/pages/ShopPublicPage',
             './src/pages/VerifyInvoicePage',

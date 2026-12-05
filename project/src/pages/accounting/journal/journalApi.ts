@@ -29,6 +29,8 @@ const humanize = (m: string, ar: boolean): string => {
     [/period is closed/i, "الفترة المحاسبية مغلقة لهذا التاريخ", "The accounting period is closed for this date"],
     [/approval is required/i, "الاعتماد مطلوب قبل الترحيل", "Approval is required before posting"],
     [/creator cannot approve/i, "لا يمكن لمنشئ القيد اعتماده", "The creator cannot approve their own entry"],
+    [/posted entries cannot be returned/i, "لا يمكن إعادة قيد مُرحّل إلى مسودة؛ صحّحه بقيد عكسي", "A posted entry cannot be returned to draft; correct it with a reversal"],
+    [/not pending or approved/i, "القيد ليس بانتظار الاعتماد ولا معتمدًا", "The entry is neither pending nor approved"],
     [/not awaiting approval/i, "القيد ليس بانتظار الاعتماد", "The entry is not awaiting approval"],
     [/only drafts/i, "التعديل للمسودات فقط؛ صحّح المرحّل بقيد عكسي", "Only drafts can be edited; correct posted entries with a reversal"],
     [/cannot be deleted/i, "لا يمكن حذف قيد مُرحّل", "Posted entries cannot be deleted"],
@@ -69,6 +71,9 @@ export async function deleteDraft(caps: Caps, id: number, ar = true): Promise<Re
   const { error } = await supabase.rpc("gl_journal_delete_draft", { p_id: id }); return error ? fail(error, ar) : { ok: true };
 }
 export async function requestApproval(id: number, ar = true): Promise<Res> { const { error } = await supabase.rpc("gl_journal_request_approval", { p_id: id }); return error ? fail(error, ar) : { ok: true }; }
+export async function returnToDraft(id: number, reason: string, ar = true): Promise<Res> { const { error } = await supabase.rpc("gl_journal_return_to_draft", { p_id: id, p_reason: reason }); return error ? fail(error, ar) : { ok: true }; }
+/** هل دالة الإعادة للمسودة مطبّقة على الخادم؟ استدعاء بمعرّف غير موجود: «entry not found» = الدالة موجودة، ولا يتغيّر شيء. */
+export async function probeReturnToDraft(): Promise<boolean> { try { const { error } = await supabase.rpc("gl_journal_return_to_draft", { p_id: -1, p_reason: "probe" }); return !!error && /entry not found/i.test(error.message); } catch { return false; } }
 export async function approveEntry(id: number, ar = true): Promise<Res> { const { error } = await supabase.rpc("gl_journal_approve", { p_id: id }); return error ? fail(error, ar) : { ok: true }; }
 
 // ── المستخدمون (أسماء المنشئ/المعتمد) ──

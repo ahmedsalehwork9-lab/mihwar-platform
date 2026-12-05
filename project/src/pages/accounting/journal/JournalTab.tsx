@@ -207,19 +207,21 @@ export default function JournalTab(P: Props) {
   const [showRead, setShowRead] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [bsel, setBsel] = useState<Set<number>>(new Set()); const [bulkProg, setBulkProg] = useState<{ done: number; total: number } | null>(null);
+  const [draftAsk, setDraftAsk] = useState(false); const [canDraftRpc, setCanDraftRpc] = useState(false);
+  useEffect(() => { let a = true; if (caps.applied) void API.probeReturnToDraft().then((v) => { if (a) setCanDraftRpc(v); }); return () => { a = false; }; }, [caps.applied]);
   const [bulkRes, setBulkRes] = useState<{ label: string; done: number; failed: { id: number; error: string }[] } | null>(null);
   useEffect(() => { setBsel(new Set()); }, [from, to, fBranch]);
   const toggleSel = (id: number) => setBsel((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const pageAllSel = pg.slice.length > 0 && pg.slice.every((e) => bsel.has(e.id));
   const togglePage = () => setBsel((p) => { const n = new Set(p); if (pageAllSel) pg.slice.forEach((e) => n.delete(e.id)); else pg.slice.forEach((e) => n.add(e.id)); return n; });
-  const plans = useMemo(() => ({ post: planBulk(sorted, bsel, "post", needApproval), approve: planBulk(sorted, bsel, "approve", needApproval), request: planBulk(sorted, bsel, "request", needApproval) }), [sorted, bsel, needApproval]);
-  const bulkRun = async (action: BulkAction): Promise<void> => {
+  const plans = useMemo(() => ({ post: planBulk(sorted, bsel, "post", needApproval), approve: planBulk(sorted, bsel, "approve", needApproval), request: planBulk(sorted, bsel, "request", needApproval), draft: planBulk(sorted, bsel, "draft", needApproval) }), [sorted, bsel, needApproval]);
+  const bulkRun = async (action: BulkAction, reason = ""): Promise<void> => {
     const ids = plans[action].eligible; if (!ids.length || bulkProg) return;
-    const label = action === "post" ? T("Post", "ترحيل") : action === "approve" ? T("Approve", "اعتماد") : T("Send for approval", "إرسال للاعتماد");
-    const ok = await confirmAsync({ title: `${label} — ${ids.length}`, message: action === "post" ? T(`Post ${ids.length} entries? Posted entries cannot be edited; they can only be corrected with a reversal entry.`, `ترحيل ${ids.length} قيد؟ القيد المُرحّل لا يُعدَّل، ويُصحَّح بقيد عكسي فقط.`) : action === "approve" ? T(`Approve ${ids.length} entries?`, `اعتماد ${ids.length} قيد؟`) : T(`Send ${ids.length} entries for approval?`, `إرسال ${ids.length} قيد للاعتماد؟`), confirmLabel: label, icon: action === "post" ? "check" : "save" });
+    const label = action === "post" ? T("Post", "ترحيل") : action === "approve" ? T("Approve", "اعتماد") : action === "draft" ? T("Return to draft", "إعادة لمسودة") : T("Send for approval", "إرسال للاعتماد");
+    const ok = action === "draft" ? true : await confirmAsync({ title: `${label} — ${ids.length}`, message: action === "post" ? T(`Post ${ids.length} entries? Posted entries cannot be edited; they can only be corrected with a reversal entry.`, `ترحيل ${ids.length} قيد؟ القيد المُرحّل لا يُعدَّل، ويُصحَّح بقيد عكسي فقط.`) : action === "approve" ? T(`Approve ${ids.length} entries?`, `اعتماد ${ids.length} قيد؟`) : T(`Send ${ids.length} entries for approval?`, `إرسال ${ids.length} قيد للاعتماد؟`), confirmLabel: label, icon: action === "post" ? "check" : "save" });
     if (!ok) return;
     setBulkRes(null); setBulkProg({ done: 0, total: ids.length });
-    const fn = (id: number) => (action === "post" ? API.postEntry(caps, id, ar) : action === "approve" ? API.approveEntry(id, ar) : API.requestApproval(id, ar));
+    const fn = (id: number) => (action === "post" ? API.postEntry(caps, id, ar) : action === "approve" ? API.approveEntry(id, ar) : action === "draft" ? API.returnToDraft(id, reason, ar) : API.requestApproval(id, ar));
     const r = await runBulk(ids, fn, (d, t2) => setBulkProg({ done: d, total: t2 }));
     setBulkProg(null); setBulkRes({ label, done: r.done, failed: r.failed }); setBsel(new Set());
     if (r.done) notify.success(T(`${label}: ${r.done} done`, `${label}: تم ${r.done}`));
@@ -542,7 +544,8 @@ export default function JournalTab(P: Props) {
             {plans.post.eligible.length > 0 && <button type="button" onClick={() => void bulkRun("post")} disabled={!!bulkProg} className={GHOST_EM} data-testid="je-bulk-post"><Send size={13} /> {T("Post", "ترحيل")} ({plans.post.eligible.length})</button>}
             {plans.approve.eligible.length > 0 && <button type="button" onClick={() => void bulkRun("approve")} disabled={!!bulkProg} className={GHOST_EM} data-testid="je-bulk-approve"><CheckCircle2 size={13} /> {T("Approve", "اعتماد")} ({plans.approve.eligible.length})</button>}
             {plans.request.eligible.length > 0 && <button type="button" onClick={() => void bulkRun("request")} disabled={!!bulkProg} className={GHOST_EM} data-testid="je-bulk-request"><ShieldCheck size={13} /> {T("Send for approval", "إرسال للاعتماد")} ({plans.request.eligible.length})</button>}
-            {!plans.post.eligible.length && !plans.approve.eligible.length && !plans.request.eligible.length && <span className="text-slate-400" data-testid="je-bulk-none">{T("None of the selected entries can be processed in bulk.", "لا يوجد بين المحدد ما يصلح للتنفيذ بالجملة.")}</span>}
+            {canDraftRpc && plans.draft.eligible.length > 0 && <button type="button" onClick={() => setDraftAsk(true)} disabled={!!bulkProg} className={GHOST_EM} data-testid="je-bulk-draft"><RotateCcw size={13} /> {T("Return to draft", "إعادة لمسودة")} ({plans.draft.eligible.length})</button>}
+            {!plans.post.eligible.length && !plans.approve.eligible.length && !plans.request.eligible.length && !(canDraftRpc && plans.draft.eligible.length) && <span className="text-slate-400" data-testid="je-bulk-none">{T("None of the selected entries can be processed in bulk.", "لا يوجد بين المحدد ما يصلح للتنفيذ بالجملة.")}</span>}
             {bulkProg && <span className="font-mono text-slate-300" dir="ltr">{bulkProg.done}/{bulkProg.total}</span>}
             <button type="button" onClick={() => setBsel(new Set())} disabled={!!bulkProg} className="ms-auto text-slate-400 underline" data-testid="je-bulk-clear">{T("Clear selection", "إلغاء التحديد")}</button>
           </div>
@@ -613,6 +616,7 @@ export default function JournalTab(P: Props) {
           onApprove={caps.applied && st === "pending" ? () => { void run(() => API.approveEntry(e.id, ar), T("Entry approved", "تم اعتماد القيد")); } : undefined}
           onReverse={st === "posted" && !isReversal(e) ? () => askReverse(e) : undefined} />); })()}
       {shiftOpen && <ShiftEntryDialog orgId={org.id} shift={shiftOpen.row} jv={shiftOpen.jv} shopName={org.name} branchName={shiftOpen.row.branch_id != null ? branchName(shiftOpen.row.branch_id) : ""} t={T} dir={dir} onClose={() => setShiftOpen(null)} />}
+      {draftAsk && <ReasonDialog tr={T} title={`${T("Return to draft", "إعادة لمسودة")} — ${plans.draft.eligible.length}`} hint={T("Pending or approved entries go back to draft so they can be edited. Posted entries are never affected. The reason is recorded in the audit log.", "القيود بانتظار الاعتماد أو المعتمدة تعود مسودات قابلة للتعديل. القيود المُرحّلة لا تتأثر أبدًا. يُسجَّل السبب في سجل التدقيق.")} confirmLabel={T("Return to draft", "إعادة لمسودة")} onCancel={() => setDraftAsk(false)} onConfirm={(r) => { setDraftAsk(false); void bulkRun("draft", r); }} />}
       {showImport && <JournalImportDialog orgId={org.id} postable={postable} caps={caps} lockThrough={settings?.lock_through ?? null} onClose={() => setShowImport(false)} onDone={reload} />}
       {revTarget && <ReasonDialog tr={T} withDate title={`${T("Reverse entry", "قيد عكسي للقيد")} ${jvOf(revTarget)}`} hint={T("A new posted reversal entry is created and linked; the original stays unchanged. This cannot be done twice.", "سيُنشأ قيد عكسي مُرحّل ومرتبط، ويبقى القيد الأصلي كما هو. لا يمكن العكس مرتين.")} confirmLabel={T("Create reversal", "إنشاء القيد العكسي")} onCancel={() => setRevTarget(null)} onConfirm={(r, d) => reverse(revTarget, r, d)} />}
     </div>

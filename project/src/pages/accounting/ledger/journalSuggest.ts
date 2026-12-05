@@ -84,3 +84,11 @@ export function lineNoteFor(entryType: string, a: SugAccount | undefined, lang: 
   const role = roleOf(a); const key: Role | "bank" = role === "cash" && isBankAccount(a) ? "bank" : role;
   const v = NOTE[entryType]?.[key]; return v ? v[lang === "en" ? 1 : 0] : "";
 }
+
+export type DupCand = { id: number; entry_no: number; entry_year: number; date: string; reversed_by: number | null; reversed_of: number | null; gl_journal_lines: { account_id: number; party_id: number | null }[] };
+/** قيود سابقة بنفس المرجع لنفس المورد (طرف أو حساب ذمة) باستثناء القيد الجاري والمعكوسة وعكسياتها. */
+export function dupMatches(cands: DupCand[], partyIds: number[], supplierAccIds: number[], excludeId: number | null): DupCand[] {
+  if (!partyIds.length && !supplierAccIds.length) return [];
+  return cands.filter((e) => e.id !== excludeId && e.reversed_by == null && e.reversed_of == null
+    && e.gl_journal_lines.some((l) => (l.party_id != null && partyIds.includes(l.party_id)) || supplierAccIds.includes(l.account_id)));
+}

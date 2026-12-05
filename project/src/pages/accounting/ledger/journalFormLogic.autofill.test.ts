@@ -28,3 +28,9 @@ describe("rebalanceAuto", () => {
     const out2 = rebalanceAuto([AL1("0", ""), AL1("", "55", true)], 0); expect(out2[1].credit).toBe("");
   });
 });
+
+import { moveLineTo } from "./journalFormLogic";
+describe("moveLineTo", () => {
+  it("ينقل لأسفل ولأعلى", () => { expect(moveLineTo(["a", "b", "c", "d"], 0, 2)).toEqual(["b", "c", "a", "d"]); expect(moveLineTo(["a", "b", "c", "d"], 3, 1)).toEqual(["a", "d", "b", "c"]); });
+  it("بلا تغيير عند نفس الموضع أو خارج النطاق", () => { const a = ["a", "b"]; expect(moveLineTo(a, 1, 1)).toBe(a); expect(moveLineTo(a, 0, 5)).toBe(a); expect(moveLineTo(a, -1, 0)).toBe(a); });
+});

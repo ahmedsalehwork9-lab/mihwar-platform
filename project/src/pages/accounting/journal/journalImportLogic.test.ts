@@ -48,6 +48,10 @@ describe("checkJournalRows", () => {
     const r = checkJournalRows([row({ accountCode: "0000" }), row({ line: 3, accountCode: "1" }), row({ line: 4, accountCode: "9999" })], ACCS);
     expect(r.issues.map((i) => i.kind)).toEqual(["unknown_account", "not_postable", "not_postable"]);
   });
+  it("tells a parent account apart from an unknown one when given the full chart", () => {
+    const r = checkJournalRows([row({ accountCode: "1" }), row({ line: 3, accountCode: "0000" })], ACCS);
+    expect(r.issues.map((i) => i.kind)).toEqual(["not_postable", "unknown_account"]);
+  });
   it("catches bad amounts, both sides and empty lines", () => {
     const r = checkJournalRows([row({ debit: "1.234" }), row({ line: 3, debit: "5", credit: "5" }), row({ line: 4, debit: "", credit: "" }), row({ line: 5, debit: "-5" })], ACCS);
     expect(r.issues.map((i) => i.kind)).toEqual(["bad_amount", "both_sides", "no_amount", "bad_amount"]);

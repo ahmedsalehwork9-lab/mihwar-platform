@@ -32,3 +32,21 @@ describe("reminderLogic", () => {
     expect(reminderLink({ ...base, phone: "12" })).toBeNull();
   });
 });
+
+import { overdueList, loadReminded, markReminded } from "./reminderLogic";
+const R = (id: number, name: string, type: string, phone: string | null, balance: number, overdue: number) => ({ party: { id, name, phone, type }, balance, overdue });
+describe("overdueList", () => {
+  const ctx = { asOf: "2026-12-05", orgName: "محور", lang: "ar" as const };
+  it("يستبعد الموردين وغير المتأخرين وبلا رقم صالح ويرتب بالأكبر تأخرًا", () => {
+    const l = overdueList([R(1, "أ", "customer", "0540000001", 100, 20), R(2, "ب", "customer", "0540000002", 900, 700), R(3, "ج", "supplier", "0540000003", 50, 50), R(4, "د", "customer", "0540000004", 80, 0), R(5, "هـ", "customer", "", 60, 60)], ctx);
+    expect(l.map((x) => x.id)).toEqual([2, 1]);
+    expect(l[0].link.startsWith("https://wa.me/966540000002?text=")).toBe(true);
+  });
+  it("سجل التذكير يُحفظ ويُقرأ (تخزين وهمي)", () => {
+    const store: Record<string, string> = {};
+    (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } };
+    expect(loadReminded(7)).toEqual({});
+    markReminded(7, 2, "2026-12-05"); markReminded(7, 3, "2026-12-06");
+    expect(loadReminded(7)).toEqual({ "2": "2026-12-05", "3": "2026-12-06" });
+  });
+});

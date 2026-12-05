@@ -27,7 +27,8 @@ import { confirmAsync } from '../../../components/ConfirmDialog';
 import { notify } from '../../../components/Toaster';
 import { supabase } from "../../lib/supabase";
 import { findOrphanAccounts } from "./orphanAccounts";
-import { canRemind, reminderLink } from "./reminderLogic";
+import { canRemind, overdueList, reminderLink } from "./reminderLogic";
+import OverdueRemindDialog from "./OverdueRemindDialog";
 import { accountPayload, resolveParent, suggestCode, type LinkedInput } from "../chart/linkedAccountLogic";
 import { checkParent, makeGroup } from "../chart/linkedAccountApi";
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -73,7 +74,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
   const [edit, setEdit] = useState<Partial<GLParty> | null>(null);
   const [busy, setBusy] = useState(false);
   const [stmt, setStmt] = useState<Stmt | null>(null);
-  const [showKeys, setShowKeys] = useState(false);
+  const [showKeys, setShowKeys] = useState(false); const [showOverdue, setShowOverdue] = useState(false);
   const seq = useRef(0);
   const stmtSeq = useRef(0);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -110,6 +111,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
 
   const rows = useMemo(() => buildPartyRows(parties, lines, asOf, DB.partyAging), [parties, lines, asOf]);
   const filtered = useMemo(() => filterParties(rows, filters, accById), [rows, filters, accById]);
+  const overdueItems = useMemo(() => overdueList(rows, { asOf, orgName: org.name, lang: lang === "en" ? "en" : "ar" }), [rows, asOf, org.name, lang]);
   const all = useMemo(() => totalsOf(rows), [rows]);
   const shownTot = useMemo(() => totalsOf(filtered), [filtered]);
   const filtering = isPartyFiltering(filters);
@@ -237,6 +239,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
 
   return (
     <div dir={dir} data-testid="parties-tab">
+      {showOverdue && <OverdueRemindDialog orgId={org.id} items={overdueItems} today={new Date().toISOString().slice(0, 10)} onClose={() => setShowOverdue(false)} />}
       {/* الشريط العلوي */}
       <div className={`${CARD} p-3 mb-3`}>
         <div className="flex flex-wrap items-end gap-3">
@@ -252,6 +255,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
           <button type="button" onClick={newParty} className={BTN_GHOST_EM} data-testid="new-party"><Plus size={14} /> {t(`New ${noun}`, `${noun} جديد`)}</button>
           <button type="button" onClick={exportList} disabled={!filtered.length} className={BTN_SOFT} data-testid="export-list"><Download size={14} /> Excel</button>
           <button type="button" onClick={printList} disabled={!filtered.length} className={BTN_SOFT} data-testid="print-list"><Printer size={14} /> {t("Print", "طباعة")}</button>
+          {ptype === "customer" && <button type="button" onClick={() => setShowOverdue(true)} className={BTN_SOFT} data-testid="open-overdue"><MessageCircle size={14} /> {t("Remind overdue", "تذكير المتأخرين")}</button>}
           <button type="button" onClick={() => setShowKeys((v) => !v)} className={`${BTN_SOFT} ms-auto`} data-testid="parties-keys-toggle"><Keyboard size={14} /> {t("Shortcuts", "الاختصارات")}</button>
         </div>
         {showKeys && (

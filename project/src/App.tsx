@@ -35,6 +35,7 @@ const FinancialReportPage = lazy(() => import('./pages/finance/FinancialReportPa
 const ReportsHubPage = lazy(() => import('./pages/ReportsHubPage'));
 const BusinessAnalyticsPage = lazy(() => import('./pages/reports/BusinessAnalyticsPage'));
 const MonthlyFinancialPage = lazy(() => import('./pages/reports/MonthlyFinancialPage'));
+const ManagerDashboardPage = lazy(() => import('./pages/manager/ManagerDashboardPage'));
 const ReportBuilderPage = lazy(() => import('./pages/reports/ReportBuilderPage'));
 const CompanySettingsPage = lazy(() => import('./pages/CompanySettingsPage'));
 const AddCustomerWizard = lazy(() => import('./pages/AddCustomerWizard'));
@@ -173,6 +174,7 @@ function AppContent() {
           {page === 'financial-report' && <FinancialReportPage />}
           {page === 'reports-center' && <ReportsHubPage setPage={setPage} setAccSection={setAccSection} />}
           {page === 'business-analytics' && <BusinessAnalyticsPage onNavigate={setPage} onSection={setAccSection} />}
+          {page === 'manager-dashboard' && <ManagerDashboardPage onNavigate={setPage} onSection={setAccSection} />}
           {page === 'monthly-financial' && <MonthlyFinancialPage onNavigate={setPage} onSection={setAccSection} />}
           {page === 'report-builder' && <ReportBuilderPage />}
           {page === 'accounting' && <AccountingPage section={accSection} onSection={setAccSection} onNavigate={(p) => setPage(p as Page)} />}

@@ -94,6 +94,7 @@ export type Page =
   | 'reports-center'
   | 'business-analytics'
   | 'monthly-financial'
+  | 'manager-dashboard'
   | 'report-builder'
   | 'accounting'
   | 'alerts'
@@ -150,6 +151,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'reports-center':  { en: 'Reports Center',   ar: 'مركز التقارير'   },
   'business-analytics': { en: 'Business Analytics', ar: 'تحليلات الأعمال' },
   'monthly-financial': { en: 'Monthly Financial', ar: 'التقرير المالي الشهري' },
+  'manager-dashboard': { en: 'Manager Dashboard', ar: 'لوحة المدير' },
   'report-builder': { en: 'Report Builder', ar: 'مُنشئ التقارير' },
   'accounting':      { en: 'Accounting',       ar: 'الحسابات'        },
   'alerts':          { en: 'Alerts',           ar: 'التنبيهات'       },
@@ -334,6 +336,7 @@ const OPERATIONS: OpEntry[] = [
   { type: 'group', key: 'reports', icon: <FileBarChart size={17} />, labelEn: 'Reports', labelAr: 'التقارير', homePage: 'reports-center', children: [
     { labelEn: 'Reports Center',   labelAr: 'مركز التقارير',  page: 'reports-center' },
     { labelEn: 'Business Analytics', labelAr: 'تحليلات الأعمال', page: 'business-analytics' },
+    { labelEn: 'Manager Dashboard', labelAr: 'لوحة المدير', page: 'manager-dashboard' },
     { labelEn: 'Monthly Financial', labelAr: 'التقرير المالي الشهري', page: 'monthly-financial' },
     { labelEn: 'Report Builder', labelAr: 'مُنشئ التقارير', page: 'report-builder' },
     { labelEn: 'Financial Report (Ops)', labelAr: 'التقرير التشغيلي (التوصيل)', page: 'financial-report' },

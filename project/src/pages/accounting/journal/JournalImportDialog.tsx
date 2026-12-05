@@ -17,7 +17,7 @@ import * as API from "./journalApi";
 import { fmtCents } from "./money";
 import {
   IMPORT_ISSUE_TXT, JOURNAL_TEMPLATE_HEADERS, JOURNAL_TEMPLATE_HELP, checkJournalRows, parseJournalRows,
-  type ImpEntry, type ImpIssue,
+  type ImpEntry, type ImpIssue, type ParsedRow,
 } from "./journalImportLogic";
 
 type Props = { orgId: number; accounts: GLAccount[]; caps: API.Caps; lockThrough: string | null; onClose: () => void; onDone: () => void | Promise<void> };
@@ -51,10 +51,13 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => { const h = (e: KeyboardEvent): void => { if (e.key === "Escape" && !busy) onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [busy, onClose]);
 
-  const accounts = useMemo(() => allAccounts.map((a) => ({ id: a.id, code: a.code, isGroup: !!a.is_group, active: a.is_active !== false })), [allAccounts]);
+  const accounts = useMemo(() => allAccounts.map((a) => ({ id: a.id, code: a.code, name: a.name, nameEn: a.name_en ?? undefined, isGroup: !!a.is_group, active: a.is_active !== false })), [allAccounts]);
+  const [infer, setInfer] = useState(true); const parsedRef = useRef<{ rows: ParsedRow[]; existing: Set<string> } | null>(null);
+  const recheck = (infOn: boolean): void => { const pr = parsedRef.current; if (!pr) return; const r = checkJournalRows(pr.rows, accounts, { lockThrough, existingRefs: pr.existing, infer: infOn }); setEntries(r.entries); setIssues(r.issues); };
+  const inferredLines = useMemo(() => entries.flatMap((e) => e.lines.filter((l) => l.inferred).map((l) => ({ ref: e.ref, l }))), [entries]);
 
   const onFile = async (f: File | undefined): Promise<void> => {
-    if (!f) return; setReading(true); setResult(null); setHeaderBad(false); setFileName(f.name); setEntries([]); setIssues([]);
+    if (!f) return; setReading(true); setResult(null); setHeaderBad(false); setFileName(f.name); setEntries([]); setIssues([]); parsedRef.current = null;
     try {
       const XLSX = await import("xlsx");
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array" }); const ws = wb.Sheets[wb.SheetNames[0]];
@@ -68,8 +71,7 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
           for (const r of (data as { external_ref: string | null }[]) ?? []) if (r.external_ref) existing.add(r.external_ref.slice(EXT_PREFIX.length));
         }
       } else existing = new Set();
-      const r = checkJournalRows(p.rows, accounts, { lockThrough, existingRefs: existing });
-      setEntries(r.entries); setIssues(r.issues);
+      parsedRef.current = { rows: p.rows, existing }; recheck(infer);
     } catch { notify.error(t("Could not read the file", "تعذّرت قراءة الملف")); setHeaderBad(true); }
     finally { setReading(false); if (fileRef.current) fileRef.current.value = ""; }
   };
@@ -107,9 +109,10 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
           <button type="button" className={BTN} onClick={() => void downloadJournalTemplate(l2)} data-testid="je-import-template"><Download size={14} /> {t("Download template", "تنزيل القالب")}</button>
           <button type="button" className={BTN_BLUE} onClick={() => fileRef.current?.click()} disabled={busy || reading} data-testid="je-import-pick"><Upload size={14} /> {reading ? t("Reading…", "جارٍ القراءة…") : t("Choose file", "اختيار ملف")}</button>
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" data-testid="je-import-file" onChange={(e) => void onFile(e.target.files?.[0])} />
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer"><input type="checkbox" checked={infer} onChange={(e) => { setInfer(e.target.checked); recheck(e.target.checked); }} className="w-4 h-4 accent-blue-500" data-testid="je-import-infer" />{t("Infer accounts from the text (name / line note / description)", "استنتاج الحساب من النص (اسم الحساب / ملاحظة السطر / بيان القيد)")}</label>
           {fileName && <span className="text-xs text-slate-300" dir="ltr">{fileName}</span>}
         </div>
-        {headerBad && <div className="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300" data-testid="je-import-badheader">{t("The file must have the columns account_code and debit/credit (use the template).", "يجب أن يحوي الملف عمودي كود الحساب والمدين/الدائن (استخدم القالب).")}</div>}
+        {headerBad && <div className="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300" data-testid="je-import-badheader">{t("The file must have an account_code (or account_name) column and debit/credit columns (use the template).", "يجب أن يحوي الملف عمود كود الحساب (أو اسم الحساب) وعمودي المدين/الدائن (استخدم القالب).")}</div>}
         {(entries.length > 0 || issues.length > 0) && (
           <>
             <div className="flex flex-wrap items-center gap-3 mb-2 text-xs" data-testid="je-import-summary">
@@ -123,6 +126,14 @@ export default function JournalImportDialog({ orgId, accounts: allAccounts, caps
                 <table className="w-full text-xs"><tbody>
                   {shownIssues.slice(0, 200).map((i, k) => <tr key={k} className="border-b border-slate-800"><td className="px-2 py-1 text-slate-300 font-mono" dir="ltr">{i.ref || "—"}</td><td className="px-2 py-1 text-slate-400">{t("Row", "سطر")} {i.line || "—"}</td><td className="px-2 py-1 text-red-300">{IMPORT_ISSUE_TXT[i.kind][l2]}{i.detail && i.kind !== "unbalanced" ? ` (${i.detail})` : ""}</td></tr>)}
                 </tbody></table>
+              </div>
+            )}
+            {inferredLines.length > 0 && (
+              <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/5" data-testid="je-import-inferred">
+                <div className="px-3 py-1.5 text-xs font-bold text-amber-300">{t(`Inferred accounts — review before saving (${inferredLines.length})`, `حسابات مستنتجة — راجعها قبل الحفظ (${inferredLines.length})`)}</div>
+                <div className="max-h-40 overflow-y-auto"><table className="w-full text-xs"><tbody>
+                  {inferredLines.slice(0, 100).map(({ ref, l }) => <tr key={`${ref}-${l.line}`} className="border-t border-slate-800"><td className="px-2 py-1 font-mono text-slate-300" dir="ltr">{ref}</td><td className="px-2 py-1 text-slate-400">{t("Row", "سطر")} {l.line}</td><td className="px-2 py-1 text-slate-300">{l.inferred?.text}</td><td className="px-2 py-1 text-emerald-300">← <span dir="ltr" className="font-mono">{l.accountCode}</span> {l.accountName}</td><td className="px-2 py-1 text-slate-400" dir="ltr">{Math.round((l.inferred?.score ?? 0) * 100)}%</td></tr>)}
+                </tbody></table></div>
               </div>
             )}
             {shownEntries.length > 0 && (

@@ -14,7 +14,14 @@ describe("managerLogic", () => {
       { date: "2026-12-05", total: 100, status: "posted" }, { date: "2026-12-02", total: 300 }, { date: "2026-12-04", total: 999, status: "draft" }, { date: "2026-12-03", total: 50, status: "voided" },
       { date: "2026-11-03", total: 200 }, { date: "2026-11-20", total: 5000 },
     ], w);
-    expect(s).toEqual({ today: 100, todayCount: 1, month: 400, monthCount: 2, prev: 200, delta: 100 });
+    expect(s).toMatchObject({ today: 100, todayCount: 1, month: 400, monthCount: 2, prev: 200, delta: 100, returnsMonth: 0, netMonth: 400 });
+  });
+  it("المرتجعات تُخصم والدلتا على الصافي، والمرتجع الملغى لا يُحتسب", () => {
+    const w = windowsOf("2026-12-05");
+    const s = salesStats(
+      [{ date: "2026-12-05", total: 100 }, { date: "2026-12-02", total: 300 }, { date: "2026-11-03", total: 200 }],
+      w, [{ date: "2026-12-05", total: 40 }, { date: "2026-12-02", total: 60 }, { date: "2026-12-03", total: 999, status: "voided" }, { date: "2026-11-04", total: 50 }]);
+    expect(s).toMatchObject({ month: 400, returnsMonth: 100, netMonth: 300, returnsToday: 40, netToday: 60, prev: 200, returnsPrev: 50, netPrev: 150, delta: 100 });
   });
   it("السلسلة اليومية تملأ الأيام الفارغة", () => {
     const w = windowsOf("2026-12-03");

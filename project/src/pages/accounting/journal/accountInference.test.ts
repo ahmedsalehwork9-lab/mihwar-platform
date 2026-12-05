@@ -61,6 +61,19 @@ describe("synonyms and name variants (text only, no codes)", () => {
   });
 });
 
+describe("conjunction names and partial matches", () => {
+  it("finds «الاتصالات والإنترنت» from either word", () => {
+    for (const w of ["internet", "الانترنت", "اتصالات"]) { const r = inferAccount(w, postable); expect(r.kind === "ok" && r.acc.code, w).toBe("5204"); }
+  });
+  it("offers every partial candidate instead of giving up when a single word matches half of several names", () => {
+    const pool = [A(40, "520101", "مصروفات كهرباء المحل"), A(41, "520102", "مصروفات كهرباء العمارة"), A(42, "5209", "مصروفات بنكية ورسوم")];
+    const r = inferAccount("كهرباء", pool); expect(r.kind).toBe("ambiguous"); if (r.kind === "ambiguous") expect(r.options.map((o) => o.code)).toEqual(["520101", "520102"]);
+  });
+  it("a full-name match still beats a conjunction part: «تحويل بنكي» is the bank, not the bank-fees expense", () => {
+    const r = inferAccount("تحويل بنكي", postable); expect(r.kind === "ok" && r.acc.code).toBe("1102");
+  });
+});
+
 describe("tie-break: leaf accounts win over accounts that have children", () => {
   it("prefers 410101 «المبيعات» over its parent-like 4101, but never between two leaves", () => {
     const pool = [A(20, "4101", "المبيعات / إيراد النشاط"), A(21, "410101", "المبيعات"), A(22, "410104", "مبيعات المعمل")];

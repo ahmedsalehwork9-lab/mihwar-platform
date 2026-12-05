@@ -16,6 +16,8 @@ export type InferResult =
 /** كلمات عامة لا تميّز حسابًا عن آخر. */
 const STOP = new Set(["مصروفات", "مصروف", "حساب", "حسابات", "من", "في", "عن", "على", "الى", "و", "the", "of", "and", "expense", "expenses", "account"]);
 export const MIN_SCORE = 0.6;
+/** تطابق جزئي: كل كلمات النص موجودة في الاسم لكنها نصف الاسم على الأقل. */
+export const PARTIAL_SCORE = 0.6;
 const CLOSE = 0.1;
 export const MAX_OPTIONS = 5;
 
@@ -51,27 +53,37 @@ export function textTokens(s: string): string[] {
 /** تطابق تام، أو بادئة مشتركة بشرط ألا تقل الكلمة الأقصر عن 4 أحرف (ايجار ↔ ايجارات)، حتى لا تتطابق «بنك» مع «بنكية». */
 const same = (a: string, b: string): boolean => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
 
-/** صيغ الاسم المعتمدة للمطابقة: كل بديل بين «/» على حدة، والأساسي قبل القوس إن وُجد، والاسم كاملًا. */
-export function nameVariants(name: string): string[] {
-  const v = new Set<string>([name]);
-  for (const part of name.split("/")) { const p = part.trim(); if (p) { v.add(p); const noParen = p.replace(/\(.*?\)/g, " ").trim(); if (noParen) v.add(noParen); } }
-  return [...v];
+/** وزن أجزاء الاسم المعطوف بـ«و»: أقل من الاسم الكامل حتى لا يتعادل جزء مع حساب يطابق النص كاملًا. */
+export const CONJ_WEIGHT = 0.85;
+/** صيغ الاسم المعتمدة للمطابقة مع وزن كل صيغة: الاسم كاملًا وكل بديل بين «/» والأساسي قبل القوس (وزن 1)، وأجزاء المعطوف بـ«و» (وزن أقل). */
+export function nameVariants(name: string): { v: string; w: number }[] {
+  const out = new Map<string, number>(); const put = (v: string, w: number): void => { if (v && (out.get(v) ?? 0) < w) out.set(v, w); };
+  put(name, 1);
+  for (const part of name.split("/")) {
+    const p = part.trim(); if (!p) continue; put(p, 1); const noParen = p.replace(/\(.*?\)/g, " ").trim(); put(noParen, 1);
+    // اسم معطوف بـ«و» («الاتصالات والإنترنت») = بديلان: كل طرف وحده بوزن أقل.
+    const conj = noParen.split(/\s+(?=و\S{3,})/).map((x) => x.trim()).filter(Boolean); if (conj.length > 1) for (const c of conj) put(c, CONJ_WEIGHT);
+  }
+  return [...out].map(([v, w]) => ({ v, w }));
 }
 
-function scoreVariant(tt: string[], textNorm: string, name: string): number {
+function scoreVariant(tt: string[], base: string[], textNorm: string, name: string): number {
   const nt = infTokens(name); if (!nt.length) return 0;
   const nn = normalizeText(name).trim(); if (nn.length >= 3 && textNorm.includes(nn)) return 1;
   let hit = 0; for (const a of nt) if (tt.some((t) => same(t, a))) hit++;
-  return hit / nt.length;
+  const cov = hit / nt.length; if (cov >= MIN_SCORE) return cov;
+  // كل كلمات النص (أو مرادفاتها) داخل الاسم، وهي نصفه على الأقل → مرشح جزئي (يُحسم بالاختيار عند التعدد).
+  const covered = base.length > 0 && base.every((b) => nt.some((a) => same(b, a)) || (SYN.get(b) ?? []).some((c) => nt.some((a) => same(c, a))));
+  return covered && cov >= 0.5 ? PARTIAL_SCORE : cov;
 }
 /** نسبة كلمات اسم الحساب الموجودة في النص (0..1)، بأفضل صيغة للاسم. */
-export function scoreName(tt: string[], textNorm: string, name: string): number {
-  let best = 0; for (const v of nameVariants(name)) best = Math.max(best, scoreVariant(tt, textNorm, v)); return best;
+export function scoreName(tt: string[], base: string[], textNorm: string, name: string): number {
+  let best = 0; for (const { v, w } of nameVariants(name)) best = Math.max(best, scoreVariant(tt, base, textNorm, v) * w); return best;
 }
 
 export function inferAccount(text: string, pool: InfAccount[]): InferResult {
-  const textNorm = normalizeText(text); const tt = textTokens(text); if (!tt.length) return { kind: "none" };
-  const scored = pool.map((a) => ({ a, s: Math.max(scoreName(tt, textNorm, a.name), a.nameEn ? scoreName(tt, textNorm, a.nameEn) : 0) })).filter((x) => x.s >= MIN_SCORE).sort((x, y) => y.s - x.s || x.a.code.localeCompare(y.a.code));
+  const textNorm = normalizeText(text); const base = infTokens(text); const tt = textTokens(text); if (!tt.length) return { kind: "none" };
+  const scored = pool.map((a) => ({ a, s: Math.max(scoreName(tt, base, textNorm, a.name), a.nameEn ? scoreName(tt, base, textNorm, a.nameEn) : 0) })).filter((x) => x.s >= MIN_SCORE).sort((x, y) => y.s - x.s || x.a.code.localeCompare(y.a.code));
   if (!scored.length) return { kind: "none" };
   const best = scored[0].s; let near = scored.filter((x) => x.s >= best - CLOSE);
   // عند التعادل يُفضَّل الحساب الورقي (بلا فروع في القائمة) على من تحته فروع.

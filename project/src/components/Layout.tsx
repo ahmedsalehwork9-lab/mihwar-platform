@@ -508,6 +508,8 @@ const PERM_ALIASES: Record<string, string[]> = {
   'sales-targets': ['sales-invoice', 'accounting'],
   'sales-reps': ['sales-invoice', 'accounting'],
   'discount-rules': ['sales-invoice', 'accounting'],
+  'loyalty': ['sales-invoice', 'accounting'],
+  'manager-dashboard': ['reports-center', 'reports', 'monthly-financial', 'accounting'],
   'party-import': ['accounting'],
   'installments': ['sales-invoice', 'accounting'],
   'landed-cost': ['purchase-invoices', 'accounting'],

@@ -52,6 +52,7 @@ const BankReconPage = lazy(() => import('./pages/accounting/bankRecon/BankReconP
 const LandedCostPage = lazy(() => import('./pages/purchases/landed/LandedCostPage'));
 const SalesRepsPage = lazy(() => import('./pages/sales/reps/SalesRepsPage'));
 const DiscountRulesPage = lazy(() => import('./pages/sales/discounts/DiscountRulesPage'));
+const LoyaltyPage = lazy(() => import('./pages/sales/loyalty/LoyaltyPage'));
 const PartyImportPage = lazy(() => import('./pages/lib/partyImport/PartyImportPage'));
 const ReorderPage = lazy(() => import('./pages/inventory/reorder/ReorderPage'));
 const BranchTransferPage = lazy(() => import('./pages/inventory/branchTransfer/BranchTransferPage'));
@@ -153,6 +154,7 @@ function AppContent() {
           {page === 'sales-targets' && <SalesTargetsPage />}
           {page === 'sales-reps' && <SalesRepsPage />}
           {page === 'discount-rules' && <DiscountRulesPage />}
+          {page === 'loyalty' && <LoyaltyPage />}
           {page === 'bank-reconciliation' && <BankReconPage />}
           {page === 'party-import' && <PartyImportPage />}
           {page === 'reorder' && <ReorderPage onNavigate={(p) => setPage(p as Page)} />}

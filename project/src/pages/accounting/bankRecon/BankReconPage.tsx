@@ -13,6 +13,8 @@ import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
 import { smartMatch } from "../../lib/smartSearch";
 import * as API from "./bankReconApi";
+import { extractAllPages } from "../invoiceRead/freeRead";
+import { parseStatementText } from "./statementText";
 import { autoMatch, candidatesFor, parseStatementRows, summarize, type BankLine, type GlLine, type ParseResult } from "./bankReconLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
@@ -35,7 +37,7 @@ export default function BankReconPage() {
   const [q, setQ] = useState(""); const [only, setOnly] = useState<"all" | "open" | "matched">("all");
   const [pickFor, setPickFor] = useState<number | null>(null);
   // استيراد
-  const [parsed, setParsed] = useState<ParseResult | null>(null); const [rawRows, setRawRows] = useState<unknown[][] | null>(null); const [flip, setFlip] = useState(false);
+  const [parsed, setParsed] = useState<ParseResult | null>(null); const [rawRows, setRawRows] = useState<unknown[][] | null>(null); const [flip, setFlip] = useState(false); const [rawText, setRawText] = useState<string | null>(null); const [ocrNote, setOcrNote] = useState<{ uncertain: number; chainBroken: number; truncated: boolean } | null>(null); const [reading, setReading] = useState("");
   const [title, setTitle] = useState(""); const [opening, setOpening] = useState("0"); const [closing, setClosing] = useState("0");
 
   const tr = treasuries.find((x) => x.id === trId) ?? null; const sel = stmts.find((s) => s.id === selId) ?? null;
@@ -67,13 +69,24 @@ export default function BankReconPage() {
   const shown = useMemo(() => bank.filter((b) => (only === "all" || (only === "open" ? b.matchedLineId == null : b.matchedLineId != null)) && smartMatch(q, b.description, b.reference, b.date, b.amount)), [bank, only, q]);
   const locked = sel?.status === "reconciled";
 
+  const applyText = (txt: string, fl: boolean, truncated: boolean): void => {
+    const r = parseStatementText(txt, fl);
+    setParsed({ lines: r.lines, skipped: r.skipped, error: r.error, cols: { date: -1, desc: -1, ref: -1, debit: -1, credit: -1, amount: -1 } });
+    setOcrNote({ uncertain: r.uncertain, chainBroken: r.chainBroken, truncated });
+  };
   const onFile = async (f: File | null) => {
-    setParsed(null); setRawRows(null); if (!f) return;
+    setParsed(null); setRawRows(null); setRawText(null); setOcrNote(null); if (!f) return;
+    if (f.type === "application/pdf" || /^image\//.test(f.type)) {
+      setReading(t("Reading…", "جارٍ القراءة…")); const r = await extractAllPages(f, (s) => setReading(`${t("Reading…", "جارٍ القراءة…")} ${s}`)); setReading("");
+      if (r.error) { notify(r.error === "LOAD" ? t("Could not load the reader (check your internet connection).", "تعذّر تحميل أداة القراءة (تحقق من الاتصال بالإنترنت).") : r.error === "TOO_BIG" ? t("File is too large (max 12 MB).", "الملف كبير (الحد 12 ميجا).") : t("Could not read this file.", "تعذّرت قراءة هذا الملف.")); return; }
+      setRawText(r.text); applyText(r.text, flip, r.truncated); setTitle((x) => x || f.name.replace(/\.[^.]+$/, "")); return;
+    }
     try { const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true }); const ws = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: "" }); setRawRows(rows); const p = parseStatementRows(rows, flip); setParsed(p); setTitle((x) => x || f.name.replace(/\.[^.]+$/, ""));
     } catch { notify(t("Could not read the file.", "تعذّرت قراءة الملف.")); }
   };
   useEffect(() => { if (rawRows) setParsed(parseStatementRows(rawRows, flip)); }, [flip, rawRows]);
+  useEffect(() => { if (rawText != null) applyText(rawText, flip, ocrNote?.truncated ?? false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [flip, rawText]);
   const pFrom = parsed?.lines.length ? parsed.lines.reduce((a, l) => (l.date < a ? l.date : a), parsed.lines[0].date) : null;
   const pTo = parsed?.lines.length ? parsed.lines.reduce((a, l) => (l.date > a ? l.date : a), parsed.lines[0].date) : null;
   const doImport = async () => {
@@ -119,9 +132,9 @@ export default function BankReconPage() {
             <SearchSelect<number> value={selId ?? ""} onChange={(v) => setSelId(v === "" ? null : Number(v))} options={stmts.map((s) => ({ value: s.id, label: `${s.title} (${s.from ?? "?"} → ${s.to ?? "?"})${s.status === "reconciled" ? " ✓" : ""}` }))} emptyLabel={t("— none —", "— لا يوجد —")} className={`${INPUT} flex items-center`} /></div>
         </div>
         <details className="rounded-xl border border-slate-800 p-3" data-testid="br-import">
-          <summary className="cursor-pointer text-xs font-bold text-slate-200"><Upload size={13} className="inline me-1" />{t("Import a new statement (Excel / CSV)", "استيراد كشف جديد (Excel / CSV)")}</summary>
+          <summary className="cursor-pointer text-xs font-bold text-slate-200"><Upload size={13} className="inline me-1" />{t("Import a new statement (Excel / CSV / PDF / image)", "استيراد كشف جديد (Excel / CSV / PDF / صورة)")}</summary>
           <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-2 items-end">
-            <label className="text-[11px] text-slate-400 font-bold col-span-2">{t("File", "الملف")}<input type="file" accept=".xlsx,.xls,.csv" className={INPUT} onChange={(e) => void onFile(e.target.files?.[0] ?? null)} data-testid="br-file" /></label>
+            <label className="text-[11px] text-slate-400 font-bold col-span-2">{t("File", "الملف")}<input type="file" accept=".xlsx,.xls,.csv,.pdf,image/*" className={INPUT} onChange={(e) => void onFile(e.target.files?.[0] ?? null)} data-testid="br-file" /></label>
             <label className="text-[11px] text-slate-400 font-bold">{t("Opening balance", "الرصيد الافتتاحي")}<input type="number" step="0.01" className={INPUT} value={opening} onChange={(e) => setOpening(e.target.value)} /></label>
             <label className="text-[11px] text-slate-400 font-bold">{t("Closing balance", "الرصيد الختامي")}<input type="number" step="0.01" className={INPUT} value={closing} onChange={(e) => setClosing(e.target.value)} /></label>
             <label className="text-[11px] text-slate-400 font-bold col-span-2">{t("Title", "عنوان الكشف")}<input className={INPUT} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
@@ -130,6 +143,23 @@ export default function BankReconPage() {
           </div>
           {parsed && <div className="mt-2 text-xs text-slate-300" data-testid="br-preview">{parsed.error === "NO_HEADER" ? t("Could not find a header row (date + amount/debit/credit columns).", "لم أجد صف عناوين (عمود تاريخ + مبلغ/مدين/دائن).") : parsed.error ? t("No valid lines.", "لا توجد حركات صالحة.")
             : t(`${parsed.lines.length} line(s), ${parsed.skipped} skipped · ${pFrom} → ${pTo} · deposits ${m2(parsed.lines.filter((l) => l.amount > 0).reduce((a, l) => a + l.amount, 0))} · withdrawals ${m2(parsed.lines.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0))}`, `${parsed.lines.length} حركة، ${parsed.skipped} متخطّاة · ${pFrom} → ${pTo} · إيداعات ${m2(parsed.lines.filter((l) => l.amount > 0).reduce((a, l) => a + l.amount, 0))} · سحوبات ${m2(parsed.lines.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0))}`)}</div>}
+          {reading && <div className="mt-2 text-xs text-blue-300" data-testid="br-reading">{reading}</div>}
+          {ocrNote && parsed?.lines.length ? (
+            <div className="mt-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-2 text-xs text-amber-200" data-testid="br-ocr-note" role="alert">
+              {t("Read automatically from a PDF/image — review every line before importing; delete any wrong line.", "قُرئ آليًا من PDF/صورة — راجع كل سطر قبل الاستيراد واحذف أي سطر خاطئ.")}
+              {ocrNote.uncertain > 0 && <div>{t(`${ocrNote.uncertain} line(s) have an uncertain sign (no balance or keyword) — use «Flip signs» or fix by deleting.`, `${ocrNote.uncertain} سطر إشارته غير مؤكدة (لا رصيد ولا كلمة دالّة) — استخدم «عكس الإشارة» أو احذف.`)}</div>}
+              {ocrNote.chainBroken > 0 && <div>{t(`${ocrNote.chainBroken} line(s) do not match the running balance — likely misread numbers.`, `${ocrNote.chainBroken} سطر لا يطابق الرصيد المتسلسل — غالبًا خطأ في قراءة الأرقام.`)}</div>}
+              {ocrNote.truncated && <div>{t("Only part of the file was read (page limit).", "قُرئ جزء من الملف فقط (حد الصفحات).")}</div>}
+            </div>) : null}
+          {ocrNote && parsed?.lines.length ? (
+            <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-slate-700" data-testid="br-review">
+              <table className="w-full text-xs"><thead className="bg-slate-950 text-slate-400 sticky top-0"><tr><th className="p-1.5 text-start">{t("Date", "التاريخ")}</th><th className="p-1.5 text-start">{t("Description", "البيان")}</th><th className="p-1.5 text-end">{t("Amount", "المبلغ")}</th><th className="p-1.5" /></tr></thead>
+                <tbody>{parsed.lines.slice(0, 300).map((l, i) => (
+                  <tr key={`${l.date}-${i}`} className="border-t border-slate-800"><td className="p-1.5 font-mono text-slate-200" dir="ltr">{l.date}</td><td className="p-1.5 text-slate-200">{l.description || "—"}</td>
+                    <td className={`p-1.5 text-end font-mono tabular-nums ${l.amount < 0 ? "text-red-300" : "text-emerald-300"}`} dir="ltr">{m2(l.amount)}</td>
+                    <td className="p-1.5"><button type="button" aria-label={t("Remove line", "حذف السطر")} className="text-slate-400 hover:text-red-300" onClick={() => setParsed((p) => (p ? { ...p, lines: p.lines.filter((_, j) => j !== i) } : p))} data-testid="br-review-del"><Trash2 size={13} /></button></td></tr>))}</tbody></table>
+              {parsed.lines.length > 300 && <div className="p-1.5 text-[11px] text-slate-400">{t("Showing the first 300 lines; all lines are imported.", "تُعرض أول 300 سطر؛ تُستورد كل الأسطر.")}</div>}
+            </div>) : null}
         </details>
       </div>
 

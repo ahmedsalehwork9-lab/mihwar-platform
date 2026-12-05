@@ -15,7 +15,7 @@ describe("navTabs", () => {
   });
   it("التبويبات تُفلتر بالصلاحية", () => {
     const f = familyOf("sales-reps")!;
-    expect(visibleTabs(f, (p) => p !== "discount-rules").map((t) => t.page)).toEqual(["sales-reps", "sales-targets"]);
+    expect(visibleTabs(f, (p) => p !== "discount-rules").map((t) => t.page)).toEqual(["sales-reps", "sales-targets", "loyalty"]);
   });
   it("المحور يظهر إن سُمحت أي صفحة من العائلة، ووجهته أول تبويب مسموح", () => {
     const can = (p: string) => p === "sales-targets";

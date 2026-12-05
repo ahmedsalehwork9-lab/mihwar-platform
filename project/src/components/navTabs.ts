@@ -44,6 +44,7 @@ export const TAB_FAMILIES: TabFamily[] = [
     { page: "sales-reps", labelEn: "Salespeople", labelAr: "المناديب" },
     { page: "sales-targets", labelEn: "Targets & Commissions", labelAr: "الأهداف والعمولات" },
     { page: "discount-rules", labelEn: "Discount Rules", labelAr: "قواعد الخصم" },
+    { page: "loyalty", labelEn: "Loyalty Points", labelAr: "نقاط الولاء" },
   ] },
 ];
 

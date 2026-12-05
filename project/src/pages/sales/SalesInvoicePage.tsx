@@ -34,6 +34,8 @@ import { useOnline } from "../../lib/offline/useOffline";
 import { initKey, whKey, productsKey, queueSalesInvoice, refreshProductSnapshot, loadProductSnapshot } from "./offlineSales";
 import PartyQuickEditor from "../lib/PartyQuickEditor";
 import { ensurePartyAccount } from "../lib/partyAutoAccount";
+import * as LoyaltyAPI from "./loyalty/loyaltyApi";
+import { notify } from "../../components/Toaster";
 import { invoiceLabelLong } from "../branchSettings/docNumbers";
 import { browserStore, loadPrintPrefs } from "../branchSettings/printPrefs";
 import NewCenterDialog from "./NewCenterDialog";
@@ -494,6 +496,8 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     const linkEnd = endCustomerId === "" ? null : endCustomerId;
     let linkFailed = false;
     if (linkEnd != null && !res.duplicate) { const lr = await setInvoiceEndCustomer(res.id, linkEnd); linkFailed = !lr.ok; }
+    // نقاط الولاء: كسب تلقائي لفاتورة عميل (مرة لكل فاتورة، ولا يُفشل الفاتورة)
+    if (customer && !res.duplicate) { void LoyaltyAPI.earnForInvoice(org.id, customer.id, res.id, totals.total).then((pts) => { if (pts > 0) notify(t(`${customer.name} earned ${pts} loyalty points.`, `كسب ${customer.name} ${pts} نقطة ولاء.`)); }); }
     resetForm();
     setLastPosted({ id: res.id, no: res.invoiceNo, year: res.invoiceYear, duplicate: res.duplicate });
     setMsg({ kind: "ok", text: res.duplicate ? t(`This invoice was already posted as #${res.invoiceNo}. No duplicate was created.`, `هذه الفاتورة رُحّلت سابقًا برقم ${res.invoiceNo}. لم تُنشأ نسخة مكررة.`) : t(`Invoice #${res.invoiceNo}/${res.invoiceYear} posted.`, `تم ترحيل الفاتورة رقم ${res.invoiceNo}/${res.invoiceYear}.`) + (linkFailed ? t(" The invoice was posted but linking the center's customer failed.", " تم الترحيل لكن تعذّر ربط عميل المركز بالفاتورة.") : "") });

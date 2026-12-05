@@ -68,6 +68,7 @@ export type Page =
   | 'sales-targets'
   | 'sales-reps'
   | 'discount-rules'
+  | 'loyalty'
   | 'party-import'
   | 'installments'
   | 'item-movement'
@@ -121,6 +122,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
   'bank-reconciliation': { en: 'Bank Reconciliation', ar: 'التسوية البنكية' },
   'discount-rules': { en: 'Discount Rules', ar: 'قواعد الخصم' },
+  'loyalty': { en: 'Loyalty Points', ar: 'نقاط الولاء' },
   'party-import': { en: 'Import Customers & Suppliers', ar: 'استيراد العملاء والموردين' },
   'sales-targets': { en: 'Sales Targets & Commissions', ar: 'أهداف المبيعات والعمولات' },
   'sales-reps': { en: 'Salespeople', ar: 'المناديب' },
@@ -290,6 +292,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Salespeople', labelAr: 'المناديب', page: 'sales-reps' },
     { labelEn: 'Targets & Commissions', labelAr: 'الأهداف والعمولات', page: 'sales-targets' },
     { labelEn: 'Discount Rules', labelAr: 'قواعد الخصم', page: 'discount-rules' },
+    { labelEn: 'Loyalty Points', labelAr: 'نقاط الولاء', page: 'loyalty' },
   ] },
   { type: 'group', key: 'purchases', icon: <ShoppingBag size={17} />, labelEn: 'Purchases', labelAr: 'المشتريات', homePage: 'purchase-invoices', children: [
     { labelEn: 'Purchase Invoices',       labelAr: 'فواتير المشتريات', page: 'purchase-invoices' },

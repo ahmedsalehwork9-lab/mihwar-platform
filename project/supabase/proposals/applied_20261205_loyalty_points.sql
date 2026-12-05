@@ -1,5 +1,5 @@
 -- =============================================================
--- مقترح (لم يُنفَّذ): نقاط الولاء للعملاء.
+-- نقاط الولاء للعملاء (طُبّق بموافقة المستخدم).
 -- • إعداد لكل منشأة (loyalty_settings): نقطة لكل X ريال، وقيمة النقطة عند الاستبدال، وحد أدنى للاستبدال.
 -- • سجل حركات (loyalty_ledger) غير قابل للتعديل: كسب/استبدال/تسوية؛ الرصيد = مجموع النقاط.
 -- • الكسب مرة واحدة لكل فاتورة (unique) فلا يتكرر عند إعادة المحاولة.
@@ -48,10 +48,12 @@ begin
   if auth.uid() is null then raise exception 'Authentication required' using errcode = '28000'; end if;
   if p_org is null or not (p_org in (select public.my_organizations())) then raise exception 'Organization access denied' using errcode = '42501'; end if;
   select * into s from public.loyalty_settings where organization_id = p_org;
+  if not exists (select 1 from public.gl_parties where id = p_party and organization_id = p_org) then raise exception 'Party does not belong to the organization' using errcode = '23514'; end if;
   if s.organization_id is null or not s.active then return jsonb_build_object('ok', true, 'points', 0, 'skipped', 'inactive'); end if;
   pts := floor(greatest(coalesce(p_amount,0),0) / s.currency_per_point)::int;
   if pts <= 0 then return jsonb_build_object('ok', true, 'points', 0); end if;
   insert into public.loyalty_ledger(organization_id, party_id, invoice_id, kind, points) values (p_org, p_party, p_invoice, 'earn', pts) on conflict do nothing;
+  if not found then return jsonb_build_object('ok', true, 'points', 0, 'skipped', 'duplicate'); end if;
   return jsonb_build_object('ok', true, 'points', pts);
 end $$;
 
@@ -63,6 +65,7 @@ begin
   if auth.uid() is null then raise exception 'Authentication required' using errcode = '28000'; end if;
   if p_org is null or not (p_org in (select public.my_organizations())) then raise exception 'Organization access denied' using errcode = '42501'; end if;
   select * into s from public.loyalty_settings where organization_id = p_org;
+  if not exists (select 1 from public.gl_parties where id = p_party and organization_id = p_org) then raise exception 'Party does not belong to the organization' using errcode = '23514'; end if;
   if s.organization_id is null or not s.active then raise exception 'Loyalty is not active' using errcode = '23514'; end if;
   if p_points is null or p_points <= 0 or p_points < s.min_redeem_points then raise exception 'Below minimum redeem points' using errcode = '23514'; end if;
   perform pg_advisory_xact_lock(hashtext('loyalty:' || p_org || ':' || p_party));
@@ -72,5 +75,28 @@ begin
   return jsonb_build_object('ok', true, 'points', p_points, 'discount', round(p_points * s.point_value, 2));
 end $$;
 
-revoke all on function public.loyalty_balance(bigint,bigint), public.loyalty_earn(bigint,bigint,bigint,numeric), public.loyalty_redeem(bigint,bigint,bigint,int) from public, anon;
-grant execute on function public.loyalty_balance(bigint,bigint), public.loyalty_earn(bigint,bigint,bigint,numeric), public.loyalty_redeem(bigint,bigint,bigint,int) to authenticated;
+-- حفظ إعدادات الولاء (إدراج/تحديث) — أعضاء المنشأة فقط
+create or replace function public.save_loyalty_settings(p_org bigint, p jsonb)
+ returns jsonb language plpgsql security definer set search_path to 'public','pg_temp' as $$
+declare v_cpp numeric := coalesce(nullif(p->>'currency_per_point','')::numeric, 10); v_pv numeric := coalesce(nullif(p->>'point_value','')::numeric, 0.1);
+  v_min int := coalesce(nullif(p->>'min_redeem_points','')::int, 100); v_act boolean := coalesce((p->>'active')::boolean, false);
+begin
+  if auth.uid() is null then raise exception 'Authentication required' using errcode = '28000'; end if;
+  if p_org is null or not (p_org in (select public.my_organizations())) then raise exception 'Organization access denied' using errcode = '42501'; end if;
+  if v_cpp <= 0 then raise exception 'Invalid currency per point' using errcode = '23514'; end if;
+  if v_pv < 0 or v_min < 0 then raise exception 'Invalid redeem settings' using errcode = '23514'; end if;
+  insert into public.loyalty_settings(organization_id, active, currency_per_point, point_value, min_redeem_points, updated_at)
+    values (p_org, v_act, v_cpp, v_pv, v_min, now())
+  on conflict (organization_id) do update set active = excluded.active, currency_per_point = excluded.currency_per_point, point_value = excluded.point_value, min_redeem_points = excluded.min_redeem_points, updated_at = now();
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- أرصدة كل العملاء (للقوائم)
+create or replace function public.loyalty_balances(p_org bigint)
+ returns table(party_id bigint, balance int) language sql stable security definer set search_path to 'public','pg_temp' as $$
+  select l.party_id, sum(l.points)::int from public.loyalty_ledger l
+   where l.organization_id = p_org and p_org in (select public.my_organizations()) group by l.party_id having sum(l.points) <> 0;
+$$;
+
+revoke all on function public.loyalty_balance(bigint,bigint), public.loyalty_earn(bigint,bigint,bigint,numeric), public.loyalty_redeem(bigint,bigint,bigint,int), public.save_loyalty_settings(bigint,jsonb), public.loyalty_balances(bigint) from public, anon;
+grant execute on function public.loyalty_balance(bigint,bigint), public.loyalty_earn(bigint,bigint,bigint,numeric), public.loyalty_redeem(bigint,bigint,bigint,int), public.save_loyalty_settings(bigint,jsonb), public.loyalty_balances(bigint) to authenticated;

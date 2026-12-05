@@ -1,0 +1,43 @@
+// =============================================================
+// freeRead.ts — قراءة مجانية على جهاز المستخدم: نص PDF مباشرة (pdf.js) أو OCR (tesseract.js) للصور والمسوحة.
+// المكتبات تُحمَّل عند الحاجة من CDN (jsdelivr) ولا تُضاف كاعتماديات؛ تحتاج اتصالًا بالإنترنت أول مرة.
+// =============================================================
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
+const PDFJS_WORKER = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+const TESS = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+export const FREE_MAX_BYTES = 12 * 1024 * 1024;
+export type FreeError = "TYPE" | "TOO_BIG" | "LOAD" | "OCR";
+
+type TessApi = { recognize: (img: unknown, lang: string, opts?: { logger?: (m: { status: string; progress: number }) => void }) => Promise<{ data: { text: string } }> };
+type PdfPage = { getTextContent: () => Promise<{ items: { str?: string; hasEOL?: boolean; transform?: number[] }[] }>; getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: { canvasContext: CanvasRenderingContext2D; viewport: unknown }) => { promise: Promise<void> } };
+type PdfDoc = { numPages: number; getPage: (n: number) => Promise<PdfPage> };
+type PdfApi = { getDocument: (o: { data: ArrayBuffer }) => { promise: Promise<PdfDoc> }; GlobalWorkerOptions: { workerSrc: string } };
+
+const loadScript = (src: string): Promise<void> => new Promise((res, rej) => {
+  if (document.querySelector(`script[src="${src}"]`)) { res(); return; }
+  const s = document.createElement("script"); s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error("LOAD")); document.head.appendChild(s);
+});
+const getTess = async (): Promise<TessApi> => { await loadScript(TESS); const t = (window as unknown as { Tesseract?: TessApi }).Tesseract; if (!t) throw new Error("LOAD"); return t; };
+const ocr = async (img: unknown, onStatus: (s: string) => void): Promise<string> => {
+  const T = await getTess(); const r = await T.recognize(img, "ara+eng", { logger: (m) => onStatus(`${m.status} ${Math.round((m.progress || 0) * 100)}%`) }); return r.data.text;
+};
+
+/** نص الفاتورة: PDF رقمي مباشرة، وإلا OCR لأول صفحة. */
+export async function extractText(file: File, onStatus: (s: string) => void): Promise<{ text: string; error: null } | { text: ""; error: FreeError }> {
+  if (file.size > FREE_MAX_BYTES) return { text: "", error: "TOO_BIG" };
+  const isPdf = file.type === "application/pdf"; const isImg = /^image\//.test(file.type);
+  if (!isPdf && !isImg) return { text: "", error: "TYPE" };
+  try {
+    if (isImg) return { text: await ocr(file, onStatus), error: null };
+    const pdfjs = (await import(/* @vite-ignore */ PDFJS)) as PdfApi; pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+    const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    const page = await doc.getPage(1); const tc = await page.getTextContent();
+    let text = ""; for (const it of tc.items) { text += (it.str ?? "") + (it.hasEOL ? "\n" : " "); }
+    if (text.replace(/\s/g, "").length >= 30) return { text, error: null };
+    onStatus("scan");
+    const vp = page.getViewport({ scale: 2 }); const cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+    const ctx = cv.getContext("2d"); if (!ctx) return { text: "", error: "OCR" };
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    return { text: await ocr(cv, onStatus), error: null };
+  } catch (e) { return { text: "", error: e instanceof Error && e.message === "LOAD" ? "LOAD" : "OCR" }; }
+}

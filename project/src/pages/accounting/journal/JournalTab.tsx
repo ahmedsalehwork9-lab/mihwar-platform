@@ -6,7 +6,7 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
-import { Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send, Paperclip, ExternalLink, RotateCcw, Eye, ArrowUpDown, Printer, Copy, ArrowUp, ArrowDown, Percent, Scale, CheckCircle2, AlertTriangle, ShieldCheck, FileText, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send, Paperclip, ExternalLink, RotateCcw, Eye, ArrowUpDown, Printer, Copy, ArrowUp, ArrowDown, Percent, Scale, CheckCircle2, AlertTriangle, ShieldCheck, GripVertical, FileText, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
 import { supabase } from "../../lib/supabase";
@@ -15,7 +15,7 @@ import { ShiftEntryDialog, type ShiftEntryRow } from "../pos/ShiftEntryDialog";
 import type { GLAccount, GLLine } from "../../lib/accountingDb";
 import InvoiceReadDialog from "../invoiceRead/InvoiceReadDialog";
 import { suggestBranch, suggestEntryType } from "../ledger/journalSuggest";
-import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAuto, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
+import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAuto, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
 import { fmtCents, normalizeDigits, toCents } from "./money";
 import * as API from "./journalApi";
@@ -184,6 +184,8 @@ export default function JournalTab(P: Props) {
     const next = p.map((l, k) => (k === i ? { ...l, ...patch, auto: false } : l));
     return autoFill && editingId == null ? (rebalanceAuto(next as (JLine & { auto?: boolean })[], i) as Draft[]) : next;
   });
+  const [dragFrom, setDragFrom] = useState<number | null>(null); const [dragOver, setDragOver] = useState<number | null>(null);
+  const endDrag = (): void => { setDragFrom(null); setDragOver(null); };
   const [showRead, setShowRead] = useState(false);
   const [sugOff, setSugOff] = useState<string[]>([]);
   useEffect(() => { setSugOff([]); }, [showForm]);
@@ -412,8 +414,8 @@ export default function JournalTab(P: Props) {
               <tbody>
                 {lines.map((l, i) => { const iss = lineIssue(i); const sideBad = iss?.code === "both_sides" || iss?.code === "bad_amount"; const others = jTotals((lines as JLine[]).filter((_, k) => k !== i)); const canBal = Math.abs(others.debit - others.credit) >= 0.005;
                   return (
-                    <tr key={i} data-testid={`je-row-${i}`} className={`border-t border-slate-800 align-top ${iss ? "bg-red-500/5" : ""}`}>
-                      <td className="px-2 py-2 text-center text-[11px] text-slate-600 font-mono">{i + 1}</td>
+                    <tr key={i} data-testid={`je-row-${i}`} onDragOver={(e) => { if (dragFrom != null) { e.preventDefault(); if (dragOver !== i) setDragOver(i); } }} onDrop={(e) => { e.preventDefault(); if (dragFrom != null) setLines((p) => moveLineTo(p, dragFrom, i)); endDrag(); }} className={`border-t align-top ${dragFrom != null && dragOver === i && dragFrom !== i ? "border-t-2 border-blue-400" : "border-slate-800"} ${dragFrom === i ? "opacity-40" : ""} ${iss ? "bg-red-500/5" : ""}`}>
+                      <td className="px-2 py-2 text-center text-[11px] text-slate-400 font-mono"><span draggable data-testid={`je-drag-${i}`} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); const tr = (e.currentTarget as HTMLElement).closest("tr"); if (tr) e.dataTransfer.setDragImage(tr, 20, 20); setDragFrom(i); }} onDragEnd={endDrag} title={T("Drag to reorder", "اسحب لإعادة الترتيب")} aria-label={T("Drag to reorder", "اسحب لإعادة الترتيب")} className="inline-flex cursor-grab active:cursor-grabbing text-slate-500 hover:text-slate-200"><GripVertical size={14} /></span><div>{i + 1}</div></td>
                       <td className="px-2 py-1.5" style={{ minWidth: 250 }}><div onKeyDown={onAmtKey(i, "account")} className={iss && (iss.code === "no_account" || iss.code === "parent_account") ? "rounded-xl ring-1 ring-red-500/60" : ""}><ui.AccountPicker navId={`${i}-account`} value={l.account_id} onChange={(v) => pickAccount(i, { account_id: v })} options={postable} size="sm" onCreate={P.onAccountsChanged ? () => setNewAcc(i) : undefined} placeholder={T("— Select account", "— اختر حساب")} /></div>{hint(l.account_id)}{iss && <div className="text-[10px] text-red-400 mt-0.5" data-testid="je-row-issue">{ISSUE[iss.code]}</div>}</td>
                       <td className="px-1 py-1.5 text-center align-top" data-testid={`je-tax-cell-${i}`}>{(() => { const why = taxBlockedWhy(i); return (
                         <button type="button" data-testid={`je-tax-${i}`} disabled={!!why} aria-disabled={!!why} aria-haspopup="listbox" aria-expanded={taxPop?.i === i} onClick={(e) => openTaxPop(i, e.currentTarget)}

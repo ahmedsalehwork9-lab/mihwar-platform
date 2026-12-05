@@ -57,4 +57,9 @@ export function duplicateLine(lines: JLine[], i: number): JLine[] { const copy: 
 export function moveLine(lines: JLine[], i: number, dir: -1 | 1): JLine[] {
   const j = i + dir; if (j < 0 || j >= lines.length) return lines; const a = [...lines]; [a[i], a[j]] = [a[j], a[i]]; return a;
 }
+/** نقل السطر from إلى موضع to (سحب بالماوس)؛ يُرجَع المصفوفة نفسها إن لم يتغير شيء. */
+export function moveLineTo<T>(lines: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= lines.length || to >= lines.length) return lines;
+  const a = [...lines]; const [x] = a.splice(from, 1); a.splice(to, 0, x); return a;
+}
 export function shiftDate(iso: string, days: number): string { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }

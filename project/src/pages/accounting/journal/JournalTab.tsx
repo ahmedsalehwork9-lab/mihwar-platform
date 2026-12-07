@@ -243,6 +243,12 @@ export default function JournalTab(P: Props) {
   const sugBranch = useMemo(() => (showForm && editingId == null && multiBranch && eBranch === "" && !sugOff.includes("branch") ? suggestBranch(lines, accById, branches) : null), [showForm, editingId, multiBranch, eBranch, sugOff, lines, accById, branches]);
   const sugType = useMemo(() => { if (!showForm || editingId != null || eType !== "general" || sugOff.includes("type")) return null; const t = suggestEntryType(lines, accById); return t && typeOpts.some((o) => o.value === t) ? t : null; }, [showForm, editingId, eType, sugOff, lines, accById, typeOpts]);
   const setLine = (i: number, patch: Partial<Draft>) => setLines((p) => p.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  // تغيير الفرع/مركز التكلفة الافتراضي يُسقط القيمة على أسطر القيد التي لم يُغيَّر مركزها يدويًا (فارغ أو يساوي الافتراضي السابق)، وتبقى قابلة للتعديل لكل سطر
+  const changeBranch = (v: string): void => {
+    const prev = eBranch; setEBranch(v);
+    setLines((p) => p.map((l) => (l.branch_id === "" || String(l.branch_id) === prev ? { ...l, branch_id: v === "" ? "" : Number(v) } : l)));
+  };
+  const newLine = (): Draft => ({ ...emptyLine(), branch_id: eBranch ? Number(eBranch) : "" });
   const resetForm = () => { setDate(today()); setEType("general"); setDesc(""); setNotes(""); setEBranch(""); setLines([emptyLine(), emptyLine()]); setPendingFiles([]); setExistingAtts([]); setCurrency(defCur); setFx("1"); setExtRef(""); setProject(""); setCostCenter(""); setFormErr(""); setTplName(null); setTplMsg(""); };
   const scrollForm = () => window.setTimeout(() => { try { formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* noop */ } }, 50);
   // مسودة القيد غير المحفوظ: تُحفظ تلقائيًا في المتصفح وتعود عند الرجوع للشاشة (حتى بعد الانتقال لتبويب/صفحة أخرى أو إعادة التحميل).
@@ -378,7 +384,7 @@ export default function JournalTab(P: Props) {
     }
     if (field === "account" || ev.key !== "Enter") return; ev.preventDefault();
     if (field === "debit") focusId(`${i}-credit`); else if (field === "credit") focusId(`${i}-note`);
-    else if (i === lines.length - 1) { setLines((p) => [...p, emptyLine()]); focusId(`${i + 1}-debit`); } else focusId(`${i + 1}-debit`);
+    else if (i === lines.length - 1) { setLines((p) => [...p, newLine()]); focusId(`${i + 1}-debit`); } else focusId(`${i + 1}-debit`);
   };
   const Th = ({ k, label, center }: { k: "no" | "date" | "debit"; label: string; center?: boolean }) => (<th className={`px-3 py-2.5 font-bold cursor-pointer select-none hover:text-slate-300 ${center ? "text-center" : "text-start"}`} onClick={() => toggleSort(k)} aria-sort={sortKey === k ? (sortDir === "asc" ? "ascending" : "descending") : "none"}><span className="inline-flex items-center gap-1">{label}<ArrowUpDown size={11} className={sortKey === k ? "text-blue-400" : "text-slate-600"} /></span></th>);
   const sel = (v: string, on: (v: string) => void, opts: [string, string][], testId?: string) => <select value={v} onChange={(e) => on(e.target.value)} className={INPUT} data-testid={testId}>{opts.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select>;
@@ -439,7 +445,7 @@ export default function JournalTab(P: Props) {
               <div className="flex gap-1 mt-1"><button type="button" data-testid="d-today" onClick={() => setDate(today())} className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white">{T("Today", "اليوم")}</button><button type="button" data-testid="d-yest" onClick={() => setDate(shiftDate(today(), -1))} className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white">{T("Yesterday", "أمس")}</button></div>
               {settings?.lock_through && date <= settings.lock_through && <div className="text-[10px] text-red-400 mt-1" data-testid="je-locked">{T("This period is closed", "هذه الفترة مغلقة")}</div>}</div>
             <div><label className={LABEL}>{T("Entry type", "نوع القيد")} *</label><select value={eType} onChange={(e) => setEType(e.target.value)} className={INPUT} data-testid="je-type">{typeOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
-            {multiBranch && <div><label className={LABEL}>{T("Branch / default cost center", "الفرع / مركز التكلفة الافتراضي")}</label><SearchSelect<string> value={eBranch} onChange={(v) => setEBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="je-branch" emptyLabel={T("— None", "— بدون")} options={branches.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
+            {multiBranch && <div><label className={LABEL}>{T("Branch / default cost center", "الفرع / مركز التكلفة الافتراضي")}</label><SearchSelect<string> value={eBranch} onChange={(v) => changeBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="je-branch" emptyLabel={T("— None", "— بدون")} options={branches.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
             <div className={multiBranch ? "" : "lg:col-span-2"}><label className={LABEL}>{T("Main description", "البيان الرئيسي")} *</label><input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={T("Describe the entry", "وصف القيد")} className={INPUT} data-testid="je-desc" /></div>
             {caps.applied && <>
               <div><label className={LABEL}>{T("Currency", "العملة")}</label><select value={currency} onChange={(e) => { setCurrency(e.target.value); if (e.target.value === curEn()) setFx("1"); }} className={INPUT} data-testid="je-cur"><option value={curEn()}>{curEn()} — {T("company currency", "عملة الشركة")}</option>{Array.from(new Set(["USD", "EUR", "SAR", "AED", "EGP", defCur])).filter((c) => c !== curEn()).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
@@ -454,7 +460,7 @@ export default function JournalTab(P: Props) {
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs text-blue-100" data-testid="je-suggest">
               <span className="font-bold">{T("Suggestions from the chosen accounts:", "اقتراحات من الحسابات المختارة:")}</span>
               {sugBranch && <span className="inline-flex items-center gap-1.5">{T("Branch", "الفرع")}: <b>{sugBranch.name}</b>
-                <button type="button" data-testid="je-sug-branch" onClick={() => setEBranch(String(sugBranch.id))} className="px-2 py-0.5 rounded-md bg-blue-600 text-white font-bold hover:bg-blue-500">{T("Apply", "تطبيق")}</button>
+                <button type="button" data-testid="je-sug-branch" onClick={() => changeBranch(String(sugBranch.id))} className="px-2 py-0.5 rounded-md bg-blue-600 text-white font-bold hover:bg-blue-500">{T("Apply", "تطبيق")}</button>
                 <button type="button" onClick={() => setSugOff((x) => [...x, "branch"])} aria-label={T("Dismiss", "تجاهل")} className="px-1.5 text-blue-200 hover:text-white">×</button></span>}
               {sugType && <span className="inline-flex items-center gap-1.5">{T("Entry type", "نوع القيد")}: <b>{typeLabel(sugType)}</b>
                 <button type="button" data-testid="je-sug-type" onClick={() => setEType(sugType)} className="px-2 py-0.5 rounded-md bg-blue-600 text-white font-bold hover:bg-blue-500">{T("Apply", "تطبيق")}</button>
@@ -520,7 +526,7 @@ export default function JournalTab(P: Props) {
           {/* شريط الإجماليات والحفظ */}
           <div className="sticky bottom-0 -mx-4 -mb-4 mt-4 px-4 py-3 rounded-b-2xl border-t border-slate-800 bg-slate-900/95 backdrop-blur z-10" data-testid="je-bar">
             <div className="flex items-center gap-3 flex-wrap">
-              <button type="button" onClick={() => setLines((p) => [...p, emptyLine()])} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600/10 border border-dashed border-blue-500 text-blue-400 font-bold text-xs hover:bg-blue-600/20" data-testid="je-addline"><Plus size={13} /> {T("Line", "سطر")}</button>
+              <button type="button" onClick={() => setLines((p) => [...p, newLine()])} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600/10 border border-dashed border-blue-500 text-blue-400 font-bold text-xs hover:bg-blue-600/20" data-testid="je-addline"><Plus size={13} /> {T("Line", "سطر")}</button>
               <div className="flex items-center gap-4 text-xs" data-testid="je-totals">
                 <span className="text-slate-400">{T("Debit", "مدين")} <b className="font-mono text-emerald-400 [direction:ltr] inline-block" data-testid="je-sum-d">{fmtCents(Math.round(sumD * 100))}</b></span>
                 <span className="text-slate-400">{T("Credit", "دائن")} <b className="font-mono text-amber-400 [direction:ltr] inline-block" data-testid="je-sum-c">{fmtCents(Math.round(sumC * 100))}</b></span>

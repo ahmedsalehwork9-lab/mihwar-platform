@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { autoMatch, candidatesFor, parseAmount, parseDate, parseStatementRows, suggestBalances, summarize, type BankLine, type GlLine } from "./bankReconLogic";
+import { autoMatch, candidatesFor, feeCandidates, groupBalanced, groupByRecon, nearAmount, parseAmount, parseDate, parseStatementRows, rankedCandidates, reconKey, suggestBalances, suggestGroupMatches, summarize, type BankLine, type GlLine } from "./bankReconLogic";
 
 describe("parseAmount/parseDate", () => {
   it("أرقام", () => { expect(parseAmount("1,234.50")).toBe(1234.5); expect(parseAmount("(200.00)")).toBe(-200); expect(parseAmount("٣٠٫٥")).toBe(30.5); expect(parseAmount("")).toBeNull(); expect(parseAmount("abc")).toBeNull(); expect(parseAmount("50 DR")).toBe(-50); });
@@ -66,4 +66,37 @@ describe("suggestBalances", () => {
   it("كشف تنازلي متسق", () => { expect(suggestBalances([L(120), L(-100), L(50)], [570, 450, 550])).toEqual({ opening: 500, closing: 570 }); });
   it("كشف تصاعدي متسق", () => { expect(suggestBalances([L(50), L(-100), L(120)], [550, 450, 570])).toEqual({ opening: 500, closing: 570 }); });
   it("أرصدة غير متسقة أو ناقصة → لا تخمين", () => { expect(suggestBalances([L(10), L(10)], [100, 500])).toBeUndefined(); expect(suggestBalances([L(10)], [null])).toBeUndefined(); });
+});
+
+describe("تطوير المطابقة", () => {
+  const BL = (id: number, date: string, amount: number, description = "", reference = "", m: number | null = null): BankLine => ({ id, date, amount, description, reference, matchedLineId: m });
+  it("الترتيب بالثقة: الأقرب تاريخًا + مرجع مطابق أولًا", () => {
+    const b = BL(1, "2026-12-04", 100, "نقاط بيع", "R-777");
+    const r = rankedCandidates(b, [{ id: 10, date: "2026-12-01", amount: 100, description: "x", entryLabel: "JV-1" }, { id: 11, date: "2026-12-04", amount: 100, description: "x", entryLabel: "JV-2" }, { id: 12, date: "2026-12-03", amount: 100, description: "مرجع R-777", entryLabel: "JV-3" }, { id: 13, date: "2026-12-04", amount: 99, description: "", entryLabel: "" }], new Set());
+    expect(r.map((x) => x.id)).toEqual([12, 11, 10]);
+  });
+  it("nearAmount: قريب المبلغ بنفس الإشارة فقط", () => {
+    const n = nearAmount(BL(1, "2026-12-04", 405), [{ id: 1, date: "2026-12-04", amount: 408.27, description: "", entryLabel: "" }, { id: 2, date: "2026-12-04", amount: -408.27, description: "", entryLabel: "" }, { id: 3, date: "2026-12-04", amount: 500, description: "", entryLabel: "" }], new Set(), 5);
+    expect(n.map((x) => x.id)).toEqual([1]); expect(n[0].diff).toBe(3.27);
+  });
+  it("reconKey وتجميع نقاط البيع بنفس رقم التسوية", () => {
+    expect(reconKey("إيداع — RECON NO: 000743 REFERENCE : 64088555 SM261130")).toBe("000743"); expect(reconKey("حوالة")).toBeNull();
+    const g = groupByRecon([BL(1, "2026-12-01", 675, "إيداع — RECON NO: 000743 SM"), BL(2, "2026-12-01", -0.71, "نقاط — RECON NO: 000743 000000 VS"), BL(3, "2026-12-01", -4.73, "نقاط — RECON NO: 000743 000000 FS"), BL(4, "2026-12-02", 550, "إيداع — RECON NO: 000746 SM"), BL(5, "2026-12-05", -1, "رسوم")]);
+    expect(g).toHaveLength(1); expect(g[0].key).toBe("000743"); expect(g[0].total).toBe(669.56); expect(g[0].lines).toHaveLength(3);
+  });
+  it("اقتراح مجموعة مقابل سطر دفتر واحد أو سطرين، ولا يكرر سطر دفتر", () => {
+    const grp = { key: "1", lines: [], total: 401.73, from: "2026-12-01", to: "2026-12-01" };
+    const gl = [{ id: 1, date: "2026-12-02", amount: 401.73, description: "", entryLabel: "" }, { id: 2, date: "2026-12-01", amount: 300, description: "", entryLabel: "" }, { id: 3, date: "2026-12-01", amount: 101.73, description: "", entryLabel: "" }];
+    expect(suggestGroupMatches([grp], gl, new Set())[0].glIds).toEqual([1]);
+    expect(suggestGroupMatches([grp], gl.slice(1), new Set())[0].glIds).toEqual([2, 3]);
+    expect(suggestGroupMatches([grp, { ...grp, key: "2" }], gl.slice(0, 1), new Set())).toHaveLength(1);
+    expect(suggestGroupMatches([grp], gl, new Set([1, 2]))).toHaveLength(0);
+  });
+  it("groupBalanced يتطلب تساوي المجموعين وجهتين غير فارغتين", () => {
+    expect(groupBalanced([405, -0.43, -2.84], [401.73])).toBe(true); expect(groupBalanced([405], [404.99])).toBe(false); expect(groupBalanced([], [1])).toBe(false);
+  });
+  it("feeCandidates: الرسوم والضريبة وخصم نقاط البيع فقط، لا الحوالات الكبيرة ولا الإيداعات", () => {
+    const f = feeCandidates([BL(1, "d", -0.15, "ضريبة القيمة المضافة — CITY"), BL(2, "d", -1, "رسوم تحويل — CITY"), BL(3, "d", -4.73, "نقاط بيع ودفع إلكتروني — RECON"), BL(4, "d", -4000, "حوالة فورية محلية صادرة — Charges: 1.00"), BL(5, "d", 405, "إيداع مبالغ نقاط البيع للبائع — RECON"), BL(6, "d", -2, "رسوم", "", 9)]);
+    expect(f.map((x) => x.id)).toEqual([1, 2, 3]);
+  });
 });

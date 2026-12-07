@@ -4,7 +4,7 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
-import { Download, Link2, Lock, Trash2, Unlink, Upload, Wand2 } from "lucide-react";
+import { Download, FilePlus2, Layers, Link2, Lock, Trash2, Unlink, Upload, Wand2 } from "lucide-react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { confirmAsync } from "../../../components/ConfirmDialog";
 import { notify } from "../../../components/Toaster";
@@ -15,7 +15,8 @@ import { smartMatch } from "../../lib/smartSearch";
 import * as API from "./bankReconApi";
 import { extractAllPages } from "../invoiceRead/freeRead";
 import { parseStatementText } from "./statementText";
-import { autoMatch, candidatesFor, parseStatementRows, summarize, type BankLine, type GlLine, type ParseResult } from "./bankReconLogic";
+import FeeEntryDialog from "./FeeEntryDialog";
+import { autoMatch, feeCandidates, groupBalanced, groupByRecon, nearAmount, parseStatementRows, rankedCandidates, suggestGroupMatches, summarize, type BankLine, type GlLine, type ParseResult } from "./bankReconLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
@@ -36,6 +37,9 @@ export default function BankReconPage() {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState(""); const [only, setOnly] = useState<"all" | "open" | "matched">("all");
   const [pickFor, setPickFor] = useState<number | null>(null);
+  // تطوير المطابقة: مهلة الأيام، المطابقة المجمّعة (تحتاج دوال الخادم)، قيد الرسوم
+  const [tol, setTol] = useState(3); const [grpOk, setGrpOk] = useState(false); const [groupGl, setGroupGl] = useState<{ groupId: string; glLineId: number }[]>([]);
+  const [grpMode, setGrpMode] = useState(false); const [selB, setSelB] = useState<Set<number>>(new Set()); const [selG, setSelG] = useState<Set<number>>(new Set()); const [showFee, setShowFee] = useState(false);
   // استيراد
   const [parsed, setParsed] = useState<ParseResult | null>(null); const [rawRows, setRawRows] = useState<unknown[][] | null>(null); const [flip, setFlip] = useState(false); const [rawText, setRawText] = useState<string | null>(null); const [ocrNote, setOcrNote] = useState<{ uncertain: number; chainBroken: number; truncated: boolean } | null>(null); const [reading, setReading] = useState("");
   const [title, setTitle] = useState(""); const [opening, setOpening] = useState("0"); const [closing, setClosing] = useState("0");
@@ -57,12 +61,19 @@ export default function BankReconPage() {
   const loadDetail = useCallback(async () => {
     if (!org || !sel || !tr) { setBank([]); setGl([]); return; } setBusy(true);
     const from = addDays(sel.from ?? "2000-01-01", -7); const to = addDays(sel.to ?? "2100-01-01", 7);
-    const [b, g, bal] = await Promise.all([API.fetchBankLines(sel.id), API.fetchGlLines(org.id, tr.accountId, from, to), API.fetchBookBalance(org.id, tr.accountId, sel.to ?? "2100-01-01")]);
-    setBank(b.rows); setGl(g.rows); setBook(bal); setErr(b.error ?? g.error); setBusy(false);
+    const [b, g, bal, gg] = await Promise.all([API.fetchBankLines(sel.id), API.fetchGlLines(org.id, tr.accountId, from, to), API.fetchBookBalance(org.id, tr.accountId, sel.to ?? "2100-01-01"), API.fetchGroupGl(sel.id)]);
+    // أسطر المطابقة المجمّعة تُعدّ مطابَقة (matchedLineId = أول سطر دفتر في مجموعتها) كي تحسبها الملخصات والمطابقة الآلية
+    const firstOf = new Map<string, number>(); for (const x of gg) if (!firstOf.has(x.groupId)) firstOf.set(x.groupId, x.glLineId);
+    setBank(b.rows.map((r) => (r.groupId ? { ...r, matchedLineId: firstOf.get(r.groupId) ?? -1 } : r))); setGroupGl(gg); setGl(g.rows); setBook(bal); setErr(b.error ?? g.error); setSelB(new Set()); setSelG(new Set()); setBusy(false);
   }, [org, sel, tr]);
   useEffect(() => { void loadDetail(); }, [loadDetail]);
+  useEffect(() => { let a = true; void API.probeGroupMatch().then((ok) => { if (a) setGrpOk(ok); }); return () => { a = false; }; }, []);
 
-  const matchedGl = useMemo(() => new Set(bank.filter((b) => b.matchedLineId != null).map((b) => b.matchedLineId as number)), [bank]);
+  const matchedGl = useMemo(() => new Set([...bank.filter((b) => b.matchedLineId != null).map((b) => b.matchedLineId as number), ...groupGl.map((x) => x.glLineId)]), [bank, groupGl]);
+  const glByGroup = useMemo(() => { const m = new Map<string, number[]>(); for (const x of groupGl) m.set(x.groupId, [...(m.get(x.groupId) ?? []), x.glLineId]); return m; }, [groupGl]);
+  const reconGroups = useMemo(() => groupByRecon(bank), [bank]);
+  const sugg = useMemo(() => suggestGroupMatches(reconGroups, gl, matchedGl, tol), [reconGroups, gl, matchedGl, tol]);
+  const fees = useMemo(() => feeCandidates(bank), [bank]);
   const glWindow = useMemo(() => gl.filter((g) => (!sel?.from || g.date >= sel.from) && (!sel?.to || g.date <= sel.to)), [gl, sel]);
   const sum = useMemo(() => summarize(bank, glWindow, matchedGl, sel?.opening ?? 0, sel?.closing ?? 0, book), [bank, glWindow, matchedGl, sel, book]);
   const glById = useMemo(() => new Map(gl.map((g) => [g.id, g])), [gl]);
@@ -99,10 +110,20 @@ export default function BankReconPage() {
 
   const run = async (fn: () => Promise<{ ok: boolean; error: string | null }>, okMsg: string) => { setBusy(true); const r = await fn(); setBusy(false); if (!r.ok) { notify(errText(r.error) || ""); return false; } if (okMsg) notify(okMsg); await loadDetail(); return true; };
   const doAuto = async () => {
-    if (!org) return; const pairs = autoMatch(bank, gl, matchedGl, 3); if (!pairs.length) { notify(t("No automatic matches found.", "لا توجد مطابقات آلية.")); return; }
-    const ok = await confirmAsync({ title: t("Auto-match", "مطابقة آلية"), message: t(`Match ${pairs.length} line(s) with the same amount within 3 days?`, `مطابقة ${pairs.length} حركة بنفس المبلغ وخلال 3 أيام؟`) }); if (!ok) return;
+    if (!org) return; const pairs = autoMatch(bank, gl, matchedGl, tol); if (!pairs.length) { notify(t("No automatic matches found.", "لا توجد مطابقات آلية.")); return; }
+    const ok = await confirmAsync({ title: t("Auto-match", "مطابقة آلية"), message: t(`Match ${pairs.length} line(s) with the same amount within ${tol} day(s)?`, `مطابقة ${pairs.length} حركة بنفس المبلغ وخلال ${tol} يوم؟`) }); if (!ok) return;
     setBusy(true); let done = 0; for (const p of pairs) { const r = await API.matchLine(org.id, p.bankId, p.glId); if (r.ok) done++; } setBusy(false);
     notify(t(`${done} of ${pairs.length} matched.`, `تمت مطابقة ${done} من ${pairs.length}.`)); await loadDetail();
+  };
+  const toggleSet = (set: Set<number>, id: number): Set<number> => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
+  const selBLines = bank.filter((b) => selB.has(b.id)); const selGLines = gl.filter((g) => selG.has(g.id));
+  const balanced = groupBalanced(selBLines.map((b) => b.amount), selGLines.map((g) => g.amount));
+  const doGroup = async (bankIds: number[], glIds: number[]) => {
+    if (!org) return; await run(() => API.matchGroup(org.id, bankIds, glIds), t("Matched as a group.", "تمت المطابقة المجمّعة."));
+  };
+  const applySugg = async (sg: { group: { key: string; lines: BankLine[]; total: number }; glIds: number[] }) => {
+    const ok = await confirmAsync({ title: t("Group match", "مطابقة مجمّعة"), message: t(`Match ${sg.group.lines.length} bank lines (total ${m2(sg.group.total)}) with ${sg.glIds.length} ledger line(s)?`, `مطابقة ${sg.group.lines.length} أسطر بنكية (المجموع ${m2(sg.group.total)}) مع ${sg.glIds.length} سطر دفتر؟`) }); if (!ok) return;
+    await doGroup(sg.group.lines.map((l) => l.id), sg.glIds);
   };
   const toggleStatus = async () => {
     if (!org || !sel) return; const next = locked ? "open" : "reconciled";
@@ -173,29 +194,65 @@ export default function BankReconPage() {
           <div className="flex gap-2 flex-wrap items-center">
             <input className={`${INPUT} md:max-w-xs`} placeholder={t("Search description, reference, amount…", "ابحث بالبيان أو المرجع أو المبلغ…")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="br-search" />
             {(["all", "open", "matched"] as const).map((x) => <button key={x} className={only === x ? BTN_BLUE : BTN} onClick={() => setOnly(x)}>{x === "all" ? t("All", "الكل") : x === "open" ? t("Open", "معلّق") : t("Matched", "مطابق")}</button>)}
+            <label className="inline-flex items-center gap-1 text-[11px] text-slate-400 font-bold">{t("Days", "المهلة (أيام)")}<input type="number" min={0} max={30} value={tol} onChange={(e) => setTol(Math.max(0, Math.min(30, Number(e.target.value) || 0)))} className={`${INPUT} !w-14 !py-1`} data-testid="br-tol" aria-label={t("Date tolerance in days", "مهلة التاريخ بالأيام")} /></label>
             <button className={BTN} disabled={busy || locked} onClick={() => void doAuto()} data-testid="br-auto"><Wand2 size={13} />{t("Auto-match", "مطابقة آلية")}</button>
+            <button className={BTN} disabled={busy || locked || fees.length === 0 || !tr} onClick={() => setShowFee(true)} data-testid="br-fee-open" title={t("Create draft entries for unmatched bank fees, commissions and VAT", "إنشاء قيود مسودة للرسوم والعمولات والضريبة البنكية غير المطابقة")}><FilePlus2 size={13} />{t("Fees entry", "قيد الرسوم")}{fees.length ? ` (${fees.length})` : ""}</button>
+            <button className={grpMode ? BTN_BLUE : BTN} disabled={busy || locked || !grpOk} onClick={() => setGrpMode((x) => !x)} data-testid="br-group-mode" title={grpOk ? "" : t("Grouped matching needs the proposed SQL (not applied yet).", "المطابقة المجمّعة تحتاج ملف SQL المقترح (لم يُطبَّق بعد).")}><Layers size={13} />{t("Group match", "مطابقة مجمّعة")}</button>
             <button className={BTN} onClick={exportOpen}><Download size={13} />{t("Export open items", "تصدير المعلّق")}</button>
             <button className={BTN} disabled={busy} onClick={() => void toggleStatus()} data-testid="br-close"><Lock size={13} />{locked ? t("Reopen", "إعادة فتح") : t("Mark reconciled", "اعتماد التسوية")}</button>
             {!locked && <button className={BTN} disabled={busy} onClick={() => void del()}><Trash2 size={13} />{t("Delete statement", "حذف الكشف")}</button>}
           </div>
+          {reconGroups.length > 0 && !locked && (
+            <details className="rounded-xl border border-slate-800 p-3" open data-testid="br-groups">
+              <summary className="cursor-pointer text-xs font-bold text-slate-200">{t(`POS settlement groups (${reconGroups.length}) — lines sharing a RECON NO`, `مجموعات تسوية نقاط البيع (${reconGroups.length}) — أسطر تشترك في رقم التسوية`)}{sugg.length ? ` · ${t(`${sugg.length} suggested`, `${sugg.length} مقترحة`)}` : ""}</summary>
+              <div className="mt-2 space-y-1.5">
+                {reconGroups.map((gp) => { const sg = sugg.find((x) => x.group.key === gp.key); const gls = sg ? sg.glIds.map((id) => glById.get(id)).filter(Boolean) as GlLine[] : [];
+                  return (<div key={gp.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-xs" data-testid="br-group-row">
+                    <span className="font-mono text-slate-300" dir="ltr">RECON {gp.key}</span><span className="text-slate-400" dir="ltr">{gp.from === gp.to ? gp.from : `${gp.from} → ${gp.to}`}</span>
+                    <span className="text-slate-400">{t(`${gp.lines.length} lines`, `${gp.lines.length} أسطر`)}</span><span className="tabular-nums font-bold text-slate-100" dir="ltr">{m2(gp.total)}</span>
+                    {sg ? <><span className="text-emerald-300" dir="ltr">→ {gls.map((g) => `${g.entryLabel} (${m2(g.amount)})`).join(" + ")}</span>
+                      <button className={`${BTN_BLUE} ms-auto`} disabled={busy || !grpOk || !org} onClick={() => void applySugg(sg)} data-testid="br-group-apply" title={grpOk ? "" : t("Needs the proposed SQL (not applied yet).", "يحتاج ملف SQL المقترح (لم يُطبَّق بعد).")}>{t("Match group", "طابق المجموعة")}</button></>
+                      : <span className="text-slate-500">{t(`no ledger line totals ${m2(gp.total)} within ${tol} day(s)`, `لا يوجد سطر دفتر مجموعه ${m2(gp.total)} ضمن ${tol} يوم`)}</span>}
+                  </div>); })}
+              </div>
+            </details>)}
+          {grpMode && !locked && (
+            <div className="rounded-xl border border-blue-500/40 bg-blue-500/5 p-3 space-y-2" data-testid="br-group-panel">
+              <div className="text-xs text-slate-200 font-bold">{t("Group match: tick the bank lines above and the ledger lines below; they match when both totals are equal.", "المطابقة المجمّعة: حدّد الأسطر البنكية أعلاه وأسطر الدفتر أدناه؛ تُطابَق عند تساوي المجموعين.")}</div>
+              <div className="max-h-56 overflow-auto rounded-lg border border-slate-700"><table className="w-full text-xs text-slate-200"><tbody>
+                {glWindow.filter((g) => !matchedGl.has(g.id)).map((g) => (<tr key={g.id} className="border-t border-slate-800 first:border-0"><td className="p-1.5 w-8"><input type="checkbox" checked={selG.has(g.id)} onChange={() => setSelG((p) => toggleSet(p, g.id))} aria-label={g.entryLabel} data-testid="br-group-gl" /></td><td className="p-1.5 font-mono" dir="ltr">{g.entryLabel}</td><td className="p-1.5 tabular-nums" dir="ltr">{g.date}</td><td className="p-1.5 truncate max-w-[260px]">{g.description}</td><td className={`p-1.5 text-end tabular-nums font-bold ${g.amount < 0 ? "text-red-300" : "text-emerald-300"}`} dir="ltr">{m2(g.amount)}</td></tr>))}
+                {glWindow.filter((g) => !matchedGl.has(g.id)).length === 0 && <tr><td className="p-3 text-center text-slate-500">{t("No open ledger lines.", "لا توجد أسطر دفتر معلّقة.")}</td></tr>}
+              </tbody></table></div>
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <span>{t("Bank", "البنك")}: <b dir="ltr" data-testid="br-group-sum-b">{m2(selBLines.reduce((a, b) => a + b.amount, 0))}</b> ({selBLines.length})</span>
+                <span>{t("Ledger", "الدفتر")}: <b dir="ltr" data-testid="br-group-sum-g">{m2(selGLines.reduce((a, g) => a + g.amount, 0))}</b> ({selGLines.length})</span>
+                <span className={balanced ? "text-emerald-300 font-bold" : "text-amber-300"}>{balanced ? t("Totals are equal", "المجموعان متساويان") : t("Totals differ", "المجموعان مختلفان")}</span>
+                <button className={`${BTN_BLUE} ms-auto`} disabled={busy || !balanced || !org} onClick={() => void doGroup([...selB], [...selG])} data-testid="br-group-do"><Layers size={13} />{t("Match selected", "طابق المحدد")}</button>
+              </div>
+            </div>)}
           <div className="overflow-x-auto rounded-xl border border-slate-800">
             <table className="w-full text-xs text-slate-200">
-              <thead className="bg-slate-800/60 text-slate-400"><tr>{[t("Date", "التاريخ"), t("Description", "البيان"), t("Reference", "المرجع"), t("Amount", "المبلغ"), t("Ledger match", "مطابقة الدفتر"), ""].map((h, i) => <th key={i} className="p-2 text-start font-bold whitespace-nowrap">{h}</th>)}</tr></thead>
+              <thead className="bg-slate-800/60 text-slate-400"><tr>{grpMode && <th className="p-2 w-8" />}{[t("Date", "التاريخ"), t("Description", "البيان"), t("Reference", "المرجع"), t("Amount", "المبلغ"), t("Ledger match", "مطابقة الدفتر"), ""].map((h, i) => <th key={i} className="p-2 text-start font-bold whitespace-nowrap">{h}</th>)}</tr></thead>
               <tbody>
-                {busy && <tr><td colSpan={6} className="p-6 text-center text-slate-500">{t("Loading…", "جارٍ التحميل…")}</td></tr>}
-                {shown.slice(0, 500).map((b) => { const g = b.matchedLineId != null ? glById.get(b.matchedLineId) : undefined; const cands = pickFor === b.id ? candidatesFor(b, gl, matchedGl) : [];
+                {busy && <tr><td colSpan={7} className="p-6 text-center text-slate-500">{t("Loading…", "جارٍ التحميل…")}</td></tr>}
+                {shown.slice(0, 500).map((b) => { const grp = b.groupId ? (glByGroup.get(b.groupId) ?? []).map((id) => glById.get(id)?.entryLabel ?? `#${id}`) : null; const g = !b.groupId && b.matchedLineId != null ? glById.get(b.matchedLineId) : undefined;
+                  const cands = pickFor === b.id ? rankedCandidates(b, gl, matchedGl) : []; const near = pickFor === b.id && cands.length === 0 ? nearAmount(b, gl, matchedGl, Math.max(5, Math.abs(b.amount) * 0.05)) : [];
                   return (<tr key={b.id} className="border-t border-slate-800 align-top">
+                    {grpMode && <td className="p-2">{b.matchedLineId == null ? <input type="checkbox" checked={selB.has(b.id)} onChange={() => setSelB((p) => toggleSet(p, b.id))} aria-label={b.description} data-testid="br-group-bank" /> : null}</td>}
                     <td className="p-2 tabular-nums" dir="ltr">{b.date}</td><td className="p-2">{b.description || "—"}</td><td className="p-2 font-mono" dir="ltr">{b.reference || "—"}</td>
                     <td className={`p-2 tabular-nums font-bold ${b.amount < 0 ? "text-red-300" : "text-emerald-300"}`} dir="ltr">{m2(b.amount)}</td>
-                    <td className="p-2">{b.matchedLineId != null ? <span className="text-emerald-300">{g ? `${g.entryLabel} · ${g.date}` : `#${b.matchedLineId}`}</span>
+                    <td className="p-2">{b.groupId ? <span className="text-emerald-300" data-testid="br-grouped">{t("Group", "مجموعة")}: {grp && grp.length ? grp.join(" + ") : "—"}</span> : b.matchedLineId != null ? <span className="text-emerald-300">{g ? `${g.entryLabel} · ${g.date}` : `#${b.matchedLineId}`}</span>
                       : pickFor === b.id ? <div className="space-y-1">{cands.length === 0 ? <span className="text-slate-500">{t("No ledger line with this amount.", "لا يوجد سطر دفتر بهذا المبلغ.")}</span> : cands.slice(0, 8).map((c) => (
-                        <button key={c.id} className={`${BTN} w-full justify-between`} disabled={busy || !org} onClick={async () => { if (org && await run(() => API.matchLine(org.id, b.id, c.id), t("Matched.", "تمت المطابقة."))) setPickFor(null); }}><span dir="ltr">{c.entryLabel} · {c.date}</span><span className="truncate max-w-[180px]">{c.description}</span></button>))}</div>
+                        <button key={c.id} className={`${BTN} w-full justify-between`} disabled={busy || !org} onClick={async () => { if (org && await run(() => API.matchLine(org.id, b.id, c.id), t("Matched.", "تمت المطابقة."))) setPickFor(null); }}><span dir="ltr">{c.entryLabel} · {c.date}</span><span className="truncate max-w-[180px]">{c.description}</span><span className={`font-black ${c.score >= 80 ? "text-emerald-300" : c.score >= 50 ? "text-amber-300" : "text-slate-400"}`} dir="ltr" title={t(`${c.days} day(s) apart`, `فارق ${c.days} يوم`)}>{c.score}%</span></button>))}
+                        {near.map((n) => (<div key={n.id} className="text-[11px] text-slate-400" dir={lang === "en" ? "ltr" : "rtl"}>{t(`Near amount: ${n.entryLabel} ${m2(n.amount)} (diff ${m2(n.diff)}) — cannot match with a difference; use Group match.`, `مبلغ قريب: ${n.entryLabel} ${m2(n.amount)} (فرق ${m2(n.diff)}) — لا يُطابَق مع وجود فرق؛ استخدم المطابقة المجمّعة.`)}</div>))}</div>
                       : <span className="text-slate-500">—</span>}</td>
-                    <td className="p-2 whitespace-nowrap">{!locked && (b.matchedLineId != null
+                    <td className="p-2 whitespace-nowrap">{!locked && (b.groupId
+                      ? <button className={BTN} disabled={busy || !org} onClick={() => org && b.groupId && void run(() => API.unmatchGroup(org.id, b.groupId as string), "")} title={t("Unmatches the whole group", "يفك المجموعة كاملة")}><Unlink size={12} />{t("Unmatch group", "فك المجموعة")}</button>
+                      : b.matchedLineId != null
                       ? <button className={BTN} disabled={busy || !org} onClick={() => org && void run(() => API.unmatchLine(org.id, b.id), "")}><Unlink size={12} />{t("Unmatch", "فك")}</button>
                       : <button className={BTN} onClick={() => setPickFor(pickFor === b.id ? null : b.id)}><Link2 size={12} />{t("Match", "مطابقة")}</button>)}</td>
                   </tr>); })}
-                {!busy && shown.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-slate-500">{t("No lines.", "لا توجد حركات.")}</td></tr>}
+                {!busy && shown.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-slate-500">{t("No lines.", "لا توجد حركات.")}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -203,6 +260,7 @@ export default function BankReconPage() {
           <p className="text-[11px] text-slate-500" dir={lang === "en" ? "ltr" : "rtl"}>{t("Signs: deposit = positive (debit to the treasury), withdrawal = negative. Only posted entries on this treasury's account are offered for matching, with the exact same amount.", "الإشارة: الإيداع موجب (مدين للخزينة) والسحب سالب. تُعرض للمطابقة القيود المُرحَّلة على حساب هذه الخزينة وبنفس المبلغ تمامًا.")}</p>
         </div>
       )}
+      {showFee && org && tr && sel && <FeeEntryDialog org={org} tr={tr} statementId={sel.id} lines={fees} onClose={() => setShowFee(false)} onDone={async () => { await loadDetail(); }} />}
     </div>
   );
 }

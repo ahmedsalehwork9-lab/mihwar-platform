@@ -97,7 +97,7 @@ export function suggestBalances(lines: StmtLine[], bals: (number | null)[]): { o
   return desc >= asc ? { opening: r(b[n - 1] - lines[n - 1].amount), closing: b[0] } : { opening: r(b[0] - lines[0].amount), closing: b[n - 1] };
 }
 
-export type BankLine = { id: number; date: string; amount: number; description: string; reference: string; matchedLineId: number | null };
+export type BankLine = { id: number; date: string; amount: number; description: string; reference: string; matchedLineId: number | null; /** مجموعة مطابقة مجمّعة (إن وُجدت) */ groupId?: string | null };
 export type GlLine = { id: number; date: string; amount: number; description: string; entryLabel: string };
 export type Pair = { bankId: number; glId: number; dayDiff: number };
 
@@ -130,4 +130,60 @@ export function summarize(bank: BankLine[], glInWindow: GlLine[], matchedGl: Set
   const sum = r2(bank.reduce((a, b) => a + b.amount, 0));
   return { matched: bank.length - ub.length, unmatchedBank: ub.length, unmatchedGl: ug.length, unmatchedBankTotal: r2(ub.reduce((a, b) => a + b.amount, 0)), unmatchedGlTotal: r2(ug.reduce((a, g) => a + g.amount, 0)),
     statementSum: sum, statementConsistent: Math.abs(r2(opening + sum) - r2(closing)) < 0.005, diff: r2(closing - bookBalance) };
+}
+
+// ───────────── تطوير المطابقة: ترتيب المرشحين، تجميع نقاط البيع، مطابقة مجمّعة، الرسوم ─────────────
+const tokens = (x: string): string[] => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").split(" ").filter((w) => w.length >= 4);
+
+/** درجة ثقة 0–100 لمرشح مطابقة (المبلغ متساوٍ مسبقًا): قرب التاريخ + تشابه المرجع/النص. */
+export function scoreCandidate(b: BankLine, g: GlLine): number {
+  let sc = Math.max(0, 70 - dayDiff(b.date, g.date) * 10);
+  const hay = `${g.description} ${g.entryLabel}`.toLowerCase();
+  if (b.reference && b.reference.length >= 4 && hay.includes(b.reference.toLowerCase())) sc += 20;
+  const bt = new Set(tokens(b.description)); if (tokens(g.description).some((w) => bt.has(w))) sc += 10;
+  return Math.min(100, sc);
+}
+/** مرشحو سطر بنكي بنفس المبلغ مرتبين بالثقة (ثم الأقرب تاريخًا). */
+export function rankedCandidates(b: BankLine, gl: GlLine[], matchedGl: Set<number>): (GlLine & { score: number; days: number })[] {
+  return gl.filter((g) => !matchedGl.has(g.id) && g.amount === b.amount).map((g) => ({ ...g, score: scoreCandidate(b, g), days: dayDiff(b.date, g.date) }))
+    .sort((x, y) => y.score - x.score || x.days - y.days || x.id - y.id);
+}
+/** أسطر دفتر مفتوحة مبلغها قريب من مبلغ السطر (للتلميح فقط، لا تُطابَق آليًا لأن الفرق غير صفري). */
+export function nearAmount(b: BankLine, gl: GlLine[], matchedGl: Set<number>, maxDiff: number): (GlLine & { diff: number })[] {
+  return gl.filter((g) => !matchedGl.has(g.id) && g.amount !== b.amount && Math.sign(g.amount) === Math.sign(b.amount) && Math.abs(g.amount - b.amount) <= maxDiff)
+    .map((g) => ({ ...g, diff: r2(g.amount - b.amount) })).sort((x, y) => Math.abs(x.diff) - Math.abs(y.diff) || dayDiff(b.date, x.date) - dayDiff(b.date, y.date)).slice(0, 5);
+}
+
+/** رقم التسوية (RECON NO) في بيان نقاط البيع؛ يربط الإيداع بضريبته وعمولته. */
+export const reconKey = (desc: string): string | null => { const m = /RECON\s*NO\s*[:：]?\s*(\d+)/i.exec(desc || ""); return m ? m[1] : null; };
+export type BankGroup = { key: string; lines: BankLine[]; total: number; from: string; to: string };
+/** تجميع الأسطر غير المطابقة بنفس رقم التسوية (مجموعات من سطرين فأكثر). */
+export function groupByRecon(bank: BankLine[]): BankGroup[] {
+  const map = new Map<string, BankLine[]>();
+  for (const b of bank) { if (b.matchedLineId != null) continue; const k = reconKey(b.description); if (!k) continue; const a = map.get(k) ?? []; a.push(b); map.set(k, a); }
+  return [...map.entries()].filter(([, ls]) => ls.length >= 2).map(([key, lines]) => { const dates = lines.map((l) => l.date).sort(); return { key, lines, total: r2(lines.reduce((a, l) => a + l.amount, 0)), from: dates[0], to: dates[dates.length - 1] }; })
+    .sort((a, b) => a.from.localeCompare(b.from) || a.key.localeCompare(b.key));
+}
+export type GroupSuggestion = { group: BankGroup; glIds: number[]; days: number };
+/** لكل مجموعة: سطر دفتر (أو سطرا دفتر) غير مطابَق مجموعه = مجموع المجموعة وضمن مهلة الأيام. كل سطر دفتر يُقترح مرة واحدة. */
+export function suggestGroupMatches(groups: BankGroup[], gl: GlLine[], matchedGl: Set<number>, tolDays = 3): GroupSuggestion[] {
+  const used = new Set<number>(); const out: GroupSuggestion[] = [];
+  for (const grp of groups) {
+    const near = gl.filter((g) => !matchedGl.has(g.id) && !used.has(g.id) && dayDiff(grp.to, g.date) <= tolDays);
+    let best: GroupSuggestion | null = null;
+    for (const g of near) if (g.amount === grp.total) { const d = dayDiff(grp.to, g.date); if (!best || d < best.days) best = { group: grp, glIds: [g.id], days: d }; }
+    if (!best) for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) if (r2(near[i].amount + near[j].amount) === grp.total) {
+      const d = Math.max(dayDiff(grp.to, near[i].date), dayDiff(grp.to, near[j].date)); if (!best || d < best.days) best = { group: grp, glIds: [near[i].id, near[j].id], days: d };
+    }
+    if (best) { best.glIds.forEach((id) => used.add(id)); out.push(best); }
+  }
+  return out;
+}
+/** هل مجموع الأسطر المحدّدة من الجهتين متساوٍ (شرط المطابقة المجمّعة)؟ */
+export const groupBalanced = (bankAmts: number[], glAmts: number[]): boolean => bankAmts.length > 0 && glAmts.length > 0 && r2(bankAmts.reduce((a, x) => a + x, 0)) === r2(glAmts.reduce((a, x) => a + x, 0));
+
+/** أسطر الرسوم والعمولات والضرائب البنكية غير المطابقة (سحوبات صغيرة بنوعها المعروف). نص النوع = ما قبل « — » في البيان. */
+const FEE_RE = /(ضريبة|رسوم|عمولة|مصروفات بنكية|\bfees?\b|\bvat\b|commission)/i;
+export function feeCandidates(bank: BankLine[]): BankLine[] {
+  return bank.filter((b) => { if (b.matchedLineId != null || b.amount >= 0 || b.amount < -1000) return false; const kind = (b.description || "").split(" — ")[0]; return FEE_RE.test(kind) || /نقاط بيع/.test(kind); });
 }

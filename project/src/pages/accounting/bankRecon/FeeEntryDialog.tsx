@@ -16,7 +16,7 @@ import * as DB from "../../lib/accountingDb";
 import * as JAPI from "../journal/journalApi";
 import { inferAccount, type InfAccount } from "../journal/accountInference";
 import { pickCurrency } from "../journal/journalImportLogic";
-import type { BankLine } from "./bankReconLogic";
+import type { BankLine, ExistingLine } from "./bankReconLogic";
 import type { TreasuryLite } from "./bankReconApi";
 
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
@@ -24,9 +24,9 @@ const BTN = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs fon
 const BTN_BLUE = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-40";
 const m2 = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-type Props = { org: { id: number; name: string }; tr: TreasuryLite; statementId: number; lines: BankLine[]; onClose: () => void; onDone: (created: number) => void | Promise<void> };
+type Props = { org: { id: number; name: string }; tr: TreasuryLite; statementId: number; lines: BankLine[]; dups: { line: BankLine; with: ExistingLine }[]; onClose: () => void; onDone: (created: number) => void | Promise<void> };
 
-export default function FeeEntryDialog({ org, tr, statementId, lines, onClose, onDone }: Props): JSX.Element {
+export default function FeeEntryDialog({ org, tr, statementId, lines, dups, onClose, onDone }: Props): JSX.Element {
   const { t, lang } = useLang(); const ar = lang === "ar";
   const [accs, setAccs] = useState<DB.GLAccount[]>([]); const [expAcc, setExpAcc] = useState<number | "">("");
   const [pick, setPick] = useState<Set<number>>(() => new Set(lines.map((l) => l.id)));
@@ -86,7 +86,12 @@ export default function FeeEntryDialog({ org, tr, statementId, lines, onClose, o
             <table className="w-full text-xs text-slate-200"><thead className="bg-slate-950 text-slate-400 sticky top-0"><tr><th className="p-1.5 w-8"><input type="checkbox" aria-label={t("Select all", "تحديد الكل")} checked={pick.size === lines.length && lines.length > 0} onChange={(e) => setPick(e.target.checked ? new Set(lines.map((l) => l.id)) : new Set())} /></th><th className="p-1.5 text-start">{t("Date", "التاريخ")}</th><th className="p-1.5 text-start">{t("Description", "البيان")}</th><th className="p-1.5 text-end">{t("Amount", "المبلغ")}</th></tr></thead>
               <tbody>{lines.map((l) => (<tr key={l.id} className="border-t border-slate-800"><td className="p-1.5"><input type="checkbox" checked={pick.has(l.id)} onChange={() => toggle(l.id)} data-testid="br-fee-pick" aria-label={l.description} /></td><td className="p-1.5 tabular-nums" dir="ltr">{l.date}</td><td className="p-1.5">{l.description || "—"}</td><td className="p-1.5 text-end tabular-nums text-red-300" dir="ltr">{m2(l.amount)}</td></tr>))}</tbody></table>
           </div>
-          {lines.length === 0 && <p className="text-xs text-slate-500">{t("No unmatched fee lines were detected in this statement.", "لا توجد أسطر رسوم غير مطابقة في هذا الكشف.")}</p>}
+          {lines.length === 0 && <p className="text-xs text-slate-500">{dups.length ? t("Every fee line already has an entry — nothing to create.", "كل أسطر الرسوم لها قيد موجود — لا شيء لإنشائه.") : t("No unmatched fee lines were detected in this statement.", "لا توجد أسطر رسوم غير مطابقة في هذا الكشف.")}</p>}
+          {dups.length > 0 && (
+            <details className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2" data-testid="br-fee-dups">
+              <summary className="cursor-pointer text-xs font-bold text-emerald-300">{t(`${dups.length} fee line(s) already have an entry (skipped to avoid duplicates)`, `${dups.length} سطر رسوم لها قيد موجود (تُخطّيت لمنع التكرار)`)}</summary>
+              <ul className="mt-1.5 space-y-1 text-[11px] text-slate-300">{dups.map((d) => (<li key={d.line.id} className="flex flex-wrap gap-2"><span dir="ltr" className="tabular-nums">{d.line.date}</span><span dir="ltr" className="tabular-nums text-red-300">{m2(d.line.amount)}</span><span className="font-mono" dir="ltr">{d.with.label}</span><span className="text-slate-400">{d.with.draft ? t("draft — post it, then match", "مسودة — رحّلها ثم طابق") : t("posted — match it", "مُرحَّل — طابقه")}</span></li>))}</ul>
+            </details>)}
           {msg && <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2" data-testid="br-fee-msg" role="status">{msg}</div>}
         </div>
         <div className="flex gap-2 justify-end p-4 border-t border-slate-800">

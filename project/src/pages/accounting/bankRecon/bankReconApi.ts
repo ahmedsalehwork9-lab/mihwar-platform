@@ -92,3 +92,9 @@ export async function fetchMatchedElsewhere(orgId: number, glIds: number[], exce
   }
   return out;
 }
+
+/** سطور الدفتر على حساب الخزينة في قيود المسودة (لمنع تكرار قيد الرسوم). */
+export async function fetchDraftGlLines(orgId: number, accountId: number, from: string, to: string): Promise<GlLine[]> {
+  const r = await fetchMovements(orgId, [accountId], from, to, "draft");
+  return r.rows.map((m) => ({ id: m.id, date: String(m.entry.date), amount: r2(m.debit - m.credit), description: m.entry.description || m.note || "", entryLabel: m.entry.entry_no ? `JV-${m.entry.entry_year}-${String(m.entry.entry_no).padStart(4, "0")}` : `#${m.entry_id}` })).filter((g) => g.amount !== 0);
+}

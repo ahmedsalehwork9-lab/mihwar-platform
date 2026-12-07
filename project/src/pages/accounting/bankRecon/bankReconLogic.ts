@@ -187,3 +187,18 @@ const FEE_RE = /(ضريبة|رسوم|عمولة|مصروفات بنكية|\bfees
 export function feeCandidates(bank: BankLine[]): BankLine[] {
   return bank.filter((b) => { if (b.matchedLineId != null || b.amount >= 0 || b.amount < -1000) return false; const kind = (b.description || "").split(" — ")[0]; return FEE_RE.test(kind) || /نقاط بيع/.test(kind); });
 }
+
+export type ExistingLine = { id: number; date: string; amount: number; label: string; draft: boolean };
+/**
+ * منع تكرار قيد الرسوم: سطر الرسوم البنكي له مقابل موجود فعلًا في الدفتر (قيد مسودة أو مُرحَّل) بنفس التاريخ والمبلغ
+ * (سحب = مدين − دائن سالب) فلا يُنشأ له قيد جديد. كل سطر موجود يُستهلك مرة واحدة فقط (مبالغ صغيرة تتكرر).
+ */
+export function splitFeeDuplicates(fees: BankLine[], existing: ExistingLine[]): { fresh: BankLine[]; dups: { line: BankLine; with: ExistingLine }[] } {
+  const pool = [...existing].sort((a, b) => Number(a.draft) - Number(b.draft) || a.id - b.id); const used = new Set<number>();
+  const fresh: BankLine[] = []; const dups: { line: BankLine; with: ExistingLine }[] = [];
+  for (const f of [...fees].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
+    const hit = pool.find((e) => !used.has(e.id) && e.date === f.date && e.amount === f.amount);
+    if (hit) { used.add(hit.id); dups.push({ line: f, with: hit }); } else fresh.push(f);
+  }
+  return { fresh, dups };
+}

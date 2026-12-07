@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { autoMatch, candidatesFor, feeCandidates, groupBalanced, groupByRecon, nearAmount, parseAmount, parseDate, parseStatementRows, rankedCandidates, reconKey, suggestBalances, suggestGroupMatches, summarize, type BankLine, type GlLine } from "./bankReconLogic";
+import { splitFeeDuplicates, autoMatch, candidatesFor, feeCandidates, groupBalanced, groupByRecon, nearAmount, parseAmount, parseDate, parseStatementRows, rankedCandidates, reconKey, suggestBalances, suggestGroupMatches, summarize, type BankLine, type GlLine } from "./bankReconLogic";
 
 describe("parseAmount/parseDate", () => {
   it("أرقام", () => { expect(parseAmount("1,234.50")).toBe(1234.5); expect(parseAmount("(200.00)")).toBe(-200); expect(parseAmount("٣٠٫٥")).toBe(30.5); expect(parseAmount("")).toBeNull(); expect(parseAmount("abc")).toBeNull(); expect(parseAmount("50 DR")).toBe(-50); });
@@ -99,4 +99,22 @@ describe("تطوير المطابقة", () => {
     const f = feeCandidates([BL(1, "d", -0.15, "ضريبة القيمة المضافة — CITY"), BL(2, "d", -1, "رسوم تحويل — CITY"), BL(3, "d", -4.73, "نقاط بيع ودفع إلكتروني — RECON"), BL(4, "d", -4000, "حوالة فورية محلية صادرة — Charges: 1.00"), BL(5, "d", 405, "إيداع مبالغ نقاط البيع للبائع — RECON"), BL(6, "d", -2, "رسوم", "", 9)]);
     expect(f.map((x) => x.id)).toEqual([1, 2, 3]);
   });
+});
+
+describe("splitFeeDuplicates — منع تكرار قيد الرسوم", () => {
+  const F = (id: number, date: string, amount: number): BankLine => ({ id, date, amount, description: "", reference: "", matchedLineId: null });
+  const E = (id: number, date: string, amount: number, draft = true): { id: number; date: string; amount: number; label: string; draft: boolean } => ({ id, date, amount, label: `JV-${id}`, draft });
+  it("المبلغ والتاريخ المتطابقان في قيد موجود (مسودة أو مُرحَّل) = مكرر", () => {
+    const r = splitFeeDuplicates([F(1, "2026-12-01", -0.71), F(2, "2026-12-02", -3.85)], [E(10, "2026-12-01", -0.71), E(11, "2026-12-02", -3.85, false)]);
+    expect(r.fresh).toHaveLength(0); expect(r.dups.map((d) => d.with.id)).toEqual([10, 11]);
+  });
+  it("تاريخ أو مبلغ مختلف = جديد", () => {
+    const r = splitFeeDuplicates([F(1, "2026-12-01", -0.71), F(2, "2026-12-02", -3.85)], [E(10, "2026-12-02", -0.71), E(11, "2026-12-02", -3.80)]);
+    expect(r.fresh.map((x) => x.id)).toEqual([1, 2]);
+  });
+  it("القيد الموجود يُستهلك مرة واحدة: سطران بنفس المبلغ والتاريخ وقيد واحد = واحد مكرر وواحد جديد", () => {
+    const r = splitFeeDuplicates([F(1, "2026-12-03", -1), F(2, "2026-12-03", -1)], [E(10, "2026-12-03", -1)]);
+    expect(r.dups).toHaveLength(1); expect(r.fresh.map((x) => x.id)).toEqual([2]);
+  });
+  it("الإيداع (موجب) لا يطابق قيد سحب", () => { expect(splitFeeDuplicates([F(1, "2026-12-03", -1)], [E(10, "2026-12-03", 1)]).fresh).toHaveLength(1); });
 });

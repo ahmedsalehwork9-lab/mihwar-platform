@@ -16,7 +16,7 @@ import * as API from "./bankReconApi";
 import { extractAllPages } from "../invoiceRead/freeRead";
 import { parseStatementText } from "./statementText";
 import FeeEntryDialog from "./FeeEntryDialog";
-import { autoMatch, feeCandidates, groupBalanced, groupByRecon, nearAmount, parseStatementRows, rankedCandidates, suggestGroupMatches, summarize, type BankLine, type GlLine, type ParseResult } from "./bankReconLogic";
+import { autoMatch, feeCandidates, splitFeeDuplicates, groupBalanced, groupByRecon, nearAmount, parseStatementRows, rankedCandidates, suggestGroupMatches, summarize, type BankLine, type GlLine, type ParseResult } from "./bankReconLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
@@ -38,7 +38,7 @@ export default function BankReconPage() {
   const [q, setQ] = useState(""); const [only, setOnly] = useState<"all" | "open" | "matched">("all");
   const [pickFor, setPickFor] = useState<number | null>(null);
   // تطوير المطابقة: مهلة الأيام، المطابقة المجمّعة (تحتاج دوال الخادم)، قيد الرسوم
-  const [elsewhere, setElsewhere] = useState<Map<number, number>>(new Map()); const [tol, setTol] = useState(3); const [grpOk, setGrpOk] = useState(false); const [groupGl, setGroupGl] = useState<{ groupId: string; glLineId: number }[]>([]);
+  const [drafts, setDrafts] = useState<GlLine[]>([]); const [elsewhere, setElsewhere] = useState<Map<number, number>>(new Map()); const [tol, setTol] = useState(3); const [grpOk, setGrpOk] = useState(false); const [groupGl, setGroupGl] = useState<{ groupId: string; glLineId: number }[]>([]);
   const [grpMode, setGrpMode] = useState(false); const [selB, setSelB] = useState<Set<number>>(new Set()); const [selG, setSelG] = useState<Set<number>>(new Set()); const [showFee, setShowFee] = useState(false);
   // استيراد
   const [parsed, setParsed] = useState<ParseResult | null>(null); const [rawRows, setRawRows] = useState<unknown[][] | null>(null); const [flip, setFlip] = useState(false); const [rawText, setRawText] = useState<string | null>(null); const [ocrNote, setOcrNote] = useState<{ uncertain: number; chainBroken: number; truncated: boolean } | null>(null); const [reading, setReading] = useState("");
@@ -62,7 +62,8 @@ export default function BankReconPage() {
   const loadDetail = useCallback(async () => {
     if (!org || !sel || !tr) { setBank([]); setGl([]); return; } setBusy(true);
     const from = addDays(sel.from ?? "2000-01-01", -7); const to = addDays(sel.to ?? "2100-01-01", 7);
-    const [b, g, bal, gg] = await Promise.all([API.fetchBankLines(sel.id), API.fetchGlLines(org.id, tr.accountId, from, to), API.fetchBookBalance(org.id, tr.accountId, sel.to ?? "2100-01-01"), API.fetchGroupGl(sel.id)]);
+    const [b, g, bal, gg, dr] = await Promise.all([API.fetchBankLines(sel.id), API.fetchGlLines(org.id, tr.accountId, from, to), API.fetchBookBalance(org.id, tr.accountId, sel.to ?? "2100-01-01"), API.fetchGroupGl(sel.id), API.fetchDraftGlLines(org.id, tr.accountId, from, to)]);
+    setDrafts(dr);
     // أسطر المطابقة المجمّعة تُعدّ مطابَقة (matchedLineId = أول سطر دفتر في مجموعتها) كي تحسبها الملخصات والمطابقة الآلية
     const firstOf = new Map<string, number>(); for (const x of gg) if (!firstOf.has(x.groupId)) firstOf.set(x.groupId, x.glLineId);
     setBank(b.rows.map((r) => (r.groupId ? { ...r, matchedLineId: firstOf.get(r.groupId) ?? -1 } : r))); setGroupGl(gg); setGl(g.rows); setBook(bal); setErr(b.error ?? g.error); setSelB(new Set()); setSelG(new Set());
@@ -75,7 +76,9 @@ export default function BankReconPage() {
   const glByGroup = useMemo(() => { const m = new Map<string, number[]>(); for (const x of groupGl) m.set(x.groupId, [...(m.get(x.groupId) ?? []), x.glLineId]); return m; }, [groupGl]);
   const reconGroups = useMemo(() => groupByRecon(bank), [bank]);
   const sugg = useMemo(() => suggestGroupMatches(reconGroups, gl, matchedGl, tol), [reconGroups, gl, matchedGl, tol]);
-  const fees = useMemo(() => feeCandidates(bank), [bank]);
+  const feeSplit = useMemo(() => splitFeeDuplicates(feeCandidates(bank), [
+    ...gl.filter((g) => g.amount < 0 && !matchedGl.has(g.id)).map((g) => ({ id: g.id, date: g.date, amount: g.amount, label: g.entryLabel, draft: false })),
+    ...drafts.filter((g) => g.amount < 0).map((g) => ({ id: g.id, date: g.date, amount: g.amount, label: g.entryLabel, draft: true }))]), [bank, gl, drafts, matchedGl]);
   const glWindow = useMemo(() => gl.filter((g) => (!sel?.from || g.date >= sel.from) && (!sel?.to || g.date <= sel.to)), [gl, sel]);
   const sum = useMemo(() => summarize(bank, glWindow, matchedGl, sel?.opening ?? 0, sel?.closing ?? 0, book), [bank, glWindow, matchedGl, sel, book]);
   const glById = useMemo(() => new Map(gl.map((g) => [g.id, g])), [gl]);
@@ -202,7 +205,7 @@ export default function BankReconPage() {
             {(["all", "open", "matched"] as const).map((x) => <button key={x} className={only === x ? BTN_BLUE : BTN} onClick={() => setOnly(x)}>{x === "all" ? t("All", "الكل") : x === "open" ? t("Open", "معلّق") : t("Matched", "مطابق")}</button>)}
             <label className="inline-flex items-center gap-1 text-[11px] text-slate-400 font-bold">{t("Days", "المهلة (أيام)")}<input type="number" min={0} max={30} value={tol} onChange={(e) => setTol(Math.max(0, Math.min(30, Number(e.target.value) || 0)))} className={`${INPUT} !w-14 !py-1`} data-testid="br-tol" aria-label={t("Date tolerance in days", "مهلة التاريخ بالأيام")} /></label>
             <button className={BTN} disabled={busy || locked} onClick={() => void doAuto()} data-testid="br-auto"><Wand2 size={13} />{t("Auto-match", "مطابقة آلية")}</button>
-            <button className={BTN} disabled={busy || locked || fees.length === 0 || !tr} onClick={() => setShowFee(true)} data-testid="br-fee-open" title={t("Create draft entries for unmatched bank fees, commissions and VAT", "إنشاء قيود مسودة للرسوم والعمولات والضريبة البنكية غير المطابقة")}><FilePlus2 size={13} />{t("Fees entry", "قيد الرسوم")}{fees.length ? ` (${fees.length})` : ""}</button>
+            <button className={BTN} disabled={busy || locked || (feeSplit.fresh.length === 0 && feeSplit.dups.length === 0) || !tr} onClick={() => setShowFee(true)} data-testid="br-fee-open" title={t("Create draft entries for unmatched bank fees, commissions and VAT", "إنشاء قيود مسودة للرسوم والعمولات والضريبة البنكية غير المطابقة")}><FilePlus2 size={13} />{t("Fees entry", "قيد الرسوم")}{feeSplit.fresh.length ? ` (${feeSplit.fresh.length})` : feeSplit.dups.length ? ` ✓` : ""}</button>
             <button className={grpMode ? BTN_BLUE : BTN} disabled={busy || locked || !grpOk} onClick={() => setGrpMode((x) => !x)} data-testid="br-group-mode" title={grpOk ? "" : t("Grouped matching needs the proposed SQL (not applied yet).", "المطابقة المجمّعة تحتاج ملف SQL المقترح (لم يُطبَّق بعد).")}><Layers size={13} />{t("Group match", "مطابقة مجمّعة")}</button>
             <button className={BTN} onClick={exportOpen}><Download size={13} />{t("Export open items", "تصدير المعلّق")}</button>
             <button className={BTN} disabled={busy} onClick={() => void toggleStatus()} data-testid="br-close"><Lock size={13} />{locked ? t("Reopen", "إعادة فتح") : t("Mark reconciled", "اعتماد التسوية")}</button>
@@ -266,7 +269,7 @@ export default function BankReconPage() {
           <p className="text-[11px] text-slate-500" dir={lang === "en" ? "ltr" : "rtl"}>{t("Signs: deposit = positive (debit to the treasury), withdrawal = negative. Only posted entries on this treasury's account are offered for matching, with the exact same amount.", "الإشارة: الإيداع موجب (مدين للخزينة) والسحب سالب. تُعرض للمطابقة القيود المُرحَّلة على حساب هذه الخزينة وبنفس المبلغ تمامًا.")}</p>
         </div>
       )}
-      {showFee && org && tr && sel && <FeeEntryDialog org={org} tr={tr} statementId={sel.id} lines={fees} onClose={() => setShowFee(false)} onDone={async () => { await loadDetail(); }} />}
+      {showFee && org && tr && sel && <FeeEntryDialog org={org} tr={tr} statementId={sel.id} lines={feeSplit.fresh} dups={feeSplit.dups} onClose={() => setShowFee(false)} onDone={async () => { await loadDetail(); }} />}
     </div>
   );
 }

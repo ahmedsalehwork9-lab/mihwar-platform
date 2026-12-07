@@ -63,6 +63,7 @@ export default function OrdersPage() {
     handleStatusFilter,
     handleSearchChange,
     filtered,
+    dateFrom, dateTo, branch, handleDateFrom, handleDateTo, handleBranch, branchOptions,
     counts,
     totalPages,
     pageItems,
@@ -204,6 +205,13 @@ export default function OrdersPage() {
       {/* فلتر بالتاريخ + تصدير التقرير (PDF / Excel) بناءً على الفلترة الحالية */}
       <OrderReportExport
         orders={filtered}
+        from={dateFrom}
+        to={dateTo}
+        onFromChange={handleDateFrom}
+        onToChange={handleDateTo}
+        branch={branch}
+        onBranchChange={handleBranch}
+        branchOptions={branchOptions}
         t={t}
         isRTL={isRTL}
       />

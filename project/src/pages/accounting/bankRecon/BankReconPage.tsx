@@ -38,13 +38,14 @@ export default function BankReconPage() {
   const [q, setQ] = useState(""); const [only, setOnly] = useState<"all" | "open" | "matched">("all");
   const [pickFor, setPickFor] = useState<number | null>(null);
   // تطوير المطابقة: مهلة الأيام، المطابقة المجمّعة (تحتاج دوال الخادم)، قيد الرسوم
-  const [tol, setTol] = useState(3); const [grpOk, setGrpOk] = useState(false); const [groupGl, setGroupGl] = useState<{ groupId: string; glLineId: number }[]>([]);
+  const [elsewhere, setElsewhere] = useState<Map<number, number>>(new Map()); const [tol, setTol] = useState(3); const [grpOk, setGrpOk] = useState(false); const [groupGl, setGroupGl] = useState<{ groupId: string; glLineId: number }[]>([]);
   const [grpMode, setGrpMode] = useState(false); const [selB, setSelB] = useState<Set<number>>(new Set()); const [selG, setSelG] = useState<Set<number>>(new Set()); const [showFee, setShowFee] = useState(false);
   // استيراد
   const [parsed, setParsed] = useState<ParseResult | null>(null); const [rawRows, setRawRows] = useState<unknown[][] | null>(null); const [flip, setFlip] = useState(false); const [rawText, setRawText] = useState<string | null>(null); const [ocrNote, setOcrNote] = useState<{ uncertain: number; chainBroken: number; truncated: boolean } | null>(null); const [reading, setReading] = useState("");
   const [title, setTitle] = useState(""); const [opening, setOpening] = useState("0"); const [closing, setClosing] = useState("0");
 
   const tr = treasuries.find((x) => x.id === trId) ?? null; const sel = stmts.find((s) => s.id === selId) ?? null;
+  const errHuman = (e: string): string => /already matched/i.test(e) ? t("The ledger line is already matched in another statement of this treasury (an earlier import of the same period?). Open that statement or delete the duplicate after unmatching.", "سطر الدفتر مطابَق سابقًا في كشف آخر لهذه الخزينة (استيراد سابق لنفس الفترة؟). افتح ذلك الكشف، أو فك مطابقته واحذف المكرر.") : /Amounts differ/i.test(e) ? t("Amounts differ.", "المبلغ مختلف.") : /not posted/i.test(e) ? t("The ledger entry is not posted.", "قيد الدفتر غير مُرحَّل.") : /closed/i.test(e) ? t("The statement is closed.", "الكشف مغلق.") : e;
   const errText = (e: string | null): string | null => (e === "MISSING_TABLES" ? t("Bank reconciliation tables are not enabled yet (the proposed SQL has not been applied).", "جداول التسوية البنكية غير مفعّلة بعد (لم يُطبَّق ملف SQL المقترح).") : e);
 
   useEffect(() => { let alive = true; (async () => {
@@ -64,12 +65,13 @@ export default function BankReconPage() {
     const [b, g, bal, gg] = await Promise.all([API.fetchBankLines(sel.id), API.fetchGlLines(org.id, tr.accountId, from, to), API.fetchBookBalance(org.id, tr.accountId, sel.to ?? "2100-01-01"), API.fetchGroupGl(sel.id)]);
     // أسطر المطابقة المجمّعة تُعدّ مطابَقة (matchedLineId = أول سطر دفتر في مجموعتها) كي تحسبها الملخصات والمطابقة الآلية
     const firstOf = new Map<string, number>(); for (const x of gg) if (!firstOf.has(x.groupId)) firstOf.set(x.groupId, x.glLineId);
-    setBank(b.rows.map((r) => (r.groupId ? { ...r, matchedLineId: firstOf.get(r.groupId) ?? -1 } : r))); setGroupGl(gg); setGl(g.rows); setBook(bal); setErr(b.error ?? g.error); setSelB(new Set()); setSelG(new Set()); setBusy(false);
+    setBank(b.rows.map((r) => (r.groupId ? { ...r, matchedLineId: firstOf.get(r.groupId) ?? -1 } : r))); setGroupGl(gg); setGl(g.rows); setBook(bal); setErr(b.error ?? g.error); setSelB(new Set()); setSelG(new Set());
+    setElsewhere(await API.fetchMatchedElsewhere(org.id, g.rows.map((x) => x.id), sel.id)); setBusy(false);
   }, [org, sel, tr]);
   useEffect(() => { void loadDetail(); }, [loadDetail]);
   useEffect(() => { let a = true; void API.probeGroupMatch().then((ok) => { if (a) setGrpOk(ok); }); return () => { a = false; }; }, []);
 
-  const matchedGl = useMemo(() => new Set([...bank.filter((b) => b.matchedLineId != null).map((b) => b.matchedLineId as number), ...groupGl.map((x) => x.glLineId)]), [bank, groupGl]);
+  const matchedGl = useMemo(() => new Set([...bank.filter((b) => b.matchedLineId != null).map((b) => b.matchedLineId as number), ...groupGl.map((x) => x.glLineId), ...elsewhere.keys()]), [bank, groupGl, elsewhere]);
   const glByGroup = useMemo(() => { const m = new Map<string, number[]>(); for (const x of groupGl) m.set(x.groupId, [...(m.get(x.groupId) ?? []), x.glLineId]); return m; }, [groupGl]);
   const reconGroups = useMemo(() => groupByRecon(bank), [bank]);
   const sugg = useMemo(() => suggestGroupMatches(reconGroups, gl, matchedGl, tol), [reconGroups, gl, matchedGl, tol]);
@@ -102,7 +104,9 @@ export default function BankReconPage() {
   const pTo = parsed?.lines.length ? parsed.lines.reduce((a, l) => (l.date > a ? l.date : a), parsed.lines[0].date) : null;
   const doImport = async () => {
     if (!org || trId == null || !parsed?.lines.length) return;
-    const ok = await confirmAsync({ title: t("Import statement", "استيراد الكشف"), message: t(`Import ${parsed.lines.length} line(s) (${pFrom} → ${pTo}) into «${tr?.name}»?`, `استيراد ${parsed.lines.length} حركة (${pFrom} → ${pTo}) إلى «${tr?.name}»؟`) }); if (!ok) return;
+    const overlap = stmts.filter((x) => x.from && x.to && pFrom && pTo && x.from <= pTo && x.to >= pFrom);
+    const warn = overlap.length ? t(`\n\nWarning: ${overlap.length} existing statement(s) already cover part of this period (${overlap.map((x) => x.title).join("، ")}). The same ledger line can be matched in only one statement.`, `\n\nتنبيه: يوجد ${overlap.length} كشف سابق يغطي جزءًا من هذه الفترة (${overlap.map((x) => x.title).join("، ")}). سطر الدفتر الواحد يُطابَق في كشف واحد فقط.`) : "";
+    const ok = await confirmAsync({ title: t("Import statement", "استيراد الكشف"), message: t(`Import ${parsed.lines.length} line(s) (${pFrom} → ${pTo}) into «${tr?.name}»?`, `استيراد ${parsed.lines.length} حركة (${pFrom} → ${pTo}) إلى «${tr?.name}»؟`) + warn }); if (!ok) return;
     setBusy(true); const r = await API.importStatement(org.id, { treasuryId: trId, title: title.trim() || "Statement", from: pFrom, to: pTo, opening: Number(opening) || 0, closing: Number(closing) || 0, lines: parsed.lines }); setBusy(false);
     if (!r.ok) { notify(errText(r.error) || ""); return; }
     notify(t("Statement imported.", "تم استيراد الكشف.")); setParsed(null); setRawRows(null); setTitle(""); await loadStmts(); if (r.data?.id) setSelId(Number(r.data.id));
@@ -112,8 +116,10 @@ export default function BankReconPage() {
   const doAuto = async () => {
     if (!org) return; const pairs = autoMatch(bank, gl, matchedGl, tol); if (!pairs.length) { notify(t("No automatic matches found.", "لا توجد مطابقات آلية.")); return; }
     const ok = await confirmAsync({ title: t("Auto-match", "مطابقة آلية"), message: t(`Match ${pairs.length} line(s) with the same amount within ${tol} day(s)?`, `مطابقة ${pairs.length} حركة بنفس المبلغ وخلال ${tol} يوم؟`) }); if (!ok) return;
-    setBusy(true); let done = 0; for (const p of pairs) { const r = await API.matchLine(org.id, p.bankId, p.glId); if (r.ok) done++; } setBusy(false);
-    notify(t(`${done} of ${pairs.length} matched.`, `تمت مطابقة ${done} من ${pairs.length}.`)); await loadDetail();
+    setBusy(true); let done = 0; const errs = new Map<string, number>(); for (const p of pairs) { const r = await API.matchLine(org.id, p.bankId, p.glId); if (r.ok) done++; else errs.set(r.error || "error", (errs.get(r.error || "error") ?? 0) + 1); } setBusy(false);
+    notify(t(`${done} of ${pairs.length} matched.`, `تمت مطابقة ${done} من ${pairs.length}.`));
+    if (errs.size) { const [msg, n] = [...errs.entries()].sort((a, b) => b[1] - a[1])[0]; notify(`${n} × ${errHuman(msg)}`); }
+    await loadDetail();
   };
   const toggleSet = (set: Set<number>, id: number): Set<number> => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
   const selBLines = bank.filter((b) => selB.has(b.id)); const selGLines = gl.filter((g) => selG.has(g.id));

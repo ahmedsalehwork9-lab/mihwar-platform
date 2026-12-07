@@ -81,3 +81,14 @@ export async function probeGroupMatch(): Promise<boolean> {
 }
 export const matchGroup = (orgId: number, lines: number[], gl: number[]) => rpc("match_bank_group", { p_org: orgId, p_lines: lines, p_gl: gl });
 export const unmatchGroup = (orgId: number, group: string) => rpc("unmatch_bank_group", { p_org: orgId, p_group: group });
+
+/** سطور دفتر مطابَقة في كشوف أخرى (الفهرس الفريد يمنع مطابقة السطر مرتين): gl_line_id → statement_id. */
+export async function fetchMatchedElsewhere(orgId: number, glIds: number[], exceptStatement: number): Promise<Map<number, number>> {
+  const out = new Map<number, number>(); const ids = Array.from(new Set(glIds));
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase.from("bank_statement_lines").select("matched_line_id, statement_id").eq("organization_id", orgId).neq("statement_id", exceptStatement).in("matched_line_id", ids.slice(i, i + 200));
+    if (error) return out;
+    for (const r of (data as { matched_line_id: number; statement_id: number }[]) || []) out.set(Number(r.matched_line_id), Number(r.statement_id));
+  }
+  return out;
+}

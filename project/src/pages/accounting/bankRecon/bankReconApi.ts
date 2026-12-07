@@ -27,14 +27,23 @@ export async function fetchStatements(orgId: number, treasuryId: number): Promis
 
 export async function fetchBankLines(statementId: number): Promise<{ rows: BankLine[]; error: string | null }> {
   const out: BankLine[] = [];
+  let cols = "id, tx_date, description, reference, amount, matched_line_id, match_group";
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from("bank_statement_lines").select("id, tx_date, description, reference, amount, matched_line_id").eq("statement_id", statementId).order("tx_date").order("id").range(from, from + 999);
-    if (error) return { rows: out, error: friendly(error.message) };
-    const l = (data as Record<string, unknown>[]) || [];
-    for (const r of l) out.push({ id: Number(r.id), date: String(r.tx_date), amount: Number(r.amount) || 0, description: String(r.description ?? ""), reference: String(r.reference ?? ""), matchedLineId: r.matched_line_id == null ? null : Number(r.matched_line_id) });
+    let res = await supabase.from("bank_statement_lines").select(cols).eq("statement_id", statementId).order("tx_date").order("id").range(from, from + 999);
+    if (res.error && /match_group/i.test(res.error.message)) { cols = "id, tx_date, description, reference, amount, matched_line_id"; res = await supabase.from("bank_statement_lines").select(cols).eq("statement_id", statementId).order("tx_date").order("id").range(from, from + 999); }
+    if (res.error) return { rows: out, error: friendly(res.error.message) };
+    const l = (res.data as unknown as Record<string, unknown>[]) || [];
+    for (const r of l) out.push({ id: Number(r.id), date: String(r.tx_date), amount: Number(r.amount) || 0, description: String(r.description ?? ""), reference: String(r.reference ?? ""), matchedLineId: r.matched_line_id == null ? null : Number(r.matched_line_id), groupId: (r.match_group as string | null | undefined) ?? null });
     if (l.length < 1000) break;
   }
   return { rows: out, error: null };
+}
+
+/** أسطر الدفتر المطابَقة ضمن مجموعات (جدول المطابقة المجمّعة)؛ يرجع فارغًا إن لم يُطبَّق ملف SQL بعد. */
+export async function fetchGroupGl(statementId: number): Promise<{ groupId: string; glLineId: number }[]> {
+  const { data, error } = await supabase.from("bank_match_group_gl").select("group_id, gl_line_id").eq("statement_id", statementId);
+  if (error) return [];
+  return ((data as Record<string, unknown>[]) || []).map((r) => ({ groupId: String(r.group_id), glLineId: Number(r.gl_line_id) }));
 }
 
 const r2 = (x: number): number => Math.round(x * 100) / 100;
@@ -64,3 +73,11 @@ export const matchLine = (orgId: number, line: number, gl: number) => rpc("match
 export const unmatchLine = (orgId: number, line: number) => rpc("unmatch_bank_line", { p_org: orgId, p_line: line });
 export const setStatus = (orgId: number, id: number, status: "open" | "reconciled") => rpc("set_bank_statement_status", { p_org: orgId, p_id: id, p_status: status });
 export const deleteStatement = (orgId: number, id: number) => rpc("delete_bank_statement", { p_org: orgId, p_id: id });
+
+/** هل دالة المطابقة المجمّعة مفعّلة في قاعدة البيانات؟ (استدعاء بمنظمة غير صالحة: وجود الدالة يكفي، يرفضها الخادم بلا أي كتابة) */
+export async function probeGroupMatch(): Promise<boolean> {
+  const { error } = await supabase.rpc("match_bank_group", { p_org: -1, p_lines: [], p_gl: [] });
+  return !(error && /Could not find the function|PGRST202|does not exist|schema cache/i.test(error.message));
+}
+export const matchGroup = (orgId: number, lines: number[], gl: number[]) => rpc("match_bank_group", { p_org: orgId, p_lines: lines, p_gl: gl });
+export const unmatchGroup = (orgId: number, group: string) => rpc("unmatch_bank_group", { p_org: orgId, p_group: group });

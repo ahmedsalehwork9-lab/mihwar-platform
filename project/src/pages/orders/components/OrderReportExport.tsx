@@ -130,8 +130,8 @@ export function OrderReportExport({
     ];
     const rows = filtered.map((o) => [
       `#${String(o.id).padStart(5, "0")}`,
-      o.from_shop?.shop_name ?? "—",
       o.to_shop?.shop_name ?? "—",
+      o.from_shop?.shop_name ?? "—",
       Number(o.total_amount || 0),
       statusLabel(o.status, lang),
       fmtDate(o.created_at, lang),
@@ -290,8 +290,8 @@ function buildReportHTML(
     const zebra = i % 2 === 0 ? "#fff" : FILL2;
     return `<tr style="background:${zebra}">
       <td style="padding:7px 9px;border:1px solid ${LINE};font-family:monospace;font-size:11px;color:${SOFT};text-align:center;">#${esc(String(o.id).padStart(5, "0"))}</td>
-      <td style="padding:7px 9px;border:1px solid ${LINE};font-size:11.5px;font-weight:600;color:${INK};">${esc(o.from_shop?.shop_name ?? "—")}</td>
       <td style="padding:7px 9px;border:1px solid ${LINE};font-size:11.5px;font-weight:600;color:${INK};">${esc(o.to_shop?.shop_name ?? "—")}</td>
+      <td style="padding:7px 9px;border:1px solid ${LINE};font-size:11.5px;font-weight:600;color:${INK};">${esc(o.from_shop?.shop_name ?? "—")}</td>
       <td style="padding:7px 9px;border:1px solid ${LINE};font-family:monospace;font-size:11.5px;font-weight:700;color:${INK};text-align:left;">${Number(o.total_amount || 0).toLocaleString("en-SA")}<span style="font-size:8px;color:${FAINT};"> ${curAr()}</span></td>
       <td style="padding:7px 9px;border:1px solid ${LINE};font-size:11px;color:${SOFT};text-align:center;">${esc(statusLabel(o.status, lang))}</td>
       <td style="padding:7px 9px;border:1px solid ${LINE};font-size:11px;color:${SOFT};text-align:center;">${esc(fmtDate(o.created_at, lang))}</td>

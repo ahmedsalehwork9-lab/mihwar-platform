@@ -42,12 +42,12 @@ function OrdersMobileCardsBase({ orders, onOpenDetail, isRTL, t }: OrdersMobileC
           <div className="flex items-center gap-2 bg-slate-950/40 rounded-xl px-3 py-2 border border-slate-800/50 mb-3">
             <div className="flex-1 min-w-0">
               <p className="text-[9px] text-slate-600 uppercase font-bold leading-none mb-0.5">{t("From", "من")}</p>
-              <p className="text-xs text-white font-bold truncate">{o.from_shop?.shop_name}</p>
+              <p className="text-xs text-white font-bold truncate">{o.to_shop?.shop_name}</p>
             </div>
             <ArrowRightLeft size={12} className="text-slate-700 shrink-0" />
             <div className="flex-1 min-w-0 text-left">
               <p className="text-[9px] text-slate-600 uppercase font-bold leading-none mb-0.5">{t("To", "إلى")}</p>
-              <p className="text-xs text-white font-bold truncate">{o.to_shop?.shop_name}</p>
+              <p className="text-xs text-white font-bold truncate">{o.from_shop?.shop_name}</p>
             </div>
           </div>
           <div className="flex items-center justify-between">

@@ -32,3 +32,34 @@ export function hasValidScale(v: unknown): boolean {
   const s = normalizeDigits(String(v ?? "")).trim(); if (s === "") return true;
   return /^\d+(\.\d{1,2})?$|^\.\d{1,2}$/.test(s);
 }
+
+/** هل الخلية تحوي معادلة (عملية حسابية أو تبدأ بـ «=»)؟ الأرقام السالبة وحدها لا تُعدّ معادلة. */
+export function isAmountExpr(v: unknown): boolean {
+  const s = normalizeDigits(String(v ?? "")).trim();
+  return s.startsWith("=") || /\d\s*[+\-*/×÷x]|[*/×÷]|\(/.test(s);
+}
+/**
+ * يحسب معادلة مبلغ بسيطة داخل الخلية: + − × ÷ وأقواس (مثال: «=10+60» أو «1500/3» أو «(200+50)*2»).
+ * يرجع نصًا بمنزلتين عشريتين (مقرّبًا بنصف لأعلى)، أو null إن كانت المعادلة غير صالحة أو ناتجها سالب أو قسمة على صفر.
+ * لا يستخدم eval — محلل بسيط بالأولويات.
+ */
+export function evalAmount(v: unknown): string | null {
+  let s = normalizeDigits(String(v ?? "")).trim().replace(/^=/, "").replace(/[×x]/gi, "*").replace(/÷/g, "/").replace(/[−–]/g, "-");
+  if (!s || !/^[\d.+\-*/()\s]+$/.test(s)) return null;
+  s = s.replace(/\s+/g, "");
+  let pos = 0; let bad = false;
+  const peek = (): string => s[pos] ?? "";
+  const num = (): number => { const m = /^\d*\.?\d+|^\d+\.?/.exec(s.slice(pos)); if (!m) { bad = true; return 0; } pos += m[0].length; return parseFloat(m[0]); };
+  const factor = (): number => {
+    if (peek() === "-") { pos++; return -factor(); }
+    if (peek() === "+") { pos++; return factor(); }
+    if (peek() === "(") { pos++; const r = expr(); if (peek() !== ")") { bad = true; return 0; } pos++; return r; }
+    return num();
+  };
+  const term = (): number => { let r = factor(); while (!bad && (peek() === "*" || peek() === "/")) { const op = s[pos++]; const x = factor(); if (op === "*") r *= x; else { if (x === 0) { bad = true; return 0; } r /= x; } } return r; };
+  const expr = (): number => { let r = term(); while (!bad && (peek() === "+" || peek() === "-")) { const op = s[pos++]; const x = term(); r = op === "+" ? r + x : r - x; } return r; };
+  const out = expr();
+  if (bad || pos !== s.length || !Number.isFinite(out) || out < 0) return null;
+  const cents = Math.round(out * 100 + 1e-9);
+  return Number.isSafeInteger(cents) ? (cents / 100).toFixed(2) : null;
+}

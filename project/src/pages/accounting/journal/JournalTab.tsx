@@ -20,7 +20,7 @@ import { planBulk, runBulk, type BulkAction } from "./bulkActionsLogic";
 import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAuto, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
-import { fmtCents, normalizeDigits, toCents } from "./money";
+import { evalAmount, fmtCents, isAmountExpr, normalizeDigits, toCents } from "./money";
 import * as API from "./journalApi";
 import { JournalDrawer, ReasonDialog, printEntryDoc, stateBadge } from "./JournalDrawer";
 import { PBTN, PBTN_BLUE, PIN, PLBL, PCARD, type PrintInfo } from "./JournalPanels";
@@ -195,6 +195,11 @@ export default function JournalTab(P: Props) {
     const fp = autoFillPatch(next as JLine[], i); return fp ? next.map((l, k) => (k === i ? { ...l, ...fp, auto: true } : { ...l, auto: false })) : next;
   });
   /** تعديل مبلغ سطر: يفكّ التبعية عن السطر المعدَّل يدويًا، ويُعيد حساب سطر الموازنة التلقائية (إن وُجد) ليبقى القيد متوازنًا. */
+  // معادلة داخل خلية المبلغ (=10+60 · 1500/3 · (200+50)*2): تُحسب عند مغادرة الخلية أو Enter/Tab
+  const commitAmt = (i: number, field: "debit" | "credit", raw: string): void => {
+    if (!isAmountExpr(raw)) return; const r = evalAmount(raw); if (r == null) { notify(T("Could not calculate this formula — check it", "تعذّر حساب المعادلة — راجعها")); return; }
+    setAmount(i, field === "debit" ? { debit: r, credit: "" } : { credit: r, debit: "" });
+  };
   const setAmount = (i: number, patch: Partial<Draft>): void => setLines((p) => {
     const next = p.map((l, k) => (k === i ? { ...l, ...patch, auto: false } : l));
     return autoFill && editingId == null ? (rebalanceAuto(next as (JLine & { auto?: boolean })[], i) as Draft[]) : next;
@@ -477,8 +482,8 @@ export default function JournalTab(P: Props) {
                           {(l.files || []).map((f, fi) => (<span key={fi} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-500/10 border border-blue-500/20 text-[11px] text-blue-200" data-testid="je-line-pending"><span className="max-w-[160px] truncate" title={f.name}>{f.name}</span><button type="button" onClick={() => setLines((p) => p.map((x, k) => (k === i ? { ...x, files: (x.files || []).filter((_, z) => z !== fi) } : x)))} aria-label={T("Remove", "إزالة")} className="text-slate-400 hover:text-white"><X size={11} /></button></span>))}
                         </div>)}</td>
                       {multiBranch && <td className="px-2 py-1.5"><SearchSelect<number> value={l.branch_id} onChange={(v) => setLine(i, { branch_id: v === "" ? "" : Number(v) })} className={"w-full min-w-[120px] bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-xs flex items-center justify-between gap-2 text-start"} ariaLabel={T("Cost center", "مركز التكلفة")} emptyLabel={T("Default", "افتراضي")} options={branches.map((b) => ({ value: b.id, label: b.name }))} /></td>}
-                      <td className="px-2 py-1.5"><input data-nav={`${i}-debit`} data-testid="je-debit" inputMode="decimal" value={l.debit} onChange={(e) => { const v = normalizeDigits(e.target.value); setAmount(i, { debit: v, credit: v ? "" : l.credit }); }} onKeyDown={onAmtKey(i, "debit")} placeholder="0.00" aria-label={`${T("Debit", "مدين")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>
-                      <td className="px-2 py-1.5"><input data-nav={`${i}-credit`} data-testid="je-credit" inputMode="decimal" value={l.credit} onChange={(e) => { const v = normalizeDigits(e.target.value); setAmount(i, { credit: v, debit: v ? "" : l.debit }); }} onKeyDown={onAmtKey(i, "credit")} placeholder="0.00" aria-label={`${T("Credit", "دائن")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>
+                      <td className="px-2 py-1.5"><input data-nav={`${i}-debit`} data-testid="je-debit" inputMode="decimal" value={l.debit} onChange={(e) => { const v = normalizeDigits(e.target.value); setAmount(i, { debit: v, credit: v ? "" : l.credit }); }} onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === "Tab") commitAmt(i, "debit", (ev.target as HTMLInputElement).value); onAmtKey(i, "debit")(ev); }} onBlur={(ev) => commitAmt(i, "debit", ev.currentTarget.value)} title={T("You can type a formula, e.g. =10+60", "يمكنك كتابة معادلة مثل =10+60")} placeholder="0.00" aria-label={`${T("Debit", "مدين")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>
+                      <td className="px-2 py-1.5"><input data-nav={`${i}-credit`} data-testid="je-credit" inputMode="decimal" value={l.credit} onChange={(e) => { const v = normalizeDigits(e.target.value); setAmount(i, { credit: v, debit: v ? "" : l.debit }); }} onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === "Tab") commitAmt(i, "credit", (ev.target as HTMLInputElement).value); onAmtKey(i, "credit")(ev); }} onBlur={(ev) => commitAmt(i, "credit", ev.currentTarget.value)} title={T("You can type a formula, e.g. =10+60", "يمكنك كتابة معادلة مثل =10+60")} placeholder="0.00" aria-label={`${T("Credit", "دائن")} ${i + 1}`} className={`${AMT} ${sideBad ? "border-red-500" : "border-slate-700"}`} /></td>
                       <td className="px-2 py-1.5"><div className="flex items-center justify-center gap-1">
                         <button type="button" data-testid={`je-up-${i}`} disabled={i === 0} onClick={() => setLines((p) => moveLine(p as JLine[], i, -1) as Draft[])} aria-label={T("Move up", "تحريك لأعلى")} className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700 disabled:opacity-30"><ArrowUp size={13} /></button>
                         <button type="button" data-testid={`je-down-${i}`} disabled={i === lines.length - 1} onClick={() => setLines((p) => moveLine(p as JLine[], i, 1) as Draft[])} aria-label={T("Move down", "تحريك لأسفل")} className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700 disabled:opacity-30"><ArrowDown size={13} /></button>

@@ -82,7 +82,7 @@ export default function BankReconPage() {
       setRawText(r.text); applyText(r.text, flip, r.truncated); setTitle((x) => x || f.name.replace(/\.[^.]+$/, "")); return;
     }
     try { const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true }); const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: "" }); setRawRows(rows); const p = parseStatementRows(rows, flip); setParsed(p); setTitle((x) => x || f.name.replace(/\.[^.]+$/, ""));
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: "" }); setRawRows(rows); const p = parseStatementRows(rows, flip); setParsed(p); if (p.suggest) { setOpening(String(p.suggest.opening)); setClosing(String(p.suggest.closing)); } setTitle((x) => x || f.name.replace(/\.[^.]+$/, ""));
     } catch { notify(t("Could not read the file.", "تعذّرت قراءة الملف.")); }
   };
   useEffect(() => { if (rawRows) setParsed(parseStatementRows(rawRows, flip)); }, [flip, rawRows]);

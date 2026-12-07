@@ -11,6 +11,7 @@ import { supabase } from "../../lib/supabase";
 import type { Order, Shop, OrderTab, OrderStatusFilter, OrderCounts } from "../types";
 import { PAGE_SIZE } from "../types";
 import { smartMatch } from "../../lib/smartSearch";
+import { matchesDateBranch } from "../utils/orderDateBranch";
  
 type UseOrdersArgs = {
   isAdmin: boolean;
@@ -29,6 +30,9 @@ export function useOrders({ isAdmin, ownedShopId, t }: UseOrdersArgs) {
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("all");
   const [search, setSearch]             = useState("");
   const [page, setPage]                 = useState(1);
+  const [dateFrom, setDateFrom]         = useState("");
+  const [dateTo, setDateTo]             = useState("");
+  const [branch, setBranch]             = useState("all");
  
   const fetchOrders = useCallback(async () => {
     if (!isAdmin && !ownedShopId) return;
@@ -80,12 +84,16 @@ export function useOrders({ isAdmin, ownedShopId, t }: UseOrdersArgs) {
     let pendingCount = 0, approvedCount = 0, rejectedCount = 0, completedCount = 0, partialCount = 0;
     let totalValue = 0, incomingCount = 0, outgoingCount = 0;
     const result: Order[] = [];
+    let scoped = 0;
     for (const o of orders) {
+      // فلتر التاريخ والفرع يطبّق على القائمة وعلى أرقام البطاقات معًا
+      if (!matchesDateBranch(o, dateFrom, dateTo, branch)) continue;
       if (o.status === "pending")                 pendingCount++;
       else if (o.status === "approved")           approvedCount++;
       else if (o.status === "rejected")           rejectedCount++;
       else if (o.status === "completed")          completedCount++;
       else if (o.status === "partially_approved") partialCount++;
+      scoped++;
       totalValue += o.total_amount;
       if (!isAdmin) {
         if (o.to_shop_id === ownedShopId)   incomingCount++;
@@ -97,9 +105,9 @@ export function useOrders({ isAdmin, ownedShopId, t }: UseOrdersArgs) {
       if (matchesTab && matchesStatus && matchesSearch) result.push(o);
     }
     const counts: OrderCounts = {
-      all: orders.length,
-      incoming: isAdmin ? orders.length : incomingCount,
-      outgoing: isAdmin ? orders.length : outgoingCount,
+      all: scoped,
+      incoming: isAdmin ? scoped : incomingCount,
+      outgoing: isAdmin ? scoped : outgoingCount,
       pending: pendingCount,
       approved: approvedCount + completedCount,
       rejected: rejectedCount,
@@ -107,7 +115,7 @@ export function useOrders({ isAdmin, ownedShopId, t }: UseOrdersArgs) {
       totalValue,
     };
     return { filtered: result, counts };
-  }, [orders, tab, statusFilter, search, ownedShopId, isAdmin]);
+  }, [orders, tab, statusFilter, search, ownedShopId, isAdmin, dateFrom, dateTo, branch]);
  
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const pageItems   = useMemo(() => filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [filtered, page]);
@@ -116,7 +124,22 @@ export function useOrders({ isAdmin, ownedShopId, t }: UseOrdersArgs) {
   const handleStatusFilter = useCallback((v: OrderStatusFilter) => { setStatusFilter(v); setPage(1); }, []);
   const handleSearchChange = useCallback((v: string) => { setSearch(v); setPage(1); }, []);
  
+  const handleDateFrom = useCallback((v: string) => { setDateFrom(v); setPage(1); }, []);
+  const handleDateTo   = useCallback((v: string) => { setDateTo(v); setPage(1); }, []);
+  const handleBranch   = useCallback((v: string) => { setBranch(v); setPage(1); }, []);
+
+  // فروع للاختيار: كل منشأة ظهرت كطالب أو مورّد في الطلبات المتاحة
+  const branchOptions = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const o of orders) {
+      if (o.from_shop?.shop_name) m.set(o.from_shop_id, o.from_shop.shop_name);
+      if (o.to_shop?.shop_name)   m.set(o.to_shop_id, o.to_shop.shop_name);
+    }
+    return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [orders]);
+
   return {
+    dateFrom, dateTo, branch, handleDateFrom, handleDateTo, handleBranch, branchOptions,
     orders, shops, requesterShop, loading, error, setError,
     fetchOrders,
     tab, statusFilter, search, page,

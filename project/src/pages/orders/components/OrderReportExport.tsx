@@ -17,7 +17,7 @@
 // يتطلب مرة واحدة:  npm install xlsx
 // =============================================================
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { CalendarDays, FileDown, FileSpreadsheet, X } from "lucide-react";
 import * as XLSX from "xlsx";
 
@@ -38,6 +38,13 @@ type OrderLite = {
 
 type Props = {
   orders: OrderLite[];
+  from: string;
+  to: string;
+  onFromChange: (v: string) => void;
+  onToChange: (v: string) => void;
+  branch: string;
+  onBranchChange: (v: string) => void;
+  branchOptions: { id: number; name: string }[];
   t: (en: string, ar: string) => string;
   isRTL: boolean;
 };
@@ -64,10 +71,12 @@ const fmtDate = (iso: string, lang: "ar" | "en") =>
   new Date(iso).toLocaleDateString(lang === "ar" ? "ar-SA" : "en-SA",
     { year: "numeric", month: "2-digit", day: "2-digit" });
 
-export function OrderReportExport({ orders, t, isRTL }: Props) {
+export function OrderReportExport({
+  orders, from, to, onFromChange: setFrom, onToChange: setTo,
+  branch, onBranchChange, branchOptions, t, isRTL,
+}: Props) {
   const lang: "ar" | "en" = isRTL ? "ar" : "en";
-  const [from, setFrom] = useState<string>("");
-  const [to, setTo]     = useState<string>("");
+  const branchName = branch === "all" ? "" : (branchOptions.find((b) => String(b.id) === branch)?.name ?? "");
 
   // أزرار سريعة
   const applyQuick = (kind: "today" | "week" | "month") => {
@@ -80,17 +89,10 @@ export function OrderReportExport({ orders, t, isRTL }: Props) {
     setTo(toYMD(now));
   };
 
-  const clearDates = () => { setFrom(""); setTo(""); };
+  const clearDates = () => { setFrom(""); setTo(""); onBranchChange("all"); };
 
-  // تطبيق فلتر التاريخ على الطلبات الواردة (بحد اليوم شامل)
-  const filtered = useMemo(() => {
-    const fromMs = from ? new Date(from + "T00:00:00").getTime() : -Infinity;
-    const toMs   = to   ? new Date(to   + "T23:59:59").getTime() :  Infinity;
-    return orders.filter((o) => {
-      const ts = new Date(o.created_at).getTime();
-      return ts >= fromMs && ts <= toMs;
-    });
-  }, [orders, from, to]);
+  // الطلبات وصلت مفلترة بالتاريخ والفرع من useOrders — التصدير يطابق الجدول تمامًا
+  const filtered = orders;
 
   // ملخّص التقرير
   const summary = useMemo(() => {
@@ -103,11 +105,15 @@ export function OrderReportExport({ orders, t, isRTL }: Props) {
     return { count: filtered.length, total, byStatus };
   }, [filtered]);
 
-  const rangeText = () => {
+  const rangeBase = () => {
     if (from && to) return `${fmtDate(from + "T00:00:00", lang)} — ${fmtDate(to + "T00:00:00", lang)}`;
     if (from) return `${t("From", "من")} ${fmtDate(from + "T00:00:00", lang)}`;
     if (to)   return `${t("Until", "حتى")} ${fmtDate(to + "T00:00:00", lang)}`;
     return t("All dates", "كل التواريخ");
+  };
+  const rangeText = () => {
+    const b = branchName ? `${t("Branch", "الفرع")}: ${branchName}` : "";
+    return b ? `${rangeBase()} · ${b}` : rangeBase();
   };
 
   const disabled = filtered.length === 0;
@@ -148,7 +154,7 @@ export function OrderReportExport({ orders, t, isRTL }: Props) {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, t("Orders", "الطلبات"));
     const stamp = toYMD(new Date());
-    XLSX.writeFile(wb, `orders-report-${stamp}.xlsx`);
+    XLSX.writeFile(wb, `orders-report${branchName ? "-" + branchName.replace(/[\\/:*?"<>|\s]+/g, "_") : ""}-${stamp}.xlsx`);
   };
 
   // ── تصدير PDF بتصميم E2 (نافذة طباعة) ──
@@ -170,7 +176,7 @@ export function OrderReportExport({ orders, t, isRTL }: Props) {
         <div className="flex-1">
           <div className="flex items-center gap-2 mb-2">
             <CalendarDays size={15} className="text-blue-400" />
-            <span className="text-xs font-bold text-slate-300">{t("Filter by date", "فلترة بالتاريخ")}</span>
+            <span className="text-xs font-bold text-slate-300">{t("Filter by date & branch", "فلترة بالتاريخ والفرع")}</span>
             <span className="text-[11px] text-slate-500">· {rangeText()}</span>
           </div>
 
@@ -203,7 +209,22 @@ export function OrderReportExport({ orders, t, isRTL }: Props) {
               <button onClick={() => applyQuick("month")} className="px-2.5 py-1.5 rounded-md text-[11px] font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-all">{t("Month", "شهر")}</button>
             </div>
 
-            {(from || to) && (
+            {/* الفرع */}
+            <div className="flex items-center gap-1.5">
+              <label className="text-[11px] text-slate-500">{t("Branch", "الفرع")}</label>
+              <select
+                value={branch}
+                onChange={(e) => onBranchChange(e.target.value)}
+                aria-label={t("Filter by branch", "تصفية حسب الفرع")}
+                data-testid="orders-branch-filter"
+                className="h-9 max-w-[200px] bg-slate-950 border border-slate-700 rounded-lg px-2 text-xs text-white focus:outline-none focus:border-blue-500/60"
+              >
+                <option value="all">{t("All branches", "كل الفروع")}</option>
+                {branchOptions.map((b) => (<option key={b.id} value={String(b.id)}>{b.name}</option>))}
+              </select>
+            </div>
+
+            {(from || to || branch !== "all") && (
               <button onClick={clearDates} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-400 hover:text-red-400 border border-slate-800 hover:border-red-500/30 transition-all">
                 <X size={12} /> {t("Clear", "مسح")}
               </button>

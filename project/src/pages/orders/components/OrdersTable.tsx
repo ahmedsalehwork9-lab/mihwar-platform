@@ -46,13 +46,13 @@ function OrdersTableBase({
               ) : orders.map(o => (
                 <tr key={o.id} className="hover:bg-slate-800/20 transition-colors">
                   <td className="p-4 font-mono font-bold text-slate-400 whitespace-nowrap">{formatOrderNo(o)}</td>
-                  <td className={`p-4 font-bold ${o.from_shop_id === ownedShopId ? "text-blue-400" : "text-white"}`}>
-                    <span className="truncate block max-w-[140px]">{o.from_shop?.shop_name}</span>
-                    {o.from_shop_id === ownedShopId && <span className="text-[9px] opacity-50 font-medium px-1 bg-blue-500/10 rounded">{t("You", "أنت")}</span>}
-                  </td>
                   <td className={`p-4 font-bold ${o.to_shop_id === ownedShopId ? "text-emerald-400" : "text-white"}`}>
                     <span className="truncate block max-w-[140px]">{o.to_shop?.shop_name}</span>
                     {o.to_shop_id === ownedShopId && <span className="text-[9px] opacity-50 font-medium px-1 bg-emerald-500/10 rounded">{t("You", "أنت")}</span>}
+                  </td>
+                  <td className={`p-4 font-bold ${o.from_shop_id === ownedShopId ? "text-blue-400" : "text-white"}`}>
+                    <span className="truncate block max-w-[140px]">{o.from_shop?.shop_name}</span>
+                    {o.from_shop_id === ownedShopId && <span className="text-[9px] opacity-50 font-medium px-1 bg-blue-500/10 rounded">{t("You", "أنت")}</span>}
                   </td>
                   <td className="p-4 font-black text-white whitespace-nowrap">{o.total_amount.toLocaleString()} <span className="text-[10px] font-normal text-slate-500">{curAr()}</span></td>
                   <td className="p-4"><StatusBadge status={o.status} isRTL={isRTL} /></td>

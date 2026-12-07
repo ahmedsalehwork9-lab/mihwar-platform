@@ -9,7 +9,7 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Store, RefreshCw, Receipt, ShoppingCart, BookOpen, ClipboardCheck, Search, CreditCard, History, BellRing, CheckCircle2, Circle, ArrowUpLeft, Inbox, FileEdit, Sparkles, AlertTriangle,
+  Store, RefreshCw, Receipt, ShoppingCart, BookOpen, ClipboardCheck, Search, CreditCard, History, BellRing, CheckCircle2, Circle, ArrowUpLeft, Inbox, FileEdit, Sparkles, AlertTriangle, Calculator, Package, Landmark, ListTree, Users, FileBarChart, ArrowLeftRight, Bell, Settings, LayoutGrid,
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import * as DB from "./lib/accountingDb";
@@ -118,6 +118,25 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
     { id: "search", icon: Search, en: "Browse the store", ar: "تصفّح المتجر", go: { page: "search" } as Go, tone: "text-indigo-400" },
   ].filter((a) => can(a.id))), [can]);
 
+  // شبكة التطبيقات (على طريقة أودو): أيقونة كبيرة لكل وحدة، تظهر حسب الصلاحيات
+  const APPS = useMemo(() => ([
+    { id: "sales-invoice", icon: Receipt, en: "Sales", ar: "المبيعات", go: { page: "sales-invoice" } as Go, bg: "from-emerald-500 to-emerald-700" },
+    { id: "pos", icon: CreditCard, en: "Point of sale", ar: "نقاط البيع", go: { page: "pos" } as Go, bg: "from-blue-500 to-blue-700" },
+    { id: "purchase-invoices", icon: ShoppingCart, en: "Purchases", ar: "المشتريات", go: { page: "purchase-invoices" } as Go, bg: "from-amber-500 to-orange-600" },
+    { id: "inventory", icon: Package, en: "Inventory", ar: "المخزون", go: { page: "inventory" } as Go, bg: "from-sky-500 to-cyan-700" },
+    { id: "orders", icon: Inbox, en: "Orders", ar: "الطلبات", go: { page: "orders" } as Go, bg: "from-rose-500 to-pink-700", badge: counts?.orders ?? 0 },
+    { id: "search", icon: Search, en: "Store", ar: "المتجر", go: { page: "search" } as Go, bg: "from-indigo-500 to-indigo-700" },
+    { id: "accounting", icon: Calculator, en: "Accounting", ar: "الحسابات", go: { page: "accounting", section: "dashboard" } as Go, bg: "from-purple-500 to-purple-700" },
+    { id: "accounting", key: "journal", icon: BookOpen, en: "Journal entries", ar: "القيود اليومية", go: { page: "accounting", section: "journal" } as Go, bg: "from-fuchsia-500 to-purple-700", badge: counts?.drafts ?? 0 },
+    { id: "accounting", key: "treasury", icon: Landmark, en: "Treasury & banks", ar: "الخزن والبنوك", go: { page: "accounting", section: "treasury" } as Go, bg: "from-teal-500 to-teal-700" },
+    { id: "accounting", key: "chart", icon: ListTree, en: "Chart of accounts", ar: "دليل الحسابات", go: { page: "accounting", section: "chart" } as Go, bg: "from-violet-500 to-violet-700" },
+    { id: "accounting", key: "parties", icon: Users, en: "Customers & suppliers", ar: "العملاء والموردون", go: { page: "accounting", section: "parties" } as Go, bg: "from-lime-500 to-green-700" },
+    { id: "branch-transfer", icon: ArrowLeftRight, en: "Branch transfers", ar: "التحويل بين الفروع", go: { page: "branch-transfer" } as Go, bg: "from-cyan-500 to-blue-700" },
+    { id: "reports-center", icon: FileBarChart, en: "Reports", ar: "التقارير", go: { page: "reports-center" } as Go, bg: "from-yellow-500 to-amber-700" },
+    { id: "alerts", icon: Bell, en: "Alerts", ar: "التنبيهات", go: { page: "alerts" } as Go, bg: "from-red-500 to-red-700" },
+    { id: "shop-settings", icon: Settings, en: "Company & branch settings", ar: "إعدادات الشركة والفروع", go: { page: "shop-settings" } as Go, bg: "from-slate-500 to-slate-700" },
+  ] as { id: string; key?: string; icon: typeof Inbox; en: string; ar: string; go: Go; bg: string; badge?: number }[]).filter((a) => can(a.id)), [can, counts]);
+
   const attention = useMemo(() => {
     if (!counts) return [];
     const list: { id: string; icon: typeof Inbox; en: string; ar: string; n: number; go: Go }[] = [];
@@ -159,6 +178,20 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
 
         {err && <div data-testid="home-error" role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300"><AlertTriangle size={15} className="mt-0.5 shrink-0" /><span>{t("Could not load your work summary: ", "تعذّر تحميل ملخّص العمل: ")}{err}</span></div>}
         {org === null && !loading && <div data-testid="home-noorg" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-300">{t("This account is not linked to a company yet, so the work summary is unavailable. Quick actions still work.", "هذا الحساب غير مرتبط بمنشأة بعد، لذا لا يتوفر ملخّص العمل. الإجراءات السريعة تعمل كالمعتاد.")}</div>}
+
+        {/* التطبيقات */}
+        <section aria-labelledby="h-apps" data-testid="home-apps">
+          <h2 id="h-apps" className="text-sm font-black text-white mb-3 flex items-center gap-2"><LayoutGrid size={15} className="text-emerald-400" />{t("Apps", "التطبيقات")}</h2>
+          {APPS.length === 0 ? <p className="text-xs text-slate-500">{t("No apps are available for your permissions.", "لا توجد تطبيقات ضمن صلاحياتك.")}</p> : (
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-8 gap-3">
+              {APPS.map((a) => { const I = a.icon; const k = a.key ?? a.id; return (
+                <button key={k} data-testid={`app-${k}`} onClick={() => go(a.go)} className={`${CARD} relative p-3 pt-4 flex flex-col items-center gap-2.5 text-center hover:border-blue-500/50 hover:-translate-y-0.5 active:scale-[0.97] transition-all`}>
+                  <span className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${a.bg} flex items-center justify-center text-white shadow-lg shadow-black/30`}><I size={26} /></span>
+                  <span className="text-xs font-bold text-slate-200 leading-snug min-h-[2.5em] flex items-center">{t(a.en, a.ar)}</span>
+                  {!!a.badge && a.badge > 0 && <bdi dir="ltr" data-testid={`app-${k}-badge`} className="absolute top-2 end-2 min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-slate-950 text-[11px] font-black flex items-center justify-center">{a.badge}</bdi>}
+                </button>); })}
+            </div>)}
+        </section>
 
         {/* إجراءات سريعة */}
         <section aria-labelledby="h-actions">

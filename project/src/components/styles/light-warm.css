@@ -1,0 +1,125 @@
+/* =============================================================
+   MIHWAR CLOUD ERP — Light Mode "Warm Paper" (light-warm.css)
+   -------------------------------------------------------------
+   * Scope: ONLY `html.light`. Dark mode is untouched.
+   * Loaded AFTER light-tokens.css: re-points the tokens from the
+     cool blue palette to the warm paper palette and replaces the
+     few hard-coded blues. Same specificity => wins by order.
+   * Palette: page #F5F4F0 · cards #FFFFFF · borders #D9D6CD ·
+     number tiles #F0EEE6 · table header brown #3A2A1E ·
+     text #1C1A17 / secondary #5F5A51.
+   ============================================================= */
+
+html.light {
+  --app-background:         #F5F4F0;
+  --surface-primary:        #FFFFFF;
+  --surface-secondary:      #F0EEE6;
+  --surface-hover:          #EFEBE0;
+  --text-primary:           #1C1A17;
+  --text-body:              #3A362F;
+  --text-secondary:         #5F5A51;
+  --text-muted:             #4E4A42;
+  --border-default:         #D9D6CD;
+  --border-strong:          #BFBBAF;
+  --primary-color:          #3A2A1E;
+  --primary-hover:          #2A1D13;
+  --primary-soft:           #ECE3D3;
+  --primary-text:           #3A2A1E;
+  --success-color:          #2F6B3A;
+  --success-soft:           #E3EEDF;
+  --warning-color:          #8A5A00;
+  --warning-soft:           #F6EAD0;
+  --danger-color:           #8C2F2A;
+  --danger-soft:            #F4DCD9;
+  --accent-color:           #5B3F7A;
+  --accent-soft:            #EAE2F0;
+  --input-background:       #FFFFFF;
+  --input-disabled-bg:      #EEEBE3;
+  --table-header-background:#3A2A1E;
+  --table-row-hover:        #F7F5EF;
+  --sidebar-background:     #FFFFFF;
+  --header-background:      #FFFFFF;
+  --card-shadow:            0 1px 2px rgba(58,42,30,.06), 0 4px 14px rgba(58,42,30,.06);
+  --modal-shadow:           0 24px 60px rgba(40,30,20,.20), 0 4px 14px rgba(40,30,20,.08);
+  --focus-ring:             0 0 0 3px rgba(58,42,30,.22);
+}
+
+html.light ::selection { background: rgba(58,42,30,.18); }
+html.light body { background: var(--app-background) !important; color: var(--text-primary); }
+html.light input::placeholder, html.light textarea::placeholder { color: #8A8579 !important; opacity: 1; }
+
+/* ── Tables: brown header, beige total row, warm zebra ── */
+html.light thead, html.light thead tr, html.light thead th, html.light thead td {
+  background-color: #3A2A1E !important;
+  color: #FFFFFF !important;
+  border-color: #3A2A1E !important;
+}
+html.light thead th.text-slate-500, html.light thead th.text-slate-400, html.light thead th.text-slate-600,
+html.light thead th *, html.light thead td * { color: #FFFFFF !important; }
+html.light tfoot, html.light tfoot td, html.light tfoot th { background-color: #EFECE3 !important; color: var(--text-primary) !important; border-color: var(--border-strong) !important; }
+html.light tbody tr.bg-slate-800\/30:nth-child(even), html.light tbody tr.bg-slate-800\/20 { background-color: #F8F6F1 !important; }
+html.light .overflow-auto > table > thead th,
+html.light .overflow-y-auto > table > thead th,
+html.light .overflow-x-auto > table > thead th { box-shadow: 0 1px 0 #3A2A1E; }
+
+/* ── labels / small captions: warm dark instead of navy ── */
+html.light label, html.light .label, html.light legend { color: #3A362F !important; font-weight: 600; }
+html.light kbd { color: #4E4A42 !important; }
+
+/* ── Buttons / tabs / nav: brown replaces blue ── */
+html.light button.bg-blue-600.text-white { box-shadow: 0 1px 2px rgba(58,42,30,.3); }
+html.light .border-b-2.border-blue-500 { border-color: var(--primary-color) !important; }
+html.light [data-testid="nav-tabs"] [role="tab"][aria-selected="true"] { background-color: #3A2A1E !important; box-shadow: inset 0 -3px 0 rgba(255,255,255,.75); }
+html.light [data-nav-item][data-active="true"] { box-shadow: inset 0 0 0 1px rgba(58,42,30,.18) !important; }
+html.light .bg-blue-600\/25, html.light .bg-blue-600\/20, html.light .bg-blue-500\/20, html.light .bg-blue-500\/25 { background-color: var(--primary-soft) !important; }
+html.light .border-blue-500\/50, html.light .border-blue-500\/40, html.light .border-blue-500\/30 { border-color: #CFC5B0 !important; }
+html.light [data-sidebar-footer] [aria-pressed="false"] { color: #4E4A42 !important; }
+html.light [data-sidebar-footer] [role="group"] { border-color: var(--border-strong) !important; }
+
+/* ── Disabled solid buttons: warm grey ── */
+html.light button:disabled.bg-blue-600, html.light button:disabled.bg-blue-500,
+html.light button:disabled.bg-emerald-600, html.light button:disabled.bg-emerald-500,
+html.light button:disabled.bg-red-600, html.light button:disabled.bg-red-500,
+html.light button:disabled.bg-purple-600, html.light button:disabled.bg-amber-600 {
+  background-color: #E8E4D9 !important; border: 1px solid #CFCABD !important; color: #56514A !important;
+}
+html.light button:disabled.bg-blue-600 *, html.light button:disabled.bg-blue-500 *,
+html.light button:disabled.bg-emerald-600 *, html.light button:disabled.bg-emerald-500 *,
+html.light button:disabled.bg-red-600 *, html.light button:disabled.bg-red-500 * { color: #56514A !important; }
+html.light button:disabled kbd { background: #F5F4F0 !important; color: #56514A !important; border-color: #CFCABD !important; }
+html.light button:disabled.bg-slate-800, html.light button:disabled.bg-slate-800 * { color: #5F5A51 !important; background-color: #F0EEE6 !important; }
+
+/* ── Status colours: deeper tones that read on warm paper ── */
+html.light .text-emerald-300, html.light .text-emerald-400, html.light .text-emerald-500, html.light .text-emerald-200 { color: #2F6B3A !important; }
+html.light .text-red-300, html.light .text-red-400, html.light .text-red-500, html.light .text-red-200 { color: #8C2F2A !important; }
+html.light .text-amber-300, html.light .text-amber-400, html.light .text-amber-500, html.light .text-amber-200 { color: #8A5A00 !important; }
+html.light .rounded-full.bg-emerald-500\/15, html.light .rounded-full.bg-emerald-500\/20 { color: #2F6B3A !important; }
+html.light .rounded-full.bg-red-500\/15, html.light .rounded-full.bg-red-500\/20 { color: #8C2F2A !important; }
+html.light .rounded-full.bg-amber-500\/15, html.light .rounded-full.bg-amber-500\/20 { color: #6E4700 !important; }
+html.light .rounded-full.bg-slate-700\/50, html.light .rounded-full.bg-slate-700 { background-color: #ECE8DD !important; }
+html.light .bg-emerald-500, html.light .bg-emerald-600 { background-color: #2F6B3A; }
+html.light .bg-emerald-500:hover, html.light .bg-emerald-600:hover { background-color: #25562E; }
+html.light .bg-red-500, html.light .bg-red-600 { background-color: #8C2F2A; }
+html.light .bg-red-500:hover, html.light .bg-red-600:hover { background-color: #732520; }
+html.light .bg-emerald-500\/10, html.light .bg-emerald-600\/10, html.light .bg-emerald-500\/15, html.light .bg-emerald-500\/20 { background-color: #E3EEDF !important; }
+html.light .bg-red-500\/10, html.light .bg-red-600\/10, html.light .bg-red-500\/15, html.light .bg-red-500\/20 { background-color: #F4DCD9 !important; }
+html.light .bg-amber-500\/10, html.light .bg-amber-600\/10, html.light .bg-amber-500\/15, html.light .bg-amber-500\/20 { background-color: #F6EAD0 !important; }
+html.light .bg-emerald-950, html.light .bg-emerald-950\/40, html.light .bg-emerald-900\/80 { background-color: #EAF2E6 !important; }
+html.light .bg-red-950, html.light .bg-red-950\/40, html.light .bg-red-900\/80, html.light .bg-red-500\/5 { background-color: #F8E8E6 !important; }
+html.light .border-red-500\/30, html.light .border-red-500\/40 { border-color: #D9A7A2 !important; }
+
+/* ── Misc surfaces ── */
+html.light .animate-pulse.bg-slate-800, html.light .animate-pulse.bg-slate-700 { background-color: #E8E4D9 !important; }
+html.light .fixed.inset-0.bg-black\/50, html.light .fixed.inset-0.bg-black\/60,
+html.light .fixed.inset-0.bg-black\/70, html.light .fixed.inset-0.bg-black\/80 { background-color: rgba(40,30,20,.45) !important; }
+html.light [data-app-sidebar] { box-shadow: 1px 0 0 var(--border-default), 4px 0 24px rgba(58,42,30,.05); }
+html.light [data-app-sidebar] [data-sidebar-footer] { box-shadow: 0 -6px 14px rgba(58,42,30,.05); }
+html.light [data-app-header] { box-shadow: 0 1px 0 var(--border-default), 0 2px 10px rgba(58,42,30,.05); }
+html.light .absolute.bg-slate-900.rounded-xl, html.light .absolute.bg-slate-800.rounded-xl, html.light .absolute.bg-slate-900.rounded-lg,
+html.light [role="listbox"], html.light [role="menu"] { box-shadow: 0 12px 32px rgba(58,42,30,.16); }
+
+/* ── Treasury page + floating info window ── */
+html.light .tb-root .text-blue-300, html.light .tb-root .text-blue-400 { color: #3A2A1E !important; }
+html.light .tb-root .text-slate-100 { color: #1C1A17 !important; }
+html.light .mwin { --in-bg: #F0EEE6; --in-bd: #D9D6CD; --in-tx: #1C1A17; --in-mut: #5F5A51; --in-ic: #3A2A1E; }
+html.light .mwin-set { --st-bg: #FFFFFF; --st-bd: #D9D6CD; --st-tx: #1C1A17; --st-mut: #5F5A51; --st-soft: #F0EEE6; --st-on: #3A2A1E; }

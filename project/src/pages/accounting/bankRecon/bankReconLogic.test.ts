@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { autoMatch, candidatesFor, parseAmount, parseDate, parseStatementRows, summarize, type BankLine, type GlLine } from "./bankReconLogic";
+import { autoMatch, candidatesFor, parseAmount, parseDate, parseStatementRows, suggestBalances, summarize, type BankLine, type GlLine } from "./bankReconLogic";
 
 describe("parseAmount/parseDate", () => {
   it("أرقام", () => { expect(parseAmount("1,234.50")).toBe(1234.5); expect(parseAmount("(200.00)")).toBe(-200); expect(parseAmount("٣٠٫٥")).toBe(30.5); expect(parseAmount("")).toBeNull(); expect(parseAmount("abc")).toBeNull(); expect(parseAmount("50 DR")).toBe(-50); });
@@ -46,4 +46,24 @@ describe("candidatesFor/summarize", () => {
     expect(s).toMatchObject({ matched: 1, unmatchedBank: 1, unmatchedGl: 1, unmatchedBankTotal: -30, unmatchedGlTotal: 15, statementSum: 70, statementConsistent: true, diff: 15 });
     expect(summarize(bank, [], new Set(), 1000, 999, 0).statementConsistent).toBe(false);
   });
+});
+
+describe("كشف بنكي حقيقي: عناوين بعد ترويسة طويلة، مدين سالب، عمود رصيد", () => {
+  const meta = Array.from({ length: 27 }, (_, i) => [i % 2 ? "إجمالي المبلغ المدين" : "الكل", null, null]);
+  const rows: unknown[][] = [...meta,
+    ["[SA]Processing Date", "التفاصيل", "الوصف", "المرجع", "مدين", "دائن", "الرصيد"],
+    [new Date(2026, 11, 7), "تحويل وارد", "شراء", "R1", "", "120.00", "5,538.10"],
+    [new Date(2026, 11, 5), "حوالة صادرة", "بضاعة", "R2", "-4,000.00", "", "5,418.10"],
+    [new Date(2026, 11, 1), "إيداع", "نقاط بيع", "R3", "", "675.00", "9,418.10"],
+  ];
+  it("يجد صف العناوين بعد الصف 15 ويقرأ التاريخ المحلي بلا انحراف", () => { const r = parseStatementRows(rows); expect(r.error).toBeNull(); expect(r.lines.map((l) => l.date)).toEqual(["2026-12-07", "2026-12-05", "2026-12-01"]); });
+  it("المدين السالب يبقى سحبًا (−) والدائن إيداعًا (+)", () => { expect(parseStatementRows(rows).lines.map((l) => l.amount)).toEqual([120, -4000, 675]); });
+  it("يدمج التفاصيل والوصف في بيان واحد", () => { expect(parseStatementRows(rows).lines[1].description).toBe("حوالة صادرة — بضاعة"); });
+  it("تاريخ UTC منتصف الليل يُقرأ نفس اليوم", () => { expect(parseDate(new Date(Date.UTC(2026, 11, 7)))).toBe("2026-12-07"); });
+});
+describe("suggestBalances", () => {
+  const L = (a: number): { date: string; description: string; reference: string; amount: number } => ({ date: "2026-12-01", description: "", reference: "", amount: a });
+  it("كشف تنازلي متسق", () => { expect(suggestBalances([L(120), L(-100), L(50)], [570, 450, 550])).toEqual({ opening: 500, closing: 570 }); });
+  it("كشف تصاعدي متسق", () => { expect(suggestBalances([L(50), L(-100), L(120)], [550, 450, 570])).toEqual({ opening: 500, closing: 570 }); });
+  it("أرصدة غير متسقة أو ناقصة → لا تخمين", () => { expect(suggestBalances([L(10), L(10)], [100, 500])).toBeUndefined(); expect(suggestBalances([L(10)], [null])).toBeUndefined(); });
 });

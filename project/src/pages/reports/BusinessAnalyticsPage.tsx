@@ -17,7 +17,7 @@ import { previousPeriod, changePct } from "../accounting/statements/statementsLo
 import type { Page } from "../../components/Layout";
 import { ymd } from "../alerts/alertsLogic";
 import { money, fmtInt, CARD, Loading, Warn, SectionCard, Kpi, LineDual, Donut, DataTable, PeriodBar, OutBtns, PageHead } from "./reportingKit";
-import { aggregateAnalytics, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
+import { aggregateAnalytics, dailySalesAvg, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
 import { fetchJournalSaleScope, fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
 import { descendantsOf, journalSales, revenueFamily } from "./journalSales";
 import { exportBook, printReportDoc, stamp } from "./reportsOut";
@@ -74,7 +74,8 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
     const agg = aggregateAnalytics([...data.sales.rows, ...jCur], data.purch.rows, from, to);
     const prev = aggregateAnalytics([...data.pSales.rows, ...jPrev], data.pPurch.rows, pp.from, pp.to);
     const inc = periodIncome(data.ent.rows, data.accounts, from, to, branchId, true);
-    return { jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
+    const dAvg = dailySalesAvg([...data.sales.rows, ...jCur], from, to, today), dPrev = dailySalesAvg([...data.pSales.rows, ...jPrev], pp.from, pp.to, today);
+    return { dAvg, dPrev, jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
   }, [data, from, to, branchId, t]);
 
   const payLabel = (k: string) => (PAY[k] ? t(PAY[k][0], PAY[k][1]) : k);
@@ -92,8 +93,9 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
       [t("Gross profit (ledger)", "مجمل الربح (الدفتر)"), inc.grossProfit, inc.prevGross, g(inc.grossProfit, inc.prevGross ?? 0)],
       [t("Operating expenses (ledger)", "المصروفات التشغيلية (الدفتر)"), inc.opex.total, inc.opex.prevTotal, g(inc.opex.total, inc.opex.prevTotal ?? 0)],
       [t("Net profit (ledger)", "صافي الربح (الدفتر)"), inc.net, inc.prevNet, g(inc.net, inc.prevNet ?? 0)],
-      [t("Invoices count", "عدد الفواتير"), agg.tx, prev.tx, g(agg.tx, prev.tx)],
-      [t("Average invoice", "متوسط الفاتورة"), agg.avgTicket, prev.avgTicket, g(agg.avgTicket, prev.avgTicket)],
+      [calc.jCount > 0 ? t("Transactions count", "عدد الحركات") : t("Invoices count", "عدد الفواتير"), agg.tx, prev.tx, g(agg.tx, prev.tx)],
+      [t("Average daily sales (net)", "متوسط المبيعات اليومي (بدون ضريبة)"), calc.dAvg.avg, calc.dPrev.avg, g(calc.dAvg.avg, calc.dPrev.avg)],
+      [calc.jCount > 0 ? t("Average transaction", "متوسط الحركة") : t("Average invoice", "متوسط الفاتورة"), agg.avgTicket, prev.avgTicket, g(agg.avgTicket, prev.avgTicket)],
       [t("Net VAT payable", "صافي الضريبة المستحقة"), agg.vatPayable, prev.vatPayable, g(agg.vatPayable, prev.vatPayable)],
     ];
   };
@@ -137,14 +139,15 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
             {R.level === "warn" && <div data-testid="warn-recon"><Warn>{t(`Invoiced net sales differ from ledger revenue by ${money(Math.abs(R.diff))} (${R.diffPct}%). Review the sales reconciliation.`, `صافي مبيعات الفواتير يختلف عن إيراد الدفتر بمقدار ${money(Math.abs(R.diff))} (${R.diffPct}%). راجع تسوية المبيعات.`)}</Warn></div>}
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
             <Kpi id="k-sales" label={t("Total sales (incl. VAT)", "إجمالي المبيعات (شامل الضريبة)")} value={money(A.salesTotal)} tone="emerald" icon={DollarSign} deltaPct={changePct(A.salesTotal, P.salesTotal) ?? undefined} prev={money(P.salesTotal)} onClick={() => go("sales-reconciliation")} />
             <Kpi id="k-snet" label={t("Net sales (excl. VAT)", "صافي المبيعات (بدون ضريبة)")} value={money(A.salesNet)} tone="emerald" icon={TrendingUp} deltaPct={changePct(A.salesNet, P.salesNet) ?? undefined} />
+            <Kpi id="k-davg" label={t("Average daily sales (net)", "متوسط المبيعات اليومي (بدون ضريبة)")} value={money(calc.dAvg.avg)} tone="emerald" icon={TrendingUp} deltaPct={changePct(calc.dAvg.avg, calc.dPrev.avg) ?? undefined} hint={t(`Over ${calc.dAvg.days} day(s). Selling days only: ${money(calc.dAvg.avgActive)} (${calc.dAvg.activeDays} day(s))`, `على ${calc.dAvg.days} يوم. أيام البيع الفعلية فقط: ${money(calc.dAvg.avgActive)} (${calc.dAvg.activeDays} يوم)`)} />
             <Kpi id="k-gross" label={t("Gross profit (ledger)", "مجمل الربح (الدفتر)")} value={money(I.grossProfit)} tone="blue" icon={BarChart3} deltaPct={changePct(I.grossProfit, I.prevGross) ?? undefined} hint={I.grossMargin != null ? `${I.grossMargin}%` : undefined} onClick={() => go("monthly-financial")} />
             <Kpi id="k-net" label={t("Net profit (ledger)", "صافي الربح (الدفتر)")} value={money(I.net)} tone={I.net >= 0 ? "emerald" : "red"} icon={I.net >= 0 ? TrendingUp : TrendingDown} deltaPct={changePct(I.net, I.prevNet) ?? undefined} hint={I.netMargin != null ? `${I.netMargin}%` : undefined} onClick={() => go("monthly-financial")} />
             <Kpi id="k-purch" label={t("Total purchases", "إجمالي المشتريات")} value={money(A.purchasesTotal)} tone="sky" icon={ShoppingCart} deltaPct={changePct(A.purchasesTotal, P.purchasesTotal) ?? undefined} prev={money(P.purchasesTotal)} onClick={() => go("purchase-invoices")} />
             <Kpi id="k-opex" label={t("Operating expenses (ledger)", "المصروفات التشغيلية (الدفتر)")} value={money(I.opex.total)} tone="amber" icon={Receipt} deltaPct={changePct(I.opex.total, I.opex.prevTotal) ?? undefined} onClick={() => go("fixed-expenses")} />
-            <Kpi id="k-tx" label={t("Invoices · average", "الفواتير · المتوسط")} value={`${fmtInt(A.tx)} · ${money(A.avgTicket)}`} tone="slate" icon={Receipt} deltaPct={changePct(A.tx, P.tx) ?? undefined} />
+            <Kpi id="k-tx" label={calc.jCount > 0 ? t("Transactions · average", "عدد الحركات · متوسط الحركة") : t("Invoices · average", "الفواتير · المتوسط")} value={`${fmtInt(A.tx)} · ${money(A.avgTicket)}`} tone="slate" icon={Receipt} deltaPct={changePct(A.tx, P.tx) ?? undefined} />
             <Kpi id="k-vat" label={t("Net VAT payable", "صافي الضريبة المستحقة")} value={money(A.vatPayable)} tone="purple" icon={Percent} hint={t("sales VAT − purchase VAT", "ضريبة المبيعات − ضريبة المشتريات")} />
           </div>
 
@@ -167,11 +170,12 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
                     { k: "name", label: t("Branch", "الفرع") },
                     { k: "tx", label: t("Invoices", "الفواتير"), align: "c", fmt: (v) => fmtInt(v) },
                     { k: "sales", label: t("Sales", "المبيعات"), align: "l", fmt: (v) => money(v) },
+                    { k: "davg", label: t("Daily avg", "متوسط يومي"), align: "l", fmt: (v) => money(v) },
                     { k: "share", label: t("Share", "النسبة"), align: "l", fmt: (v) => `${v}%` },
                     { k: "purchases", label: t("Purchases", "المشتريات"), align: "l", fmt: (v) => money(v) },
                     { k: "net", label: t("Sales − purchases", "مبيعات − مشتريات"), align: "l", fmt: (v) => <span className={v >= 0 ? "text-emerald-400" : "text-red-400"}>{money(v)}</span> },
                   ]}
-                  rows={A.branchRows.map((b) => ({ name: branchName(b.branch_id), tx: b.tx, sales: b.sales, share: A.salesTotal ? Math.round((b.sales / A.salesTotal) * 1000) / 10 : 0, purchases: b.purchases, net: Math.round((b.sales - b.purchases) * 100) / 100 }))} />
+                  rows={A.branchRows.map((b) => ({ name: branchName(b.branch_id), tx: b.tx, sales: b.sales, davg: calc.dAvg.days ? Math.round((b.sales / calc.dAvg.days) * 100) / 100 : 0, share: A.salesTotal ? Math.round((b.sales / A.salesTotal) * 1000) / 10 : 0, purchases: b.purchases, net: Math.round((b.sales - b.purchases) * 100) / 100 }))} />
               </SectionCard>
             </div>
             <div className="space-y-3">

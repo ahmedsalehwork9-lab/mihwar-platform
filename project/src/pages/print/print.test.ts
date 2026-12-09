@@ -152,6 +152,11 @@ describe("sales return document", () => {
     expect(h).toContain("مائة وخمسة عشر ريالاً سعودياً");
     expect(h).toContain("(15%)");
   });
+  it("prints the reason for return as a labeled row (credit note requirement)", () => {
+    const h = buildSalesReturnHTML({ ...r, notes: "بضاعة تالفة" }, org, "SAR", "ar");
+    expect(h).toContain("سبب الإرجاع"); expect(h).toContain("بضاعة تالفة");
+    expect(buildSalesReturnHTML({ ...r, notes: "" }, org, "SAR", "en")).toContain("Reason for return");
+  });
 });
 
 

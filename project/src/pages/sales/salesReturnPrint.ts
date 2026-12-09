@@ -27,9 +27,9 @@ export function buildSalesReturnHTML(r: GLSalesReturn, org: PrintOrg, currency: 
   const qItems = items.map((it) => ({ description: it.description || "—", qty: Number(it.qty) || 0, unit_price: Number(it.unit_price) || 0, line_total: Number(it.line_total) || 0 }));
   const sumLines = qItems.reduce((a, i) => a + i.line_total, 0);
   return buildQuotationFormHTML({
-    number: salesReturnLabel(r, pp.invPrefix), date: r.date, info: [[T("Original invoice", "الفاتورة الأصلية"), origNo], [T("Settlement", "طريقة التسوية"), settle]],
+    number: salesReturnLabel(r, pp.invPrefix), date: r.date, info: [[T("Original invoice", "الفاتورة الأصلية"), origNo], [T("Reason for return", "سبب الإرجاع"), (r.notes ?? "").trim() || "—"], [T("Settlement", "طريقة التسوية"), settle]],
     customer: { name: r.customer_name || T("Cash customer", "عميل نقدي") },
     items: qItems, subtotal: sub, discount: 0, taxRate: rate, tax, total, taxInclusive: inferInclusive(sumLines, total, tax),
-    meta: RETURN_META, banks: [], notes: r.notes, currency, branchId: r.branch_id ?? null,
+    meta: RETURN_META, banks: [], notes: null, currency, branchId: r.branch_id ?? null,
   }, org, lang, pp);
 }

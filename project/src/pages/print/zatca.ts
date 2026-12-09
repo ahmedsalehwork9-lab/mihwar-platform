@@ -68,3 +68,21 @@ export function issueTime(createdAt: string | null | undefined): string | null {
   const d = new Date(t); const p = (n: number): string => String(n).padStart(2, "0");
   return `${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+
+/**
+ * نواقص بيانات المشتري في الفاتورة القياسية (B2B): إذا كان للعميل رقم ضريبي فالفاتورة قياسية
+ * ويلزم اسم المشتري وعنوانه. تُرجع أسماء الحقول الناقصة (فارغة = لا نواقص أو الفاتورة مبسطة).
+ */
+export function standardInvoiceGaps(buyer: { name?: string | null; tax_number?: string | null; address?: string | null } | null | undefined): Array<"name" | "address"> {
+  if (!buyer || !(buyer.tax_number ?? "").trim()) return [];
+  const gaps: Array<"name" | "address"> = [];
+  if (!(buyer.name ?? "").trim()) gaps.push("name");
+  if (!(buyer.address ?? "").trim()) gaps.push("address");
+  return gaps;
+}
+
+/** طابع زمني ISO للـ QR من وقت إنشاء الفاتورة؛ يرجع لمنتصف ليل التاريخ إن لم يتوفر وقت صالح. */
+export function qrTimestamp(createdAt: string | null | undefined, date: string): string {
+  const t = createdAt ? Date.parse(createdAt) : NaN;
+  return Number.isNaN(t) ? `${date}T00:00:00Z` : new Date(t).toISOString().replace(/\.\d{3}Z$/, "Z");
+}

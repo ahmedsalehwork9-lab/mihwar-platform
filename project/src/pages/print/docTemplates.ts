@@ -8,7 +8,7 @@ import { loadPrintPrefs, browserStore, makeT, resolveDocLang, type PrintPrefs } 
 import { esc, money, printFooterHTML, printHeaderHTML } from "./brandPrint";
 import { documentHTML, itemsTableHTML, type CellV, type Col } from "./printCore";
 import { amountInWords, wordsCurrency } from "./tafqeet";
-import { invoiceTitle, qrAllowed, zatcaQrHTML } from "./zatca";
+import { invoiceTitle, qrAllowed, zatcaQrHTML, qrTimestamp } from "./zatca";
 import { PRO_CSS, proMainHTML } from "./voucherPro";
 import { QUOTE_META, buildQuotationFormHTML, inferInclusive, type FormMeta } from "./quotationForm";
 
@@ -38,7 +38,7 @@ export function formMetaOf(k: DocKind): FormMeta {
 export type DocItem = { description: string; code?: string | null; qty: number; price: number; total: number; discount?: number };
 export type DocJLine = { account: string; debit: number; credit: number; note?: string | null };
 export type DocData = {
-  kind: DocKind; number: string | null; date: string; dueDate?: string | null; partyName?: string | null; partyTax?: string | null; partyPhone?: string | null;
+  kind: DocKind; number: string | null; date: string; /** وقت إنشاء المستند (ISO) لطابع QR الزمني */ createdAt?: string | null; dueDate?: string | null; partyName?: string | null; partyTax?: string | null; partyPhone?: string | null;
   refs?: [string, string][]; items?: DocItem[]; lines?: DocJLine[];
   subtotal?: number; discount?: number; taxRate?: number; tax?: number; total: number; paid?: number; remaining?: number;
   method?: string | null; description?: string | null; notes?: string | null; currency: string; branchId?: number | null; draft?: boolean;
@@ -62,7 +62,7 @@ export function buildDocHTML(d: DocData, org: PrintOrg, ui: "ar" | "en", ppIn?: 
     const items = d.items ?? []; const sumLines = items.reduce((a, i) => a + (Number(i.total) || 0), 0); const tax = d.tax ?? 0;
     const rem = d.remaining ?? (d.paid != null ? Math.max(0, Math.round((d.total - d.paid) * 100) / 100) : null);
     const qr = d.number && (d.kind === "sales_invoice" || d.kind === "sales_return") && qrAllowed(org)
-      ? zatcaQrHTML({ seller: org.name ?? "", vatNumber: org.tax_number ?? "", timestamp: `${d.date}T00:00:00Z`, total: d.total, vat: d.tax ?? 0 }) : "";
+      ? zatcaQrHTML({ seller: org.name ?? "", vatNumber: org.tax_number ?? "", timestamp: qrTimestamp(d.createdAt, d.date), total: d.total, vat: d.tax ?? 0 }) : "";
     const info: [string, string][] = [...(d.kind !== "quotation" && d.dueDate ? [[T("Due date", "تاريخ الاستحقاق"), d.dueDate] as [string, string]] : []), ...(d.refs ?? []), ...(d.method ? [[T("Payment method", "طريقة الدفع"), d.method] as [string, string]] : [])];
     const form = buildQuotationFormHTML({
       number: d.number ?? T("Preview — unposted", "معاينة — غير مرحّلة"), date: d.date, validUntil: d.kind === "quotation" ? d.dueDate : null, info,

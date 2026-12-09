@@ -11,6 +11,7 @@ import { ArrowDownUp, Download, FileText, Keyboard, MessageCircle, Pencil, Plus,
 import * as DB from "../../lib/accountingDb";
 import type { GLAccount, GLParty, LedgerLine } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
+import VatHint from "../../../components/VatHint";
 import { normalizeText, splitHighlight } from "../chart/chartLogic";
 import AccountCombo from "../ledger/AccountCombo";
 import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
@@ -389,7 +390,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
                 <div><label className={LABEL}>{t("Phone", "الهاتف")}</label><input value={edit.phone || ""} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} className={INPUT} dir="ltr" data-testid="p-phone" /></div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div><label className={LABEL}>{t("Tax number", "الرقم الضريبي")}</label><input value={edit.tax_number || ""} onChange={(e) => setEdit({ ...edit, tax_number: e.target.value })} className={INPUT} dir="ltr" data-testid="p-tax" /></div>
+                <div><label className={LABEL}>{t("Tax number", "الرقم الضريبي")}</label><input value={edit.tax_number || ""} onChange={(e) => setEdit({ ...edit, tax_number: e.target.value })} className={INPUT} dir="ltr" data-testid="p-tax" /><VatHint value={edit.tax_number} who="buyer" /></div>
                 <div><label className={LABEL}>{t("Credit days", "مدة السداد (أيام)")}</label><input type="number" min={0} step={1} value={edit.credit_days ?? ""} onChange={(e) => setEdit({ ...edit, credit_days: e.target.value === "" ? 0 : Number(e.target.value) })} className={INPUT} dir="ltr" data-testid="p-days" /></div>
               </div>
               <div><label className={LABEL}>{t("Address", "العنوان")}</label><input value={edit.address || ""} onChange={(e) => setEdit({ ...edit, address: e.target.value })} className={INPUT} data-testid="p-address" /></div>

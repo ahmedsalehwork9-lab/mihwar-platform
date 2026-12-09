@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from './lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LanguageContext';
+import VatHint from '../components/VatHint';
 import {
   Store, QrCode, Download, Copy, Check, ExternalLink,
   RefreshCw, AlertCircle, Phone, MapPin, Save,
@@ -480,6 +481,7 @@ export default function ShopSettingsPage() {
                 placeholder={placeholder}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm focus:border-blue-500 focus:outline-none transition-colors placeholder:text-slate-600"
               />
+              {key === 'tax_number' && <VatHint value={form.tax_number} who="seller" />}
             </div>
           ))}
 

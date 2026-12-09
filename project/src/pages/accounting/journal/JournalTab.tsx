@@ -18,7 +18,7 @@ import InvoiceReadDialog from "../invoiceRead/InvoiceReadDialog";
 import JournalImportDialog from "./JournalImportDialog";
 import { planBulk, runBulk, type BulkAction } from "./bulkActionsLogic";
 import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
-import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAuto, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
+import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAfterEdit, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
 import { evalAmount, fmtCents, isAmountExpr, normalizeDigits, toCents } from "./money";
 import * as API from "./journalApi";
@@ -202,7 +202,7 @@ export default function JournalTab(P: Props) {
   };
   const setAmount = (i: number, patch: Partial<Draft>): void => setLines((p) => {
     const next = p.map((l, k) => (k === i ? { ...l, ...patch, auto: false } : l));
-    return autoFill && editingId == null ? (rebalanceAuto(next as (JLine & { auto?: boolean })[], i) as Draft[]) : next;
+    return autoFill && editingId == null ? (rebalanceAfterEdit(p as (JLine & { auto?: boolean })[], next as (JLine & { auto?: boolean })[], i) as Draft[]) : next;
   });
   const [dragFrom, setDragFrom] = useState<number | null>(null); const [dragOver, setDragOver] = useState<number | null>(null);
   const endDrag = (): void => { setDragFrom(null); setDragOver(null); };

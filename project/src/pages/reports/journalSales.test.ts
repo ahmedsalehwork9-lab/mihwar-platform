@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descendantsOf, journalSales, type JEntry } from "./journalSales";
+import { descendantsOf, journalSales, revenueFamily, type JEntry } from "./journalSales";
 
 const L = (account_id: number, debit: number, credit: number, branch_id: number | null = 1) => ({ account_id, debit, credit, branch_id });
 const E = (id: number, date: string, status: string, lines: JEntry["lines"], extra: Partial<JEntry> = {}): JEntry => ({ id, date, status, entry_no: id, entry_year: 2026, branch_id: 1, lines, ...extra });
@@ -34,5 +34,9 @@ describe("journalSales — مبيعات القيود اليومية", () => {
   it("descendantsOf يضم الأبناء بأي عمق", () => {
     const s = descendantsOf([40], [{ id: 41, parent_id: 40 }, { id: 42, parent_id: 41 }, { id: 99, parent_id: null }]);
     expect([...s].sort()).toEqual([40, 41, 42]);
+  });
+  it("revenueFamily يضم إخوة الحساب المربوط (مبيعات الفروع والمردودات)", () => {
+    const accs = [{ id: 30, parent_id: null }, { id: 31, parent_id: 30 }, { id: 32, parent_id: 30 }, { id: 824, parent_id: 30 }, { id: 50, parent_id: null }];
+    expect([...revenueFamily([31], accs)].sort((a, b) => a - b)).toEqual([30, 31, 32, 824]);
   });
 });

@@ -19,12 +19,12 @@ import { ymd } from "../alerts/alertsLogic";
 import { money, fmtInt, CARD, Loading, Warn, SectionCard, Kpi, LineDual, Donut, DataTable, PeriodBar, OutBtns, PageHead } from "./reportingKit";
 import { aggregateAnalytics, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
 import { fetchJournalSaleScope, fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
-import { descendantsOf, journalSales } from "./journalSales";
+import { descendantsOf, journalSales, revenueFamily } from "./journalSales";
 import { exportBook, printReportDoc, stamp } from "./reportsOut";
 
 type Props = { onNavigate?: (p: Page) => void; onSection?: (s: string) => void };
 const KEYS: RangeKey[] = ["month", "prev_month", "quarter", "year", "last_year", "custom"];
-const PAY: Record<string, [string, string]> = { cash: ["Cash", "نقدي"], credit: ["Credit", "آجل"], partial: ["Partial", "جزئي"], card: ["Card", "بطاقة"], split: ["Split", "مقسّم"] };
+const PAY: Record<string, [string, string]> = { cash: ["Cash", "نقدي"], credit: ["Credit", "آجل"], partial: ["Partial", "جزئي"], card: ["Card", "بطاقة"], split: ["Split", "مقسّم"], journal: ["Journal entries", "قيود يومية"] };
 const PAY_COLORS = ["#10b981", "#3b82f6", "#f59e0b", "#a855f7", "#ef4444", "#06b6d4"];
 
 export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) {
@@ -68,7 +68,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
     // مبيعات القيود اليومية المُرحّلة غير المرتبطة بفاتورة تُدمج مع الفواتير (المسودات خارج الحساب)
     const linked = new Set<number>(data.jscope.returnEntryIds);
     for (const x of [...data.sales.rows, ...data.pSales.rows]) if (x.entry_id != null) linked.add(Number(x.entry_id));
-    const revIds = descendantsOf(data.jscope.rev, data.accounts), vatIds = descendantsOf(data.jscope.vat, data.accounts);
+    const revIds = revenueFamily(data.jscope.rev, data.accounts), vatIds = descendantsOf(data.jscope.vat, data.accounts);
     const jCur = journalSales(data.ent.rows, revIds, vatIds, linked, from, to, branchId), jPrev = journalSales(data.ent.rows, revIds, vatIds, linked, pp.from, pp.to, branchId);
     const jTotal = Math.round(jCur.reduce((s, x) => s + (x.total ?? 0), 0) * 100) / 100;
     const agg = aggregateAnalytics([...data.sales.rows, ...jCur], data.purch.rows, from, to);

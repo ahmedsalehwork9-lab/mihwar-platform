@@ -21,6 +21,12 @@ export function descendantsOf(rootIds: number[], accounts: JAcc[]): Set<number> 
   return out;
 }
 
+/** حسابات الإيراد المربوطة + إخوتها تحت نفس الحساب الأب (مثل مبيعات كل فرع ومردودات المبيعات) + أبناؤها. */
+export function revenueFamily(mappedIds: number[], accounts: JAcc[]): Set<number> {
+  const parents = accounts.filter((a) => mappedIds.includes(a.id) && a.parent_id != null).map((a) => a.parent_id as number);
+  return descendantsOf([...mappedIds, ...parents], accounts);
+}
+
 const jvLabel = (e: { entry_year?: number | null; entry_no?: number }): string | null => (e.entry_year != null && e.entry_no != null ? `JV-${e.entry_year}-${String(e.entry_no).padStart(4, "0")}` : null);
 
 /**

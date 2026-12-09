@@ -11,7 +11,7 @@ import type { Page } from "../../components/Layout";
 import * as DB from "../lib/accountingDb";
 import { fetchEntriesPaged } from "../accounting/journal/journalApi";
 import { fetchJournalSaleScope } from "../reports/reportsApi";
-import { descendantsOf, journalSales } from "../reports/journalSales";
+import { descendantsOf, journalSales, revenueFamily } from "../reports/journalSales";
 import { buildPartyRows } from "../accounting/parties/partiesLogic";
 import { fetchSalesAgg, fetchStockRows } from "../inventory/reorder/reorderApi";
 import { DEFAULT_PARAMS, computeSuggestions } from "../inventory/reorder/reorderLogic";
@@ -56,7 +56,7 @@ export default function ManagerDashboardPage({ onNavigate, onSection }: Props): 
       try {
         const [ent, accs, sc] = await Promise.all([fetchEntriesPaged(org.id, w.prevFrom, today, branchId), DB.fetchAccounts(org.id), fetchJournalSaleScope(org.id)]);
         const linked = new Set<number>(sc.returnEntryIds); for (const x of inv) if (x.entry_id != null) linked.add(Number(x.entry_id));
-        all = [...inv, ...journalSales(ent.rows, descendantsOf(sc.rev, accs), descendantsOf(sc.vat, accs), linked, w.prevFrom, today, branchId).map((j) => ({ date: j.date, total: j.total ?? 0, status: j.status }))];
+        all = [...inv, ...journalSales(ent.rows, revenueFamily(sc.rev, accs), descendantsOf(sc.vat, accs), linked, w.prevFrom, today, branchId).map((j) => ({ date: j.date, total: j.total ?? 0, status: j.status }))];
       } catch { /* نكتفي بالفواتير */ }
       setSales({ state: "ok", data: { stats: salesStats(all, w, rets), series: dailySeries(all, w) } }); } catch { setSales({ state: "error" }); } })();
     void (async () => { try {

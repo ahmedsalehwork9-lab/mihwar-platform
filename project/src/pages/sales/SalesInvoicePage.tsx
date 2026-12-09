@@ -48,6 +48,7 @@ import { localSearch, localExact } from "./offlineSalesLogic";
 import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect, { type SearchSelectHandle } from '../../components/ui/SearchSelect';
 import { confirmAsync, confirmChoice } from '../../components/ConfirmDialog';
+import { standardInvoiceGaps } from "../print/zatca";
 const today = (): string => new Date().toISOString().slice(0, 10);
 const monthStart = (): string => `${today().slice(0, 8)}01`;
 const fmt = (n: number): string => (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -446,6 +447,14 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     if (revAcc == null) { setMsg({ kind: "err", text: t("Sales revenue account is not mapped for this branch/organization. Posting is blocked.", "حساب إيراد المبيعات غير مربوط لهذا الفرع/المؤسسة. الترحيل ممنوع.") }); return; }
     if (totals.tax > 0 && taxAcc == null) { setMsg({ kind: "err", text: t("Output VAT account is not mapped. Posting is blocked.", "حساب ضريبة المخرجات غير مربوط. الترحيل ممنوع.") }); return; }
     if (payUnbacked) { setMsg({ kind: "err", text: t("The selected cash/bank account is not registered as a treasury for this branch. Open Company & Branch Settings → Accounting link → Cash drawer & bank account and save it, then retry.", "حساب الخزنة/البنك المختار غير مسجَّل كخزنة لهذا الفرع. افتح «إعدادات الشركة والفروع» ← «الربط المحاسبي» ← «الخزنة والحساب البنكي» واحفظه ثم أعد المحاولة.") }); return; }
+    {
+      const gaps = standardInvoiceGaps(customer);
+      if (gaps.length) {
+        const what = gaps.map((g) => (g === "name" ? t("buyer name", "اسم المشتري") : t("buyer address", "عنوان المشتري"))).join(t(" and ", " و"));
+        const okGo = await confirmAsync({ title: t("Incomplete buyer data", "بيانات المشتري ناقصة"), message: t(`This is a standard tax invoice (the customer has a VAT number) but the ${what} is missing. ZATCA requires it. Post anyway?`, `الفاتورة ضريبية قياسية (للعميل رقم ضريبي) لكن ${what} غير مسجّل، وهو مطلوب من هيئة الزكاة. هل تُرحَّل رغم ذلك؟`), confirmLabel: t("Post anyway", "رحّل رغم ذلك"), cancelLabel: t("Go back", "رجوع"), tone: "warn" });
+        if (!okGo) return;
+      }
+    }
     if (isCredit) {
       if (!customer) { setMsg({ kind: "err", text: t("Select a customer for credit sales.", "اختر العميل للبيع الآجل.") }); return; }
       if (!receivableAcc) {

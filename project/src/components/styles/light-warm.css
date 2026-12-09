@@ -56,6 +56,12 @@ html.light thead, html.light thead tr, html.light thead th, html.light thead td 
 }
 html.light thead th.text-slate-500, html.light thead th.text-slate-400, html.light thead th.text-slate-600,
 html.light thead th *, html.light thead td * { color: #FFFFFF !important; }
+/* رؤوس تحمل صفوفًا مثل bg-slate-950 / text-slate-400 تتغلّب عليها قواعد الفئات (أعلى تخصيصًا): نرفع تخصيص قاعدتنا */
+html.light table thead[class] tr[class], html.light table thead tr[class] th[class], html.light table thead th[class], html.light table thead td[class],
+html.light table thead tr.bg-slate-950, html.light table thead th.bg-slate-950, html.light table thead th.bg-slate-900, html.light table thead th.bg-slate-800 {
+  background-color: #3A2A1E !important; color: #FFFFFF !important; border-color: #3A2A1E !important;
+}
+html.light table thead th[class] *, html.light table thead td[class] * { color: #FFFFFF !important; }
 html.light tfoot, html.light tfoot td, html.light tfoot th { background-color: #EFECE3 !important; color: var(--text-primary) !important; border-color: var(--border-strong) !important; }
 html.light tbody tr.bg-slate-800\/30:nth-child(even), html.light tbody tr.bg-slate-800\/20 { background-color: #F8F6F1 !important; }
 html.light .overflow-auto > table > thead th,

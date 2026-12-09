@@ -8,7 +8,7 @@ import { loadPrintPrefs, browserStore, makeT, resolveDocLang, type PrintPrefs } 
 import { esc, money, printFooterHTML, printHeaderHTML } from "./brandPrint";
 import { documentHTML, itemsTableHTML, type CellV, type Col } from "./printCore";
 import { amountInWords, wordsCurrency } from "./tafqeet";
-import { qrAllowed, zatcaQrHTML } from "./zatca";
+import { invoiceTitle, qrAllowed, zatcaQrHTML } from "./zatca";
 import { PRO_CSS, proMainHTML } from "./voucherPro";
 import { QUOTE_META, buildQuotationFormHTML, inferInclusive, type FormMeta } from "./quotationForm";
 
@@ -69,7 +69,7 @@ export function buildDocHTML(d: DocData, org: PrintOrg, ui: "ar" | "en", ppIn?: 
       customer: { name: d.partyName || "—", taxNo: d.partyTax, phone: d.partyPhone },
       items: items.map((i) => ({ code: i.code, description: i.description, qty: i.qty, unit_price: i.price, line_total: i.total })),
       subtotal: d.subtotal ?? (tax ? d.total - tax : d.total), discount: d.discount ?? 0, taxRate: d.taxRate ?? 0, tax, total: d.total, taxInclusive: inferInclusive(sumLines, d.total, tax),
-      paid: d.paid ?? null, remaining: rem, qr, meta: formMetaOf(d.kind), banks: [], notes: d.notes, currency: d.currency, branchId: d.branchId, draft: d.draft,
+      paid: d.paid ?? null, remaining: rem, qr, meta: d.kind === "sales_invoice" ? { ...formMetaOf(d.kind), ...((t) => ({ titleEn: t.en, titleAr: t.ar }))(invoiceTitle(d.partyTax, { en: "Sales", ar: "مبيعات" })) } : formMetaOf(d.kind), banks: [], notes: d.notes, currency: d.currency, branchId: d.branchId, draft: d.draft,
     }, org, ui, pp);
     return form.replace("<body>", `<body data-doc="${d.kind}" data-bi="${bi ? "1" : "0"}">`);
   }

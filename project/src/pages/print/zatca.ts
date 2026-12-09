@@ -51,3 +51,20 @@ export function qrAllowed(org: { country?: string | null; tax_number?: string | 
 export function qrDataUrl(text: string, px = 300): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg(text, px))}`;
 }
+
+/**
+ * عنوان الفاتورة حسب المشتري: بوجود رقم ضريبي للمشتري تكون «فاتورة ضريبية» (قياسية B2B)،
+ * وبدونه «فاتورة ضريبية مبسطة» (B2C). الإشعارات (دائن/مدين) وسائر المستندات لا تتأثر.
+ */
+export function invoiceTitle(buyerVat: string | null | undefined, suffix?: { en: string; ar: string }): { en: string; ar: string } {
+  const std = !!(buyerVat ?? "").trim();
+  const en = std ? "Tax Invoice" : "Simplified Tax Invoice"; const ar = std ? "فاتورة ضريبية" : "فاتورة ضريبية مبسطة";
+  return suffix ? { en: `${en} — ${suffix.en}`, ar: `${ar} — ${suffix.ar}` } : { en, ar };
+}
+
+/** وقت الإصدار HH:MM بتوقيت جهاز العرض (المطلوب في الفاتورة الضريبية: تاريخ ووقت الإصدار). null إن لم يتوفر وقت صالح. */
+export function issueTime(createdAt: string | null | undefined): string | null {
+  const t = createdAt ? Date.parse(createdAt) : NaN; if (Number.isNaN(t)) return null;
+  const d = new Date(t); const p = (n: number): string => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}`;
+}

@@ -227,3 +227,18 @@ export function orderStats(orders: OrderLite[], from: string, to: string): Order
     monthly: Array.from(mm.entries()).map(([ym, count]) => ({ ym, count })),
   };
 }
+
+export type DailyAvg = { days: number; activeDays: number; net: number; avg: number; avgActive: number };
+/**
+ * متوسط المبيعات اليومي (صافي بدون ضريبة): القسمة على الأيام المنقضية من الفترة فقط (حتى اليوم)،
+ * ومعه متوسط أيام البيع الفعلية (الأيام التي فيها مبيعات) كي لا تُخفّض الإغلاقات المتوسط.
+ */
+export function dailySalesAvg(sales: InvLite[], from: string, to: string, today: string): DailyAvg {
+  const end = to < today ? to : today; const days = end < from ? 0 : daysSpan(from, end);
+  let net = 0; const active = new Set<string>();
+  for (const s of sales) {
+    if (!isLiveInvoice(s.status) || s.date < from || s.date > end) continue;
+    const v = Number(s.subtotal) || 0; net += v; if (Math.abs(v) > 0.004) active.add(s.date);
+  }
+  return { days, activeDays: active.size, net: r2(net), avg: days ? r2(net / days) : 0, avgActive: active.size ? r2(net / active.size) : 0 };
+}

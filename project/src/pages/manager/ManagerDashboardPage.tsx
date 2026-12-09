@@ -9,6 +9,9 @@ import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../context/LanguageContext";
 import type { Page } from "../../components/Layout";
 import * as DB from "../lib/accountingDb";
+import { fetchEntriesPaged } from "../accounting/journal/journalApi";
+import { fetchJournalSaleScope } from "../reports/reportsApi";
+import { descendantsOf, journalSales } from "../reports/journalSales";
 import { buildPartyRows } from "../accounting/parties/partiesLogic";
 import { fetchSalesAgg, fetchStockRows } from "../inventory/reorder/reorderApi";
 import { DEFAULT_PARAMS, computeSuggestions } from "../inventory/reorder/reorderLogic";
@@ -48,7 +51,14 @@ export default function ManagerDashboardPage({ onNavigate, onSection }: Props): 
     setAll("loading");
     void (async () => { try { const [inv, ret] = await Promise.all([DB.fetchSalesInvoices(org.id, w.prevFrom, today, branchId), DB.fetchSalesReturns(org.id)]);
       const rets = ret.filter((r) => branchId == null || r.branch_id == null || r.branch_id === branchId);
-      setSales({ state: "ok", data: { stats: salesStats(inv, w, rets), series: dailySeries(inv, w) } }); } catch { setSales({ state: "error" }); } })();
+      // قيود المبيعات اليومية المُرحّلة غير المرتبطة بفاتورة تُضاف للمبيعات (المسودات خارج الحساب)؛ فشلها لا يُسقط البطاقة
+      let all: Array<{ date: string; total: number; status?: string | null }> = inv;
+      try {
+        const [ent, accs, sc] = await Promise.all([fetchEntriesPaged(org.id, w.prevFrom, today, branchId), DB.fetchAccounts(org.id), fetchJournalSaleScope(org.id)]);
+        const linked = new Set<number>(sc.returnEntryIds); for (const x of inv) if (x.entry_id != null) linked.add(Number(x.entry_id));
+        all = [...inv, ...journalSales(ent.rows, descendantsOf(sc.rev, accs), descendantsOf(sc.vat, accs), linked, w.prevFrom, today, branchId).map((j) => ({ date: j.date, total: j.total ?? 0, status: j.status }))];
+      } catch { /* نكتفي بالفواتير */ }
+      setSales({ state: "ok", data: { stats: salesStats(all, w, rets), series: dailySeries(all, w) } }); } catch { setSales({ state: "error" }); } })();
     void (async () => { try {
       const trs = (await DB.fetchTreasuries(org.id, branchId)).filter((x) => x.is_active !== false && x.account_id != null);
       const rows: CashRow[] = await Promise.all(trs.map(async (x) => ({ name: x.name, kind: x.kind || "cash", balance: await DB.fetchAccountNet(org.id, x.account_id as number, branchId, today) })));

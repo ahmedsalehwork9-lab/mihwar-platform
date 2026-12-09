@@ -76,3 +76,16 @@ export async function fetchTopOrdered(orderIds: number[], n = 5): Promise<TopOrd
   }
   return Array.from(tot.values()).sort((a, b) => b.qty - a.qty).slice(0, n);
 }
+
+/** حسابات الإيراد وضريبة المخرجات المربوطة (كل الفروع) + قيود المرتجعات — لحساب مبيعات القيود اليومية. قراءة فقط. */
+export async function fetchJournalSaleScope(orgId: number): Promise<{ rev: number[]; vat: number[]; returnEntryIds: number[] }> {
+  const [m, r] = await Promise.all([
+    supabase.from("gl_account_map").select("role, account_id").eq("organization_id", orgId).in("role", ["revenue", "output_vat"]),
+    supabase.from("gl_sales_returns").select("entry_id").eq("organization_id", orgId).not("entry_id", "is", null),
+  ]);
+  const rows = (m.data as { role: string; account_id: number }[] | null) ?? [];
+  return {
+    rev: rows.filter((x) => x.role === "revenue").map((x) => x.account_id), vat: rows.filter((x) => x.role === "output_vat").map((x) => x.account_id),
+    returnEntryIds: ((r.data as { entry_id: number }[] | null) ?? []).map((x) => x.entry_id),
+  };
+}

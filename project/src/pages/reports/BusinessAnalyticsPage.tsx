@@ -18,7 +18,8 @@ import type { Page } from "../../components/Layout";
 import { ymd } from "../alerts/alertsLogic";
 import { money, fmtInt, CARD, Loading, Warn, SectionCard, Kpi, LineDual, Donut, DataTable, PeriodBar, OutBtns, PageHead } from "./reportingKit";
 import { aggregateAnalytics, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
-import { fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
+import { fetchJournalSaleScope, fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
+import { descendantsOf, journalSales } from "./journalSales";
 import { exportBook, printReportDoc, stamp } from "./reportsOut";
 
 type Props = { onNavigate?: (p: Page) => void; onSection?: (s: string) => void };
@@ -40,7 +41,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
   const [fBranch, setFBranch] = useState("");
   const [loading, setLoading] = useState(true);
   const seq = useRef(0);
-  const [data, setData] = useState<{ sales: Paged<DB.GLSalesInvoice>; purch: Paged<DB.GLPurchaseInvoice>; pSales: Paged<DB.GLSalesInvoice>; pPurch: Paged<DB.GLPurchaseInvoice>; ent: { rows: DB.EntryWithLines[]; truncated: boolean; error: string | null }; accounts: DB.GLAccount[]; stock: Paged<import("./reportsLogic").StockProd> } | null>(null);
+  const [data, setData] = useState<{ sales: Paged<DB.GLSalesInvoice>; purch: Paged<DB.GLPurchaseInvoice>; pSales: Paged<DB.GLSalesInvoice>; pPurch: Paged<DB.GLPurchaseInvoice>; ent: { rows: DB.EntryWithLines[]; truncated: boolean; error: string | null }; accounts: DB.GLAccount[]; stock: Paged<import("./reportsLogic").StockProd>; jscope: { rev: number[]; vat: number[]; returnEntryIds: number[] } } | null>(null);
 
   const { from, to } = useMemo(() => rangeFor(range, today, { from: cFrom, to: cTo }), [range, today, cFrom, cTo]);
   const branchId = fBranch ? Number(fBranch) : null;
@@ -51,23 +52,29 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
   const reload = useCallback(async () => {
     if (!org) return; const my = ++seq.current; setLoading(true);
     const pp = previousPeriod(from, to);
-    const [sales, purch, pSales, pPurch, ent, accounts, stock] = await Promise.all([
+    const [sales, purch, pSales, pPurch, ent, accounts, stock, jscope] = await Promise.all([
       fetchSalesPaged(org.id, from, to, branchId), fetchPurchasesPaged(org.id, from, to, branchId),
       fetchSalesPaged(org.id, pp.from, pp.to, branchId), fetchPurchasesPaged(org.id, pp.from, pp.to, branchId),
-      fetchEntriesPaged(org.id, pp.from, to, branchId), DB.fetchAccounts(org.id), fetchProductsPaged(scopeShops),
+      fetchEntriesPaged(org.id, pp.from, to, branchId), DB.fetchAccounts(org.id), fetchProductsPaged(scopeShops), fetchJournalSaleScope(org.id),
     ]);
     if (my !== seq.current) return;
-    setData({ sales, purch, pSales, pPurch, ent, accounts, stock }); setLoading(false);
+    setData({ sales, purch, pSales, pPurch, ent, accounts, stock, jscope }); setLoading(false);
   }, [org, from, to, branchId, scopeShops]);
   useEffect(() => { void reload(); }, [reload]);
 
   const calc = useMemo(() => {
     if (!data) return null;
-    const agg = aggregateAnalytics(data.sales.rows, data.purch.rows, from, to);
     const pp = previousPeriod(from, to);
-    const prev = aggregateAnalytics(data.pSales.rows, data.pPurch.rows, pp.from, pp.to);
+    // مبيعات القيود اليومية المُرحّلة غير المرتبطة بفاتورة تُدمج مع الفواتير (المسودات خارج الحساب)
+    const linked = new Set<number>(data.jscope.returnEntryIds);
+    for (const x of [...data.sales.rows, ...data.pSales.rows]) if (x.entry_id != null) linked.add(Number(x.entry_id));
+    const revIds = descendantsOf(data.jscope.rev, data.accounts), vatIds = descendantsOf(data.jscope.vat, data.accounts);
+    const jCur = journalSales(data.ent.rows, revIds, vatIds, linked, from, to, branchId), jPrev = journalSales(data.ent.rows, revIds, vatIds, linked, pp.from, pp.to, branchId);
+    const jTotal = Math.round(jCur.reduce((s, x) => s + (x.total ?? 0), 0) * 100) / 100;
+    const agg = aggregateAnalytics([...data.sales.rows, ...jCur], data.purch.rows, from, to);
+    const prev = aggregateAnalytics([...data.pSales.rows, ...jPrev], data.pPurch.rows, pp.from, pp.to);
     const inc = periodIncome(data.ent.rows, data.accounts, from, to, branchId, true);
-    return { agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
+    return { jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
   }, [data, from, to, branchId, t]);
 
   const payLabel = (k: string) => (PAY[k] ? t(PAY[k][0], PAY[k][1]) : k);
@@ -126,6 +133,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
             {errors.length > 0 && <div data-testid="warn-error"><Warn>{t("Some data could not be loaded: ", "تعذّر تحميل بعض البيانات: ")}{errors[0]}</Warn></div>}
             {truncated && <div data-testid="warn-truncated"><Warn>{t("Data volume exceeds the loading limit — figures may be incomplete. Narrow the period or branch.", "حجم البيانات يتجاوز حدّ التحميل — قد تكون الأرقام ناقصة. ضيّق الفترة أو الفرع.")}</Warn></div>}
             {I.revenue.total > 0.005 && I.cogs.lines.length === 0 && <div data-testid="warn-cogs"><Warn>{t("No cost-of-sales movement (accounts 51…) in this period, so gross profit equals revenue and profit is overstated.", "لا توجد حركة تكلفة مبيعات (حسابات 51…) في هذه الفترة، لذا مجمل الربح يساوي الإيراد والربح مُبالَغ فيه.")}</Warn></div>}
+            {calc.jCount > 0 && <div data-testid="note-journal-sales" className="text-[11px] text-slate-400 px-1">{t(`Sales include ${calc.jCount} posted journal entries without an invoice (${money(calc.jTotal)} incl. VAT). Drafts are excluded.`, `المبيعات تشمل ${calc.jCount} قيدًا مُرحّلًا بدون فاتورة (${money(calc.jTotal)} شامل الضريبة). المسودات مستبعدة.`)}</div>}
             {R.level === "warn" && <div data-testid="warn-recon"><Warn>{t(`Invoiced net sales differ from ledger revenue by ${money(Math.abs(R.diff))} (${R.diffPct}%). Review the sales reconciliation.`, `صافي مبيعات الفواتير يختلف عن إيراد الدفتر بمقدار ${money(Math.abs(R.diff))} (${R.diffPct}%). راجع تسوية المبيعات.`)}</Warn></div>}
           </div>
 

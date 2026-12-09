@@ -183,9 +183,11 @@ export function suggestGroupMatches(groups: BankGroup[], gl: GlLine[], matchedGl
 export const groupBalanced = (bankAmts: number[], glAmts: number[]): boolean => bankAmts.length > 0 && glAmts.length > 0 && r2(bankAmts.reduce((a, x) => a + x, 0)) === r2(glAmts.reduce((a, x) => a + x, 0));
 
 /** أسطر الرسوم والعمولات والضرائب البنكية غير المطابقة (سحوبات صغيرة بنوعها المعروف). نص النوع = ما قبل « — » في البيان. */
+/** عمليات شراء/سحب بالبطاقة ليست رسومًا حتى لو ذُكرت فيها « نقاط بيع »: تُقيَّد كمشتريات/مصروفات بحسابها الحقيقي. */
+const NOT_FEE_RE = /(شراء|مشتريات|سحب نقدي|صراف|purchase|\batm\b|withdrawal)/i;
 const FEE_RE = /(ضريبة|رسوم|عمولة|مصروفات بنكية|\bfees?\b|\bvat\b|commission)/i;
 export function feeCandidates(bank: BankLine[]): BankLine[] {
-  return bank.filter((b) => { if (b.matchedLineId != null || b.amount >= 0 || b.amount < -1000) return false; const kind = (b.description || "").split(" — ")[0]; return FEE_RE.test(kind) || /نقاط بيع/.test(kind); });
+  return bank.filter((b) => { if (b.matchedLineId != null || b.amount >= 0 || b.amount < -1000) return false; const kind = (b.description || "").split(" — ")[0]; if (NOT_FEE_RE.test(kind)) return false; return FEE_RE.test(kind) || /نقاط بيع/.test(kind); });
 }
 
 export type ExistingLine = { id: number; date: string; amount: number; label: string; draft: boolean };

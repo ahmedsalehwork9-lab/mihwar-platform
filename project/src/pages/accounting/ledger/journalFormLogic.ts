@@ -53,6 +53,18 @@ export function rebalanceAuto<T extends JLine & { auto?: boolean }>(lines: T[], 
   const bp = balancePatch(lines, j) ?? { debit: "", credit: "" };
   return lines.map((l, k) => (k === j ? { ...l, ...bp } : l));
 }
+/**
+ * تعديل مبلغ سطر: إن وُجد سطر موازنة تلقائية (auto) يتبع الفرق. وإن لم يوجد (قيد منسوخ/مُدخل يدويًا كان متوازنًا قبل التعديل)
+ * فآخر سطر آخر ذي مبلغ يصبح سطر الموازنة، فيبقى القيد متوازنًا دون حذف حساب البنك وإعادة اختياره.
+ * لا يُفعَّل عند تعديل آخر سطر نفسه (المستخدم يحدد الموازنة بنفسه).
+ */
+export function rebalanceAfterEdit<T extends JLine & { auto?: boolean }>(prev: T[], next: T[], changed: number): T[] {
+  if (next.some((l, k) => k !== changed && l.auto === true)) return rebalanceAuto(next, changed);
+  if (!totals(prev).balanced) return next;
+  let j = -1; for (let k = next.length - 1; k >= 0; k--) { if (k !== changed && next[k].account_id !== "" && (toCents(next[k].debit) || toCents(next[k].credit))) { j = k; break; } }
+  if (j < 0 || changed === next.length - 1 || j < changed) return next;
+  return rebalanceAuto(next.map((l, k) => (k === j ? { ...l, auto: true } : l)), changed);
+}
 export function duplicateLine(lines: JLine[], i: number): JLine[] { const copy: JLine & { files?: unknown; atts?: unknown; auto?: unknown } = { ...lines[i], debit: "", credit: "" }; delete copy.files; delete copy.atts; delete copy.auto; /* المرفقات لا تُنسخ مع السطر */ return [...lines.slice(0, i + 1), copy, ...lines.slice(i + 1)]; }
 export function moveLine(lines: JLine[], i: number, dir: -1 | 1): JLine[] {
   const j = i + dir; if (j < 0 || j >= lines.length) return lines; const a = [...lines]; [a[i], a[j]] = [a[j], a[i]]; return a;

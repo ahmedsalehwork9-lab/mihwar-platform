@@ -1017,6 +1017,7 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
   const save = async () => {
     if (!selected) { notify("اختر فاتورة المبيعات الأصلية."); return; }
     if (!picked.length) { notify("أدخل كمية مرتجعة واحدة على الأقل."); return; }
+    if (!reason.trim()) { notify("اكتب سبب الإرجاع — مطلوب في الإشعار الدائن (متطلب هيئة الزكاة)."); return; }
     if (picked.some((it) => it.qty > Number(selected.items[it.original_item_index]?.qty || 0) - (usedByIndex[it.original_item_index] || 0) + 0.000001)) { notify("الكمية تتجاوز المتاح للإرجاع."); return; }
     if (!autoReturnAccount) {
       notify(returnAccountMatches.length > 1
@@ -1128,7 +1129,7 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
               <div className="mt-1"><SearchSelect<string> value={invoiceId} onChange={(v) => { setInvoiceId(String(v)); setQtys({}); }} className={`${SELECT} flex items-center justify-between gap-2 text-start`} emptyLabel="— اختر فاتورة —" testId="ret-invoice" options={invoices.map((x: DB.GLSalesInvoice) => ({ value: String(x.id), label: `INV-${x.invoice_year}-${String(x.invoice_no).padStart(4,"0")} · ${x.customer_name || parties.find((p: DB.GLParty) => p.id===x.party_id)?.name || "عميل نقدي"}`, hint: fmt(x.total) }))} /></div>
             </div>
             <div><label className={LABEL}>تاريخ المرتجع</label><DatePicker value={returnDate} onChange={(e)=>setReturnDate(e.target.value)} className={`${DATE} mt-1`}/></div>
-            <div><label className={LABEL}>سبب الإرجاع</label><input value={reason} onChange={(e)=>setReason(e.target.value)} placeholder="اكتب سبب المرتجع" className={`${INPUT} mt-1`}/></div>
+            <div><label className={LABEL}>سبب الإرجاع <span className="text-red-400">*</span></label><input value={reason} onChange={(e)=>setReason(e.target.value)} placeholder="اكتب سبب المرتجع (مطلوب)" list="return-reasons" aria-required="true" className={`${INPUT} mt-1`} data-testid="return-reason"/><datalist id="return-reasons"><option value="بضاعة تالفة"/><option value="خطأ في الصنف"/><option value="لا تطابق المواصفات / موديل غير مناسب"/><option value="رغبة العميل بالإلغاء"/><option value="خطأ في الفاتورة"/></datalist></div>
           </div>
 
           {selected ? <>

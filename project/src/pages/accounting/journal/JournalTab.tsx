@@ -17,6 +17,7 @@ import type { GLAccount, GLLine } from "../../lib/accountingDb";
 import InvoiceReadDialog from "../invoiceRead/InvoiceReadDialog";
 import JournalImportDialog from "./JournalImportDialog";
 import { planBulk, runBulk, type BulkAction } from "./bulkActionsLogic";
+import { shouldRemindReceipt, type RcAccount } from "../ledger/receiptReminder";
 import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAfterEdit, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
@@ -320,6 +321,9 @@ export default function JournalTab(P: Props) {
     if (dups.length > 0 && !await confirmAsync(T(`This reference ("${extRef.trim()}") is already used in ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join(", ")}. Save anyway?`, `المرجع «${extRef.trim()}» مسجَّل سابقًا في ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join("، ")}. هل تحفظ رغم ذلك؟`))) return;
     if (status === "posted" && (!balanced || blocking.length || !desc.trim())) { setFormErr(blockMsg || ISSUE.unbalanced); return; }
     if (status === "draft" && (issues.some((x) => x.code === "bad_amount" || x.code === "both_sides" || x.code === "parent_account") || glLines().length < 1)) { setFormErr(blockMsg || T("Add at least one line to save a draft", "أضف سطرًا واحدًا على الأقل لحفظ المسودة")); return; }
+    // تنبيه إرفاق الإيصال: سداد دفعة لمورد أو تحصيل دفعة من عميل بلا أي مرفق
+    const rk = shouldRemindReceipt(lines, accById as unknown as Map<number, RcAccount>, pendingFiles.length + existingAtts.length + lines.reduce((n, l) => n + (l.files?.length || 0) + (l.atts?.length || 0), 0));
+    if (rk && !await confirmAsync({ tone: "warn", title: T("Attach the receipt?", "إرفاق الإيصال؟"), message: rk === "supplier_payment" ? T("This entry pays a supplier but has no attachment. Attach the transfer/payment receipt before saving.", "هذا القيد سداد دفعة لمورد وليس فيه أي مرفق. أرفق إيصال التحويل/السداد قبل الحفظ.") : T("This entry collects a payment from a customer but has no attachment. Attach the receipt before saving.", "هذا القيد تحصيل دفعة من عميل وليس فيه أي مرفق. أرفق إيصال التحصيل قبل الحفظ."), confirmLabel: T("Save without receipt", "حفظ بدون إيصال"), cancelLabel: T("Go back and attach", "رجوع وإرفاق") })) return;
     setSaving(true); const r = await API.saveEntry(caps, org.id, editingId, buildHeader(status), glLines(), status, ar);
     if (!r.ok) { setSaving(false); setFormErr(T("Could not save the entry: ", "تعذّر حفظ القيد: ") + (r.error || "")); return; }
     const id = r.data!; if (opt?.sendApproval) { const a = await API.requestApproval(id, ar); if (!a.ok) setFormErr(a.error || ""); }

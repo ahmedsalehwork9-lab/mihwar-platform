@@ -3,6 +3,7 @@ import { supabase } from './lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LanguageContext';
 import VatHint from '../components/VatHint';
+import { sellerGaps, type SellerGap } from './print/zatcaP2/ublInvoice';
 import {
   Store, QrCode, Download, Copy, Check, ExternalLink,
   RefreshCw, AlertCircle, Phone, MapPin, Save,
@@ -96,6 +97,7 @@ export default function ShopSettingsPage() {
     google_maps_url: '',
     tax_number:              '',
     commercial_registration: '',
+    street_name: '', building_number: '', district: '', city: '', postal_code: '',
   });
 
   // Slug state
@@ -112,7 +114,7 @@ export default function ShopSettingsPage() {
     setLoading(true);
     const { data, error: err } = await supabase
       .from('shops')
-      .select('id, shop_name, phone, whatsapp, google_maps_url, logo_url, visibility_mode, default_margin_percent, is_active, slug, tax_number, commercial_registration')
+      .select('id, shop_name, phone, whatsapp, google_maps_url, logo_url, visibility_mode, default_margin_percent, is_active, slug, tax_number, commercial_registration, street_name, building_number, district, city, postal_code')
       .eq('id', ownedShopId)
       .single();
     if (err || !data) {
@@ -126,6 +128,7 @@ export default function ShopSettingsPage() {
         google_maps_url: data.google_maps_url  ?? '',
         tax_number:              (data as any).tax_number              ?? '',
         commercial_registration: (data as any).commercial_registration ?? '',
+        street_name: (data as any).street_name ?? '', building_number: (data as any).building_number ?? '', district: (data as any).district ?? '', city: (data as any).city ?? '', postal_code: (data as any).postal_code ?? '',
       });
       setSlugInput(data.slug ?? '');
     }
@@ -138,6 +141,8 @@ export default function ShopSettingsPage() {
 
   const handleSave = async () => {
     if (!ownedShopId || !form.shop_name.trim()) return;
+    if (form.building_number.trim() && !/^\d{4}$/.test(form.building_number.trim())) { setError(t('Building number must be 4 digits.', 'رقم المبنى يجب أن يكون 4 أرقام.')); return; }
+    if (form.postal_code.trim() && !/^\d{5}$/.test(form.postal_code.trim())) { setError(t('Postal code must be 5 digits.', 'الرمز البريدي يجب أن يكون 5 أرقام.')); return; }
     setSaving(true);
     setError(null);
     const { error: err } = await supabase
@@ -149,6 +154,7 @@ export default function ShopSettingsPage() {
         google_maps_url: form.google_maps_url.trim() || null,
         tax_number:              form.tax_number.trim() || null,
         commercial_registration: form.commercial_registration.trim() || null,
+        street_name: form.street_name.trim() || null, building_number: form.building_number.trim() || null, district: form.district.trim() || null, city: form.city.trim() || null, postal_code: form.postal_code.trim() || null,
       })
       .eq('id', ownedShopId);
     if (err) setError(err.message);
@@ -468,6 +474,11 @@ export default function ShopSettingsPage() {
             { label: t('Google Maps URL', 'رابط الخريطة'), key: 'google_maps_url', placeholder: 'https://maps.google.com/...',                                    icon: MapPin,         inputType: 'url',  inputMode: 'url'  },
             { label: t('VAT Number', 'الرقم الضريبي'),   key: 'tax_number',              placeholder: '3xxxxxxxxxxxxx3',                                                 icon: FileText,       inputType: 'text', inputMode: 'numeric' },
             { label: t('Commercial Registration', 'السجل التجاري'), key: 'commercial_registration', placeholder: t('CR number', 'رقم السجل التجاري'),                     icon: FileText,       inputType: 'text', inputMode: 'text' },
+            { label: t('Street (national address)', 'الشارع (العنوان الوطني)'), key: 'street_name', placeholder: t('Street name', 'اسم الشارع'), icon: MapPin, inputType: 'text', inputMode: 'text' },
+            { label: t('Building number (4 digits)', 'رقم المبنى (4 أرقام)'), key: 'building_number', placeholder: '1234', icon: MapPin, inputType: 'text', inputMode: 'numeric' },
+            { label: t('District', 'الحي'), key: 'district', placeholder: t('District', 'اسم الحي'), icon: MapPin, inputType: 'text', inputMode: 'text' },
+            { label: t('City', 'المدينة'), key: 'city', placeholder: t('City', 'المدينة'), icon: MapPin, inputType: 'text', inputMode: 'text' },
+            { label: t('Postal code (5 digits)', 'الرمز البريدي (5 أرقام)'), key: 'postal_code', placeholder: '12345', icon: MapPin, inputType: 'text', inputMode: 'numeric' },
           ].map(({ label, key, placeholder, icon: Icon, inputType, inputMode }) => (
             <div key={key}>
               <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">
@@ -484,6 +495,14 @@ export default function ShopSettingsPage() {
               {key === 'tax_number' && <VatHint value={form.tax_number} who="seller" />}
             </div>
           ))}
+
+          {(() => {
+            const gaps: SellerGap[] = sellerGaps({ name: form.shop_name, vat: form.tax_number, crn: form.commercial_registration, street: form.street_name, buildingNo: form.building_number, district: form.district, city: form.city, postal: form.postal_code });
+            const L: Record<SellerGap, string> = { name: t('shop name', 'اسم المنشأة'), vat: t('valid VAT number', 'رقم ضريبي صحيح'), crn: t('commercial registration', 'السجل التجاري'), street: t('street', 'الشارع'), buildingNo: t('building number', 'رقم المبنى'), district: t('district', 'الحي'), city: t('city', 'المدينة'), postal: t('postal code', 'الرمز البريدي') };
+            return (<div data-testid="einv-readiness" className={`text-[11px] rounded-xl border p-3 ${gaps.length ? 'text-amber-300 bg-amber-500/10 border-amber-500/25' : 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25'}`}>
+              {gaps.length === 0 ? t('Seller data is complete for e-invoicing (phase 2).', 'بيانات البائع مكتملة للفاتورة الإلكترونية (المرحلة 2).') : t('Missing for e-invoicing (phase 2): ', 'ناقص للفاتورة الإلكترونية (المرحلة 2): ') + gaps.map((g) => L[g]).join(t(', ', '، '))}
+            </div>);
+          })()}
 
           {error && <p className="text-red-400 text-xs bg-red-500/10 p-3 rounded-xl border border-red-500/20">{error}</p>}
 

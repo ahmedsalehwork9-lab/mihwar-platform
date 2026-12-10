@@ -11,8 +11,8 @@ import { notify } from "../../../components/Toaster";
 import * as DB from "../../lib/accountingDb";
 import type { GLAccount } from "../../lib/accountingDb";
 import { nextChildCode } from "../chart/chartLogic";
-import { checkParent, makeGroup } from "../chart/linkedAccountApi";
-import { blockedMessage } from "../chart/linkedAccountLogic";
+import { checkParent, createLinkedAccount, existingNames, makeGroup } from "../chart/linkedAccountApi";
+import { blockedMessage, partyKindOfParent, validateLinked, type LinkedErr, type LinkedInput } from "../chart/linkedAccountLogic";
 
 type Props = { orgId: number; accounts: GLAccount[]; ar: boolean; onClose: () => void; onSaved: (code: string) => void | Promise<void> };
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -23,10 +23,12 @@ export default function NewAccountDialog({ orgId, accounts, ar, onClose, onSaved
   const [name, setName] = useState(""); const [nameEn, setNameEn] = useState(""); const [parentId, setParentId] = useState<number | "">("");
   const [code, setCode] = useState(""); const [codeTouched, setCodeTouched] = useState(false);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [asParty, setAsParty] = useState(true); const [credit, setCredit] = useState("");
   // نتيجة فحص الحساب الأب فور اختياره (نفس قواعد دليل الحسابات)
   const [pstate, setPstate] = useState<{ kind: "idle" | "checking" | "ok" | "convert" | "blocked" | "error"; msg: string }>({ kind: "idle", msg: "" });
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a] as const)), [accounts]);
   const parent = parentId === "" ? undefined : byId.get(parentId);
+  const partyKind = useMemo(() => partyKindOfParent(parent, accounts), [parent, accounts]);
   const opts = useMemo(() => accounts.filter((a) => a.is_active !== false).sort((x, y) => x.code.localeCompare(y.code, "en", { numeric: true })).map((a) => ({ value: a.id, label: ar ? a.name : a.name_en || a.name, hint: a.code, keywords: `${a.name} ${a.name_en || ""}` })), [accounts, ar]);
   useEffect(() => { if (!codeTouched && parent) setCode(nextChildCode(accounts, parent.id)); }, [parent, accounts, codeTouched]);
   useEffect(() => {
@@ -53,6 +55,20 @@ export default function NewAccountDialog({ orgId, accounts, ar, onClose, onSaved
     const chk = await checkParent(orgId, parent);
     if ("error" in chk) { setBusy(false); setErr(T("Could not check the parent account: ", "تعذّر فحص الحساب الأب: ") + chk.error); return; }
     if (!chk.decision.ok) { setBusy(false); setErr(blockedMessage(chk.decision.reason, chk.usage, ar)); return; }
+    if (partyKind && asParty) {
+      // عميل/مورد: ننشئ الحساب والطرف معًا بمدة الائتمان حتى يظهر في أعمار الديون بتاريخ الاستحقاق
+      const li: LinkedInput = { kind: partyKind, name: nm, nameEn, parent, code: cd, phone: "", tax: "", creditDays: credit.trim(), branchId: null, openingBalance: "", bankName: "", accountNumber: "", iban: "" };
+      const existing = await existingNames(orgId, partyKind);
+      const bad = validateLinked(li, accounts, existing);
+      const M: Partial<Record<LinkedErr, string>> = { partyDup: T("A party with this name already exists — pick it from the parties list instead.", "يوجد طرف بنفس الاسم — اختره من قائمة العملاء/الموردين."), credit: T("Credit days must be a whole number between 0 and 3650.", "مدة الائتمان عدد صحيح بين 0 و3650."), accDup: T("An account with this name already exists under the parent.", "يوجد حساب بنفس الاسم تحت هذا الأب."), codeDup: T(`Code ${cd} already exists`, `الكود ${cd} مستخدم مسبقًا`) };
+      if (bad) { setBusy(false); setErr(M[bad] ?? T("Check the entered data.", "راجع البيانات المدخلة.")); return; }
+      const cr = await createLinkedAccount(li, orgId);
+      if (!cr.ok) { setBusy(false); setErr(T("Save failed: ", "تعذّر الحفظ: ") + cr.error); return; }
+      if (cr.convertFailed) notify.warn(T("The account was saved, but converting the parent to a group failed. Edit the parent in the chart of accounts.", "تم حفظ الحساب لكن تعذّر تحويل الأب إلى تجميعي. عدّله من دليل الحسابات."));
+      await onSaved(cd); setBusy(false);
+      notify.success(T("Account and party added — it will appear in the aging report", "تمت إضافة الحساب والطرف — سيظهر في تقرير أعمار الديون"));
+      onClose(); return;
+    }
     const r = await DB.upsertAccount({ organization_id: orgId, code: cd, name: nm, name_en: nameEn.trim() || null, type: parent.type, is_group: false, is_active: true, parent_id: parent.id } as Partial<GLAccount>);
     if (!r.ok) { setBusy(false); setErr(T("Save failed: ", "تعذّر الحفظ: ") + (r.error || "")); return; }
     if (chk.decision.convert && !(await makeGroup(orgId, parent.id))) notify.warn(T("The account was saved, but converting the parent to a group failed. Edit the parent in the chart of accounts.", "تم حفظ الحساب لكن تعذّر تحويل الأب إلى حساب تجميعي. عدّل الأب من دليل الحسابات."));
@@ -78,6 +94,15 @@ export default function NewAccountDialog({ orgId, accounts, ar, onClose, onSaved
           {pstate.kind === "error" && <div role="alert" className="text-[11px] text-amber-300">{pstate.msg}</div>}
           {pstate.kind === "convert" && <div className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2" data-testid="na-convert">{pstate.msg}</div>}
           {parent && pstate.kind !== "blocked" && <div className="text-[11px] text-slate-400">{T("Type is inherited from the parent. The new account accepts entries (posting account).", "النوع يُورَّث من الحساب الأب، والحساب الجديد حساب حركة يقبل القيود.")}</div>}
+          {partyKind && pstate.kind !== "blocked" && (
+            <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-2" data-testid="na-party">
+              <label className="flex items-center gap-2 text-xs text-slate-200 font-bold cursor-pointer"><input type="checkbox" checked={asParty} onChange={(e) => setAsParty(e.target.checked)} data-testid="na-as-party" />{partyKind === "customer" ? T("Register as a customer in the aging report", "تسجيله كعميل في تقرير أعمار الديون") : T("Register as a supplier in the aging report", "تسجيله كمورد في تقرير أعمار الديون")}</label>
+              {asParty && (<div>
+                <label className={LABEL} htmlFor="na-credit">{T("Credit period (days)", "فترة الائتمان (أيام)")}</label>
+                <input id="na-credit" type="number" min={0} max={3650} step={1} inputMode="numeric" dir="ltr" value={credit} onChange={(e) => setCredit(e.target.value)} placeholder="0" className={INPUT} data-testid="na-credit" />
+                <div className="mt-1 text-[11px] text-slate-400">{T("Due date = entry date + credit days. Leave empty or 0 for due immediately. Unpaid amounts are aged from the due date.", "تاريخ الاستحقاق = تاريخ القيد + أيام الائتمان. اتركها فارغة أو 0 للاستحقاق الفوري. وتُصنَّف المبالغ غير المسددة بالتأخير من تاريخ الاستحقاق.")}</div>
+              </div>)}
+            </div>)}
           {err && <div role="alert" className="text-red-400 text-xs">{err}</div>}
         </div>
         <div className="flex gap-2 mt-4"><button type="button" onClick={() => void save()} disabled={busy || pstate.kind === "blocked" || pstate.kind === "checking"} data-testid="na-save" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0a58ca] hover:bg-[#084298] text-[#fff] font-bold text-xs disabled:opacity-50"><Save size={14} /> {busy ? "…" : T("Save and use", "حفظ واستخدام")}</button>

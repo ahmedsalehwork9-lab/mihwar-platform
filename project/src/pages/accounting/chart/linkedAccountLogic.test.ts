@@ -131,3 +131,13 @@ describe("القيود الافتتاحية لا تمنع الإضافة", () =>
     expect(decideParent({ is_group: false }, u({ lines: 2, openingLines: 2, treasuries: 1 }))).toEqual({ ok: false, reason: "inUse" });
   });
 });
+
+import { partyKindOfParent } from "./linkedAccountLogic";
+describe("partyKindOfParent", () => {
+  const A = (id: number, code: string, name: string, type: "asset" | "liability", parent_id: number | null = null) => ({ id, organization_id: 1, code, name, type, is_group: true, is_active: true, parent_id } as never);
+  const accs = [A(1, "1103", "العملاء (مدينون)", "asset"), A(2, "110301", "عملاء الجملة", "asset", 1), A(3, "2101", "الموردون", "liability"), A(4, "1101", "الصندوق", "asset")];
+  it("يتعرف على أب العملاء والموردين وفروعهما", () => {
+    expect(partyKindOfParent(accs[0], accs)).toBe("customer"); expect(partyKindOfParent(accs[1], accs)).toBe("customer"); expect(partyKindOfParent(accs[2], accs)).toBe("supplier");
+  });
+  it("غير ذلك = null", () => { expect(partyKindOfParent(accs[3], accs)).toBeNull(); expect(partyKindOfParent(null, accs)).toBeNull(); });
+});

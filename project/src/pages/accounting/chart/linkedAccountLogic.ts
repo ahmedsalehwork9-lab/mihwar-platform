@@ -36,6 +36,17 @@ export function resolveParent(kind: LinkedKind, accounts: GLAccount[]): GLAccoun
 export const parentCandidates = (kind: LinkedKind, accounts: GLAccount[]): GLAccount[] =>
   accounts.filter((a) => a.type === SPEC[kind].type && live(a)).sort((x, y) => x.code.localeCompare(y.code, "en", { numeric: true }));
 
+/** إن كان الحساب الأب هو حساب العملاء أو الموردين (أو أحد فروعهما) فنوع الطرف المقابل، وإلا null. */
+export function partyKindOfParent(parent: GLAccount | null | undefined, accounts: GLAccount[]): "customer" | "supplier" | null {
+  if (!parent) return null;
+  const roots: Array<["customer" | "supplier", number | undefined]> = [["customer", resolveParent("customer", accounts)?.id], ["supplier", resolveParent("supplier", accounts)?.id]];
+  const byId = new Map(accounts.map((x) => [x.id, x] as const)); const seen = new Set<number>();
+  for (let cur: GLAccount | undefined = parent; cur && !seen.has(cur.id); cur = cur.parent_id != null ? byId.get(cur.parent_id) : undefined) {
+    seen.add(cur.id); const hit = roots.find(([, id]) => id === cur!.id); if (hit) return hit[0];
+  }
+  return null;
+}
+
 export const suggestCode = (accounts: GLAccount[], parent: GLAccount | null): string => (parent ? nextChildCode(accounts, parent.id) : "");
 
 export const sameName = (a: string, b: string): boolean => { const x = normalizeText(a).replace(/\s+/g, " ").trim(); return x !== "" && x === normalizeText(b).replace(/\s+/g, " ").trim(); };

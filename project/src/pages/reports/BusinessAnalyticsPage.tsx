@@ -17,7 +17,7 @@ import { previousPeriod, changePct } from "../accounting/statements/statementsLo
 import type { Page } from "../../components/Layout";
 import { ymd } from "../alerts/alertsLogic";
 import { money, fmtInt, CARD, Loading, Warn, SectionCard, Kpi, LineDual, Donut, DataTable, PeriodBar, OutBtns, PageHead } from "./reportingKit";
-import { aggregateAnalytics, dailySalesAvg, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
+import { aggregateAnalytics, dailySalesAvg, dayExtremes, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
 import { fetchJournalSaleScope, fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
 import { descendantsOf, journalSales, revenueFamily } from "./journalSales";
 import { exportBook, printReportDoc, stamp } from "./reportsOut";
@@ -75,7 +75,9 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
     const prev = aggregateAnalytics([...data.pSales.rows, ...jPrev], data.pPurch.rows, pp.from, pp.to);
     const inc = periodIncome(data.ent.rows, data.accounts, from, to, branchId, true);
     const dAvg = dailySalesAvg([...data.sales.rows, ...jCur], from, to, today), dPrev = dailySalesAvg([...data.pSales.rows, ...jPrev], pp.from, pp.to, today);
-    return { dAvg, dPrev, jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
+    const dExt = dayExtremes([...data.sales.rows, ...jCur], from, to, today);
+    const jNoVat = jCur.filter((x) => (x.subtotal ?? 0) > 0 && Math.abs(x.tax_amount ?? 0) < 0.005);
+    return { dExt, jNoVat: jNoVat.length, jNoVatNet: Math.round(jNoVat.reduce((a, x) => a + (x.subtotal ?? 0), 0) * 100) / 100, dAvg, dPrev, jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
   }, [data, from, to, branchId, t]);
 
   const noCogs = !!calc && !!calc.inc && calc.inc.revenue.total > 0.005 && calc.inc.cogs.lines.length === 0;
@@ -146,6 +148,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
                 ? t("Invoice sales on perpetual inventory post cost of sales automatically, but daily journal sales entries do not — the cost of goods sold for them must be recorded by a journal entry (opening stock + purchases − closing stock, or the item cost). Until then profit figures here are before cost of goods sold.", "مبيعات الفواتير مع المخزون المستمر تُرحّل تكلفتها تلقائيًا، أما قيود المبيعات اليومية فلا تُسجّل تكلفة بضاعتها: يلزم قيد تكلفة (مخزون أول + مشتريات − مخزون آخر، أو تكلفة الأصناف). إلى ذلك الحين أرقام الربح هنا قبل تكلفة البضاعة المباعة.")
                 : t("No cost-of-sales account (51…) has movement in this period, so profit figures are before cost of goods sold.", "لا حركة على حسابات تكلفة المبيعات (51…) في هذه الفترة، فأرقام الربح قبل تكلفة البضاعة المباعة.")}</p>
             </div>}
+            {calc.jNoVat > 0 && <div data-testid="warn-journal-novat"><Warn>{t(`${calc.jNoVat} daily sales journal entries (${money(calc.jNoVatNet)} net) have no output VAT. If the establishment is VAT-registered, review them before filing the VAT return.`, `${calc.jNoVat} قيد مبيعات يومي (${money(calc.jNoVatNet)} صافي) بدون ضريبة مخرجات. إن كانت المنشأة مسجّلة في ضريبة القيمة المضافة فراجعها قبل الإقرار الضريبي.`)}</Warn></div>}
             {calc.jCount > 0 && <div data-testid="note-journal-sales" className="text-[11px] text-slate-400 px-1">{t(`Sales include ${calc.jCount} posted journal entries without an invoice (${money(calc.jTotal)} incl. VAT). Drafts are excluded.`, `المبيعات تشمل ${calc.jCount} قيدًا مُرحّلًا بدون فاتورة (${money(calc.jTotal)} شامل الضريبة). المسودات مستبعدة.`)}</div>}
             {R.level === "warn" && <div data-testid="warn-recon"><Warn>{t(`Invoiced net sales differ from ledger revenue by ${money(Math.abs(R.diff))} (${R.diffPct}%). Review the sales reconciliation.`, `صافي مبيعات الفواتير يختلف عن إيراد الدفتر بمقدار ${money(Math.abs(R.diff))} (${R.diffPct}%). راجع تسوية المبيعات.`)}</Warn></div>}
           </div>
@@ -161,6 +164,11 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
             <Kpi id="k-tx" label={calc.jCount > 0 ? t("Transactions · average", "عدد الحركات · متوسط الحركة") : t("Invoices · average", "الفواتير · المتوسط")} value={`${fmtInt(A.tx)} · ${money(A.avgTicket)}`} tone="slate" icon={Receipt} deltaPct={changePct(A.tx, P.tx) ?? undefined} />
             <Kpi id="k-vat" label={t("Net VAT payable", "صافي الضريبة المستحقة")} value={money(A.vatPayable)} tone="purple" icon={Percent} hint={t("sales VAT − purchase VAT", "ضريبة المبيعات − ضريبة المشتريات")} />
           </div>
+          {(calc.dExt.best || calc.dExt.forecast != null) && <div data-testid="day-extremes" className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-400 px-1 -mt-1">
+            {calc.dExt.forecast != null && <span>{t("Projected month-end sales (net)", "المتوقع لنهاية الشهر (صافي)")}: <b className="font-mono text-slate-200"><bdi dir="ltr">{money(calc.dExt.forecast)}</bdi></b> <span className="text-slate-500">({t(`daily avg × ${calc.dExt.monthDays} days`, `المتوسط اليومي × ${calc.dExt.monthDays} يوم`)})</span></span>}
+            {calc.dExt.best && <span>{t("Best day", "أفضل يوم")}: <b className="font-mono text-emerald-500"><bdi dir="ltr">{calc.dExt.best.date}</bdi> · {money(calc.dExt.best.net)}</b></span>}
+            {calc.dExt.worst && <span>{t("Weakest day", "أضعف يوم")}: <b className="font-mono text-amber-500"><bdi dir="ltr">{calc.dExt.worst.date}</bdi> · {money(calc.dExt.worst.net)}</b></span>}
+          </div>}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
             <div className="lg:col-span-2" data-testid="a-trend">

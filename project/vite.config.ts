@@ -63,18 +63,8 @@ export default defineConfig({
           'vendor-react':    ['react', 'react-dom', 'react-router-dom'],
           'vendor-supabase': ['@supabase/supabase-js'],
           'vendor-icons':    ['lucide-react'],
-          'chunk-admin': [
-            './src/pages/AdminDashboardPage',
-            './src/pages/ShopsPage',
-            './src/pages/CreateShopPage',
-            './src/pages/UsersPage',
-            './src/pages/PermissionsPage',
-            './src/pages/OrganizationsPage',
-          ],
-          'chunk-public': [
-            './src/pages/ShopPublicPage',
-            './src/pages/VerifyInvoicePage',
-          ],
+          // لا تجميع يدوي لصفحات الإدارة/العامة: كان يسحب كودًا مشتركًا داخل chunk-admin فيُحمَّل (51KB) مع صفحة الدخول.
+          // Rollup يقسمها تلقائيًا كملفات كسولة، ويبقى المشترك في الملف الرئيسي.
         },
       },
     },

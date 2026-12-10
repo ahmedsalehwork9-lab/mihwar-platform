@@ -145,9 +145,13 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
     const type = edit.type || ptype;
     const dup = parties.find((p) => p.id !== edit.id && p.type === type && normalizeText(p.name) === normalizeText(name));
     if (dup) { notify(t(`A ${type === "customer" ? "customer" : "supplier"} named "${dup.name}" already exists`, `يوجد ${type === "customer" ? "عميل" : "مورد"} بنفس الاسم «${dup.name}»`)); return; }
+    const bn = (edit.building_number || "").trim(), pc = (edit.postal_code || "").trim();
+    if (bn && !/^\d{4}$/.test(bn)) { notify(t("Building number must be 4 digits", "رقم المبنى يجب أن يكون 4 أرقام")); return; }
+    if (pc && !/^\d{5}$/.test(pc)) { notify(t("Postal code must be 5 digits", "الرمز البريدي يجب أن يكون 5 أرقام")); return; }
     const payload: Partial<GLParty> = {
       organization_id: org.id, branch_id: edit.branch_id ?? (fBranch ? Number(fBranch) : null), type, name, account_id: edit.account_id ?? null,
       credit_days: days, phone: (edit.phone || "").trim() || null, address: (edit.address || "").trim() || null, tax_number: (edit.tax_number || "").trim() || null,
+      street_name: (edit.street_name || "").trim() || null, building_number: bn || null, district: (edit.district || "").trim() || null, city: (edit.city || "").trim() || null, postal_code: pc || null,
       parent_id: edit.parent_id ?? null, notes: (edit.notes || "").trim() || null, is_active: edit.is_active !== false,
     };
     if (edit.id) payload.id = edit.id;
@@ -394,6 +398,14 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
                 <div><label className={LABEL}>{t("Credit days", "مدة السداد (أيام)")}</label><input type="number" min={0} step={1} value={edit.credit_days ?? ""} onChange={(e) => setEdit({ ...edit, credit_days: e.target.value === "" ? 0 : Number(e.target.value) })} className={INPUT} dir="ltr" data-testid="p-days" /></div>
               </div>
               <div><label className={LABEL}>{t("Address", "العنوان")}</label><input value={edit.address || ""} onChange={(e) => setEdit({ ...edit, address: e.target.value })} className={INPUT} data-testid="p-address" /></div>
+              <details className="rounded-lg border border-slate-800 p-2" data-testid="p-natl-addr"><summary className="cursor-pointer text-[11px] font-bold text-slate-400">{t("National address (needed for B2B e-invoices)", "العنوان الوطني (مطلوب للفاتورة الإلكترونية B2B)")}</summary>
+                <div className="grid grid-cols-2 gap-3 mt-2">
+                  <div><label className={LABEL}>{t("Street", "الشارع")}</label><input value={edit.street_name || ""} onChange={(e) => setEdit({ ...edit, street_name: e.target.value })} className={INPUT} data-testid="p-street" /></div>
+                  <div><label className={LABEL}>{t("Building no. (4 digits)", "رقم المبنى (4 أرقام)")}</label><input value={edit.building_number || ""} onChange={(e) => setEdit({ ...edit, building_number: e.target.value })} className={INPUT} dir="ltr" inputMode="numeric" data-testid="p-building" /></div>
+                  <div><label className={LABEL}>{t("District", "الحي")}</label><input value={edit.district || ""} onChange={(e) => setEdit({ ...edit, district: e.target.value })} className={INPUT} data-testid="p-district" /></div>
+                  <div><label className={LABEL}>{t("City", "المدينة")}</label><input value={edit.city || ""} onChange={(e) => setEdit({ ...edit, city: e.target.value })} className={INPUT} data-testid="p-city" /></div>
+                  <div><label className={LABEL}>{t("Postal code (5 digits)", "الرمز البريدي (5 أرقام)")}</label><input value={edit.postal_code || ""} onChange={(e) => setEdit({ ...edit, postal_code: e.target.value })} className={INPUT} dir="ltr" inputMode="numeric" data-testid="p-postal" /></div>
+                </div></details>
               <div><label className={LABEL}>{t("Receivable / payable account", "حساب الذمة")}</label>
                 <AccountCombo accounts={postable} value={edit.account_id ?? null} onChange={(id) => setEdit({ ...edit, account_id: id })} storageKey={`mihwar.parties.recent.${org.id}`} testId="p-acct" placeholder={t("— No account (sub-party)", "— بدون حساب (طرف فرعي)")} /></div>
               <div><label className={LABEL}>{t("Parent party (optional — for sub-parties without their own account)", "طرف أب / مركز (اختياري — للطرف الفرعي بلا حساب)")}</label>

@@ -1396,6 +1396,7 @@ export type GLParty = {
   address: string | null;
 
   tax_number: string | null;
+  street_name?: string | null; building_number?: string | null; district?: string | null; city?: string | null; postal_code?: string | null; // العنوان الوطني (ZATCA B2B)
 
   parent_id: number | null;     // طرف أب (مركز) للعملاء الفرعيين*
 

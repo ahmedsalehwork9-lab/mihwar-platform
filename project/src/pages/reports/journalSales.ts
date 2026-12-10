@@ -52,3 +52,20 @@ export function journalSales(entries: JEntry[], revIds: Set<number>, vatIds: Set
   }
   return out;
 }
+
+export type ReturnsStat = { amount: number; count: number };
+/**
+ * مردودات المبيعات من الدفتر: صافي مدين حسابات عائلة الإيراد التي اسمها مردودات/مرتجع (قيود مُرحّلة فقط).
+ * تشمل مرتجعات الفواتير وقيود المردودات اليدوية على السواء.
+ */
+export function ledgerSalesReturns(entries: JEntry[], accounts: Array<JAcc & { name?: string | null }>, familyIds: Set<number>, from: string, to: string, branchId: number | null): ReturnsStat {
+  const ret = new Set(accounts.filter((a) => familyIds.has(a.id) && /مردود|مرتجع|return/i.test(a.name || "")).map((a) => a.id));
+  let amount = 0; let count = 0;
+  for (const e of entries) {
+    if ((e.status || "") !== "posted" || e.date < from || e.date > to) continue;
+    let v = 0;
+    for (const l of e.lines || []) { if (!ret.has(l.account_id)) continue; if (branchId != null && (l.branch_id ?? e.branch_id ?? null) !== branchId) continue; v += (Number(l.debit) || 0) - (Number(l.credit) || 0); }
+    if (Math.abs(v) > 0.004) { amount += v; count++; }
+  }
+  return { amount: r2(amount), count };
+}

@@ -19,7 +19,7 @@ import { ymd } from "../alerts/alertsLogic";
 import { money, fmtInt, CARD, Loading, Warn, SectionCard, Kpi, LineDual, Donut, DataTable, PeriodBar, OutBtns, PageHead } from "./reportingKit";
 import { aggregateAnalytics, dailySalesAvg, dayExtremes, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
 import { fetchJournalSaleScope, fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
-import { descendantsOf, journalSales, revenueFamily } from "./journalSales";
+import { descendantsOf, journalSales, ledgerSalesReturns, revenueFamily } from "./journalSales";
 import { exportBook, printReportDoc, stamp } from "./reportsOut";
 
 type Props = { onNavigate?: (p: Page) => void; onSection?: (s: string) => void };
@@ -75,10 +75,14 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
     const prev = aggregateAnalytics([...data.pSales.rows, ...jPrev], data.pPurch.rows, pp.from, pp.to);
     const inc = periodIncome(data.ent.rows, data.accounts, from, to, branchId, true);
     const dAvg = dailySalesAvg([...data.sales.rows, ...jCur], from, to, today), dPrev = dailySalesAvg([...data.pSales.rows, ...jPrev], pp.from, pp.to, today);
+    const fam = revenueFamily(data.jscope.rev, data.accounts);
+    const retCur = ledgerSalesReturns(data.ent.rows, data.accounts, fam, from, to, branchId), retPrev = ledgerSalesReturns(data.ent.rows, data.accounts, fam, pp.from, pp.to, branchId);
     const dExt = dayExtremes([...data.sales.rows, ...jCur], from, to, today);
     const jNoVat = jCur.filter((x) => (x.subtotal ?? 0) > 0 && Math.abs(x.tax_amount ?? 0) < 0.005);
-    return { dExt, jNoVat: jNoVat.length, jNoVatNet: Math.round(jNoVat.reduce((a, x) => a + (x.subtotal ?? 0), 0) * 100) / 100, dAvg, dPrev, jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
-  }, [data, from, to, branchId, t]);
+    const ledgerBranches = branchId == null && branchList.length > 1
+      ? branchList.map((b) => { const bi = periodIncome(data.ent.rows, data.accounts, from, to, b.id, false); return { id: b.id, revenue: bi.revenue.total, gross: bi.grossProfit, opex: bi.opex.total, net: bi.net }; }) : [];
+    return { ledgerBranches, retCur, retPrev, dExt, jNoVat: jNoVat.length, jNoVatNet: Math.round(jNoVat.reduce((a, x) => a + (x.subtotal ?? 0), 0) * 100) / 100, dAvg, dPrev, jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
+  }, [data, from, to, branchId, branchList, t]);
 
   const noCogs = !!calc && !!calc.inc && calc.inc.revenue.total > 0.005 && calc.inc.cogs.lines.length === 0;
   const payLabel = (k: string) => (PAY[k] ? t(PAY[k][0], PAY[k][1]) : k);
@@ -153,10 +157,11 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
             {R.level === "warn" && <div data-testid="warn-recon"><Warn>{t(`Invoiced net sales differ from ledger revenue by ${money(Math.abs(R.diff))} (${R.diffPct}%). Review the sales reconciliation.`, `صافي مبيعات الفواتير يختلف عن إيراد الدفتر بمقدار ${money(Math.abs(R.diff))} (${R.diffPct}%). راجع تسوية المبيعات.`)}</Warn></div>}
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
             <Kpi id="k-sales" label={t("Total sales (incl. VAT)", "إجمالي المبيعات (شامل الضريبة)")} value={money(A.salesTotal)} tone="emerald" icon={DollarSign} deltaPct={changePct(A.salesTotal, P.salesTotal) ?? undefined} prev={money(P.salesTotal)} onClick={() => go("sales-reconciliation")} />
             <Kpi id="k-snet" label={t("Net sales (excl. VAT)", "صافي المبيعات (بدون ضريبة)")} value={money(A.salesNet)} tone="emerald" icon={TrendingUp} deltaPct={changePct(A.salesNet, P.salesNet) ?? undefined} />
             <Kpi id="k-davg" label={t("Average daily sales (net)", "متوسط المبيعات اليومي (بدون ضريبة)")} value={money(calc.dAvg.avg)} tone="emerald" icon={TrendingUp} deltaPct={changePct(calc.dAvg.avg, calc.dPrev.avg) ?? undefined} hint={t(`Over ${calc.dAvg.days} day(s). Selling days only: ${money(calc.dAvg.avgActive)} (${calc.dAvg.activeDays} day(s))`, `على ${calc.dAvg.days} يوم. أيام البيع الفعلية فقط: ${money(calc.dAvg.avgActive)} (${calc.dAvg.activeDays} يوم)`)} />
+            <Kpi id="k-returns" label={t("Sales returns (ledger)", "مردودات المبيعات (الدفتر)")} value={money(calc.retCur.amount)} tone="red" icon={TrendingDown} deltaPct={changePct(calc.retCur.amount, calc.retPrev.amount) ?? undefined} hint={A.salesNet + calc.retCur.amount > 0 ? t(`${Math.round((calc.retCur.amount / (A.salesNet + calc.retCur.amount)) * 1000) / 10}% of gross sales · ${calc.retCur.count} entr${calc.retCur.count === 1 ? "y" : "ies"}`, `${Math.round((calc.retCur.amount / (A.salesNet + calc.retCur.amount)) * 1000) / 10}% من المبيعات قبل المردودات · ${calc.retCur.count} قيد`) : undefined} />
             <Kpi id="k-gross" label={t("Gross profit (ledger)", "مجمل الربح (الدفتر)")} value={money(I.grossProfit)} tone="blue" icon={BarChart3} deltaPct={changePct(I.grossProfit, I.prevGross) ?? undefined} hint={I.grossMargin != null ? `${I.grossMargin}%${noCogs ? t(" · before cost of goods", " · قبل تكلفة البضاعة") : ""}` : undefined} onClick={() => go("monthly-financial")} />
             <Kpi id="k-net" label={t("Net profit (ledger)", "صافي الربح (الدفتر)")} value={money(I.net)} tone={I.net >= 0 ? "emerald" : "red"} icon={I.net >= 0 ? TrendingUp : TrendingDown} deltaPct={changePct(I.net, I.prevNet) ?? undefined} hint={I.netMargin != null ? `${I.netMargin}%${noCogs ? t(" · before cost of goods", " · قبل تكلفة البضاعة") : ""}` : undefined} onClick={() => go("monthly-financial")} />
             <Kpi id="k-purch" label={t("Total purchases", "إجمالي المشتريات")} value={money(A.purchasesTotal)} tone="sky" icon={ShoppingCart} deltaPct={changePct(A.purchasesTotal, P.purchasesTotal) ?? undefined} prev={money(P.purchasesTotal)} onClick={() => go("purchase-invoices")} />
@@ -183,6 +188,20 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
             <div className="lg:col-span-2" data-testid="a-branches">
+              {calc.ledgerBranches.length > 0 && <SectionCard title={t("Branch comparison (ledger)", "مقارنة الفروع (الدفتر)")} icon={Building2} pad={false}>
+                <div data-testid="branch-ledger"><DataTable
+                  cols={[
+                    { k: "name", label: t("Branch", "الفرع") },
+                    { k: "revenue", label: t("Revenue", "الإيراد"), align: "l", fmt: (v) => money(v) },
+                    { k: "gross", label: t("Gross profit", "مجمل الربح"), align: "l", fmt: (v) => money(v) },
+                    { k: "opex", label: t("Expenses", "المصروفات"), align: "l", fmt: (v) => money(v) },
+                    { k: "net", label: t("Net", "الصافي"), align: "l", fmt: (v) => <span className={v >= 0 ? "text-emerald-400" : "text-red-400"}>{money(v)}</span> },
+                  ]}
+                  rows={[...calc.ledgerBranches.map((b) => ({ name: branchName(b.id), revenue: b.revenue, gross: b.gross, opex: b.opex, net: b.net })),
+                    { name: t("Not allocated to a branch", "غير موزّع على فرع"), revenue: Math.round((I.revenue.total - calc.ledgerBranches.reduce((x, b) => x + b.revenue, 0)) * 100) / 100, gross: Math.round((I.grossProfit - calc.ledgerBranches.reduce((x, b) => x + b.gross, 0)) * 100) / 100, opex: Math.round((I.opex.total - calc.ledgerBranches.reduce((x, b) => x + b.opex, 0)) * 100) / 100, net: Math.round((I.net - calc.ledgerBranches.reduce((x, b) => x + b.net, 0)) * 100) / 100 }]
+                    .filter((r) => r.name !== t("Not allocated to a branch", "غير موزّع على فرع") || Math.abs(r.revenue) + Math.abs(r.opex) > 0.005)}
+                /></div>
+              </SectionCard>}
               <SectionCard title={t("Branch performance", "أداء الفروع")} icon={Building2} pad={false}>
                 <DataTable onRow={() => go("sales-reconciliation")}
                   cols={[

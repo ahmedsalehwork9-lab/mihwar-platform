@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descendantsOf, journalSales, revenueFamily, type JEntry } from "./journalSales";
+import { descendantsOf, journalSales, ledgerSalesReturns, revenueFamily, type JEntry } from "./journalSales";
 
 const L = (account_id: number, debit: number, credit: number, branch_id: number | null = 1) => ({ account_id, debit, credit, branch_id });
 const E = (id: number, date: string, status: string, lines: JEntry["lines"], extra: Partial<JEntry> = {}): JEntry => ({ id, date, status, entry_no: id, entry_year: 2026, branch_id: 1, lines, ...extra });
@@ -38,5 +38,12 @@ describe("journalSales — مبيعات القيود اليومية", () => {
   it("revenueFamily يضم إخوة الحساب المربوط (مبيعات الفروع والمردودات)", () => {
     const accs = [{ id: 30, parent_id: null }, { id: 31, parent_id: 30 }, { id: 32, parent_id: 30 }, { id: 824, parent_id: 30 }, { id: 50, parent_id: null }];
     expect([...revenueFamily([31], accs)].sort((a, b) => a - b)).toEqual([30, 31, 32, 824]);
+  });
+  it("ledgerSalesReturns: مدين حسابات المردودات فقط، مُرحّل، ضمن الفترة والفرع", () => {
+    const accs = [{ id: 30, parent_id: null, name: "الإيرادات" }, { id: 31, parent_id: 30, name: "مبيعات" }, { id: 824, parent_id: 30, name: "مردودات المبيعات" }];
+    const fam = revenueFamily([31], accs);
+    const es = [E(1, "2026-12-03", "posted", [L(824, 52.17, 0), L(10, 0, 52.17)]), E(2, "2026-12-04", "draft", [L(824, 999, 0)]), E(3, "2026-11-30", "posted", [L(824, 5, 0)]), E(4, "2026-12-05", "posted", [L(824, 10, 0, 2)], { branch_id: 2 }), E(5, "2026-12-06", "posted", [L(31, 0, 100)])];
+    expect(ledgerSalesReturns(es, accs, fam, "2026-12-01", "2026-12-31", null)).toEqual({ amount: 62.17, count: 2 });
+    expect(ledgerSalesReturns(es, accs, fam, "2026-12-01", "2026-12-31", 1)).toEqual({ amount: 52.17, count: 1 });
   });
 });

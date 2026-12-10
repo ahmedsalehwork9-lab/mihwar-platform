@@ -39,16 +39,16 @@ export const fetchPurchasesPaged = (orgId: number, from: string, to: string, bra
     return q;
   }, cap);
 
-type ProdRow = { product_name: string | null; category: string | null; brand: string | null; quantity: number | null; price: number | null; min_quantity: number | null; reorder_level: number | null; shop_id: number | null };
+type ProdRow = { id?: number; product_name: string | null; category: string | null; brand: string | null; quantity: number | null; price: number | null; min_quantity: number | null; reorder_level: number | null; shop_id: number | null };
 /** أصناف الفروع المحددة (التكلفة = حقل price كما في بقية النظام). */
-export async function fetchProductsPaged(shopIds: number[], cap = 20000): Promise<Paged<StockProd & { shop_id: number | null }>> {
+export async function fetchProductsPaged(shopIds: number[], cap = 20000): Promise<Paged<StockProd & { shop_id: number | null; pid?: number }>> {
   if (!shopIds.length) return { rows: [], truncated: false, error: null };
   const r = await pageAll<ProdRow>((a, b) => supabase.from("products").select("id, product_name, category, brand, quantity, price, min_quantity, reorder_level, shop_id")
     .in("shop_id", shopIds).order("id", { ascending: true }).range(a, b), cap);
   return {
     ...r, rows: r.rows.map((p) => ({
       name: p.product_name || "—", category: p.category, brand: p.brand, qty: Number(p.quantity) || 0, cost: Number(p.price) || 0,
-      min_quantity: p.min_quantity == null ? null : Number(p.min_quantity), reorder_level: p.reorder_level == null ? null : Number(p.reorder_level), shop_id: p.shop_id,
+      min_quantity: p.min_quantity == null ? null : Number(p.min_quantity), reorder_level: p.reorder_level == null ? null : Number(p.reorder_level), shop_id: p.shop_id, pid: p.id,
     })),
   };
 }
@@ -88,4 +88,10 @@ export async function fetchJournalSaleScope(orgId: number): Promise<{ rev: numbe
     rev: rows.filter((x) => x.role === "revenue").map((x) => x.account_id), vat: rows.filter((x) => x.role === "output_vat").map((x) => x.account_id),
     returnEntryIds: ((r.data as { entry_id: number }[] | null) ?? []).map((x) => x.entry_id),
   };
+}
+
+/** ربط حسابي تكلفة المبيعات والمخزون (مؤسسة/فرع). قراءة فقط. */
+export async function fetchCogsRoles(orgId: number): Promise<{ role: string; account_id: number; branch_id: number | null }[]> {
+  const { data } = await supabase.from("gl_account_map").select("role, account_id, branch_id").eq("organization_id", orgId).in("role", ["cogs", "inventory"]);
+  return (data as { role: string; account_id: number; branch_id: number | null }[] | null) ?? [];
 }

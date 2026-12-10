@@ -6,6 +6,7 @@
 --   المستند الذي اعتُمد أو أُرسل لا يُعدَّل ولا يُحذف (سجل غير قابل للتغيير).
 -- • لا مفاتيح ولا شهادات ولا OTP هنا: المفتاح الخاص وCSID يُحفظان في أسرار Edge Functions/Vault وليس في الجدول.
 -- • الأعمدة XML/QR للأرشفة (قد تحوي بيانات مالية): تُقرأ فقط ضمن RLS المنشأة.
+-- • الحالة: مُطبَّق في 2026-12-10 (migrations: zatca_einvoice_chain + zatca_einvoice_chain_harden_grants).
 -- • التراجع: 20261210_zatca_einvoice_chain_rollback.sql. يُنفَّذ يدويًا بعد موافقتك الصريحة.
 -- =============================================================
 begin;
@@ -44,7 +45,10 @@ drop policy if exists einv_select on public.einvoice_documents;
 create policy einv_select on public.einvoice_documents for select to authenticated
   using (public.is_admin() or organization_id in (select public.my_organizations()));
 -- لا سياسات إدراج/تعديل/حذف: الكتابة عبر service_role فقط (يتجاوز RLS) من Edge Function.
-revoke insert, update, delete on public.einvoice_documents from anon, authenticated;
+-- ملاحظة: منح Supabase الافتراضي يعطي anon/authenticated صلاحية TRUNCATE (تتجاوز RLS) فنسحب كل شيء ثم نعيد SELECT فقط للمصادقين.
+revoke all on public.einvoice_documents from anon;
+revoke all on public.einvoice_documents from authenticated;
+grant select on public.einvoice_documents to authenticated;
 
 -- حجز الرقم التالي في السلسلة وPIH السابق ذريًا (يُستدعى من Edge Function فقط)
 create or replace function public.einvoice_next_in_chain(p_org bigint, p_branch bigint)

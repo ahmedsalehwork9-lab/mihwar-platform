@@ -242,3 +242,18 @@ export function dailySalesAvg(sales: InvLite[], from: string, to: string, today:
   }
   return { days, activeDays: active.size, net: r2(net), avg: days ? r2(net / days) : 0, avgActive: active.size ? r2(net / active.size) : 0 };
 }
+
+export type DayExtremes = { best: { date: string; net: number } | null; worst: { date: string; net: number } | null; forecast: number | null; monthDays: number };
+/**
+ * أفضل/أضعف يوم بيع (صافي) بين الأيام التي فيها مبيعات، والمتوقع لنهاية الشهر = المتوسط اليومي × أيام الشهر.
+ * التوقع يُحسب فقط عندما تكون الفترة هي الشهر الجاري الذي لم ينتهِ (تبدأ أول الشهر وتشمل اليوم).
+ */
+export function dayExtremes(sales: InvLite[], from: string, to: string, today: string): DayExtremes {
+  const end = to < today ? to : today; const by = new Map<string, number>();
+  for (const s of sales) { if (!isLiveInvoice(s.status) || s.date < from || s.date > end) continue; by.set(s.date, (by.get(s.date) || 0) + (Number(s.subtotal) || 0)); }
+  const rows = Array.from(by.entries()).map(([date, net]) => ({ date, net: r2(net) })).filter((x) => Math.abs(x.net) > 0.004).sort((a, b) => b.net - a.net);
+  const ym = today.slice(0, 7); const monthDays = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
+  const isOpenMonth = from === `${ym}-01` && to >= today;
+  const da = dailySalesAvg(sales, from, to, today);
+  return { best: rows[0] ?? null, worst: rows.length > 1 ? rows[rows.length - 1] : null, forecast: isOpenMonth && da.days ? r2((da.net / da.days) * monthDays) : null, monthDays };
+}

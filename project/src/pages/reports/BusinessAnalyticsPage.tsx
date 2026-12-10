@@ -19,6 +19,7 @@ import { ymd } from "../alerts/alertsLogic";
 import { money, fmtInt, CARD, Loading, Warn, SectionCard, Kpi, LineDual, Donut, DataTable, PeriodBar, OutBtns, PageHead } from "./reportingKit";
 import { aggregateAnalytics, dailySalesAvg, dayExtremes, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
 import { fetchJournalSaleScope, fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
+import CogsEntryDialog from "./cogsEntry/CogsEntryDialog";
 import { descendantsOf, journalSales, ledgerSalesReturns, revenueFamily } from "./journalSales";
 import { exportBook, printReportDoc, stamp } from "./reportsOut";
 
@@ -81,9 +82,11 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
     const jNoVat = jCur.filter((x) => (x.subtotal ?? 0) > 0 && Math.abs(x.tax_amount ?? 0) < 0.005);
     const ledgerBranches = branchId == null && branchList.length > 1
       ? branchList.map((b) => { const bi = periodIncome(data.ent.rows, data.accounts, from, to, b.id, false); return { id: b.id, revenue: bi.revenue.total, gross: bi.grossProfit, opex: bi.opex.total, net: bi.net }; }) : [];
-    return { ledgerBranches, retCur, retPrev, dExt, jNoVat: jNoVat.length, jNoVatNet: Math.round(jNoVat.reduce((a, x) => a + (x.subtotal ?? 0), 0) * 100) / 100, dAvg, dPrev, jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
+    return { jRows: jCur, ledgerBranches, retCur, retPrev, dExt, jNoVat: jNoVat.length, jNoVatNet: Math.round(jNoVat.reduce((a, x) => a + (x.subtotal ?? 0), 0) * 100) / 100, dAvg, dPrev, jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
   }, [data, from, to, branchId, branchList, t]);
 
+  const [cogsOpen, setCogsOpen] = useState(false);
+  const costById = useMemo(() => { const m = new Map<number, number>(); for (const p of data?.stock.rows ?? []) { const id = (p as { pid?: number }).pid; if (id != null && p.cost > 0) m.set(id, p.cost); } return m; }, [data]);
   const noCogs = !!calc && !!calc.inc && calc.inc.revenue.total > 0.005 && calc.inc.cogs.lines.length === 0;
   const payLabel = (k: string) => (PAY[k] ? t(PAY[k][0], PAY[k][1]) : k);
   const dayFmt = (k: string) => (k.length === 10 ? k.slice(8) : new Intl.DateTimeFormat(lang === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-US", { month: "short", timeZone: "UTC" }).format(new Date(`${k}-15T00:00:00Z`)));
@@ -151,7 +154,9 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
               <p className="leading-relaxed">{calc.jCount > 0
                 ? t("Invoice sales on perpetual inventory post cost of sales automatically, but daily journal sales entries do not — the cost of goods sold for them must be recorded by a journal entry (opening stock + purchases − closing stock, or the item cost). Until then profit figures here are before cost of goods sold.", "مبيعات الفواتير مع المخزون المستمر تُرحّل تكلفتها تلقائيًا، أما قيود المبيعات اليومية فلا تُسجّل تكلفة بضاعتها: يلزم قيد تكلفة (مخزون أول + مشتريات − مخزون آخر، أو تكلفة الأصناف). إلى ذلك الحين أرقام الربح هنا قبل تكلفة البضاعة المباعة.")
                 : t("No cost-of-sales account (51…) has movement in this period, so profit figures are before cost of goods sold.", "لا حركة على حسابات تكلفة المبيعات (51…) في هذه الفترة، فأرقام الربح قبل تكلفة البضاعة المباعة.")}</p>
+              <button type="button" onClick={() => setCogsOpen(true)} data-testid="cogs-open" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold bg-amber-500/20 text-amber-300 hover:bg-amber-500/30">{t("Create cost-of-sales draft…", "إنشاء مسودة قيد تكلفة المبيعات…")}</button>
             </div>}
+            {cogsOpen && org && data && calc && <CogsEntryDialog org={{ id: org.id }} from={from} to={to} today={today} invoices={data.sales.rows as unknown as import("./cogsEntry/cogsEntryLogic").CostInvoice[]} journalRows={calc.jRows} costById={costById} branchName={branchName} onClose={() => setCogsOpen(false)} onDone={() => { void reload(); }} />}
             {calc.jNoVat > 0 && <div data-testid="warn-journal-novat"><Warn>{t(`${calc.jNoVat} daily sales journal entries (${money(calc.jNoVatNet)} net) have no output VAT. If the establishment is VAT-registered, review them before filing the VAT return.`, `${calc.jNoVat} قيد مبيعات يومي (${money(calc.jNoVatNet)} صافي) بدون ضريبة مخرجات. إن كانت المنشأة مسجّلة في ضريبة القيمة المضافة فراجعها قبل الإقرار الضريبي.`)}</Warn></div>}
             {calc.jCount > 0 && <div data-testid="note-journal-sales" className="text-[11px] text-slate-400 px-1">{t(`Sales include ${calc.jCount} posted journal entries without an invoice (${money(calc.jTotal)} incl. VAT). Drafts are excluded.`, `المبيعات تشمل ${calc.jCount} قيدًا مُرحّلًا بدون فاتورة (${money(calc.jTotal)} شامل الضريبة). المسودات مستبعدة.`)}</div>}
             {R.level === "warn" && <div data-testid="warn-recon"><Warn>{t(`Invoiced net sales differ from ledger revenue by ${money(Math.abs(R.diff))} (${R.diffPct}%). Review the sales reconciliation.`, `صافي مبيعات الفواتير يختلف عن إيراد الدفتر بمقدار ${money(Math.abs(R.diff))} (${R.diffPct}%). راجع تسوية المبيعات.`)}</Warn></div>}

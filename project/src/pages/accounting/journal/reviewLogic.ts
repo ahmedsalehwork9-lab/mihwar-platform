@@ -49,7 +49,8 @@ export function filterEntries(es: JEntry[], f: EntryFilters, accName: (id: numbe
     if (f.amountFromC != null && d < f.amountFromC) return false;
     if (f.amountToC != null && d > f.amountToC) return false;
     if (aq && !(e.lines || []).some((l) => smartMatch(aq, accName(l.account_id)))) return false;
-    if (q && !smartMatch(q, e.entry_no, e.description, e.notes, e.external_ref, jv(e))) return false;
+    // البحث يشمل: رقم القيد وبيانه وملاحظاته ومرجعه + بيان كل سطر + اسم/كود كل حساب في القيد (الكلمات المتعددة تتوزع بين هذه الحقول)
+    if (q && !smartMatch(q, e.entry_no, e.description, e.notes, e.external_ref, jv(e), ...(e.lines || []).flatMap((l) => [l.note, accName(l.account_id)]))) return false;
     return true;
   });
 }

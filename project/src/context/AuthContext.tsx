@@ -10,6 +10,7 @@ import { supabase } from "../pages/lib/supabase";
 import { canDo, sanitize, type Action, type ActionMap } from "../pages/lib/permModel";
 import { deviceCheckin } from "../pages/lib/deviceApi";
 import { HEARTBEAT_MS, setDeviceNotice } from "../pages/lib/deviceModel";
+import { AUTH_INIT_TIMEOUT_MS, raceTimeout, TIMED_OUT } from "./authTimeout";
 
 import {
   Session,
@@ -119,17 +120,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [uid]);
 
   const getInitialSession = async () => {
+    let keepWaiting = false; // true = تحميل الصلاحيات متأخر وبلا نسخة محفوظة: لا نفتح الواجهة قبل وصوله
     try {
-      let { data: { session } } = await supabase.auth.getSession();
+      const got = await raceTimeout(supabase.auth.getSession(), AUTH_INIT_TIMEOUT_MS);
+      // تعلّق قراءة/تجديد الجلسة: ننتقل لصفحة الدخول بدل البقاء على شاشة البداية (لا مستخدم = لا صلاحيات تُخطَأ).
+      // لو وصلت الجلسة لاحقًا يلتقطها مستمع onAuthStateChange.
+      if (got === TIMED_OUT) console.warn("[auth] getSession timed out");
+      let session: Session | null = got === TIMED_OUT ? null : got.data.session;
       // فتح التطبيق بلا إنترنت بجلسة منتهية: التجديد يفشل فيرجع null — نستعمل الجلسة المخزَّنة (تُجدَّد تلقائيًا عند عودة الاتصال)
       if (!session && isOffline()) session = readStoredSession();
       setSession(session);
       setUser(session?.user ?? null);
-      if (session?.user) await loadAll(session.user.id);
+      if (session?.user) {
+        const uidNow = session.user.id;
+        const loadP = loadAll(uidNow);
+        const done = await raceTimeout(loadP, AUTH_INIT_TIMEOUT_MS);
+        // تأخّر تحميل الصلاحيات: نستعمل النسخة المحفوظة إن وُجدت. بدونها لا نكمل (الصلاحيات الفارغة تعني كل الصفحات)،
+        // وتبقى شاشة البداية مع زر الإنقاذ، والتحميل يكمل في الخلفية.
+        if (done === TIMED_OUT) {
+          const c = readAuthCache(uidNow);
+          if (c) applyCache(c);
+          else { keepWaiting = true; void loadP.finally(() => setLoading(false)); }
+        }
+      }
     } catch (err) {
       console.error("SESSION ERROR", err);
     } finally {
-      setLoading(false);
+      if (!keepWaiting) setLoading(false);
     }
   };
 

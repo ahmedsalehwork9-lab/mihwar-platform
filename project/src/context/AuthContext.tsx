@@ -11,6 +11,7 @@ import { canDo, sanitize, type Action, type ActionMap } from "../pages/lib/permM
 import { deviceCheckin } from "../pages/lib/deviceApi";
 import { HEARTBEAT_MS, setDeviceNotice } from "../pages/lib/deviceModel";
 import { setBootError, setBootStage } from "../pwa/bootStage";
+import { signOutAndClear } from "./signOutLogic";
 import { AUTH_INIT_TIMEOUT_MS, raceTimeout, TIMED_OUT } from "./authTimeout";
 
 import {
@@ -239,7 +240,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     try {
-      await supabase.auth.signOut();
+      // إلغاء الجلسة في الخادم ثم مسحها محليًا دائمًا: فشل الشبكة لحظة الخروج كان يترك الجلسة فتعود بعد إعادة التحميل
+      await signOutAndClear(supabase.auth as unknown as Parameters<typeof signOutAndClear>[0], localStorage);
+    } catch (err) {
+      console.error(err);
+    } finally {
       setUser(null);
       setSession(null);
       setOwnedShopId(null);
@@ -249,8 +254,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPermissions(null);
       setActionPermissions(null);
       window.location.reload();
-    } catch (err) {
-      console.error(err);
     }
   };
 

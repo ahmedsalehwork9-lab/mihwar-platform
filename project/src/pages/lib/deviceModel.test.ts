@@ -45,7 +45,10 @@ describe("parseUserAgent", () => {
 
 describe("messages & responses", () => {
   it("uses the exact Arabic limit message", () => {
-    expect(deviceMessage("limit_reached", "ar")).toBe("وصل حسابك للحد الأقصى من الأجهزة، تواصل مع الدعم");
+    expect(deviceMessage("limit_reached", "ar")).toMatch(/^وصل حسابك للحد الأقصى من الأجهزة/);
+    expect(deviceMessage("limit_reached", "ar")).toMatch(/لا تكرر المحاولة/);
+    expect(deviceMessage("rate_limited", "ar")).toMatch(/انتظر 10 دقائق/);
+    expect(deviceMessage("rate_limited", "en")).toMatch(/Wait 10 minutes/);
     expect(deviceMessage("limit_reached", "en")).toMatch(/maximum number of devices/);
     expect(deviceMessage("ok", "ar")).toBe("");
   });

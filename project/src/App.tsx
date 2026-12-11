@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import PwaUpdateBar from './pwa/PwaUpdateBar';
+import SlowLoadRescue from './pwa/SlowLoadRescue';
 import { OrgConfigProvider } from './context/OrgConfigContext';
 import { NotificationProvider } from './context/NotificationContext';
 
@@ -124,7 +125,10 @@ function AppContent() {
 
   if (loading) {
     return (
-      <BrandSplash />
+      <>
+        <BrandSplash />
+        <SlowLoadRescue />
+      </>
     );
   }
 

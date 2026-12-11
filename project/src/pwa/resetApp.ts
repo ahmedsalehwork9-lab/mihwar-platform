@@ -31,3 +31,17 @@ export function browserResetEnv(): ResetEnv {
 
 // بعد كم ملّي ثانية من شاشة البداية نعرض زر الإنقاذ
 export const SLOW_LOAD_MS = 10000;
+
+// مسح الجلسة المحلية فقط (مفاتيح Supabase للدخول ونسخة الصلاحيات المحفوظة) ليُطلب تسجيل دخول جديد.
+// لا يمس أي بيانات في الخادم ولا المسودات؛ يحذف مفاتيح الدخول فقط.
+export type KeyValueStore = { length: number; key: (i: number) => string | null; removeItem: (k: string) => void };
+export function clearLocalSession(store: KeyValueStore, authStorageKey?: string | null): string[] {
+  const doomed: string[] = [];
+  for (let i = 0; i < store.length; i++) {
+    const k = store.key(i);
+    if (!k) continue;
+    if (k === authStorageKey || k.startsWith('sb-') || k === 'mihwar_auth_cache_v1') doomed.push(k);
+  }
+  for (const k of doomed) { try { store.removeItem(k); } catch { /* نكمل */ } }
+  return doomed;
+}

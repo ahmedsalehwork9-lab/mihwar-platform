@@ -10,6 +10,7 @@ import { supabase } from "../pages/lib/supabase";
 import { canDo, sanitize, type Action, type ActionMap } from "../pages/lib/permModel";
 import { deviceCheckin } from "../pages/lib/deviceApi";
 import { HEARTBEAT_MS, setDeviceNotice } from "../pages/lib/deviceModel";
+import { setBootError, setBootStage } from "../pwa/bootStage";
 import { AUTH_INIT_TIMEOUT_MS, raceTimeout, TIMED_OUT } from "./authTimeout";
 
 import {
@@ -106,9 +107,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!uid) { setDeviceReady(false); return; }
     let alive = true;
     const run = async (first: boolean) => {
+      if (first) setBootStage("4 فحص الجهاز");
       const r = await deviceCheckin();
       if (!alive) return;
-      if (r.status === "ok") { if (first) setDeviceReady(true); return; }
+      if (r.status === "ok") { if (first) { setDeviceReady(true); setBootStage("جاهز"); } return; }
       setDeviceNotice(r.status);
       try { await supabase.auth.signOut({ scope: "local" }); } catch (e) { console.error(e); }
     };
@@ -122,10 +124,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const getInitialSession = async () => {
     let keepWaiting = false; // true = تحميل الصلاحيات متأخر وبلا نسخة محفوظة: لا نفتح الواجهة قبل وصوله
     try {
+      setBootStage("1 قراءة الجلسة");
       const got = await raceTimeout(supabase.auth.getSession(), AUTH_INIT_TIMEOUT_MS);
       // تعلّق قراءة/تجديد الجلسة: ننتقل لصفحة الدخول بدل البقاء على شاشة البداية (لا مستخدم = لا صلاحيات تُخطَأ).
       // لو وصلت الجلسة لاحقًا يلتقطها مستمع onAuthStateChange.
-      if (got === TIMED_OUT) console.warn("[auth] getSession timed out");
+      if (got === TIMED_OUT) { console.warn("[auth] getSession timed out"); setBootStage("1 قراءة الجلسة: انتهت المهلة"); }
       let session: Session | null = got === TIMED_OUT ? null : got.data.session;
       // فتح التطبيق بلا إنترنت بجلسة منتهية: التجديد يفشل فيرجع null — نستعمل الجلسة المخزَّنة (تُجدَّد تلقائيًا عند عودة الاتصال)
       if (!session && isOffline()) session = readStoredSession();
@@ -174,6 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // بلا إنترنت: نستخدم آخر نسخة محفوظة بدل ترك الصلاحيات فارغة (فارغ = كل الصفحات!) والفروع فارغة
     if (isOffline()) { const c = readAuthCache(userId); if (c) { applyCache(c); return; } }
     try {
+      setBootStage("2 الملف الشخصي");
       // 1) الملف الشخصي (الدور + أدمن + الصلاحيات + الفرع الثابت)
       const { data: prof } = await supabase
         .from("profiles")
@@ -200,6 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // 2) قائمة الفروع — المصدر الأساسي دالة RPC محصّنة ضد RLS
       let list: Branch[] = [];
+      setBootStage("3 الفروع");
       const { data: br, error: rpcErr } = await supabase.rpc("my_branches");
       if (!rpcErr && Array.isArray(br)) {
         list = br.map((r: any) => ({ id: Number(r.id), name: r.name || ("فرع " + r.id) }));
@@ -226,7 +231,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         writeAuthCache({ userId, role: (prof as any)?.role || null, isAdmin: admin, permissions: Array.isArray(ap) && ap.length > 0 ? ap : null, actionPermissions: actionsSnapshot, branches: list });
       }
     } catch (err) {
-      console.error("LOAD AUTH FAILED", err);
+      console.error("LOAD AUTH FAILED", err); setBootError(err);
       setBranches([]);
       setOwnedShopId(null);
     }

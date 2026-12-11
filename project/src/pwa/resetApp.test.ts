@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { resetAppCache, SLOW_LOAD_MS } from './resetApp';
+import { clearLocalSession, resetAppCache, SLOW_LOAD_MS } from './resetApp';
 
 describe('resetAppCache', () => {
   it('يلغي كل الـ service workers ويمسح كل الكاشات ثم يعيد التحميل', async () => {
@@ -20,4 +20,14 @@ describe('resetAppCache', () => {
     expect(r).toEqual({ unregistered: 0, cachesDeleted: 0 }); expect(reload).toHaveBeenCalledTimes(2);
   });
   it('المهلة 10 ثوانٍ', () => { expect(SLOW_LOAD_MS).toBe(10000); });
+});
+
+describe('clearLocalSession', () => {
+  it('يمسح مفاتيح الدخول ونسخة الصلاحيات فقط ويترك الباقي', () => {
+    const data: Record<string, string> = { 'sb-abc-auth-token': '1', 'custom-key': '2', mihwar_auth_cache_v1: '3', mihwar_active_branch: '4', draft_invoice: '5' };
+    const store = { get length() { return Object.keys(data).length; }, key: (i: number) => Object.keys(data)[i] ?? null, removeItem: (k: string) => { delete data[k]; } };
+    const gone = clearLocalSession(store, 'custom-key');
+    expect(gone.sort()).toEqual(['custom-key', 'mihwar_auth_cache_v1', 'sb-abc-auth-token']);
+    expect(Object.keys(data).sort()).toEqual(['draft_invoice', 'mihwar_active_branch']);
+  });
 });

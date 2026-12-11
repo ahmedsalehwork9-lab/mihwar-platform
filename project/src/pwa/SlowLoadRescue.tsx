@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useLang } from '../context/LanguageContext';
-import { browserResetEnv, resetAppCache, SLOW_LOAD_MS } from './resetApp';
+import { browserResetEnv, clearLocalSession, resetAppCache, SLOW_LOAD_MS } from './resetApp';
+import { getBootInfo } from './bootStage';
+import { supabase } from '../pages/lib/supabase';
 
 // يظهر فوق شاشة البداية لو طالت أكثر من 10 ثوانٍ: زر لإعادة ضبط النسخة المخزَّنة وجلب النسخة الحالية.
 export default function SlowLoadRescue() {
   const { t, lang } = useLang();
   const [slow, setSlow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState(getBootInfo());
+  useEffect(() => { const id = window.setInterval(() => setInfo(getBootInfo()), 500); return () => window.clearInterval(id); }, []);
   useEffect(() => { const id = window.setTimeout(() => setSlow(true), SLOW_LOAD_MS); return () => window.clearTimeout(id); }, []);
   if (!slow) return null;
   return (
@@ -21,6 +25,16 @@ export default function SlowLoadRescue() {
         <RefreshCw size={16} className={busy ? 'animate-spin' : ''} aria-hidden="true" />
         {t('Reset and load the latest version', 'إعادة ضبط وتحميل أحدث نسخة')}
       </button>
+      <button type="button" data-testid="slow-load-signout" disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          try { clearLocalSession(localStorage, (supabase.auth as unknown as { storageKey?: string }).storageKey); } catch { /* نكمل */ }
+          void resetAppCache(browserResetEnv());
+        }}
+        className="mt-2 block w-full rounded-xl border border-slate-600 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-60">
+        {t('Still stuck? Clear the saved login on this device and sign in again', 'ما زال عالقًا؟ امسح الدخول المحفوظ على هذا الجهاز وسجّل الدخول من جديد')}
+      </button>
+      <p dir="ltr" data-testid="slow-load-stage" className="mt-2 text-[10px] text-slate-500 break-all">stage: {info.stage}{info.error ? ` · ${info.error}` : ''}</p>
     </div>
   );
 }

@@ -5,15 +5,16 @@ import { BrandLogo } from "../components/brand/BrandLogo";
 import { supabase } from "./lib/supabase";
 import { useLang } from "../context/LanguageContext";
 import { deviceMessage, peekDeviceNotice, takeDeviceNotice } from "./lib/deviceModel";
-import { notify } from '../components/Toaster';
+import SubscriptionModal from "../components/landing/SubscriptionModal";
 
 export default function LoginPage() {
 
   const { lang, setLang, isRTL } =
     useLang();
 
-  const [isLogin, setIsLogin] =
-    useState(true);
+  // «إنشاء حساب» يفتح فورم بيانات الشركة (طلب اشتراك) بدل التسجيل المباشر بالبريد وكلمة المرور فقط.
+  const [signup, setSignup] =
+    useState<{ open: boolean; n: number }>({ open: false, n: 0 });
 
   const [email, setEmail] =
     useState("");
@@ -47,43 +48,18 @@ export default function LoginPage() {
       setLoading(true);
       setError("");
 
-      // LOGIN
-      if (isLogin) {
+      const { error } =
+        await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
 
-        const { error } =
-          await supabase.auth.signInWithPassword({
-            email,
-            password,
-          });
-
-        if (error) {
-          setError(error.message);
-          return;
-        }
-
-        window.location.href = "/";
+      if (error) {
+        setError(error.message);
+        return;
       }
 
-      // REGISTER
-      else {
-
-        const { error } =
-          await supabase.auth.signUp({
-            email,
-            password,
-          });
-
-        if (error) {
-          setError(error.message);
-          return;
-        }
-
-        notify(
-          "تم إنشاء الحساب بنجاح، تحقق من بريدك الإلكتروني لتأكيد الحساب"
-        );
-
-        setIsLogin(true);
-      }
+      window.location.href = "/";
 
     } catch (err: any) {
 
@@ -154,12 +130,8 @@ export default function LoginPage() {
           <div className="flex bg-slate-950 rounded-2xl p-1 mb-6">
 
             <button
-              onClick={() => setIsLogin(true)}
-              className={`flex-1 py-3 rounded-xl text-sm font-medium transition-all ${
-                isLogin
-                  ? "bg-blue-600 text-white shadow-lg"
-                  : "text-slate-400"
-              }`}
+              type="button"
+              className="flex-1 py-3 rounded-xl text-sm font-medium transition-all bg-blue-600 text-white shadow-lg"
             >
               {lang === "ar"
                 ? "تسجيل الدخول"
@@ -167,14 +139,12 @@ export default function LoginPage() {
             </button>
 
             <button
+              type="button"
+              data-testid="login-open-signup"
               onClick={() =>
-                setIsLogin(false)
+                setSignup((x) => ({ open: true, n: x.n + 1 }))
               }
-              className={`flex-1 py-3 rounded-xl text-sm font-medium transition-all ${
-                !isLogin
-                  ? "bg-blue-600 text-white shadow-lg"
-                  : "text-slate-400"
-              }`}
+              className="flex-1 py-3 rounded-xl text-sm font-medium transition-all text-slate-400 hover:text-white"
             >
               {lang === "ar"
                 ? "إنشاء حساب"
@@ -276,13 +246,9 @@ export default function LoginPage() {
                 ? lang === "ar"
                   ? "جاري التحميل..."
                   : "Loading..."
-                : isLogin
-                ? lang === "ar"
-                  ? "تسجيل الدخول"
-                  : "Login"
                 : lang === "ar"
-                ? "إنشاء حساب"
-                : "Create Account"}
+                ? "تسجيل الدخول"
+                : "Login"}
             </button>
           </form>
 
@@ -292,6 +258,7 @@ export default function LoginPage() {
           </div>
         </div>
       </div>
+      <SubscriptionModal key={signup.n} open={signup.open} plan="trial" onClose={() => setSignup((x) => ({ ...x, open: false }))} />
     </div>
   );
 }

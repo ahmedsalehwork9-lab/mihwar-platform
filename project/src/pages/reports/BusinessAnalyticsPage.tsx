@@ -18,9 +18,10 @@ import type { Page } from "../../components/Layout";
 import { ymd } from "../alerts/alertsLogic";
 import { money, fmtInt, CARD, Loading, Warn, SectionCard, Kpi, LineDual, Donut, DataTable, PeriodBar, OutBtns, PageHead } from "./reportingKit";
 import { aggregateAnalytics, dailySalesAvg, dayExtremes, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
-import { fetchJournalSaleScope, fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
+import { fetchJournalPurchaseScope, fetchJournalSaleScope, fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
 import CogsEntryDialog from "./cogsEntry/CogsEntryDialog";
 import { descendantsOf, journalSales, ledgerSalesReturns, revenueFamily } from "./journalSales";
+import { journalPurchases, netPurchaseRows, purchaseScope, sumTotal } from "./journalPurchases";
 import { exportBook, printReportDoc, stamp } from "./reportsOut";
 
 type Props = { onNavigate?: (p: Page) => void; onSection?: (s: string) => void };
@@ -42,7 +43,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
   const [fBranch, setFBranch] = useState("");
   const [loading, setLoading] = useState(true);
   const seq = useRef(0);
-  const [data, setData] = useState<{ sales: Paged<DB.GLSalesInvoice>; purch: Paged<DB.GLPurchaseInvoice>; pSales: Paged<DB.GLSalesInvoice>; pPurch: Paged<DB.GLPurchaseInvoice>; ent: { rows: DB.EntryWithLines[]; truncated: boolean; error: string | null }; accounts: DB.GLAccount[]; stock: Paged<import("./reportsLogic").StockProd>; jscope: { rev: number[]; vat: number[]; returnEntryIds: number[] } } | null>(null);
+  const [data, setData] = useState<{ sales: Paged<DB.GLSalesInvoice>; purch: Paged<DB.GLPurchaseInvoice>; pSales: Paged<DB.GLSalesInvoice>; pPurch: Paged<DB.GLPurchaseInvoice>; ent: { rows: DB.EntryWithLines[]; truncated: boolean; error: string | null }; accounts: DB.GLAccount[]; stock: Paged<import("./reportsLogic").StockProd>; jscope: { rev: number[]; vat: number[]; returnEntryIds: number[] }; pscope: { map: { role: string; account_id: number }[]; returnEntryIds: number[] } } | null>(null);
 
   const { from, to } = useMemo(() => rangeFor(range, today, { from: cFrom, to: cTo }), [range, today, cFrom, cTo]);
   const branchId = fBranch ? Number(fBranch) : null;
@@ -53,13 +54,13 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
   const reload = useCallback(async () => {
     if (!org) return; const my = ++seq.current; setLoading(true);
     const pp = previousPeriod(from, to);
-    const [sales, purch, pSales, pPurch, ent, accounts, stock, jscope] = await Promise.all([
+    const [sales, purch, pSales, pPurch, ent, accounts, stock, jscope, pscope] = await Promise.all([
       fetchSalesPaged(org.id, from, to, branchId), fetchPurchasesPaged(org.id, from, to, branchId),
       fetchSalesPaged(org.id, pp.from, pp.to, branchId), fetchPurchasesPaged(org.id, pp.from, pp.to, branchId),
-      fetchEntriesPaged(org.id, pp.from, to, branchId), DB.fetchAccounts(org.id), fetchProductsPaged(scopeShops), fetchJournalSaleScope(org.id),
+      fetchEntriesPaged(org.id, pp.from, to, branchId), DB.fetchAccounts(org.id), fetchProductsPaged(scopeShops), fetchJournalSaleScope(org.id), fetchJournalPurchaseScope(org.id),
     ]);
     if (my !== seq.current) return;
-    setData({ sales, purch, pSales, pPurch, ent, accounts, stock, jscope }); setLoading(false);
+    setData({ sales, purch, pSales, pPurch, ent, accounts, stock, jscope, pscope }); setLoading(false);
   }, [org, from, to, branchId, scopeShops]);
   useEffect(() => { void reload(); }, [reload]);
 
@@ -72,8 +73,14 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
     const revIds = revenueFamily(data.jscope.rev, data.accounts), vatIds = descendantsOf(data.jscope.vat, data.accounts);
     const jCur = journalSales(data.ent.rows, revIds, vatIds, linked, from, to, branchId), jPrev = journalSales(data.ent.rows, revIds, vatIds, linked, pp.from, pp.to, branchId);
     const jTotal = Math.round(jCur.reduce((s, x) => s + (x.total ?? 0), 0) * 100) / 100;
-    const agg = aggregateAnalytics([...data.sales.rows, ...jCur], data.purch.rows, from, to);
-    const prev = aggregateAnalytics([...data.pSales.rows, ...jPrev], data.pPurch.rows, pp.from, pp.to);
+    // مشتريات القيود (شراء من مخزون إلى مورد/بنك/خزنة) ومردوداتها: تُدمج صافيةً مع فواتير الشراء؛ تحويلات المخزون بين الفروع مستبعدة
+    const plinked = new Set<number>(data.pscope.returnEntryIds);
+    for (const x of [...data.purch.rows, ...data.pPurch.rows]) if (x.entry_id != null) plinked.add(Number(x.entry_id));
+    const pset = purchaseScope(data.accounts, data.pscope.map);
+    const jpCur = journalPurchases(data.ent.rows, data.accounts, pset, plinked, from, to, branchId), jpPrev = journalPurchases(data.ent.rows, data.accounts, pset, plinked, pp.from, pp.to, branchId);
+    const jp = { count: jpCur.purchases.length, ret: sumTotal(jpCur.returns), retPrev: sumTotal(jpPrev.returns), retCount: jpCur.returns.length, gross: sumTotal(jpCur.purchases) };
+    const agg = aggregateAnalytics([...data.sales.rows, ...jCur], [...data.purch.rows, ...netPurchaseRows(jpCur)], from, to);
+    const prev = aggregateAnalytics([...data.pSales.rows, ...jPrev], [...data.pPurch.rows, ...netPurchaseRows(jpPrev)], pp.from, pp.to);
     const inc = periodIncome(data.ent.rows, data.accounts, from, to, branchId, true);
     const dAvg = dailySalesAvg([...data.sales.rows, ...jCur], from, to, today), dPrev = dailySalesAvg([...data.pSales.rows, ...jPrev], pp.from, pp.to, today);
     const fam = revenueFamily(data.jscope.rev, data.accounts);
@@ -82,7 +89,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
     const jNoVat = jCur.filter((x) => (x.subtotal ?? 0) > 0 && Math.abs(x.tax_amount ?? 0) < 0.005);
     const ledgerBranches = branchId == null && branchList.length > 1
       ? branchList.map((b) => { const bi = periodIncome(data.ent.rows, data.accounts, from, to, b.id, false); return { id: b.id, revenue: bi.revenue.total, gross: bi.grossProfit, opex: bi.opex.total, net: bi.net }; }) : [];
-    return { jRows: jCur, ledgerBranches, retCur, retPrev, dExt, jNoVat: jNoVat.length, jNoVatNet: Math.round(jNoVat.reduce((a, x) => a + (x.subtotal ?? 0), 0) * 100) / 100, dAvg, dPrev, jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
+    return { jp, jRows: jCur, ledgerBranches, retCur, retPrev, dExt, jNoVat: jNoVat.length, jNoVatNet: Math.round(jNoVat.reduce((a, x) => a + (x.subtotal ?? 0), 0) * 100) / 100, dAvg, dPrev, jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
   }, [data, from, to, branchId, branchList, t]);
 
   const [cogsOpen, setCogsOpen] = useState(false);
@@ -169,7 +176,8 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
             <Kpi id="k-returns" label={t("Sales returns (ledger)", "مردودات المبيعات (الدفتر)")} value={money(calc.retCur.amount)} tone="red" icon={TrendingDown} deltaPct={changePct(calc.retCur.amount, calc.retPrev.amount) ?? undefined} hint={A.salesNet + calc.retCur.amount > 0 ? t(`${Math.round((calc.retCur.amount / (A.salesNet + calc.retCur.amount)) * 1000) / 10}% of gross sales · ${calc.retCur.count} entr${calc.retCur.count === 1 ? "y" : "ies"}`, `${Math.round((calc.retCur.amount / (A.salesNet + calc.retCur.amount)) * 1000) / 10}% من المبيعات قبل المردودات · ${calc.retCur.count} قيد`) : undefined} />
             <Kpi id="k-gross" label={t("Gross profit (ledger)", "مجمل الربح (الدفتر)")} value={money(I.grossProfit)} tone="blue" icon={BarChart3} deltaPct={changePct(I.grossProfit, I.prevGross) ?? undefined} hint={I.grossMargin != null ? `${I.grossMargin}%${noCogs ? t(" · before cost of goods", " · قبل تكلفة البضاعة") : ""}` : undefined} onClick={() => go("monthly-financial")} />
             <Kpi id="k-net" label={t("Net profit (ledger)", "صافي الربح (الدفتر)")} value={money(I.net)} tone={I.net >= 0 ? "emerald" : "red"} icon={I.net >= 0 ? TrendingUp : TrendingDown} deltaPct={changePct(I.net, I.prevNet) ?? undefined} hint={I.netMargin != null ? `${I.netMargin}%${noCogs ? t(" · before cost of goods", " · قبل تكلفة البضاعة") : ""}` : undefined} onClick={() => go("monthly-financial")} />
-            <Kpi id="k-purch" label={t("Total purchases", "إجمالي المشتريات")} value={money(A.purchasesTotal)} tone="sky" icon={ShoppingCart} deltaPct={changePct(A.purchasesTotal, P.purchasesTotal) ?? undefined} prev={money(P.purchasesTotal)} onClick={() => go("purchase-invoices")} />
+            <Kpi id="k-purch" label={t("Total purchases (net of returns)", "إجمالي المشتريات (صافي المردودات)")} value={money(A.purchasesTotal)} tone="sky" icon={ShoppingCart} deltaPct={changePct(A.purchasesTotal, P.purchasesTotal) ?? undefined} prev={money(P.purchasesTotal)} hint={calc.jp.count > 0 || calc.jp.retCount > 0 ? t(`Includes ${calc.jp.count} journal purchase entr${calc.jp.count === 1 ? "y" : "ies"} (before returns ${money(calc.jp.gross)})`, `تشمل ${calc.jp.count} قيد مشتريات يومي (قبل المردودات ${money(calc.jp.gross)})`) : undefined} onClick={() => go("purchase-invoices")} />
+            <Kpi id="k-preturns" label={t("Purchase returns (journal)", "مردودات المشتريات (القيود)")} value={money(calc.jp.ret)} tone="red" icon={TrendingDown} deltaPct={changePct(calc.jp.ret, calc.jp.retPrev) ?? undefined} hint={calc.jp.retCount > 0 ? t(`${calc.jp.retCount} return entr${calc.jp.retCount === 1 ? "y" : "ies"} · inventory → supplier/bank/cash`, `${calc.jp.retCount} قيد مردود · من المخزون إلى مورد/بنك/خزنة`) : t("Inter-branch stock transfers are excluded", "تحويلات المخزون بين الفروع مستبعدة")} />
             <Kpi id="k-opex" label={t("Operating expenses (ledger)", "المصروفات التشغيلية (الدفتر)")} value={money(I.opex.total)} tone="amber" icon={Receipt} deltaPct={changePct(I.opex.total, I.opex.prevTotal) ?? undefined} onClick={() => go("fixed-expenses")} />
             <Kpi id="k-tx" label={calc.jCount > 0 ? t("Transactions · average", "عدد الحركات · متوسط الحركة") : t("Invoices · average", "الفواتير · المتوسط")} value={`${fmtInt(A.tx)} · ${money(A.avgTicket)}`} tone="slate" icon={Receipt} deltaPct={changePct(A.tx, P.tx) ?? undefined} />
             <Kpi id="k-vat" label={t("Net VAT payable", "صافي الضريبة المستحقة")} value={money(A.vatPayable)} tone="purple" icon={Percent} hint={t("sales VAT − purchase VAT", "ضريبة المبيعات − ضريبة المشتريات")} />

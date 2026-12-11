@@ -95,3 +95,15 @@ export async function fetchCogsRoles(orgId: number): Promise<{ role: string; acc
   const { data } = await supabase.from("gl_account_map").select("role, account_id, branch_id").eq("organization_id", orgId).in("role", ["cogs", "inventory"]);
   return (data as { role: string; account_id: number; branch_id: number | null }[] | null) ?? [];
 }
+
+/** نطاق مشتريات القيود: أدوار الحسابات المربوطة + قيود مرتجعات الشراء (تُستبعد لأن مرتجعاتها محسوبة). */
+export async function fetchJournalPurchaseScope(orgId: number): Promise<{ map: { role: string; account_id: number }[]; returnEntryIds: number[] }> {
+  const [m, r] = await Promise.all([
+    supabase.from("gl_account_map").select("role, account_id").eq("organization_id", orgId).in("role", ["inventory", "input_vat", "output_vat"]),
+    supabase.from("gl_purchase_returns").select("entry_id").eq("organization_id", orgId).not("entry_id", "is", null),
+  ]);
+  return {
+    map: (m.data as { role: string; account_id: number }[] | null) ?? [],
+    returnEntryIds: ((r.data as { entry_id: number }[] | null) ?? []).map((x) => x.entry_id),
+  };
+}

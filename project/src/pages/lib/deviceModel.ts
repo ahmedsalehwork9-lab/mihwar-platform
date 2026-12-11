@@ -73,9 +73,9 @@ export function parseUserAgent(ua: string | null | undefined): { browser: string
 }
 
 export const DEVICE_MSG: Record<Exclude<CheckinStatus, "ok">, { ar: string; en: string }> = {
-  limit_reached: { ar: "وصل حسابك للحد الأقصى من الأجهزة، تواصل مع الدعم", en: "Your account has reached the maximum number of devices. Please contact support." },
+  limit_reached: { ar: "وصل حسابك للحد الأقصى من الأجهزة. اطلب من المسؤول حذف جهاز قديم أو رفع الحد، ولا تكرر المحاولة", en: "Your account has reached the maximum number of devices. Ask your administrator to remove an old device or raise the limit, and do not retry repeatedly." },
   revoked: { ar: "تم إلغاء هذا الجهاز من حسابك، تواصل مع الدعم", en: "This device has been revoked from your account. Please contact support." },
-  rate_limited: { ar: "محاولات دخول كثيرة من أجهزة جديدة، حاول بعد قليل أو تواصل مع الدعم", en: "Too many sign-in attempts from new devices. Try again shortly or contact support." },
+  rate_limited: { ar: "محاولات دخول كثيرة من أجهزة جديدة. انتظر 10 دقائق دون إعادة المحاولة (كل محاولة تطيل الانتظار) ثم ادخل مرة واحدة، أو تواصل مع الدعم", en: "Too many sign-in attempts from new devices. Wait 10 minutes without retrying (each attempt extends the wait), then sign in once, or contact support." },
 };
 export const deviceMessage = (s: CheckinStatus, lang: string): string => (s === "ok" ? "" : DEVICE_MSG[s][lang === "en" ? "en" : "ar"]);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { signOutAndClear } from "./signOutLogic";
+import { signOutAndClear, signOutLocalSafely } from "./signOutLogic";
 
 const mkStore = (init: Record<string, string>) => {
   const data = { ...init };
@@ -25,5 +25,23 @@ describe("signOutAndClear", () => {
     const { data, store } = mkStore(base);
     const r = await signOutAndClear({ signOut: async () => ({ error: null }), storageKey: "sb-x-auth-token" }, store);
     expect(r.serverOk).toBe(true); expect(data["sb-x-auth-token"]).toBeUndefined();
+  });
+});
+
+describe("signOutLocalSafely (بعد رفض الجهاز)", () => {
+  it("يطلب scope=local فقط (لا يلغي جلسات الأجهزة الأخرى) ويمسح محليًا", async () => {
+    const { data, store } = mkStore(base); let scope: unknown;
+    await signOutLocalSafely({ signOut: async (o) => { scope = o?.scope; return { error: null }; }, storageKey: "sb-x-auth-token" }, store);
+    expect(scope).toBe("local"); expect(data["sb-x-auth-token"]).toBeUndefined(); expect(data["draft"]).toBe("1");
+  });
+  it("خادم معلّق: لا ننتظره أكثر من المهلة والجلسة المحلية تُمسح", async () => {
+    const { data, store } = mkStore(base); const t0 = Date.now();
+    await signOutLocalSafely({ signOut: () => new Promise(() => { /* لا يردّ أبدًا */ }), storageKey: "sb-x-auth-token" }, store, 60);
+    expect(Date.now() - t0).toBeLessThan(1000); expect(data["sb-x-auth-token"]).toBeUndefined();
+  });
+  it("استثناء من الخادم: يمسح محليًا ولا يرمي", async () => {
+    const { data, store } = mkStore(base);
+    await expect(signOutLocalSafely({ signOut: async () => { throw new Error("x"); }, storageKey: "sb-x-auth-token" }, store)).resolves.toBeTruthy();
+    expect(data["sb-x-auth-token"]).toBeUndefined();
   });
 });

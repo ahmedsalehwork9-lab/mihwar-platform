@@ -36,6 +36,7 @@ import { curAr, curEn } from "../../lib/orgConfig";
 import DatePicker from '../../../components/ui/DatePicker';
 import { confirmAsync } from '../../../components/ConfirmDialog';
 import { notify } from '../../../components/Toaster';
+import DocScanQueue from '../../../components/docScan/DocScanQueue';
 export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string; onCreate?: () => void }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
 export type Period = { from: string; to: string; branch: string; setFrom: (v: string) => void; setTo: (v: string) => void; setBranch: (v: string) => void };
 export type JCmd = { nonce: number; kind: "new" | "copy" | "reverse" | "status" | "template" | "open"; id?: number; status?: StatusFilter; template?: API.Template } | null;
@@ -304,11 +305,13 @@ export default function JournalTab(P: Props) {
     else { const e = (entries as unknown as JEntry[]).find((x) => x.id === c.id); if (!e) return; if (c.kind === "copy") startCopy(e); else if (c.kind === "reverse") setRevTarget(e); else if (c.kind === "open") setDrawer(e); }
   }, [P.cmd, entries]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // قصّ الإيصالات تلقائيًا قبل الإرفاق (الصور فقط؛ PDF يمرّ كما هو)
+  const [scan, setScan] = useState<{ files: File[]; apply: (out: File[]) => void } | null>(null);
   // مرفقات
-  const addFiles = (files: FileList | null) => { if (!files?.length) return; const arr = Array.from(files); const big = arr.find((f) => f.size > 10 * 1024 * 1024); if (big) { notify(T("File is larger than 10 MB: ", "حجم الملف أكبر من 10 ميجابايت: ") + big.name); return; } const bad = arr.find((f) => !(f.type.startsWith("image/") || f.type === "application/pdf")); if (bad) { notify(T("Only PDF or images are allowed: ", "المسموح PDF أو صور فقط: ") + bad.name); return; } setPendingFiles((p) => [...p, ...arr]); };
+  const addFiles = (files: FileList | null) => { if (!files?.length) return; const arr = Array.from(files); const big = arr.find((f) => f.size > 10 * 1024 * 1024); if (big) { notify(T("File is larger than 10 MB: ", "حجم الملف أكبر من 10 ميجابايت: ") + big.name); return; } const bad = arr.find((f) => !(f.type.startsWith("image/") || f.type === "application/pdf")); if (bad) { notify(T("Only PDF or images are allowed: ", "المسموح PDF أو صور فقط: ") + bad.name); return; } const apply = (out: File[]): void => setPendingFiles((p) => [...p, ...out]); if (arr.some((f) => f.type.startsWith("image/"))) setScan({ files: arr, apply }); else apply(arr); };
   // مرفقات مستقلة لكل سطر (مثلًا مستند لكل عميل)
   const lineAttRef = useRef<HTMLInputElement>(null); const lineAttFor = useRef(0);
-  const addLineFiles = (files: FileList | null) => { if (!files?.length) return; const arr = Array.from(files); const big = arr.find((f) => f.size > 10 * 1024 * 1024); if (big) { notify(T("File is larger than 10 MB: ", "حجم الملف أكبر من 10 ميجابايت: ") + big.name); return; } const bad = arr.find((f) => !(f.type.startsWith("image/") || f.type === "application/pdf")); if (bad) { notify(T("Only PDF or images are allowed: ", "المسموح PDF أو صور فقط: ") + bad.name); return; } const i = lineAttFor.current; setLines((p) => p.map((l, k) => (k === i ? { ...l, files: [...(l.files || []), ...arr] } : l))); };
+  const addLineFiles = (files: FileList | null) => { if (!files?.length) return; const arr = Array.from(files); const big = arr.find((f) => f.size > 10 * 1024 * 1024); if (big) { notify(T("File is larger than 10 MB: ", "حجم الملف أكبر من 10 ميجابايت: ") + big.name); return; } const bad = arr.find((f) => !(f.type.startsWith("image/") || f.type === "application/pdf")); if (bad) { notify(T("Only PDF or images are allowed: ", "المسموح PDF أو صور فقط: ") + bad.name); return; } const i = lineAttFor.current; const apply = (out: File[]): void => setLines((p) => p.map((l, k) => (k === i ? { ...l, files: [...(l.files || []), ...out] } : l))); if (arr.some((f) => f.type.startsWith("image/"))) setScan({ files: arr, apply }); else apply(arr); };
   const openAtt = async (att: DB.GLAttachment) => { const url = await DB.signedUrl(att.file_path); if (url) window.open(url, "_blank"); else notify(T("Could not open the attachment", "تعذّر فتح المرفق")); };
   const delExisting = async (att: DB.GLAttachment) => { if (!await confirmAsync(T(`Delete attachment "${att.file_name}"?`, `حذف المرفق «${att.file_name}»؟`))) return; const r = await DB.deleteAttachment(att); if (!r.ok) { notify(T("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; } setExistingAtts((p) => p.filter((a) => a.id !== att.id)); setLines((p) => p.map((l) => (l.atts?.some((a) => a.id === att.id) ? { ...l, atts: l.atts.filter((a) => a.id !== att.id) } : l))); await reload(); };
   const kb = (n?: number) => (n ? (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB") : "");
@@ -459,6 +462,7 @@ export default function JournalTab(P: Props) {
               <div><label className={LABEL}>{T("Cost center", "مركز التكلفة")}</label><input value={costCenter} onChange={(e) => setCostCenter(e.target.value)} className={INPUT} /></div></>}
           </div>
 
+          {scan && <DocScanQueue files={scan.files} onDone={(out) => { const a = scan.apply; setScan(null); if (out.length) a(out); }} />}
           {showRead && <InvoiceReadDialog postable={postable} parties={parties} resolvePartyAccount={ui.resolvePartyAccount} onClose={() => setShowRead(false)} onApply={(r) => { if (r.date) setDate(r.date); setDesc(r.description); setExtRef(r.extRef); setEType("purchases"); setLines(r.lines.map((l) => ({ ...emptyLine(), ...l })) as Draft[]); setPendingFiles((f) => [...f, r.file]); }} />}
           {(sugBranch || sugType) && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs text-blue-100" data-testid="je-suggest">

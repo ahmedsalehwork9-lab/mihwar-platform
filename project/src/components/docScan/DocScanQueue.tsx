@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Crop, RotateCw, ScanLine, X } from "lucide-react";
 import { notify } from "../Toaster";
 import { useLang } from "../../context/LanguageContext";
-import { cropToFile, detectOnCanvas, loadScanCanvas, rotateCanvas } from "./scanImage";
+import { cropToFile, detectOnCanvas, loadScanCanvas, renderPreview, rotateCanvas } from "./scanImage";
+import { SCAN_FILTERS, type ScanFilter } from "./scanFilter";
 import { fullQuad, type Pt, type Quad } from "./scanGeometry";
 
 type Props = { files: File[]; onDone: (out: File[]) => void };
@@ -14,6 +15,7 @@ export default function DocScanQueue({ files, onDone }: Props): JSX.Element | nu
   const [idx, setIdx] = useState(0); const outRef = useRef<File[]>([]); const doneRef = useRef(false);
   const [base, setBase] = useState<HTMLCanvasElement | null>(null); const [turns, setTurns] = useState(0);
   const [corners, setCorners] = useState<Quad | null>(null); const [det, setDet] = useState<{ found: boolean; confidence: number } | null>(null);
+  const [filter, setFilter] = useState<ScanFilter>("enhanced"); const prev = useRef<HTMLCanvasElement>(null);
   const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(false);
   const view = useRef<HTMLCanvasElement>(null); const drag = useRef<number | null>(null); const scale = useRef(1);
 
@@ -52,6 +54,13 @@ export default function DocScanQueue({ files, onDone }: Props): JSX.Element | nu
     corners.forEach((c) => { const p = P(c); g.beginPath(); g.arc(p.x, p.y, HANDLE_R, 0, Math.PI * 2); g.fillStyle = "rgba(245,158,11,0.35)"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke(); });
   }, [base, corners]);
 
+  // معاينة النتيجة النهائية (مؤجلة إطارًا واحدًا أثناء السحب)
+  useEffect(() => {
+    const pv = prev.current; if (!pv || !base || !corners) return;
+    const id = requestAnimationFrame(() => { try { renderPreview(base, corners, filter, pv); } catch { /* المعاينة اختيارية */ } });
+    return () => cancelAnimationFrame(id);
+  }, [base, corners, filter]);
+
   const pos = (e: React.PointerEvent<HTMLCanvasElement>): Pt => { const r = e.currentTarget.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * e.currentTarget.width, y: ((e.clientY - r.top) / r.height) * e.currentTarget.height }; };
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>): void => {
     if (!corners) return; const p = pos(e), k = scale.current; let best = -1, bd = GRAB;
@@ -69,7 +78,7 @@ export default function DocScanQueue({ files, onDone }: Props): JSX.Element | nu
   const redetect = (): void => { if (!base) return; const d = detectOnCanvas(base); setCorners(d.corners); setDet({ found: d.found, confidence: d.confidence }); };
   const crop = async (): Promise<void> => {
     if (!base || !corners || !file) return; setBusy(true);
-    try { outRef.current.push(await cropToFile(base, corners, file.name)); next(); }
+    try { outRef.current.push(await cropToFile(base, corners, file.name, filter)); next(); }
     catch { notify(t("Could not crop the image; original added.", "تعذّر قص الصورة؛ أُضيفت الأصلية.")); outRef.current.push(file); next(); }
     finally { setBusy(false); }
   };
@@ -92,6 +101,14 @@ export default function DocScanQueue({ files, onDone }: Props): JSX.Element | nu
           {loading || !base ? <span className="text-xs text-slate-400">{t("Loading the image…", "جارٍ تحميل الصورة…")}</span>
             : <canvas ref={view} data-testid="scan-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} style={{ touchAction: "none", maxWidth: "100%", cursor: "grab" }} aria-label={t("Receipt preview with draggable corners", "معاينة الإيصال مع زوايا قابلة للسحب")} />}
         </div>
+        {base && corners && <div className="rounded-xl bg-slate-950 p-2 space-y-2">
+          <p className="text-[11px] font-bold text-slate-400">{t("Result preview", "معاينة النتيجة")}</p>
+          <div className="flex justify-center"><canvas ref={prev} data-testid="scan-preview" style={{ maxWidth: "100%", maxHeight: 220 }} className="rounded bg-white" /></div>
+          <div className="flex flex-wrap justify-center gap-1.5" role="radiogroup" aria-label={t("Scan filter", "فلتر المسح")}>
+            {SCAN_FILTERS.map((f) => (<button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => setFilter(f)} data-testid={`scan-filter-${f}`}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold border ${filter === f ? "bg-amber-500 text-slate-950 border-amber-500" : "border-slate-600 text-slate-200"}`}>
+              {f === "enhanced" ? t("Enhanced colour", "ملوّن محسّن") : f === "bw" ? t("Black & white", "أبيض وأسود") : t("Original", "أصلي")}</button>))}
+          </div></div>}
         {msg && <p className={`text-[11px] ${det?.found && det.confidence >= 0.75 ? "text-emerald-400" : "text-amber-400"}`} data-testid="scan-msg">{msg}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => void crop()} disabled={busy || !base} className={`${B} bg-amber-500 text-slate-950`} data-testid="scan-crop"><Crop size={14} />{busy ? t("Cropping…", "جارٍ القص…") : t("Crop & add", "اقتصاص وإضافة")}</button>

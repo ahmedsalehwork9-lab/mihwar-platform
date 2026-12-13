@@ -1,5 +1,6 @@
 // جسر المتصفح: تحميل الصورة (مع اتجاه EXIF) إلى Canvas، تدوير، كشف، وتوليد ملف JPEG مقصوص مُصحَّح المنظور.
 import { detectDocumentCorners, type Detection } from "./scanDetect";
+import { applyScanFilter, type ScanFilter } from "./scanFilter";
 import { outputSize, warpPerspective, type Quad, type RGBA } from "./scanGeometry";
 
 export const SCAN_MAX_SIDE = 2400;
@@ -31,11 +32,17 @@ export const canvasRGBA = (c: HTMLCanvasElement): RGBA => { const d = c.getConte
 export const detectOnCanvas = (c: HTMLCanvasElement): Detection => detectDocumentCorners(canvasRGBA(c));
 
 /** يقصّ الرباعي ويصحّح المنظور ويحفظه JPEG؛ الاسم الأصلي + «-scan.jpg» */
-export async function cropToFile(c: HTMLCanvasElement, corners: Quad, originalName: string): Promise<File> {
-  const { w, h } = outputSize(corners), out = warpPerspective(canvasRGBA(c), corners, w, h);
+export async function cropToFile(c: HTMLCanvasElement, corners: Quad, originalName: string, filter: ScanFilter = "original"): Promise<File> {
+  const { w, h } = outputSize(corners), out = applyScanFilter(warpPerspective(canvasRGBA(c), corners, w, h), filter);
   const o = document.createElement("canvas"); o.width = w; o.height = h;
   o.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(out.data), w, h), 0, 0);
   const blob = await new Promise<Blob | null>((r) => o.toBlob(r, "image/jpeg", JPEG_QUALITY));
   if (!blob) throw new Error("encode");
   return new File([blob], `${originalName.replace(/\.[^.]+$/, "") || "scan"}-scan.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+}
+
+/** معاينة سريعة للنتيجة (مصغّرة) بعد القص والفلتر */
+export function renderPreview(c: HTMLCanvasElement, corners: Quad, filter: ScanFilter, target: HTMLCanvasElement, maxSide = 420): void {
+  const { w, h } = outputSize(corners, maxSide), out = applyScanFilter(warpPerspective(canvasRGBA(c), corners, w, h), filter);
+  target.width = w; target.height = h; target.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(out.data), w, h), 0, 0);
 }

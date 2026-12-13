@@ -25,7 +25,7 @@ export function netOf(rows: LedgerLine[], includeDrafts: boolean, hide?: Set<num
 }
 
 /**
- * أرقام القيود التي تكوّن «أزواج عكس» مكتملة: القيد الأصلي (ملاحظاته [REVERSED]) وقيده العكسي ([REVERSAL] … للقيد رقم/سنة).
+ * أرقام القيود التي تكوّن «أزواج عكس» مكتملة: بالأعمدة reversed_of/reversed_by (دوال الخادم)، أو بالملاحظات [REVERSED]/[REVERSAL] (المسار القديم).
  * يُقرن كل عكس بأصل واحد فقط؛ فلو عُكس القيد مرتين يبقى العكس الزائد ظاهرًا (حتى لا يتغيّر الرصيد).
  * الزوج الكامل صافيه صفر، فإخفاؤه لا يغيّر أي رصيد؛ والعكس الواقع بعد نهاية الفترة (غير محمَّل) يُبقي أصله ظاهرًا.
  * يحتاج entry_notes؛ بدونها (استعلام احتياطي) لا يُرصد أي زوج.
@@ -33,13 +33,22 @@ export function netOf(rows: LedgerLine[], includeDrafts: boolean, hide?: Set<num
 export function reversedPairIds(rows: LedgerLine[]): Set<number> {
   const out = new Set<number>(); const seen = new Map<number, LedgerLine>();
   for (const r of rows) if (r.entry_id != null && !seen.has(r.entry_id)) seen.set(r.entry_id, r);
-  const originals = new Map<string, number>(); const reversals: { id: number; key: string }[] = [];
+  const byKey = new Map<string, number>(); // أصول موسومة بالملاحظات (المسار القديم)
+  for (const [id, r] of seen) if ((r.entry_notes ?? "").includes("[REVERSED]") && r.entry_year != null) byKey.set(`${r.entry_year}-${r.entry_no}`, id);
+  const pair = (o: number, rv: number): void => { if (o !== rv && seen.has(o) && seen.has(rv) && !out.has(o) && !out.has(rv)) { out.add(o); out.add(rv); } };
   for (const [id, r] of [...seen].sort((a, b) => a[0] - b[0])) {
+    if (r.reversed_of != null) { pair(r.reversed_of, id); continue; }             // دوال الخادم: العكس يشير إلى أصله
     const n = r.entry_notes ?? "";
-    if (n.includes("[REVERSAL]")) { const m = n.match(/للقيد\s+(\d+)\/(\d+)/); if (m) reversals.push({ id, key: `${m[2]}-${m[1]}` }); }
-    else if (n.includes("[REVERSED]") && r.entry_year != null) originals.set(`${r.entry_year}-${r.entry_no}`, id);
+    if (n.includes("[REVERSAL]")) { const m = n.match(/للقيد\s+(\d+)\/(\d+)/); const o = m ? byKey.get(`${m[2]}-${m[1]}`) : undefined; if (o != null) pair(o, id); }
   }
-  for (const rv of reversals) { const o = originals.get(rv.key); if (o != null) { out.add(o); out.add(rv.id); originals.delete(rv.key); } }
+  for (const [id, r] of seen) if (r.reversed_by != null) pair(id, r.reversed_by);  // الأصل يشير إلى عكسه
+  // احتياطي أخير: بيان «عكس قيد JV-سنة-رقم» (قيود عُكست بمسارات لا تضع أعمدة ولا علامات) — بشرط أن يكون العكس مرآة الأصل على هذا الحساب
+  const net = new Map<number, number>(); for (const r of rows) if (r.entry_id != null) net.set(r.entry_id, Math.round(((net.get(r.entry_id) ?? 0) + (Number(r.debit) || 0) - (Number(r.credit) || 0)) * 100) / 100);
+  const byNo = new Map<string, number>(); for (const [id, r] of seen) if (r.entry_year != null) byNo.set(`${r.entry_year}-${r.entry_no}`, id);
+  for (const [id, r] of [...seen].sort((a, b) => a[0] - b[0])) {
+    if (out.has(id)) continue; const m = (r.description ?? "").match(/^\s*عكس قيد\s+JV-(\d{4})-(\d+)/); if (!m) continue;
+    const o = byNo.get(`${m[1]}-${Number(m[2])}`); if (o != null && !out.has(o) && Math.abs((net.get(o) ?? 0) + (net.get(id) ?? 0)) < 0.005 && (net.get(id) ?? 0) !== 0) pair(o, id);
+  }
   return out;
 }
 

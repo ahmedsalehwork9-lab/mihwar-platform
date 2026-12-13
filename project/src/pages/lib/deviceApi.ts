@@ -27,6 +27,19 @@ async function doCheckin(): Promise<CheckinResult> {
   } catch { return { status: "ok" }; }
 }
 
+/** تحرير هذا الجهاز عند تسجيل الخروج ليتحرر مكانه من حد الأجهزة المتزامنة. لا يعطّل الخروج أبدًا: أي فشل أو تأخّر يُتجاهل
+ *  (الجهاز يسقط تلقائيًا من الخادم بعد توقف نبضاته)، والدالة المفقودة (SQL لم يُطبَّق) لا تُحدث خطأً. */
+export async function releaseDevice(timeoutMs = 3000): Promise<boolean> {
+  const call = async (): Promise<boolean> => {
+    try {
+      const { data, error } = await supabase.rpc("device_release", { p_device_id: getDeviceId() });
+      if (error) return false;
+      return !!(data as { released?: boolean } | null)?.released;
+    } catch { return false; }
+  };
+  return Promise.race([call(), new Promise<boolean>((res) => setTimeout(() => res(false), timeoutMs))]);
+}
+
 export type MyDevice = { id: string; device_id: string; browser: string | null; os: string | null; ip: string | null; first_seen_at: string; last_seen_at: string; status: "active" | "revoked" };
 export async function myDevices(): Promise<MyDevice[]> {
   const { data, error } = await supabase.rpc("my_devices");

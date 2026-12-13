@@ -8,7 +8,7 @@ import {
 
 import { supabase } from "../pages/lib/supabase";
 import { canDo, sanitize, type Action, type ActionMap } from "../pages/lib/permModel";
-import { deviceCheckin } from "../pages/lib/deviceApi";
+import { deviceCheckin, releaseDevice } from "../pages/lib/deviceApi";
 import { HEARTBEAT_MS, setDeviceNotice } from "../pages/lib/deviceModel";
 import { setBootError, setBootStage } from "../pwa/bootStage";
 import { signOutAndClear, signOutLocalSafely } from "./signOutLogic";
@@ -245,6 +245,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     try {
+      await releaseDevice(); // يحرّر مكان هذا الجهاز من حد الأجهزة قبل إنهاء الجلسة (قبل أن يبطل التوكن)
       // إلغاء الجلسة في الخادم ثم مسحها محليًا دائمًا: فشل الشبكة لحظة الخروج كان يترك الجلسة فتعود بعد إعادة التحميل
       await signOutAndClear(supabase.auth as unknown as Parameters<typeof signOutAndClear>[0], localStorage);
     } catch (err) {

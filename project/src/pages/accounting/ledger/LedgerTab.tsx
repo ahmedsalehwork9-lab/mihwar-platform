@@ -44,17 +44,19 @@ type Props = {
   org: { id: number; name: string }; accounts: GLAccount[]; branches: Branch[] | undefined; shop: unknown;
   parties: GLParty[]; printStatement: PrintStatementFn;
 };
-type Result = { acc: GLAccount; stmt: Statement; from: string; to: string; includeDrafts: boolean; ranAt: number };
+type Result = { acc: GLAccount; stmt: Statement; from: string; to: string; includeDrafts: boolean; includeReversed: boolean; ranAt: number };
 
 const PREF_KEY = "mihwar.ledger.prefs.v1";
 const loadDrafts = (): boolean => { try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}").drafts === true; } catch { return false; } };
+// القيود المعكوسة (الأصل + عكسه) تظهر افتراضيًا كما كان؛ إلغاء التحديد يخفي الأزواج المكتملة فقط
+const loadReversed = (): boolean => { try { return JSON.parse(localStorage.getItem(PREF_KEY) || "{}").reversed !== false; } catch { return true; } };
 // أعمدة اختيارية للكشف (عرض/Excel/طباعة) — الاختيار يُحفظ لكل متصفح
 const COLS_KEY = "mihwar.ledger.cols.v1";
 type ExtraKey = "ref" | "branch" | "entry_notes" | "project" | "cost_center" | "currency" | "user" | "posted_at" | "status";
 const EXTRA_KEYS: ExtraKey[] = ["ref", "branch", "entry_notes", "project", "cost_center", "currency", "user", "posted_at", "status"];
 const loadCols = (): ExtraKey[] => { try { const a = JSON.parse(localStorage.getItem(COLS_KEY) || "[]"); return Array.isArray(a) ? EXTRA_KEYS.filter((k) => a.includes(k)) : []; } catch { return []; } };
 const saveCols = (v: ExtraKey[]): void => { try { localStorage.setItem(COLS_KEY, JSON.stringify(v)); } catch { /* تجاهل */ } };
-const saveDrafts = (v: boolean): void => { try { localStorage.setItem(PREF_KEY, JSON.stringify({ drafts: v })); } catch { /* تجاهل */ } };
+const savePrefs = (p: { drafts: boolean; reversed: boolean }): void => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* تجاهل */ } };
 
 export default function LedgerTab({ org, accounts, branches, shop, parties, printStatement }: Props) {
   const { t, lang, isRTL } = useLang();
@@ -82,7 +84,7 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
   const [from, setFrom] = useState(() => datePreset("thisMonth", todayStr()).from);
   const [to, setTo] = useState(todayStr);
   const [fBranch, setFBranch] = useState("");
-  const [includeDrafts, setIncludeDrafts] = useState(loadDrafts);
+  const [includeDrafts, setIncludeDrafts] = useState(loadDrafts); const [includeReversed, setIncludeReversed] = useState(loadReversed);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<Result | null>(null);
@@ -125,19 +127,19 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
     try {
       const br = fBranch ? Number(fBranch) : null;
       const [before, period] = await Promise.all([
-        DB.fetchLedgerMulti(org.id, ids, "2000-01-01", dayBefore(from), br),
+        DB.fetchLedgerMulti(org.id, ids, "2000-01-01", dayBefore(from), br, null, !includeReversed),
         DB.fetchLedgerMulti(org.id, ids, from, to, br, null, true),
       ]);
       if (seq !== seqRef.current) return; // طلب أحدث قائم
-      setRes({ acc, stmt: buildStatement(before, period, includeDrafts), from, to, includeDrafts, ranAt: Date.now() });
+      setRes({ acc, stmt: buildStatement(before, period, includeDrafts, includeReversed), from, to, includeDrafts, includeReversed, ranAt: Date.now() });
       setLimit(PAGE); setSel(null);
     } catch (e) {
       if (seq === seqRef.current) setErr(t("Could not load the statement: ", "تعذّر تحميل الكشف: ") + (e instanceof Error ? e.message : ""));
     } finally { if (seq === seqRef.current) setLoading(false); }
-  }, [accId, byId, accounts, from, to, fBranch, includeDrafts, org.id, t]);
+  }, [accId, byId, accounts, from, to, fBranch, includeDrafts, includeReversed, org.id, t]);
 
   // يُعاد التحميل تلقائيًا عند تغيّر الحساب/الفترة/الفرع/المسودات
-  useEffect(() => { if (accId != null) void run(); else { setRes(null); setErr(null); } }, [accId, from, to, fBranch, includeDrafts]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (accId != null) void run(); else { setRes(null); setErr(null); } }, [accId, from, to, fBranch, includeDrafts, includeReversed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stmt = res?.stmt ?? null;
   const isGroup = !!res?.acc.is_group;
@@ -278,8 +280,12 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
               className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-colors ${activePreset === k ? "bg-blue-600 border-blue-500 text-[#fff]" : "bg-slate-800 border-slate-700 text-slate-300 hover:text-white"}`}>{presetLabel[k]}</button>
           ))}
           <label className="ms-auto flex items-center gap-2 text-xs text-slate-300 cursor-pointer" title={t("Draft entries are not posted to the books", "القيود المسودة غير مرحّلة للدفاتر")}>
-            <input type="checkbox" className="w-4 h-4 accent-blue-500" checked={includeDrafts} data-testid="include-drafts" onChange={(e) => { setIncludeDrafts(e.target.checked); saveDrafts(e.target.checked); }} />
+            <input type="checkbox" className="w-4 h-4 accent-blue-500" checked={includeDrafts} data-testid="include-drafts" onChange={(e) => { setIncludeDrafts(e.target.checked); savePrefs({ drafts: e.target.checked, reversed: includeReversed }); }} />
             {t("Include draft entries", "تضمين القيود المسودة")}
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer" title={t("A reversed entry and its reversal cancel each other out; unchecking hides both (balances do not change)", "القيد المعكوس وقيده العكسي يلغي كل منهما الآخر؛ إلغاء التحديد يخفيهما معًا (الأرصدة لا تتغير)")}>
+            <input type="checkbox" className="w-4 h-4 accent-blue-500" checked={includeReversed} data-testid="include-reversed" onChange={(e) => { setIncludeReversed(e.target.checked); savePrefs({ drafts: includeDrafts, reversed: e.target.checked }); }} />
+            {t("Include reversed entries", "تضمين القيود المعكوسة")}
           </label>
           <button type="button" onClick={() => setShowKeys((v) => !v)} className={BTN_SOFT} data-testid="ledger-keys-toggle"><Keyboard size={14} /> {t("Shortcuts", "الاختصارات")}</button>
         </div>
@@ -311,6 +317,7 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
             {res ? `${res.acc.code} — ${nameOf(res.acc)}` : t("Account statement", "كشف حساب")}
             {isGroup && <span className="ms-2 text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 font-normal">{t("Aggregated", "مُجمّع للفروع")}</span>}
             {res && res.includeDrafts && <span className="ms-2 text-[10px] px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-300 font-normal">{t("Includes drafts", "يشمل المسودات")}</span>}
+            {res && !res.includeReversed && <span className="ms-2 text-[10px] px-2 py-0.5 rounded-full bg-slate-500/20 text-slate-300 font-normal" data-testid="reversed-hidden-badge">{t("Reversed entries hidden", "القيود المعكوسة مخفية")}</span>}
           </div>
           <button type="button" onClick={() => setSort((s) => (s === "asc" ? "desc" : "asc"))} className={BTN_SOFT} data-testid="sort-toggle" disabled={!stmt}><ArrowDownUp size={14} /> {sort === "asc" ? t("Oldest first", "الأقدم أولًا") : t("Newest first", "الأحدث أولًا")}</button>
           <div className="relative" ref={colsBoxRef}>

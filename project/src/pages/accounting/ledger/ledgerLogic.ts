@@ -18,16 +18,36 @@ const r2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
 /** القيد المسودة يُستبعد ما لم يُطلب تضمينه. السطر بلا حالة يُعدّ مرحّلًا (توافق مع البيانات القديمة). */
 export const isPosted = (r: Pick<LedgerLine, "status">): boolean => (r.status ?? "posted") === "posted";
 
-export function netOf(rows: LedgerLine[], includeDrafts: boolean): number {
+export function netOf(rows: LedgerLine[], includeDrafts: boolean, hide?: Set<number>): number {
   let n = 0;
-  for (const r of rows) if (includeDrafts || isPosted(r)) n += (Number(r.debit) || 0) - (Number(r.credit) || 0);
+  for (const r of rows) if ((includeDrafts || isPosted(r)) && !(hide && r.entry_id != null && hide.has(r.entry_id))) n += (Number(r.debit) || 0) - (Number(r.credit) || 0);
   return r2(n);
 }
 
-export function buildStatement(openingRows: LedgerLine[], periodRows: LedgerLine[], includeDrafts: boolean): Statement {
-  const opening = netOf(openingRows, includeDrafts);
+/**
+ * أرقام القيود التي تكوّن «أزواج عكس» مكتملة: القيد الأصلي (ملاحظاته [REVERSED]) وقيده العكسي ([REVERSAL] … للقيد رقم/سنة).
+ * يُقرن كل عكس بأصل واحد فقط؛ فلو عُكس القيد مرتين يبقى العكس الزائد ظاهرًا (حتى لا يتغيّر الرصيد).
+ * الزوج الكامل صافيه صفر، فإخفاؤه لا يغيّر أي رصيد؛ والعكس الواقع بعد نهاية الفترة (غير محمَّل) يُبقي أصله ظاهرًا.
+ * يحتاج entry_notes؛ بدونها (استعلام احتياطي) لا يُرصد أي زوج.
+ */
+export function reversedPairIds(rows: LedgerLine[]): Set<number> {
+  const out = new Set<number>(); const seen = new Map<number, LedgerLine>();
+  for (const r of rows) if (r.entry_id != null && !seen.has(r.entry_id)) seen.set(r.entry_id, r);
+  const originals = new Map<string, number>(); const reversals: { id: number; key: string }[] = [];
+  for (const [id, r] of [...seen].sort((a, b) => a[0] - b[0])) {
+    const n = r.entry_notes ?? "";
+    if (n.includes("[REVERSAL]")) { const m = n.match(/للقيد\s+(\d+)\/(\d+)/); if (m) reversals.push({ id, key: `${m[2]}-${m[1]}` }); }
+    else if (n.includes("[REVERSED]") && r.entry_year != null) originals.set(`${r.entry_year}-${r.entry_no}`, id);
+  }
+  for (const rv of reversals) { const o = originals.get(rv.key); if (o != null) { out.add(o); out.add(rv.id); originals.delete(rv.key); } }
+  return out;
+}
+
+export function buildStatement(openingRows: LedgerLine[], periodRows: LedgerLine[], includeDrafts: boolean, includeReversed = true): Statement {
+  const hide = includeReversed ? undefined : reversedPairIds([...openingRows, ...periodRows]);
+  const opening = netOf(openingRows, includeDrafts, hide);
   const sorted = periodRows
-    .filter((r) => includeDrafts || isPosted(r))
+    .filter((r) => (includeDrafts || isPosted(r)) && !(hide && r.entry_id != null && hide.has(r.entry_id)))
     .map((r, i) => ({ r, i }))
     .sort((a, b) => (a.r.date || "").localeCompare(b.r.date || "") || (a.r.entry_year ?? 0) - (b.r.entry_year ?? 0) || (a.r.entry_no ?? 0) - (b.r.entry_no ?? 0) || a.i - b.i);
   let run = opening; let td = 0; let tc = 0;

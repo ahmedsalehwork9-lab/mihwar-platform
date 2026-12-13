@@ -132,6 +132,9 @@ function AppContent() {
     );
   }
 
+  // رُفض الجهاز: نعرض صفحة الدخول (فيها الرسالة) لا صفحة الهبوط؛ يُحسم أثناء العرض قبل أن تقرأ صفحة الدخول الإشعار وتزيله
+  if (!session && showLanding && peekDeviceNotice()) setShowLanding(false);
+
   if (!session) {
     if (showLanding) {
       return (

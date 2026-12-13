@@ -11,7 +11,7 @@ import { canDo, sanitize, type Action, type ActionMap } from "../pages/lib/permM
 import { deviceCheckin } from "../pages/lib/deviceApi";
 import { HEARTBEAT_MS, setDeviceNotice } from "../pages/lib/deviceModel";
 import { setBootError, setBootStage } from "../pwa/bootStage";
-import { signOutAndClear } from "./signOutLogic";
+import { signOutAndClear, signOutLocalSafely } from "./signOutLogic";
 import { AUTH_INIT_TIMEOUT_MS, raceTimeout, TIMED_OUT } from "./authTimeout";
 
 import {
@@ -112,8 +112,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const r = await deviceCheckin();
       if (!alive) return;
       if (r.status === "ok") { if (first) { setDeviceReady(true); setBootStage("جاهز"); } return; }
+      // رُفض الجهاز: نحفظ سبب الرفض لعرضه في شاشة الدخول، ثم ننهي الجلسة هنا ونعيد الحالة صراحةً — لا ننتظر حدث الخروج
+      // (إن تعثّر الخروج بقيت شاشة البداية معلّقة بلا أي رسالة).
       setDeviceNotice(r.status);
-      try { await supabase.auth.signOut({ scope: "local" }); } catch (e) { console.error(e); }
+      try { await signOutLocalSafely(supabase.auth as unknown as Parameters<typeof signOutLocalSafely>[0], localStorage); } catch (e) { console.error(e); }
+      // بلا شرط alive: حدث الخروج يفكّ الـ effect قبل وصولنا إلى هنا، وإعادة الحالة آمنة (تكرارها لا يضر)
+      setUser(null); setSession(null); setDeviceReady(false); setOwnedShopId(null); setBranches([]); setRole(null); setIsAdmin(false); setPermissions(null); setActionPermissions(null);
+      setLoading(false);
     };
     void run(true);
     const iv = window.setInterval(() => { void run(false); }, HEARTBEAT_MS);

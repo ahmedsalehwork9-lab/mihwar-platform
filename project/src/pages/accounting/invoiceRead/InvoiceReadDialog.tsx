@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FileText, X } from "lucide-react";
 import { notify } from "../../../components/Toaster";
+import DocScanQueue from "../../../components/docScan/DocScanQueue";
 import { useLang } from "../../../context/LanguageContext";
 import type { GLAccount, GLParty } from "../../lib/accountingDb";
 import { roleOf } from "../ledger/journalSuggest";
@@ -23,7 +24,7 @@ const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-
 export default function InvoiceReadDialog({ postable, parties, resolvePartyAccount, onClose, onApply, purchase }: Props): JSX.Element {
   const { t, lang } = useLang(); const ar = lang !== "en";
   const [engine, setEngine] = useState<"free" | "claude">("free"); const [status, setStatus] = useState("");
-  const [key, setKeyState] = useState(getKey()); const [file, setFile] = useState<File | null>(null);
+  const [key, setKeyState] = useState(getKey()); const [file, setFile] = useState<File | null>(null); const [scanFiles, setScanFiles] = useState<File[] | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<CallError | FreeError | "PARSE" | "EMPTY" | null>(null);
   const [res, setRes] = useState<{ inv: ReadInvoice; warnings: string[] } | null>(null);
   useEffect(() => { const h = (e: KeyboardEvent): void => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
@@ -80,6 +81,8 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
   const m = (n: number): string => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return (
+    <>
+    {scanFiles && <DocScanQueue files={scanFiles} onDone={(out) => { setScanFiles(null); if (out[0]) setFile(out[0]); }} />}
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" dir={ar ? "rtl" : "ltr"}>
       <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto" data-testid="ir-dialog">
         <div className="flex items-center justify-between"><h3 className="font-bold flex items-center gap-2"><FileText size={16} />{t("Read a supplier invoice", "قراءة فاتورة مورد")}</h3><button type="button" onClick={onClose} aria-label={t("Close", "إغلاق")} className="text-slate-400 hover:text-white"><X size={16} /></button></div>
@@ -91,7 +94,7 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
           ? <p className="text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded-lg p-2">{t("The file is read inside your browser (the reader loads once from the internet) and is not sent to any AI service. Always review the result.", "يُقرأ الملف داخل متصفحك (يُحمَّل القارئ مرة من الإنترنت) ولا يُرسل لأي خدمة ذكاء اصطناعي. راجع النتيجة دائمًا.")}</p>
           : <><p className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2">{t("The file is sent to Claude (Anthropic) with YOUR API key; the cost is on your account. The key is stored only on this device. Always review the result before saving.", "يُرسل الملف إلى Claude (Anthropic) بمفتاحك أنت؛ والتكلفة على حسابك. يُحفظ المفتاح على هذا الجهاز فقط. راجع النتيجة دائمًا قبل الحفظ.")}</p>
             <div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Your Claude API key", "مفتاح Claude الخاص بك")}</label><input type="password" autoComplete="off" dir="ltr" className={INPUT} value={key} onChange={(e) => setKeyState(e.target.value)} placeholder="sk-ant-…" data-testid="ir-key" /></div></>}
-        <div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Invoice file (PDF or image)", "ملف الفاتورة (PDF أو صورة)")}</label><input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setRes(null); setErr(null); }} className="block w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-slate-100" data-testid="ir-file" /></div>
+        <div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Invoice file (PDF or image)", "ملف الفاتورة (PDF أو صورة)")}</label><input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0] ?? null; setRes(null); setErr(null); if (f && f.type.startsWith("image/")) setScanFiles([f]); else setFile(f); e.target.value = ""; }} className="block w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-slate-100" data-testid="ir-file" />{file && <p className="mt-1 text-[11px] text-slate-400 truncate" dir="ltr" data-testid="ir-file-name">{file.name}</p>}</div>
         {err && <div className="text-xs text-red-300" role="alert">{ERR[err][ar ? "ar" : "en"]}</div>}
         {res && (
           <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 text-sm space-y-1" data-testid="ir-result">
@@ -110,5 +113,6 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
         </div>
       </div>
     </div>
+    </>
   );
 }

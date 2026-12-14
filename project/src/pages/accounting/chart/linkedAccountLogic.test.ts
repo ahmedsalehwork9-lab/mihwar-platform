@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GLAccount } from "../../lib/accountingDb";
 import {
-  accountPayload, isValidIban, parentCandidates, partyPayload, resolveParent, sameName, suggestCode, treasuryPayload, validateLinked,
+  DEFAULT_CREDIT_DAYS, accountPayload, isValidIban, parentCandidates, partyPayload, resolveParent, sameName, suggestCode, treasuryPayload, validateLinked,
   type LinkedInput, EMPTY_USAGE, blockedMessage, decideParent, usageSummary, usageTotal,
 } from "./linkedAccountLogic";
 
@@ -140,4 +140,17 @@ describe("partyKindOfParent", () => {
     expect(partyKindOfParent(accs[0], accs)).toBe("customer"); expect(partyKindOfParent(accs[1], accs)).toBe("customer"); expect(partyKindOfParent(accs[2], accs)).toBe("supplier");
   });
   it("غير ذلك = null", () => { expect(partyKindOfParent(accs[3], accs)).toBeNull(); expect(partyKindOfParent(null, accs)).toBeNull(); });
+});
+
+describe("مدة الائتمان الافتراضية", () => {
+  const b = { kind: "customer" as const, name: "عميل", nameEn: "", parent: null, code: "1", phone: "", tax: "", creditDays: "", branchId: null, openingBalance: "", bankName: "", accountNumber: "", iban: "" };
+  it("الافتراضي 30 يومًا ويُنتج credit_days=30", () => {
+    expect(DEFAULT_CREDIT_DAYS).toBe(30);
+    expect(partyPayload({ ...b, creditDays: String(DEFAULT_CREDIT_DAYS) }, 1, 2).credit_days).toBe(30);
+  });
+  it("المستخدم يغيّرها: قيمة أخرى أو 0 للاستحقاق الفوري، والفراغ = 0", () => {
+    expect(partyPayload({ ...b, creditDays: "45" }, 1, 2).credit_days).toBe(45);
+    expect(partyPayload({ ...b, creditDays: "0" }, 1, 2).credit_days).toBe(0);
+    expect(partyPayload({ ...b, creditDays: "" }, 1, 2).credit_days).toBe(0);
+  });
 });

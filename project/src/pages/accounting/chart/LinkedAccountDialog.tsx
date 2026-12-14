@@ -12,7 +12,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { checkParent, createLinkedAccount, existingNames } from "./linkedAccountApi";
 import { normalizeText } from "./chartLogic";
 import {
-  LINKED_KINDS, blockedMessage, isTreasuryKind, parentCandidates, resolveParent, suggestCode, validateLinked,
+  DEFAULT_CREDIT_DAYS, LINKED_KINDS, blockedMessage, isTreasuryKind, parentCandidates, resolveParent, suggestCode, validateLinked,
   type LinkedErr, type LinkedInput, type LinkedKind, type ParentDecision,
 } from "./linkedAccountLogic";
 import { notify } from '../../../components/Toaster';
@@ -39,7 +39,7 @@ export default function LinkedAccountDialog({ org, accounts, initialKind = "supp
   const [parentId, setParentId] = useState<number | null>(() => (initialParentId != null && accounts.some((a) => a.id === initialParentId) ? initialParentId : resolveParent(initialKind, accounts)?.id ?? null));
   const [code, setCode] = useState(() => suggestCode(accounts, initialParentId != null ? accounts.find((a) => a.id === initialParentId) ?? null : resolveParent(initialKind, accounts)));
   const [codeTouched, setCodeTouched] = useState(false);
-  const [phone, setPhone] = useState(""); const [tax, setTax] = useState(""); const [credit, setCredit] = useState("");
+  const [phone, setPhone] = useState(""); const [tax, setTax] = useState(""); const [credit, setCredit] = useState(String(DEFAULT_CREDIT_DAYS));
   const [branchId, setBranchId] = useState<number | null>(isTreasuryKind(initialKind) ? defaultBranch() : null);
   const [opening, setOpening] = useState(""); const [bankName, setBankName] = useState(""); const [accNo, setAccNo] = useState(""); const [iban, setIban] = useState("");
   const [parentQ, setParentQ] = useState("");

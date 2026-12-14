@@ -30,7 +30,7 @@ import { supabase } from "../../lib/supabase";
 import { findOrphanAccounts } from "./orphanAccounts";
 import { canRemind, overdueList, reminderLink } from "./reminderLogic";
 import OverdueRemindDialog from "./OverdueRemindDialog";
-import { accountPayload, resolveParent, suggestCode, type LinkedInput } from "../chart/linkedAccountLogic";
+import { DEFAULT_CREDIT_DAYS, accountPayload, resolveParent, suggestCode, type LinkedInput } from "../chart/linkedAccountLogic";
 import { checkParent, makeGroup } from "../chart/linkedAccountApi";
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -192,7 +192,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
     await reload();
   };
   const closeStmt = useCallback(() => { stmtSeq.current++; setStmt(null); }, []);
-  const newParty = () => setEdit({ type: ptype, credit_days: 0, is_active: true, name: "" });
+  const newParty = () => setEdit({ type: ptype, credit_days: DEFAULT_CREDIT_DAYS, is_active: true, name: "" });
 
   const exportList = () => {
     const head = [t("Party", "الطرف"), t("Phone", "الهاتف"), t("Tax no.", "الرقم الضريبي"), t("Account", "الحساب"), t("Credit days", "مدة السداد"), t("Balance", "الرصيد"), t("Current", "جاري"), "1-30", "31-60", "61-90", "+90", t("Last movement", "آخر حركة")];

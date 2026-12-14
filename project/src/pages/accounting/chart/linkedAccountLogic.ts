@@ -62,6 +62,9 @@ export function isValidIban(raw: string): boolean {
   return rem === 1;
 }
 
+/** مدة الائتمان الافتراضية (أيام) عند إنشاء عميل أو مورد جديد؛ يمكن تغييرها في النموذج (0 = استحقاق فوري) */
+export const DEFAULT_CREDIT_DAYS = 30;
+
 export type LinkedInput = {
   kind: LinkedKind; name: string; nameEn: string; parent: GLAccount | null; code: string;
   phone: string; tax: string; creditDays: string; branchId: number | null;

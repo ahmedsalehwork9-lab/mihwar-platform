@@ -12,7 +12,7 @@ import * as DB from "../../lib/accountingDb";
 import type { GLAccount } from "../../lib/accountingDb";
 import { nextChildCode } from "../chart/chartLogic";
 import { checkParent, createLinkedAccount, existingNames, makeGroup } from "../chart/linkedAccountApi";
-import { blockedMessage, partyKindOfParent, validateLinked, type LinkedErr, type LinkedInput } from "../chart/linkedAccountLogic";
+import { DEFAULT_CREDIT_DAYS, blockedMessage, partyKindOfParent, validateLinked, type LinkedErr, type LinkedInput } from "../chart/linkedAccountLogic";
 
 type Props = { orgId: number; accounts: GLAccount[]; ar: boolean; onClose: () => void; onSaved: (code: string) => void | Promise<void> };
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -23,7 +23,7 @@ export default function NewAccountDialog({ orgId, accounts, ar, onClose, onSaved
   const [name, setName] = useState(""); const [nameEn, setNameEn] = useState(""); const [parentId, setParentId] = useState<number | "">("");
   const [code, setCode] = useState(""); const [codeTouched, setCodeTouched] = useState(false);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
-  const [asParty, setAsParty] = useState(true); const [credit, setCredit] = useState("");
+  const [asParty, setAsParty] = useState(true); const [credit, setCredit] = useState(String(DEFAULT_CREDIT_DAYS));
   // نتيجة فحص الحساب الأب فور اختياره (نفس قواعد دليل الحسابات)
   const [pstate, setPstate] = useState<{ kind: "idle" | "checking" | "ok" | "convert" | "blocked" | "error"; msg: string }>({ kind: "idle", msg: "" });
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a] as const)), [accounts]);
@@ -99,8 +99,8 @@ export default function NewAccountDialog({ orgId, accounts, ar, onClose, onSaved
               <label className="flex items-center gap-2 text-xs text-slate-200 font-bold cursor-pointer"><input type="checkbox" checked={asParty} onChange={(e) => setAsParty(e.target.checked)} data-testid="na-as-party" />{partyKind === "customer" ? T("Register as a customer in the aging report", "تسجيله كعميل في تقرير أعمار الديون") : T("Register as a supplier in the aging report", "تسجيله كمورد في تقرير أعمار الديون")}</label>
               {asParty && (<div>
                 <label className={LABEL} htmlFor="na-credit">{T("Credit period (days)", "فترة الائتمان (أيام)")}</label>
-                <input id="na-credit" type="number" min={0} max={3650} step={1} inputMode="numeric" dir="ltr" value={credit} onChange={(e) => setCredit(e.target.value)} placeholder="0" className={INPUT} data-testid="na-credit" />
-                <div className="mt-1 text-[11px] text-slate-400">{T("Due date = entry date + credit days. Leave empty or 0 for due immediately. Unpaid amounts are aged from the due date.", "تاريخ الاستحقاق = تاريخ القيد + أيام الائتمان. اتركها فارغة أو 0 للاستحقاق الفوري. وتُصنَّف المبالغ غير المسددة بالتأخير من تاريخ الاستحقاق.")}</div>
+                <input id="na-credit" type="number" min={0} max={3650} step={1} inputMode="numeric" dir="ltr" value={credit} onChange={(e) => setCredit(e.target.value)} placeholder={String(DEFAULT_CREDIT_DAYS)} className={INPUT} data-testid="na-credit" />
+                <div className="mt-1 text-[11px] text-slate-400">{T("Due date = entry date + credit days. Default 30 days — change it, or enter 0 for due immediately. Unpaid amounts are aged from the due date.", "تاريخ الاستحقاق = تاريخ القيد + أيام الائتمان. الافتراضي 30 يومًا — عدّلها، أو اكتب 0 للاستحقاق الفوري. وتُصنَّف المبالغ غير المسددة بالتأخير من تاريخ الاستحقاق.")}</div>
               </div>)}
             </div>)}
           {err && <div role="alert" className="text-red-400 text-xs">{err}</div>}

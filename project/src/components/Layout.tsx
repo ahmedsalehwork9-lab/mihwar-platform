@@ -37,6 +37,7 @@ import {
   Calculator,
   Inbox,
   Briefcase,
+  Download,
 } from 'lucide-react';
 
 import { supabase } from '../pages/lib/supabase';
@@ -73,6 +74,8 @@ export type Page =
   | 'loyalty'
   | 'office'
   | 'profitability'
+  | 'cash-forecast'
+  | 'data-export'
   | 'party-import'
   | 'installments'
   | 'item-movement'
@@ -130,6 +133,8 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'loyalty': { en: 'Loyalty Points', ar: 'نقاط الولاء' },
   'office': { en: 'Office Center', ar: 'مركز المكتب' },
   'profitability': { en: 'Sales Profitability', ar: 'ربحية المبيعات' },
+  'cash-forecast': { en: 'Cash Flow Forecast', ar: 'توقع التدفق النقدي' },
+  'data-export': { en: 'Data Export / Backup', ar: 'تصدير البيانات / نسخة احتياطية' },
   'party-import': { en: 'Import Customers & Suppliers', ar: 'استيراد العملاء والموردين' },
   'sales-targets': { en: 'Sales Targets & Commissions', ar: 'أهداف المبيعات والعمولات' },
   'sales-reps': { en: 'Salespeople', ar: 'المناديب' },
@@ -342,6 +347,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Reports Center',   labelAr: 'مركز التقارير',  page: 'reports-center' },
     { labelEn: 'Business Analytics', labelAr: 'تحليلات الأعمال', page: 'business-analytics' },
     { labelEn: 'Sales Profitability', labelAr: 'ربحية المبيعات', page: 'profitability' },
+    { labelEn: 'Cash Flow Forecast', labelAr: 'توقع التدفق النقدي', page: 'cash-forecast' },
     { labelEn: 'Manager Dashboard', labelAr: 'لوحة المدير', page: 'manager-dashboard' },
     { labelEn: 'Monthly Financial', labelAr: 'التقرير المالي الشهري', page: 'monthly-financial' },
     { labelEn: 'Report Builder', labelAr: 'مُنشئ التقارير', page: 'report-builder' },
@@ -349,6 +355,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Reports',          labelAr: 'التقارير',       page: 'reports' },
   ] },
   { type: 'item', id: 'office', icon: <Briefcase size={17} />, labelEn: 'Office Center', labelAr: 'مركز المكتب' },
+  { type: 'item', id: 'data-export', icon: <Download size={17} />, labelEn: 'Data Export', labelAr: 'تصدير البيانات' },
   { type: 'item', id: 'alerts',        icon: <Bell size={17} />,   labelEn: 'Alerts',        labelAr: 'التنبيهات' },
   { type: 'item', id: 'shop-settings', icon: <QrCode size={17} />, labelEn: 'Company & Branch Settings', labelAr: 'إعدادات الشركة والفروع' },
   { type: 'item', id: 'branch-requests', icon: <Inbox size={17} />, labelEn: 'Branch & Employee Requests', labelAr: 'طلبات الفروع والموظفين' },
@@ -518,6 +525,8 @@ const PERM_ALIASES: Record<string, string[]> = {
   'loyalty': ['sales-invoice', 'accounting'],
   'office': ['accounting'],
   'profitability': ['reports', 'reports-center', 'accounting'],
+  'cash-forecast': ['reports', 'reports-center', 'accounting'],
+  'data-export': ['accounting'],
   'manager-dashboard': ['reports-center', 'reports', 'monthly-financial', 'accounting'],
   'party-import': ['accounting'],
   'installments': ['sales-invoice', 'accounting'],

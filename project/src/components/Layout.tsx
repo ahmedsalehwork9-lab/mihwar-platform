@@ -556,7 +556,7 @@ registerNavPages(OPERATIONS.flatMap((e): NavPageInput[] => {
 registerNavPages([{ id: 'office-bank', ar: 'بيانات البنوك في مركز المكتب', en: 'Office Center bank details', group: 'ops' }]);
 
 export default function Layout({ page, setPage, accSection, setAccSection, children }: LayoutProps) {
-  const { signOut, isAdmin, ownedShopId, permissions, branches } = useAuth();
+  const { signOut, isAdmin, ownedShopId, permissions, branches, readOnly } = useAuth();
   // صلاحية مفتاح تبويب/إدخال: صفحة عادية أو قسم من الحسابات
   const canKey = (k: string): boolean => {
     if (k.startsWith('accounting:')) { const sec = k.slice(11); return SECTION_PERM[sec] ? sectionAllowed(permissions, sec) : (!permissions || permissions.includes('accounting')); }
@@ -1133,6 +1133,11 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
 
         {/* Main content */}
         <main className="flex-1 overflow-y-auto p-4 lg:p-6 pb-20 lg:pb-6">
+          {readOnly && !isAdmin && (
+            <div role="status" data-testid="readonly-banner" className="mb-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
+              {t('Your account is read-only: you can view and print, but not add, edit or delete.', 'حسابك بصلاحية «قراءة فقط»: يمكنك العرض والطباعة دون إضافة أو تعديل أو حذف.')}
+            </div>
+          )}
           <TrialBanner />
           {(() => {
             const cur = navKey(page, accSection);

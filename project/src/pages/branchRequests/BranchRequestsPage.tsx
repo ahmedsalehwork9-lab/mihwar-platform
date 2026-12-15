@@ -11,6 +11,7 @@ import * as DB from "../lib/accountingDb";
 import BranchWizard from "./BranchWizard";
 import { chipClass, usePalette } from "./requestTheme";
 import { MyUserRequests, UserInbox } from "./UserRequestsPanel";
+import EmployeesPanel from "./EmployeesPanel";
 import {
   approveRequest, cancelRequest, fetchOrgBranches, fetchOrgNames, fetchOrgUsers, fetchUsage, listRequests, rejectRequest,
   type OrgUser,
@@ -29,14 +30,15 @@ function Bar({ pct, label }: { pct: number; label: string }) {
 }
 const fmt = (iso: string, lang: string) => { try { return new Date(iso).toLocaleDateString(lang === "en" ? "en-GB" : "ar-SA-u-nu-latn", { day: "2-digit", month: "short", year: "numeric" }); } catch { return iso; } };
 
-function Tabs({ v, set }: { v: "branches" | "users"; set: (x: "branches" | "users") => void }) {
+type TabKey = "branches" | "users" | "employees";
+function Tabs({ v, set, withEmployees }: { v: TabKey; set: (x: TabKey) => void; withEmployees?: boolean }) {
   const { t } = useLang(); const P = usePalette();
   return (
     <div className="flex gap-2" role="tablist">
-      {(["branches", "users"] as const).map((k) => (
+      {((withEmployees ? ["branches", "users", "employees"] : ["branches", "users"]) as TabKey[]).map((k) => (
         <button key={k} type="button" role="tab" aria-selected={v === k} onClick={() => set(k)} data-testid={`br-tab-${k}`}
           className={`h-10 px-5 rounded-xl text-sm border ${v === k ? "bg-blue-600 border-blue-600 text-white font-bold" : `${P.line} ${P.soft} ${P.hover}`}`}>
-          {k === "branches" ? t("Add-branch requests", "طلبات إضافة فرع") : t("Add-employee requests", "طلبات إضافة موظف")}
+          {k === "branches" ? t("Add-branch requests", "طلبات إضافة فرع") : k === "users" ? t("Add-employee requests", "طلبات إضافة موظف") : t("Employees & permissions", "الموظفون وصلاحياتهم")}
         </button>
       ))}
     </div>
@@ -61,7 +63,7 @@ function MyRequests() {
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
-  const [tab, setTab] = useState<"branches" | "users">("branches");
+  const [tab, setTab] = useState<TabKey>("branches");
 
   const load = useCallback(async (o: { id: number; name: string }) => {
     setLoading(true); setErr(null);
@@ -89,8 +91,9 @@ function MyRequests() {
         <div><h1 className="text-2xl font-black">{t("Add-branch & employee requests", "طلبات إضافة فرع وموظف")}</h1><p className={`text-xs ${P.muted} mt-1`}>{org.name}</p></div>
         {tab === "branches" && <button type="button" onClick={() => setOpen(true)} disabled={!!lim?.blocked} className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-sm inline-flex items-center gap-2" data-testid="br-add"><Plus size={18} />{t("Add a branch", "إضافة فرع")}</button>}
       </div>
-      <Tabs v={tab} set={setTab} />
+      <Tabs v={tab} set={setTab} withEmployees />
       {tab === "users" && <MyUserRequests org={org} branches={branches} />}
+      {tab === "employees" && <EmployeesPanel org={org} branches={branches} />}
       {tab === "branches" && <>
       {usage && lim && (
         <div className={`rounded-2xl border ${P.line} ${P.card} p-4 flex flex-col gap-2`}>
@@ -138,7 +141,7 @@ function Inbox() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"branches" | "users">("branches");
+  const [tab, setTab] = useState<TabKey>("branches");
 
   const load = useCallback(async () => {
     setLoading(true);

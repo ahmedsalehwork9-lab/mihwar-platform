@@ -98,3 +98,19 @@ export const cancelUserRequest = (id: number) => rpc("cancel_user_request", { p_
 
 /** صاحب المنصة: يعتمد فيُفعَّل الحساب ويُربط بالفرع وتُطبَّق صفحات المالك (كل ذلك على الخادم). */
 export const approveUserRequest = (id: number) => rpc("approve_user_request", { p_id: id });
+
+/* ───────── موظفو المنشأة وصلاحياتهم (للمالك؛ دوال خادم منضبطة) ───────── */
+import { parseEmployees, saveArgs, type Employee, type EmployeeDraft } from "./employeeLogic";
+const fnMissing = (e: { code?: string; message?: string }): boolean => e.code === "PGRST202" || e.code === "42883" || /could not find the function|does not exist/i.test(e.message || "");
+export const EMPLOYEES_UNSUPPORTED = "employees-unsupported";
+
+export async function listEmployees(orgId: number): Promise<ApiRes<Employee[]>> {
+  const { data, error } = await supabase.rpc("owner_list_employees", { p_org: orgId });
+  if (error) return fnMissing(error) ? { ok: false, error: EMPLOYEES_UNSUPPORTED } : err(error, "load failed");
+  return { ok: true, data: parseEmployees(data) };
+}
+export async function saveEmployeeAccess(orgId: number, userId: string, draft: EmployeeDraft, orgBranchIds: number[]): Promise<ApiRes<null>> {
+  const { error } = await supabase.rpc("owner_set_employee_access", saveArgs(orgId, userId, draft, orgBranchIds));
+  if (error) return fnMissing(error) ? { ok: false, error: EMPLOYEES_UNSUPPORTED } : err(error, "save failed");
+  return { ok: true, data: null };
+}

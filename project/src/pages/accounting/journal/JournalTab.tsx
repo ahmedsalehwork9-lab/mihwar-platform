@@ -18,6 +18,7 @@ import InvoiceReadDialog from "../invoiceRead/InvoiceReadDialog";
 import JournalImportDialog from "./JournalImportDialog";
 import { planBulk, runBulk, type BulkAction } from "./bulkActionsLogic";
 import { shouldRemindReceipt, type RcAccount } from "../ledger/receiptReminder";
+import { amountDupMatches, dateWindow, supplierCharges, type AmtCand } from "../ledger/amountDup";
 import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAfterEdit, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
@@ -216,6 +217,18 @@ export default function JournalTab(P: Props) {
     let alive = true; const h = window.setTimeout(() => { void API.fetchRefCandidates(org.id, ref).then((c) => { if (alive) setDups(dupMatches(c, pids, sacc, editingId)); }); }, 500);
     return () => { alive = false; window.clearTimeout(h); };
   }, [showForm, extRef, lines, accById, org.id, editingId]);
+  // تنبيه تكرار بالمبلغ: نفس المورد ونفس المبلغ خلال 15 يومًا (حتى لو اختلف الرقم أو غاب)
+  const [amtDups, setAmtDups] = useState<AmtCand[]>([]);
+  useEffect(() => {
+    if (!showForm) { setAmtDups([]); return; }
+    const want = supplierCharges(lines, (id) => { const a = accById.get(id); return !!a && roleOf(a, accById) === "supplier"; });
+    const w = dateWindow(date); if (!want.length || !w) { setAmtDups([]); return; }
+    let alive = true;
+    const h = window.setTimeout(() => {
+      void Promise.all(want.map((x) => API.fetchAmountCandidates(org.id, [x.accountId], x.amount, w.from, w.to))).then((all) => { if (alive) setAmtDups(amountDupMatches(all.flat(), want, editingId, dups.map((d) => d.id))); });
+    }, 600);
+    return () => { alive = false; window.clearTimeout(h); };
+  }, [showForm, lines, date, accById, org.id, editingId, dups]);
   const [showRead, setShowRead] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [bsel, setBsel] = useState<Set<number>>(new Set()); const [bulkProg, setBulkProg] = useState<{ done: number; total: number } | null>(null);
@@ -325,6 +338,7 @@ export default function JournalTab(P: Props) {
   const persist = async (status: "posted" | "draft", opt?: { andNew?: boolean; sendApproval?: boolean }) => {
     setFormErr("");
     if (dups.length > 0 && !await confirmAsync(T(`This reference ("${extRef.trim()}") is already used in ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join(", ")}. Save anyway?`, `المرجع «${extRef.trim()}» مسجَّل سابقًا في ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join("، ")}. هل تحفظ رغم ذلك؟`))) return;
+    if (amtDups.length > 0 && !await confirmAsync(T(`The same supplier already has an entry with the same amount within 15 days: ${amtDups.map((d) => jvLabel(d.entry_year, d.entry_no)).join(", ")}. Could this be a duplicate? Save anyway?`, `لنفس المورد قيد بنفس المبلغ خلال 15 يومًا: ${amtDups.map((d) => jvLabel(d.entry_year, d.entry_no)).join("، ")}. قد تكون فاتورة مكررة. هل تحفظ على أي حال؟`))) return;
     if (status === "posted" && (!balanced || blocking.length || !desc.trim())) { setFormErr(blockMsg || ISSUE.unbalanced); return; }
     if (status === "draft" && (issues.some((x) => x.code === "bad_amount" || x.code === "both_sides" || x.code === "parent_account") || glLines().length < 1)) { setFormErr(blockMsg || T("Add at least one line to save a draft", "أضف سطرًا واحدًا على الأقل لحفظ المسودة")); return; }
     // تنبيه إرفاق الإيصال: سداد دفعة لمورد أو تحصيل دفعة من عميل بلا أي مرفق
@@ -461,7 +475,7 @@ export default function JournalTab(P: Props) {
             {caps.applied && <>
               <div><label className={LABEL}>{T("Currency", "العملة")}</label><select value={currency} onChange={(e) => { setCurrency(e.target.value); if (e.target.value === curEn()) setFx("1"); }} className={INPUT} data-testid="je-cur"><option value={curEn()}>{curEn()} — {T("company currency", "عملة الشركة")}</option>{Array.from(new Set(["USD", "EUR", "SAR", "AED", "EGP", defCur])).filter((c) => c !== curEn()).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
               {currency !== curEn() && <div><label className={LABEL}>{T(`Exchange rate to ${curEn()}`, `سعر الصرف إلى ${curAr()}`)}</label><input inputMode="decimal" value={fx} onChange={(e) => setFx(normalizeDigits(e.target.value))} className={INPUT + " [direction:ltr] text-center"} data-testid="je-fx" /></div>}
-              <div><label className={LABEL}>{T("External reference", "المرجع الخارجي")}</label><input value={extRef} onChange={(e) => setExtRef(e.target.value)} placeholder={T("Invoice / document no.", "رقم فاتورة أو مستند")} className={INPUT} data-testid="je-ref" />{dups.length > 0 && <div className="mt-1 text-[11px] text-amber-300" role="alert" data-testid="je-dup">{lines.some((l) => l.party_id != null) || lines.some((l) => { const a = l.account_id === "" ? undefined : accById.get(Number(l.account_id)); return !!a && roleOf(a) === "supplier"; }) ? T("Warning: this reference is already used for the same supplier in", "تنبيه: هذا المرجع مسجَّل سابقًا لنفس المورد في") : T("Warning: this reference is already used in", "تنبيه: هذا المرجع مسجَّل سابقًا في")} {dups.map((d) => `${jvLabel(d.entry_year, d.entry_no)} (${d.date})`).join("، ")}</div>}</div>
+              <div><label className={LABEL}>{T("External reference", "المرجع الخارجي")}</label><input value={extRef} onChange={(e) => setExtRef(e.target.value)} placeholder={T("Invoice / document no.", "رقم فاتورة أو مستند")} className={INPUT} data-testid="je-ref" />{dups.length > 0 && <div className="mt-1 text-[11px] text-amber-300" role="alert" data-testid="je-dup">{lines.some((l) => l.party_id != null) || lines.some((l) => { const a = l.account_id === "" ? undefined : accById.get(Number(l.account_id)); return !!a && roleOf(a) === "supplier"; }) ? T("Warning: this reference is already used for the same supplier in", "تنبيه: هذا المرجع مسجَّل سابقًا لنفس المورد في") : T("Warning: this reference is already used in", "تنبيه: هذا المرجع مسجَّل سابقًا في")} {dups.map((d) => `${jvLabel(d.entry_year, d.entry_no)} (${d.date})`).join("، ")}</div>}{amtDups.length > 0 && <div className="mt-1 text-[11px] text-amber-300" role="alert" data-testid="je-amt-dup">{T("Same supplier and same amount within 15 days already in", "نفس المورد ونفس المبلغ خلال 15 يومًا مسجَّلان في")} {amtDups.map((d) => `${jvLabel(d.entry_year, d.entry_no)} (${d.date})`).join(" · ")}</div>}</div>
               <div><label className={LABEL}>{T("Project", "المشروع")}</label><input value={project} onChange={(e) => setProject(e.target.value)} className={INPUT} /></div>
               <div><label className={LABEL}>{T("Cost center", "مركز التكلفة")}</label><input value={costCenter} onChange={(e) => setCostCenter(e.target.value)} className={INPUT} /></div></>}
           </div>

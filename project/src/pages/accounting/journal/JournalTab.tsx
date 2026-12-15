@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { Upload, Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send, Paperclip, ExternalLink, RotateCcw, Eye, ArrowUpDown, Printer, Copy, ArrowUp, ArrowDown, Percent, Scale, CheckCircle2, AlertTriangle, ShieldCheck, GripVertical, FileText, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
+import { useAuth } from "../../../context/AuthContext";
 import * as DB from "../../lib/accountingDb";
 import { supabase } from "../../lib/supabase";
 import { pickCurrency } from "./journalImportLogic";
@@ -106,6 +107,7 @@ export default function JournalTab(P: Props) {
   useEffect(() => { let a = true; if (!caps.applied) return; void (async () => { const { data } = await supabase.from("gl_journal_entries").select("currency_code").eq("organization_id", org.id).order("id", { ascending: false }).limit(30); const c = pickCurrency(((data as { currency_code: string | null }[]) ?? []).map((x) => x.currency_code), ""); if (a && c) { setDefCur(c); setCurrency(c); } })(); return () => { a = false; }; }, [caps.applied, org.id]);
 
   // ── نموذج الإدخال ──
+  const { readOnly } = useAuth() as { readOnly?: boolean };
   const [showForm, setShowForm] = useState(false); const [editingId, setEditingId] = useState<number | null>(null); const [editingNo, setEditingNo] = useState(""); const [nextNo, setNextNo] = useState(0); const [saving, setSaving] = useState(false); const [saveTick, setSaveTick] = useState(0);
   const [date, setDate] = useState(today()); const [eType, setEType] = useState("general"); const [desc, setDesc] = useState(""); const [notes, setNotes] = useState(""); const [eBranch, setEBranch] = useState(""); const [lines, setLines] = useState<Draft[]>([emptyLine(), emptyLine()]);
   const [defCur, setDefCur] = useState(curEn());
@@ -273,7 +275,7 @@ export default function JournalTab(P: Props) {
   // المرفقات (ملفات) لا تُحفظ؛ تُحذف المسودة عند الترحيل أو الإلغاء أو فتح قيد جديد صراحةً.
   const draftKey = `mihwar.je.draft.${org.id}`;
   const clearDraft = () => { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } };
-  const openNew = () => { clearDraft(); setEditingId(null); setEditingNo(""); resetForm(); setShowForm(true); scrollForm(); };
+  const openNew = () => { if (readOnly) return; clearDraft(); setEditingId(null); setEditingNo(""); resetForm(); setShowForm(true); scrollForm(); };
   const closeForm = () => { clearDraft(); setShowForm(false); setEditingId(null); setEditingNo(""); resetForm(); };
   const fillFrom = (e: JEntry, copy: boolean) => {
     typeTouched.current = true; setDate(copy ? today() : e.date); setEType(e.entry_type || "general"); setDesc(e.description || ""); setNotes(copy ? "" : (e.notes || "")); setEBranch(e.branch_id != null ? String(e.branch_id) : "");
@@ -281,8 +283,8 @@ export default function JournalTab(P: Props) {
     const ls: Draft[] = (e.lines || []).map((l) => ({ account_id: l.account_id, debit: Number(l.debit) ? String(l.debit) : "", credit: Number(l.credit) ? String(l.credit) : "", branch_id: l.branch_id != null ? Number(l.branch_id) : "", note: l.note || "", party_id: l.party_id ?? null }));
     setLines(ls.length >= 2 ? ls : [...ls, emptyLine(), emptyLine()].slice(0, Math.max(2, ls.length))); setPendingFiles([]); setExistingAtts([]);
   };
-  const startEdit = (e: JEntry) => { setEditingId(e.id); setEditingNo(jvOf(e)); fillFrom(e, false); DB.fetchAttachments(e.id).then((all) => { setExistingAtts(all.filter((a) => a.line_no == null)); setLines((p) => p.map((l, k) => ({ ...l, atts: all.filter((a) => a.line_no === k + 1) }))); }); setShowForm(true); setDrawer(null); scrollForm(); };
-  const startCopy = (e: JEntry) => { setEditingId(null); setEditingNo(""); fillFrom(e, true); setShowForm(true); setDrawer(null); scrollForm(); note(T("Entry copied — review and save", "تم نسخ القيد — راجع ثم احفظ")); };
+  const startEdit = (e: JEntry) => { if (readOnly) return; setEditingId(e.id); setEditingNo(jvOf(e)); fillFrom(e, false); DB.fetchAttachments(e.id).then((all) => { setExistingAtts(all.filter((a) => a.line_no == null)); setLines((p) => p.map((l, k) => ({ ...l, atts: all.filter((a) => a.line_no === k + 1) }))); }); setShowForm(true); setDrawer(null); scrollForm(); };
+  const startCopy = (e: JEntry) => { if (readOnly) return; setEditingId(null); setEditingNo(""); fillFrom(e, true); setShowForm(true); setDrawer(null); scrollForm(); note(T("Entry copied — review and save", "تم نسخ القيد — راجع ثم احفظ")); };
   const applyTemplate = (t: API.Template) => {
     setEditingId(null); setEditingNo(""); resetForm(); typeTouched.current = true; setEType(t.entry_type || "general"); setDesc(t.description || "");
     const ls: Draft[] = t.lines.map((l) => ({ ...emptyLine(), account_id: l.account_id, note: l.note || "", debit: t.keep_amounts && l.side === "debit" && l.amount ? String(l.amount) : "", credit: t.keep_amounts && l.side === "credit" && l.amount ? String(l.amount) : "" }));
@@ -336,6 +338,7 @@ export default function JournalTab(P: Props) {
   const buildHeader = (status: "draft" | "posted"): API.HeaderX => ({ date, description: desc.trim() || null, branch_id: eBranch ? Number(eBranch) : null, entry_type: eType, notes: notes || null, status, ...(caps.applied ? { currency_code: currency || curEn(), fx_rate: Number(fx) > 0 ? Number(fx) : 1, external_ref: extRef.trim() || null, project: project.trim() || null, cost_center: costCenter.trim() || null } : {}) });
   const glLines = (): GLLine[] => lines.filter((l) => l.account_id && (toCents(l.debit) || toCents(l.credit))).map((l) => ({ account_id: Number(l.account_id), debit: toCents(l.debit) / 100, credit: toCents(l.credit) / 100, branch_id: l.branch_id === "" ? null : Number(l.branch_id), note: l.note || null, party_id: l.party_id ?? null }));
   const persist = async (status: "posted" | "draft", opt?: { andNew?: boolean; sendApproval?: boolean }) => {
+    if (readOnly) { note(T("Read-only account: saving is not allowed.", "الحساب قراءة فقط: لا يُسمح بالحفظ.")); return; }
     setFormErr("");
     if (dups.length > 0 && !await confirmAsync(T(`This reference ("${extRef.trim()}") is already used in ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join(", ")}. Save anyway?`, `المرجع «${extRef.trim()}» مسجَّل سابقًا في ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join("، ")}. هل تحفظ رغم ذلك؟`))) return;
     if (amtDups.length > 0 && !await confirmAsync(T(`The same supplier already has an entry with the same amount within 15 days: ${amtDups.map((d) => jvLabel(d.entry_year, d.entry_no)).join(", ")}. Could this be a duplicate? Save anyway?`, `لنفس المورد قيد بنفس المبلغ خلال 15 يومًا: ${amtDups.map((d) => jvLabel(d.entry_year, d.entry_no)).join("، ")}. قد تكون فاتورة مكررة. هل تحفظ على أي حال؟`))) return;
@@ -373,9 +376,9 @@ export default function JournalTab(P: Props) {
   // ── إجراءات على القيود ──
   const run = async (fn: () => Promise<API.Res>, okMsg: string) => { setBusy(true); const r = await fn(); setBusy(false); if (!r.ok) { notify.error(r.error || "error"); return false; } note(okMsg); setDrawer(null); await reload(); return true; };
   const post = (id: number) => run(() => API.postEntry(caps, id, ar), T("Entry posted", "تم ترحيل القيد"));
-  const del = async (id: number) => { if (!await confirmAsync(T("Delete this draft?", "حذف هذه المسودة؟"))) return; await run(() => API.deleteDraft(caps, id, ar), T("Draft deleted", "تم حذف المسودة")); };
+  const del = async (id: number) => { if (readOnly) return; if (!await confirmAsync(T("Delete this draft?", "حذف هذه المسودة؟"))) return; await run(() => API.deleteDraft(caps, id, ar), T("Draft deleted", "تم حذف المسودة")); };
   const askReverse = (e: JEntry) => { if (shiftByEntry[e.id]) { setToast(T("This entry belongs to a POS shift and contains all its invoices — it cannot be reversed as one. Use a sales return for a specific invoice.", "هذا قيد وردية نقطة بيع ويضم كل فواتيرها — لا يُعكس دفعة واحدة. استخدم مرتجع مبيعات لفاتورة محددة.")); return; } setRevTarget(e); };
-  const reverse = async (e: JEntry, reason: string, d: string) => { setRevTarget(null); await run(() => API.reverseEntryX(caps, e.id, d, reason, ar), T("Reversal entry created", "تم إنشاء القيد العكسي")); };
+  const reverse = async (e: JEntry, reason: string, d: string) => { setRevTarget(null); if (readOnly) return; await run(() => API.reverseEntryX(caps, e.id, d, reason, ar), T("Reversal entry created", "تم إنشاء القيد العكسي")); };
   const accInfo = useCallback((id: number) => { const a = accById.get(id); let lv = 1, cur = a; const seen = new Set<number>(); while (cur?.parent_id && !seen.has(cur.id)) { seen.add(cur.id); cur = accById.get(cur.parent_id); lv++; } return { code: a?.code || "", name: (ar ? a?.name : a?.name_en || a?.name) || String(id), level: lv }; }, [accById, ar]);
   const printSaved = (e: JEntry) => { printEntryDoc({ jv: jvOf(e), date: e.date, description: e.description, typeLabel: typeLabel(e.entry_type || "general"), stateLabel: stateBadge(T)[stateOf(e)].label, branch: e.branch_id != null ? branchName(e.branch_id) : "", branchId: e.branch_id, notes: e.notes, draft: stateOf(e) !== "posted" && stateOf(e) !== "reversed", lines: (e.lines || []).map((l) => { const a = accInfo(l.account_id); return { code: a.code, name: a.name, note: l.note || "", debit: Number(l.debit) || 0, credit: Number(l.credit) || 0 }; }) }, T, P.printInfo); };
 
@@ -449,8 +452,8 @@ export default function JournalTab(P: Props) {
           <div><label className={LABEL}>{T("Amount to", "المبلغ إلى")}</label><input inputMode="decimal" value={amtTo} onChange={(e) => setAmtTo(normalizeDigits(e.target.value))} className={INPUT + " [direction:ltr] text-center"} data-testid="f-amt-to" /></div>
           <div className="col-span-2"><label className={LABEL}>{T("Search (number / description / line description / account / note / reference)", "بحث (رقم / بيان / بيان السطر / اسم الحساب / ملاحظة / مرجع)")}</label><div className="relative"><Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-400" /><input value={flt.text} onChange={(e) => setFlt({ ...flt, text: e.target.value })} className={INPUT + " ps-9"} data-testid="f-text" /></div></div>
           <button onClick={() => { setFlt({ text: "", type: "", status: "", account: "", user: "", amountFromC: null, amountToC: null, accountText: "" }); setAmtFrom(""); setAmtTo(""); }} className={PBTN} data-testid="f-clear"><X size={13} /> {T("Clear filters", "مسح الفلاتر")}</button>
-          <button type="button" onClick={() => setShowImport(true)} className={PBTN} data-testid="je-import-open"><Upload size={14} /> {T("Import from Excel", "استيراد من Excel")}</button>
-          <button onClick={openNew} className={PBTN_BLUE} data-testid="btn-new"><Plus size={14} /> {T("New entry", "قيد جديد")}</button>
+          {!readOnly && <button type="button" onClick={() => setShowImport(true)} className={PBTN} data-testid="je-import-open"><Upload size={14} /> {T("Import from Excel", "استيراد من Excel")}</button>}
+          {!readOnly && <button onClick={openNew} className={PBTN_BLUE} data-testid="btn-new"><Plus size={14} /> {T("New entry", "قيد جديد")}</button>}
         </div>
       </div>
 

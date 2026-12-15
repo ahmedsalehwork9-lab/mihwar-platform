@@ -77,8 +77,9 @@ export const hasPage = (pages: string[] | null | undefined, id: string): boolean
  * الأدمن دائمًا نعم · pages=null و actions=null → نعم (سلوك قديم) · الصفحة غير مسموحة → لا ·
  * actions=null → نعم لكل إجراءات الصفحة · وإلا فقط المدرَج صراحةً.
  */
-export function canDo(a: Access & { isAdmin?: boolean }, page: string, action: Action): boolean {
+export function canDo(a: Access & { isAdmin?: boolean; readOnly?: boolean }, page: string, action: Action): boolean {
   if (a.isAdmin) return true;
+  if (a.readOnly && action !== "export") return false; // قراءة فقط: لا إضافة/تعديل/حذف/اعتماد مهما كانت صلاحيات الصفحة
   if (!hasPage(a.pages, page)) return false;
   if (!a.actions) return true;
   return (a.actions[page] || []).includes(action);

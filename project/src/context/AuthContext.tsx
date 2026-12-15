@@ -34,6 +34,7 @@ type AuthType = {
   isAdmin: boolean;
   permissions: string[] | null; // null = وصول كامل لكل الصفحات؛ قائمة = الصفحات المسموحة فقط
   actionPermissions: ActionMap | null; // null = كل الإجراءات على الصفحات المسموحة (الحسابات القديمة)
+  readOnly: boolean; // حساب بصلاحية قراءة فقط (الخادم يمنع الكتابة، والواجهة تُخفي أزرارها)
   can: (page: string, action: Action) => boolean; // تطبيق على مستوى الواجهة
   loading: boolean;
   signOut: () => Promise<void>;
@@ -44,7 +45,7 @@ const ACTIVE_KEY = "mihwar_active_branch";
 const AUTH_CACHE_KEY = "mihwar_auth_cache_v1";
 
 // ── العمل بلا إنترنت: نسخة محلية من (الدور/الصلاحيات/الفروع) تُستخدم عند فتح التطبيق بلا اتصال ──
-type AuthCache = { userId: string; role: string | null; isAdmin: boolean; permissions: string[] | null; actionPermissions: ActionMap | null; branches: Branch[] };
+type AuthCache = { userId: string; role: string | null; isAdmin: boolean; permissions: string[] | null; actionPermissions: ActionMap | null; branches: Branch[]; readOnly?: boolean };
 const isOffline = (): boolean => typeof navigator !== "undefined" && navigator.onLine === false;
 function readAuthCache(userId: string): AuthCache | null {
   try { const raw = localStorage.getItem(AUTH_CACHE_KEY); if (!raw) return null; const c = JSON.parse(raw) as AuthCache; return c && c.userId === userId ? c : null; } catch { return null; }
@@ -70,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [permissions, setPermissions] = useState<string[] | null>(null);
+  const [readOnly, setReadOnly] = useState<boolean>(false);
   const [actionPermissions, setActionPermissions] = useState<ActionMap | null>(null);
   const [loading, setLoading] = useState(true);
   const [deviceReady, setDeviceReady] = useState(false); // لا تُعرض الواجهة قبل أن يؤكد الخادم الجهاز
@@ -175,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const applyCache = (c: AuthCache) => {
-    setRole(c.role); setIsAdmin(c.isAdmin); setPermissions(c.permissions); setActionPermissions(c.actionPermissions);
+    setRole(c.role); setIsAdmin(c.isAdmin); setPermissions(c.permissions); setActionPermissions(c.actionPermissions); setReadOnly(c.readOnly === true && !c.isAdmin);
     setBranches(c.branches); applyActive(c.branches);
   };
 
@@ -208,6 +210,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setActionPermissions(actionsSnapshot);
       } catch { setActionPermissions(null); }
 
+      // مستوى «قراءة فقط»: عمود اختياري؛ أي خطأ = غير قراءة فقط (الخادم هو الحارس الحقيقي)
+      let roSnapshot = false;
+      try { const { data: ro, error: roErr } = await supabase.from("profiles").select("read_only").eq("id", userId).single(); roSnapshot = !roErr && (ro as any)?.read_only === true && !admin; } catch { roSnapshot = false; }
+      setReadOnly(roSnapshot);
+
       // 2) قائمة الفروع — المصدر الأساسي دالة RPC محصّنة ضد RLS
       let list: Branch[] = [];
       setBootStage("3 الفروع");
@@ -234,7 +241,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       applyActive(list);
       if (prof && list.length) {
         const ap = (prof as any)?.page_permissions;
-        writeAuthCache({ userId, role: (prof as any)?.role || null, isAdmin: admin, permissions: Array.isArray(ap) && ap.length > 0 ? ap : null, actionPermissions: actionsSnapshot, branches: list });
+        writeAuthCache({ userId, role: (prof as any)?.role || null, isAdmin: admin, permissions: Array.isArray(ap) && ap.length > 0 ? ap : null, actionPermissions: actionsSnapshot, branches: list, readOnly: roSnapshot });
       }
     } catch (err) {
       console.error("LOAD AUTH FAILED", err); setBootError(err);
@@ -267,8 +274,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user, session, ownedShopId, branches, setActiveBranchId, branchFilter, setBranchFilter,
-        role, isAdmin, permissions, actionPermissions, loading: loading || (!!user && !deviceReady), signOut,
-        can: (page: string, action: Action) => canDo({ pages: permissions, actions: actionPermissions, isAdmin }, page, action),
+        role, isAdmin, permissions, actionPermissions, readOnly, loading: loading || (!!user && !deviceReady), signOut,
+        can: (page: string, action: Action) => canDo({ pages: permissions, actions: actionPermissions, isAdmin, readOnly }, page, action),
       }}
     >
       {children}

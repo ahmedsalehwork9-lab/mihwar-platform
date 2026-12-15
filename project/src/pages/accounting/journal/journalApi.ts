@@ -120,9 +120,22 @@ export async function fetchEntriesPaged(orgId: number, from: string, to: string,
 }
 
 
+import type { AmtCand } from "../ledger/amountDup";
 export type DupRow = { id: number; entry_no: number; entry_year: number; date: string; reversed_by: number | null; reversed_of: number | null; gl_journal_lines: { account_id: number; party_id: number | null }[] };
 /** قيود سابقة بنفس المرجع الخارجي؛ الفلترة بالمورد تتم في dupMatches. أي خطأ → قائمة فارغة (تنبيه اختياري لا يوقف العمل). */
 export async function fetchRefCandidates(orgId: number, ref: string): Promise<DupRow[]> {
   const { data, error } = await supabase.from("gl_journal_entries").select("id, entry_no, entry_year, date, reversed_by, reversed_of, gl_journal_lines(account_id, party_id)").eq("organization_id", orgId).eq("external_ref", ref.trim()).limit(20);
   return error ? [] : ((data as unknown as DupRow[]) ?? []);
+}
+
+/** أسطر دائنة على حسابات الموردين بنفس المبلغ خلال نافذة تاريخ (لتنبيه التكرار بالمبلغ). أي خطأ → قائمة فارغة. */
+export async function fetchAmountCandidates(orgId: number, accountIds: number[], amount: number, from: string, to: string): Promise<AmtCand[]> {
+  if (!accountIds.length || !(amount > 0)) return [];
+  const { data, error } = await supabase.from("gl_journal_lines")
+    .select("account_id, party_id, credit, entry:gl_journal_entries!inner(id, entry_no, entry_year, date, status, reversed_by, reversed_of)")
+    .in("account_id", accountIds).gte("credit", amount - 0.005).lte("credit", amount + 0.005)
+    .gte("entry.date", from).lte("entry.date", to).eq("entry.organization_id", orgId).limit(30);
+  if (error || !data) return [];
+  type R = { account_id: number; party_id: number | null; credit: number; entry: { id: number; entry_no: number; entry_year: number; date: string; status: string | null; reversed_by: number | null; reversed_of: number | null } | null };
+  return (data as unknown as R[]).filter((r) => r.entry).map((r) => ({ ...(r.entry as NonNullable<R["entry"]>), account_id: r.account_id, party_id: r.party_id, credit: Number(r.credit) || 0 }));
 }

@@ -19,7 +19,8 @@ import type { Page } from "../components/Layout";
 import { readRecent, greetingKey } from "./home/recentPages";
 import InspirationBar from "../components/InspirationBar";
 import { fetchTransferEvents } from "./alerts/alertsApi";
-import { fetchOfficeAttention } from "./office/officeApi";
+import { fetchDayRows, fetchOfficeAttention } from "./office/officeApi";
+import { daySummary, hasActivity, type DaySummary } from "./office/dailyLogic";
 import type { OfficeAttention } from "./office/collectionLogic";
 import { transferAlerts, type Alert as TrAlert } from "./alerts/alertsLogic";
 
@@ -54,6 +55,7 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [tr, setTr] = useState<TrDash | null>(null);
   const [off, setOff] = useState<OfficeAttention | null>(null);
+  const [day, setDay] = useState<DaySummary | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
@@ -80,7 +82,11 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
         can("accounting") ? cnt(supabase.from("gl_journal_entries").select("id", { count: "exact", head: true }).eq("organization_id", o.id).eq("status", "posted")) : zero,
       ]);
       setCounts({ orders, drafts }); setSetup({ accounts, products, invoices, entries });
-      setOff(can("office") || can("accounting") ? await fetchOfficeAttention(o.id) : null);
+      const offAtt = can("office") || can("accounting") ? await fetchOfficeAttention(o.id) : null; setOff(offAtt);
+      try {
+        const wantS = can("sales-invoice"); const wantP = can("purchase-invoices"); const n = new Date(); const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+        if (wantS || wantP || offAtt) { const r = await fetchDayRows(o.id, today, wantS, wantP); setDay(daySummary(r.sales, r.purchases, offAtt)); } else setDay(null);
+      } catch { setDay(null); }
       if (can("branch-transfer") || can("inventory")) {
         try {
           const evs = await fetchTransferEvents(o.id); const mine = (branches || []).map((b) => Number(b.id)); const day = new Date().toISOString().slice(0, 10);
@@ -214,6 +220,22 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
                 </button>); })}
             </div>)}
         </section>
+
+        {day && hasActivity(day) && (
+          <section aria-label={t("Today at a glance", "ملخص اليوم")} className={`${CARD} p-5`} data-testid="day-summary">
+            <h2 className="text-sm font-black text-white mb-3">{t("Today at a glance", "ملخص اليوم")}</h2>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {([
+                [t("Sales", "المبيعات"), day.salesCount > 0 ? `${day.salesTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—", t(`${day.salesCount} invoice(s)`, `${day.salesCount} فاتورة`), "text-emerald-400"],
+                [t("Purchases", "المشتريات"), day.purchCount > 0 ? `${day.purchTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—", t(`${day.purchCount} invoice(s)`, `${day.purchCount} فاتورة`), "text-amber-400"],
+                [t("Tasks due", "مهام مستحقة"), String(day.tasks), t("overdue or today", "متأخرة أو اليوم"), day.tasks > 0 ? "text-red-400" : "text-slate-300"],
+                [t("Documents", "مستندات"), String(day.docs), t("expired / within 30 days", "منتهية أو خلال 30 يومًا"), day.docs > 0 ? "text-amber-400" : "text-slate-300"],
+              ] as [string, string, string, string][]).map(([l, v, sub, tone], i) => (
+                <div key={i} className="rounded-xl border border-slate-800 bg-slate-950/50 p-3"><div className="text-[11px] font-bold text-slate-400">{l}</div><div className={`text-lg font-black font-mono tabular-nums ${tone}`} dir="ltr">{v}</div><div className="text-[10px] text-slate-400">{sub}</div></div>
+              ))}
+            </div>
+          </section>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* ما يحتاج انتباهك */}

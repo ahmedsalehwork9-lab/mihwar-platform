@@ -5,6 +5,7 @@
 // أعمار الدين تُحسب بدالة partyAging الموجودة (FIFO) وتُمرَّر كمعامل.
 // =============================================================
 import type { Aging, GLAccount, GLParty, LedgerLine } from "../../lib/accountingDb";
+import { reversedPairIds } from "../ledger/ledgerLogic";
 import { normalizeText } from "../chart/chartLogic";
 
 export type AgingFn = (lines: { date: string; debit: number; credit: number }[], type: string, creditDays: number, asOf: string) => Aging;
@@ -32,6 +33,17 @@ export function holderAccountOf(p: GLParty, all: GLParty[]): number | null {
 }
 
 /** يبني صفوف الأطراف من الحركات (المرحّلة فقط). الطرف الفرعي يُفلتر بوسمه من حساب المركز. */
+/**
+ * أسطر الأعمار: المرحَّلة فقط، بعد استبعاد «أزواج العكس» المكتملة (الأصل وعكسه).
+ * السبب: العكس يُحسب سدادًا فيُخصم من أقدم مديونية بدل الأصل الذي عُكس فتتشوّه الشرائح؛ والزوج صافيه صفر فلا يتغيّر الرصيد.
+ * العكس الواقع بعد تاريخ الأعمار (غير محمَّل) يُبقي أصله ظاهرًا.
+ */
+export function agingLines(lines: LedgerLine[]): LedgerLine[] {
+  const posted = lines.filter(isPostedLine);
+  const hide = reversedPairIds(posted);
+  return hide.size === 0 ? posted : posted.filter((l) => l.entry_id == null || !hide.has(l.entry_id));
+}
+
 export function buildPartyRows(parties: GLParty[], lines: LedgerLine[], asOf: string, aging: AgingFn): PartyRow[] {
   const byAcc = new Map<number, LedgerLine[]>();
   for (const l of lines) {
@@ -39,13 +51,14 @@ export function buildPartyRows(parties: GLParty[], lines: LedgerLine[], asOf: st
     if (!byAcc.has(l.account_id)) byAcc.set(l.account_id, []);
     byAcc.get(l.account_id)!.push(l);
   }
+  const hidden = reversedPairIds(lines.filter(isPostedLine)); // أزواج العكس: خارج الأعمار فقط، والرصيد يشملها (صافيها صفر)
   return parties.map((p) => {
     const acc = holderAccountOf(p, parties);
     const base: PartyRow = { party: p, holderAccId: acc, hasOwnAccount: !!p.account_id, isSub: p.parent_id != null, parentName: p.parent_id != null ? parties.find((x) => x.id === p.parent_id)?.name ?? null : null, balance: 0, aging: null, overdue: 0, lastDate: null };
     if (!acc) return base;
     let ls = byAcc.get(acc) || [];
     if (!p.account_id) ls = ls.filter((l) => l.party_id === p.id);
-    const ag = aging(ls, p.type, p.credit_days, asOf);
+    const ag = aging(hidden.size ? ls.filter((l) => l.entry_id == null || !hidden.has(l.entry_id)) : ls, p.type, p.credit_days, asOf);
     const cust = p.type === "customer";
     const bal = ls.reduce((s, l) => s + (cust ? l.debit - l.credit : l.credit - l.debit), 0);
     let last: string | null = null; for (const l of ls) if (!last || l.date > last) last = l.date;

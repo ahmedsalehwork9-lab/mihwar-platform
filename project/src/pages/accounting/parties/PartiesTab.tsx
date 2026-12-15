@@ -17,7 +17,7 @@ import AccountCombo from "../ledger/AccountCombo";
 import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
 import { ENTRY_TYPE_EN, jvLabel } from "../ledger/ledgerLogic";
 import {
-  BUCKETS, DEFAULT_PARTY_FILTERS, agingShares, buildPartyRows, filterParties, isPartyFiltering, partyStatement, totalsOf,
+  BUCKETS, DEFAULT_PARTY_FILTERS, agingShares, buildPartyRows, filterParties, isPartyFiltering, partyStatement, totalsOf, agingLines,
   type Bucket, type PartyFilters, type SortKey,
   statementHasSubParties,
 } from "./partiesLogic";
@@ -105,7 +105,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
       const br = fBranch ? Number(fBranch) : null;
       const ps = await DB.fetchParties(org.id, ptype, br);
       const accIds = Array.from(new Set(ps.map((p) => p.account_id).filter((x): x is number => !!x)));
-      const ls = accIds.length ? await DB.fetchLedgerMulti(org.id, accIds, "2000-01-01", asOf, br) : [];
+      const ls = accIds.length ? await DB.fetchLedgerMulti(org.id, accIds, "2000-01-01", asOf, br, null, true) : [];
       if (my !== seq.current) return;
       setParties(ps); setLines(ls);
     } finally { if (my === seq.current) setLoading(false); }
@@ -134,7 +134,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
     if (!acc) { notify(t("This party has no receivable/payable account, and neither does its parent. Link an account or give it a parent that has one.", "هذا الطرف غير مرتبط بحساب ذمة، ولا مركزه. اربطه بحساب أو اجعل له أباً صاحب حساب.")); return; }
     const my = ++stmtSeq.current;
     setStmt({ party: p, lines: [], loading: true });
-    const ls = await DB.fetchLedgerMulti(org.id, [acc], "2000-01-01", asOf, fBranch ? Number(fBranch) : null, p.account_id ? null : p.id);
+    const ls = await DB.fetchLedgerMulti(org.id, [acc], "2000-01-01", asOf, fBranch ? Number(fBranch) : null, p.account_id ? null : p.id, true);
     if (my === stmtSeq.current) setStmt({ party: p, lines: ls, loading: false });
   }, [rows, org.id, asOf, fBranch, t]);
 
@@ -445,7 +445,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
       {/* كشف الطرف */}
       {stmt && (() => {
         const st = partyStatement(stmt.lines, stmt.party.type);
-        const ag = DB.partyAging(stmt.lines.filter((l) => (l.status ?? "posted") === "posted"), stmt.party.type, stmt.party.credit_days, asOf);
+        const ag = DB.partyAging(agingLines(stmt.lines), stmt.party.type, stmt.party.credit_days, asOf);
         const acc = stmt.party.account_id ? accById.get(stmt.party.account_id) : undefined;
         const hdrShop = { ...((shop as object) || {}), shop_name: fBranch ? (branches?.find((b) => String(b.id) === fBranch)?.name || org.name) : org.name };
         const showSub = statementHasSubParties(st.rows, stmt.party.id);

@@ -72,6 +72,7 @@ export type Page =
   | 'discount-rules'
   | 'loyalty'
   | 'office'
+  | 'profitability'
   | 'party-import'
   | 'installments'
   | 'item-movement'
@@ -128,6 +129,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'discount-rules': { en: 'Discount Rules', ar: 'قواعد الخصم' },
   'loyalty': { en: 'Loyalty Points', ar: 'نقاط الولاء' },
   'office': { en: 'Office Center', ar: 'مركز المكتب' },
+  'profitability': { en: 'Sales Profitability', ar: 'ربحية المبيعات' },
   'party-import': { en: 'Import Customers & Suppliers', ar: 'استيراد العملاء والموردين' },
   'sales-targets': { en: 'Sales Targets & Commissions', ar: 'أهداف المبيعات والعمولات' },
   'sales-reps': { en: 'Salespeople', ar: 'المناديب' },
@@ -339,6 +341,7 @@ const OPERATIONS: OpEntry[] = [
   { type: 'group', key: 'reports', icon: <FileBarChart size={17} />, labelEn: 'Reports', labelAr: 'التقارير', homePage: 'reports-center', children: [
     { labelEn: 'Reports Center',   labelAr: 'مركز التقارير',  page: 'reports-center' },
     { labelEn: 'Business Analytics', labelAr: 'تحليلات الأعمال', page: 'business-analytics' },
+    { labelEn: 'Sales Profitability', labelAr: 'ربحية المبيعات', page: 'profitability' },
     { labelEn: 'Manager Dashboard', labelAr: 'لوحة المدير', page: 'manager-dashboard' },
     { labelEn: 'Monthly Financial', labelAr: 'التقرير المالي الشهري', page: 'monthly-financial' },
     { labelEn: 'Report Builder', labelAr: 'مُنشئ التقارير', page: 'report-builder' },
@@ -514,6 +517,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'discount-rules': ['sales-invoice', 'accounting'],
   'loyalty': ['sales-invoice', 'accounting'],
   'office': ['accounting'],
+  'profitability': ['reports', 'reports-center', 'accounting'],
   'manager-dashboard': ['reports-center', 'reports', 'monthly-financial', 'accounting'],
   'party-import': ['accounting'],
   'installments': ['sales-invoice', 'accounting'],

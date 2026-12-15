@@ -1393,6 +1393,7 @@ export type GLParty = {
   account_id: number | null;    // حساب الذمة*
 
   credit_days: number;          // مدة السداد (أيام)*
+  credit_limit?: number | null;  // حد الائتمان (اختياري؛ العمود قد لا يكون مطبّقًا بعد)
 
   phone: string | null;
 

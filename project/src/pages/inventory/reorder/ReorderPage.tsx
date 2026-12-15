@@ -4,10 +4,13 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
-import { Download, RefreshCw, ArrowLeftRight } from "lucide-react";
+import { Download, RefreshCw, ArrowLeftRight, ShoppingCart } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import SearchSelect from "../../../components/ui/SearchSelect";
+import PurchaseOrderDialog from "./PurchaseOrderDialog";
+import { buildPOLines } from "./purchaseOrderLogic";
+import * as DB from "../../lib/accountingDb";
 import { smartMatch } from "../../lib/smartSearch";
 import { fetchSalesAgg, fetchStockRows } from "./reorderApi";
 import { DEFAULT_PARAMS, computeSuggestions, type Params, type Result, type Suggestion, type Urgency } from "./reorderLogic";
@@ -34,6 +37,8 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<string | null>(null);
   const [branch, setBranch] = useState<number | null>(null); const [q, setQ] = useState(""); const [urg, setUrg] = useState<"all" | Urgency>("all");
   const [act, setAct] = useState<"all" | "buy" | "transfer">("all");
+  const [orgId, setOrgId] = useState(0); const [orgName, setOrgName] = useState(""); const [sel, setSel] = useState<Set<string>>(new Set()); const [showPO, setShowPO] = useState(false);
+  const [suppliers, setSuppliers] = useState<{ id: number; name: string; phone: string | null }[]>([]);
 
   const load = useCallback(async () => {
     if (!branches.length) return; setBusy(true); setMsg(null);
@@ -42,7 +47,8 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
     const codeOf = new Map(st.rows.map((r) => [r.productId, r.code] as const));
     const { supabase } = await import("../../lib/supabase");
     const { data: sh } = await supabase.from("shops").select("organization_id").eq("id", ids[0]).maybeSingle();
-    const orgId = Number((sh as { organization_id?: number } | null)?.organization_id ?? 0);
+    const orgId = Number((sh as { organization_id?: number } | null)?.organization_id ?? 0); setOrgId(orgId); setSel(new Set()); void DB.getOrgForBranch(ids[0]).then((o) => setOrgName(o?.name ?? "")).catch(() => setOrgName(""));
+    if (orgId) void DB.fetchParties(orgId, "supplier").then((ps) => setSuppliers(ps.filter((p) => p.is_active !== false).map((p) => ({ id: p.id, name: p.name, phone: p.phone })))).catch(() => setSuppliers([]));
     const since = ymd(new Date(Date.now() - params.days * 86400000));
     const sa = orgId ? await fetchSalesAgg(orgId, since, codeOf) : { agg: new Map(), error: null };
     if (sa.error) setMsg(sa.error);
@@ -55,6 +61,12 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
   const tot = useMemo(() => ({ buy: shown.reduce((a, s) => a + s.buyValue, 0), tr: shown.filter((s) => s.transfers.length).length, bq: shown.filter((s) => s.buyQty > 0).length }), [shown]);
   const trText = (s: Suggestion): string => s.transfers.map((x) => `${names.get(x.fromBranch) ?? `#${x.fromBranch}`}: ${q3(x.qty)}`).join("، ");
 
+  const key = (s: Suggestion): string => `${s.branchId}-${s.productId}`;
+  const buyShown = useMemo(() => shown.filter((s) => s.buyQty > 0), [shown]);
+  const allSel = buyShown.length > 0 && buyShown.every((s) => sel.has(key(s)));
+  const toggleAll = (): void => setSel((p) => { const n = new Set(p); if (allSel) buyShown.forEach((s) => n.delete(key(s))); else buyShown.forEach((s) => n.add(key(s))); return n; });
+  const toggle = (s: Suggestion): void => setSel((p) => { const n = new Set(p); if (n.has(key(s))) n.delete(key(s)); else n.add(key(s)); return n; });
+  const poLines = useMemo(() => buildPOLines((res?.suggestions ?? []).filter((s) => sel.has(key(s)))), [res, sel]); // eslint-disable-line react-hooks/exhaustive-deps
   const exportXlsx = () => {
     const head = [t("Item code", "الكود"), t("Item", "الصنف"), t("Branch", "الفرع"), t("Stock", "الرصيد"), t("Daily sales", "متوسط البيع اليومي"), t("Days left", "أيام الكفاية"), t("Need", "المطلوب"), t("Transfer from", "تحويل من"), t("Buy qty", "شراء"), t("Buy value", "قيمة الشراء")];
     const body = shown.map((s) => [s.code, s.name, names.get(s.branchId) ?? "", s.qty, s.daily, s.daysLeft ?? "", s.need, trText(s), s.buyQty, s.buyValue]);
@@ -78,6 +90,7 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
           {(["all", "out", "critical", "low"] as const).map((x) => <button key={x} className={`${BTN} ${urg === x ? "!bg-blue-600" : ""}`} onClick={() => setUrg(x)}>{x === "all" ? t("All", "الكل") : URG[x][l2]}</button>)}
           {(["all", "buy", "transfer"] as const).map((x) => <button key={x} className={`${BTN} ${act === x ? "!bg-emerald-600" : ""}`} onClick={() => setAct(x)}>{x === "all" ? t("Any action", "أي إجراء") : x === "buy" ? t("Buy", "شراء") : t("Transfer", "تحويل")}</button>)}
           <button className={BTN} onClick={exportXlsx} disabled={!shown.length} data-testid="ro-export"><Download size={13} />{t("Export Excel", "تصدير Excel")}</button>
+          <button className={BTN} onClick={() => setShowPO(true)} disabled={!poLines.length} data-testid="ro-po"><ShoppingCart size={13} />{t("Create purchase order", "إنشاء أمر شراء")} ({poLines.length})</button>
           <button className={BTN} onClick={() => onNavigate?.("branch-transfer")}><ArrowLeftRight size={13} />{t("Branch transfer", "تحويل بين الفروع")}</button>
         </div>
         {msg && <div className="text-xs text-amber-300">{msg}</div>}
@@ -87,12 +100,13 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
         </div>
         <div className="overflow-x-auto rounded-xl border border-slate-800">
           <table className="w-full text-xs text-slate-200">
-            <thead className="bg-slate-800/60 text-slate-400"><tr>{[t("Status", "الحالة"), t("Item", "الصنف"), t("Branch", "الفرع"), t("Stock", "الرصيد"), t("Daily", "يوميًا"), t("Days left", "أيام الكفاية"), t("Need", "المطلوب"), t("Transfer from", "تحويل من"), t("Buy", "شراء"), t("Value", "القيمة")].map((h, i) => <th key={i} className="p-2 text-start font-bold whitespace-nowrap">{h}</th>)}</tr></thead>
+            <thead className="bg-slate-800/60 text-slate-400"><tr><th className="p-2 w-8"><input type="checkbox" className="accent-blue-500" checked={allSel} onChange={toggleAll} disabled={!buyShown.length} aria-label={t("Select all", "تحديد الكل")} data-testid="ro-sel-all" /></th>{[t("Status", "الحالة"), t("Item", "الصنف"), t("Branch", "الفرع"), t("Stock", "الرصيد"), t("Daily", "يوميًا"), t("Days left", "أيام الكفاية"), t("Need", "المطلوب"), t("Transfer from", "تحويل من"), t("Buy", "شراء"), t("Value", "القيمة")].map((h, i) => <th key={i} className="p-2 text-start font-bold whitespace-nowrap">{h}</th>)}</tr></thead>
             <tbody>
-              {busy && <tr><td colSpan={10} className="p-6 text-center text-slate-500">{t("Calculating…", "جارٍ الحساب…")}</td></tr>}
-              {!busy && !shown.length && <tr><td colSpan={10} className="p-6 text-center text-slate-500" data-testid="ro-empty">{t("No reorder needs right now.", "لا توجد احتياجات إعادة طلب حاليًا.")}</td></tr>}
+              {busy && <tr><td colSpan={11} className="p-6 text-center text-slate-500">{t("Calculating…", "جارٍ الحساب…")}</td></tr>}
+              {!busy && !shown.length && <tr><td colSpan={11} className="p-6 text-center text-slate-500" data-testid="ro-empty">{t("No reorder needs right now.", "لا توجد احتياجات إعادة طلب حاليًا.")}</td></tr>}
               {shown.slice(0, 500).map((s) => (
                 <tr key={`${s.branchId}-${s.productId}`} className="border-t border-slate-800">
+                  <td className="p-2">{s.buyQty > 0 && <input type="checkbox" className="accent-blue-500" checked={sel.has(key(s))} onChange={() => toggle(s)} data-testid="ro-sel" aria-label={t("Select", "تحديد")} />}</td>
                   <td className="p-2"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${URG[s.urgency].tone}`}>{URG[s.urgency][l2]}</span></td>
                   <td className="p-2"><span className="font-mono text-slate-400" dir="ltr">{s.code}</span> {s.name}</td><td className="p-2">{names.get(s.branchId) ?? s.branchId}</td>
                   <td className="p-2 tabular-nums font-bold">{q3(s.qty)}</td><td className="p-2 tabular-nums">{q3(s.daily)}</td><td className="p-2 tabular-nums">{s.daysLeft == null ? "—" : q3(s.daysLeft)}</td>
@@ -104,6 +118,7 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
         </div>
         {shown.length > 500 && <div className="text-[11px] text-slate-500">{t("Showing the first 500 — export Excel for all.", "تُعرض أول 500 — صدّر Excel للكل.")}</div>}
       </div>
+      {showPO && orgId > 0 && <PurchaseOrderDialog lines={poLines} branchName={(id) => names.get(id) ?? `#${id}`} orgId={orgId} shopId={auth.ownedShopId} orgName={orgName} suppliers={suppliers} onClose={() => setShowPO(false)} />}
     </div>
   );
 }

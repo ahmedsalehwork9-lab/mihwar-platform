@@ -29,6 +29,7 @@ import { notify } from '../../../components/Toaster';
 import { supabase } from "../../lib/supabase";
 import { findOrphanAccounts } from "./orphanAccounts";
 import { canRemind, overdueList, reminderLink } from "./reminderLogic";
+import { checkLimit, parseLimit } from "./creditLimitLogic";
 import OverdueRemindDialog from "./OverdueRemindDialog";
 import * as OfficeAPI from "../../office/officeApi";
 import { collectionCandidates, collectionTaskInput } from "../../office/collectionLogic";
@@ -156,6 +157,8 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
       street_name: (edit.street_name || "").trim() || null, building_number: bn || null, district: (edit.district || "").trim() || null, city: (edit.city || "").trim() || null, postal_code: pc || null,
       parent_id: edit.parent_id ?? null, notes: (edit.notes || "").trim() || null, is_active: edit.is_active !== false,
     };
+    // حد الائتمان للعملاء: يُرسل فقط إذا قُرئ من القاعدة أو أدخله المستخدم الآن، حتى لا يفشل الحفظ قبل تطبيق السكربت
+    if (type === "customer" && edit.credit_limit !== undefined) payload.credit_limit = parseLimit(edit.credit_limit);
     if (edit.id) payload.id = edit.id;
     setBusy(true);
     // عميل/مورد (جديد أو معدَّل) بلا حساب وبلا أب: ننشئ له حسابًا فرعيًا تحت حساب الموردين/العملاء حتى يظهر في دليل الحسابات.
@@ -376,7 +379,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
                     </td>
                     <td className={`${td} text-center text-slate-400`} dir="ltr"><Hl text={p.phone || "—"} /></td>
                     <td className={`${td} text-center text-slate-400`}>{p.credit_days || 0} {t("d", "يوم")}</td>
-                    <td className={`${numCell} font-bold ${r.balance < 0 ? "text-red-400" : "text-emerald-400"}`} dir="ltr" data-testid="row-balance">{r.holderAccId != null ? fmt(r.balance) : "—"}</td>
+                    <td className={`${numCell} font-bold ${r.balance < 0 ? "text-red-400" : "text-emerald-400"}`} dir="ltr" data-testid="row-balance">{r.holderAccId != null ? fmt(r.balance) : "—"}{ptype === "customer" && r.holderAccId != null && (() => { const c = checkLimit(p.credit_limit, r.balance); return c.status === "exceeded" ? <span className="block text-[9px] font-bold text-red-400" data-testid="limit-exceeded">{t("Over limit", "تجاوز الحد")}</span> : c.status === "near" ? <span className="block text-[9px] font-bold text-amber-300" data-testid="limit-near">{t("Near limit", "قارب الحد")}</span> : null; })()}</td>
                     {BUCKETS.map((k) => <td key={k} className={`${numCell} ${k === "d90p" ? "text-red-400" : k === "d90" ? "text-amber-400" : k === "d60" ? "text-amber-300" : "text-slate-300"}`} dir="ltr">{g && g[k] ? fmt(g[k]) : ""}</td>)}
                     <td className={td}><div className="flex items-center gap-1 justify-center">
                       <button type="button" onClick={(e) => { e.stopPropagation(); void openStmt(p); }} title={t("Statement", "كشف حساب")} data-testid="open-stmt" className="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:text-white"><FileText size={13} /></button>
@@ -417,6 +420,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
               <div className="grid grid-cols-2 gap-3">
                 <div><label className={LABEL}>{t("Tax number", "الرقم الضريبي")}</label><input value={edit.tax_number || ""} onChange={(e) => setEdit({ ...edit, tax_number: e.target.value })} className={INPUT} dir="ltr" data-testid="p-tax" /><VatHint value={edit.tax_number} who="buyer" /></div>
                 <div><label className={LABEL}>{t("Credit days", "مدة السداد (أيام)")}</label><input type="number" min={0} step={1} value={edit.credit_days ?? ""} onChange={(e) => setEdit({ ...edit, credit_days: e.target.value === "" ? 0 : Number(e.target.value) })} className={INPUT} dir="ltr" data-testid="p-days" /></div>
+                {(edit.type ?? ptype) === "customer" && <div><label className={LABEL}>{t("Credit limit (SAR, optional)", "حد الائتمان (ر.س، اختياري)")}</label><input type="number" min={0} step="0.01" value={edit.credit_limit ?? ""} onChange={(e) => setEdit({ ...edit, credit_limit: e.target.value === "" ? null : Number(e.target.value) })} className={INPUT} dir="ltr" placeholder={t("No limit", "بلا حد")} data-testid="p-limit" /></div>}
               </div>
               <div><label className={LABEL}>{t("Address", "العنوان")}</label><input value={edit.address || ""} onChange={(e) => setEdit({ ...edit, address: e.target.value })} className={INPUT} data-testid="p-address" /></div>
               <details className="rounded-lg border border-slate-800 p-2" data-testid="p-natl-addr"><summary className="cursor-pointer text-[11px] font-bold text-slate-400">{t("National address (needed for B2B e-invoices)", "العنوان الوطني (مطلوب للفاتورة الإلكترونية B2B)")}</summary>

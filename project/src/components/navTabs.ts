@@ -12,6 +12,7 @@ export const TAB_FAMILIES: TabFamily[] = [
     { page: "reports-center", labelEn: "Overview", labelAr: "نظرة عامة" },
     { page: "manager-dashboard", labelEn: "Manager Dashboard", labelAr: "لوحة المدير" },
     { page: "business-analytics", labelEn: "Business Analytics", labelAr: "تحليلات الأعمال" },
+    { page: "profitability", labelEn: "Profitability", labelAr: "ربحية المبيعات" },
     { page: "monthly-financial", labelEn: "Monthly Financial", labelAr: "التقرير الشهري" },
     { page: "report-builder", labelEn: "Report Builder", labelAr: "مُنشئ التقارير" },
     { page: "reports", labelEn: "Business Reports", labelAr: "تقارير الأعمال" },

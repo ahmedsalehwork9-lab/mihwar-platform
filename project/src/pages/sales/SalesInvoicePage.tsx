@@ -45,6 +45,7 @@ import { repOptions } from "./reps/repsLogic";
 import QuickProductDialog, { type NewProduct } from "../../components/QuickProductDialog";
 import { appendToCachedList, appendToCachedArray } from "../lib/offlineEntities";
 import { localSearch, localExact } from "./offlineSalesLogic";
+import { checkLimit, parseLimit } from "../accounting/parties/creditLimitLogic";
 import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect, { type SearchSelectHandle } from '../../components/ui/SearchSelect';
 import { confirmAsync, confirmChoice } from '../../components/ConfirmDialog';
@@ -471,6 +472,15 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
       const text = tn.error === "treasury" ? t("Select the payment treasury/bank/POS account.", "اختر حساب الدفع (خزنة/بنك/شبكة).") : tn.error === "receivable" ? t("Customer receivable account is missing.", "حساب ذمة العميل غير موجود.") : t("Partial payment must be greater than 0 and less than the invoice total.", "الدفعة الجزئية يجب أن تكون أكبر من صفر وأقل من إجمالي الفاتورة.");
       setMsg({ kind: "err", text }); return;
     }
+    // حد الائتمان: تنبيه بتأكيد (لا منع) إذا تجاوز الرصيد + الجزء الآجل من هذه الفاتورة حدّ العميل
+    if (isCredit && customer && tn.ok) {
+      const lim = parseLimit(customer.credit_limit);
+      if (lim != null) {
+        const bal = balance ?? (recvAcc ? await API.customerBalance(org.id, recvAcc).catch(() => 0) : 0);
+        const c = checkLimit(lim, bal, tn.due);
+        if (c.status === "exceeded" && !(await confirmAsync({ tone: "warn", title: t("Credit limit exceeded", "تجاوز حد الائتمان"), message: t(`${customer.name}: limit ${fmt(c.limit)}, current balance ${fmt(Number(bal) || 0)}, this invoice on credit ${fmt(tn.due)} — over by ${fmt(c.over)}. Continue anyway?`, `${customer.name}: الحد ${fmt(c.limit)}، الرصيد الحالي ${fmt(Number(bal) || 0)}، الآجل من هذه الفاتورة ${fmt(tn.due)} — يتجاوز الحد بمقدار ${fmt(c.over)}. هل تتابع؟`) }))) return;
+      }
+    }
     postingRef.current = true; setSaving(true);
     const payload: API.InvoicePayload = {
       idempotency_key: idemKey.current, branch_id: branchId, date, due_date: isCredit && dueDate ? dueDate : null,
@@ -717,6 +727,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
               <div className="md:col-span-3 xl:col-span-6 text-sm rounded-lg bg-slate-800/60 border border-slate-700 px-3 py-2 flex flex-wrap gap-x-6 gap-y-1" data-testid="cust-info">
                 <span><b>{customer.name}</b></span>
                 <span>{t("Credit days", "مدة الائتمان")}: <b dir="ltr">{creditDays}</b></span>
+                {parseLimit(customer.credit_limit) != null && (() => { const c = checkLimit(customer.credit_limit, balance, isCredit ? Math.max(0, totals.total - (Number(paidValue) || 0)) : 0); return <span data-testid="cust-limit">{t("Credit limit", "حد الائتمان")}: <b dir="ltr" className={c.status === "exceeded" ? "text-red-300" : c.status === "near" ? "text-amber-300" : "text-emerald-300"}>{fmt(c.limit)} · {c.status === "exceeded" ? t(`over by ${fmt(c.over)}`, `تجاوز بمقدار ${fmt(c.over)}`) : t(`${fmt(c.remaining)} left`, `المتبقي ${fmt(c.remaining)}`)}</b></span>; })()}
                 <span>{t("Balance", "الرصيد")}: <b dir="ltr" className={balance != null && balance > 0 ? "text-amber-300" : "text-emerald-300"}>{balance == null ? "…" : `${fmt(Math.abs(balance))} ${currency} ${balance > 0 ? t("(owed to us)", "(مدين)") : balance < 0 ? t("(credit)", "(دائن)") : ""}`}</b></span>
                 {!receivableAcc && <span className="text-amber-300" data-testid="auto-acc-note">{t("No ledger account yet — one is created and linked automatically when you post", "لا حساب ذمة بعد — يُنشأ ويُربط تلقائيًا عند الترحيل")}</span>}
               </div>

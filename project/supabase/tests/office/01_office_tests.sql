@@ -9,7 +9,7 @@ insert into public.profiles(id,email,is_admin) values
  ('00000000-0000-0000-0000-0000000000c1','other@x',false);
 insert into public.organization_members(organization_id,user_id,role) values
  (1,'00000000-0000-0000-0000-0000000000a1','owner'),(1,'00000000-0000-0000-0000-0000000000b1','member'),(2,'00000000-0000-0000-0000-0000000000c1','member');
-\i supabase/proposals/20261215_office_center.sql
+\i supabase/proposals/applied_20261215_office_center.sql
 create or replace function pg_temp.t(name text, ok boolean) returns void language plpgsql as $$
 begin if ok then raise notice 'PASS %', name; else raise exception 'FAIL %', name; end if; end $$;
 -- بيانات أولية بصلاحية المالك

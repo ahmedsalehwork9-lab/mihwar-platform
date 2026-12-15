@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 
 type Ico = LucideIcon;
 const MAP: Record<string, Ico> = {
-  'reports-center': LayoutDashboard, 'manager-dashboard': Gauge, 'business-analytics': LineChart, profitability: BarChart3, 'monthly-financial': CalendarDays, 'report-builder': FileBarChart, reports: Briefcase,
+  'reports-center': LayoutDashboard, 'manager-dashboard': Gauge, 'business-analytics': LineChart, profitability: BarChart3, 'cash-forecast': LineChart, 'monthly-financial': CalendarDays, 'report-builder': FileBarChart, reports: Briefcase,
   'bank-reconciliation': Landmark, 'sales-reconciliation': RefreshCw,
   'purchase-invoices': Receipt, 'purchase-returns': Undo2, 'landed-cost': Ship,
   inventory: Package, 'item-movement': Workflow, 'stock-adjustments': ClipboardCheck, reorder: Repeat, 'inventory-analytics': BarChart3,

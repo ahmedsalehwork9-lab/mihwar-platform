@@ -3,11 +3,12 @@
 // بنوك (للمدير)، جهات اتصال، مستندات بتنبيه انتهاء، ملاحظات. نسخ ومشاركة كنص جاهز.
 // عربي/إنجليزي + RTL، بحث ذكي، منتقي التاريخ المشترك، واضح في الوضعين. لا كلمات مرور.
 // =============================================================
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Building2, Copy, Eye, EyeOff, FileText, MessageCircle, Pencil, Phone, Pin, PinOff, Plus, Search, Share2, StickyNote, Trash2, Briefcase } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Building2, Paperclip, Upload, X, Copy, Eye, EyeOff, FileText, MessageCircle, Pencil, Phone, Pin, PinOff, Plus, Search, Share2, StickyNote, Trash2, Briefcase } from "lucide-react";
 import { notify } from "../../components/Toaster";
 import { confirmAsync } from "../../components/ConfirmDialog";
 import DatePicker from "../../components/ui/DatePicker";
+import DocScanQueue from "../../components/docScan/DocScanQueue";
 import SearchSelect from "../../components/ui/SearchSelect";
 import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../context/LanguageContext";
@@ -15,7 +16,7 @@ import * as DB from "../lib/accountingDb";
 import { smartMatch } from "../lib/smartSearch";
 import * as API from "./officeApi";
 import TasksPanel from "./TasksPanel";
-import { KINDS, bankShareText, cleanIban, contactShareText, daysUntil, expiryAlerts, expiryStatus, groupIban, maskIban, searchText, sortItems, validateItem, whatsappNumber, type FormErr, type OfficeData, type OfficeItem, type OfficeKind } from "./officeLogic";
+import { KINDS, checkFile, fmtSize, bankShareText, cleanIban, contactShareText, daysUntil, expiryAlerts, expiryStatus, groupIban, maskIban, searchText, sortItems, validateItem, whatsappNumber, type FormErr, type OfficeData, type OfficeFile, type OfficeItem, type OfficeKind } from "./officeLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
@@ -43,6 +44,10 @@ export default function OfficePage(): JSX.Element {
   const [err, setErr] = useState<FormErr | null>(null);
   const [busy, setBusy] = useState(false);
   const [section, setSection] = useState<"info" | "tasks">("info");
+  const [scan, setScan] = useState<File[] | null>(null);
+  const [fileBusy, setFileBusy] = useState(false);
+  const newPaths = useRef<string[]>([]); const removedPaths = useRef<string[]>([]);
+  useEffect(() => { if (form === null) { newPaths.current = []; removedPaths.current = []; } }, [form]);
 
   const kinds = useMemo(() => KINDS.filter((k) => k !== "bank" || isAdmin), [isAdmin]);
   const KIND_LBL: Record<OfficeKind, string> = { bank: t("Bank details", "بيانات البنوك"), contact: t("Contacts", "جهات الاتصال"), document: t("Documents", "المستندات"), note: t("Notes", "ملاحظات") };
@@ -72,6 +77,32 @@ export default function OfficePage(): JSX.Element {
   const toggleReveal = (it: OfficeItem): void => {
     setRevealed((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else { n.add(it.id); void API.logAccess(it.id, "reveal"); } return n; });
   };
+  const FILE_ERR = { size: t("File is larger than 10 MB.", "الملف أكبر من 10 ميجابايت."), type: t("Only PDF, images, Word or Excel files.", "الأنواع المسموحة: PDF وصور وWord وExcel."), count: t("Maximum 8 files per document.", "الحد الأقصى 8 ملفات للمستند."), empty: t("The file is empty.", "الملف فارغ.") };
+  const uploadFiles = async (list: File[]): Promise<void> => {
+    if (!org || list.length === 0) return;
+    setFileBusy(true);
+    let count = form?.data.files?.length ?? 0;
+    for (const f of list) {
+      const bad = checkFile(f, count); if (bad) { notify(`${f.name}: ${FILE_ERR[bad]}`); continue; }
+      const r = await API.uploadOfficeFile(org.id, f);
+      if (!r.ok) { notify(t("Upload failed: ", "تعذّر الرفع: ") + r.error); continue; }
+      count++; newPaths.current.push(r.file.path);
+      setForm((cur) => (cur ? { ...cur, data: { ...cur.data, files: [...(cur.data.files ?? []), r.file] } } : cur));
+    }
+    setFileBusy(false);
+  };
+  const pickFiles = (list: FileList | null): void => {
+    const arr = list ? Array.from(list) : []; if (!arr.length) return;
+    const imgs = arr.filter((f) => /^image\/(png|jpe?g|webp)$/i.test(f.type)); const rest = arr.filter((f) => !imgs.includes(f));
+    if (rest.length) void uploadFiles(rest);
+    if (imgs.length) setScan(imgs);
+  };
+  const dropFile = (f: OfficeFile): void => {
+    if (newPaths.current.includes(f.path)) { newPaths.current = newPaths.current.filter((x) => x !== f.path); if (org) void API.removeOfficeFiles(org.id, [f.path]); } else removedPaths.current.push(f.path);
+    setForm((cur) => (cur ? { ...cur, data: { ...cur.data, files: (cur.data.files ?? []).filter((x) => x.path !== f.path) } } : cur));
+  };
+  const cancelForm = (): void => { if (org && newPaths.current.length) void API.removeOfficeFiles(org.id, newPaths.current); setForm(null); };
+  const openFile = async (f: OfficeFile): Promise<void> => { const u = await API.officeFileUrl(f.path); if (u) window.open(u, "_blank", "noopener"); else notify(t("Could not open the file.", "تعذّر فتح الملف.")); };
   const save = async (): Promise<void> => {
     if (!org || !form) return;
     const e = validateItem(form.kind, form.title, form.data, form.expires_on);
@@ -81,12 +112,15 @@ export default function OfficePage(): JSX.Element {
     const r = await API.saveItem(org.id, form.id, { kind: form.kind, title: form.title, data, party_id: form.party_id, expires_on: form.expires_on || null, pinned: form.pinned });
     setBusy(false);
     if (!r.ok) { notify(t("Could not save: ", "تعذّر الحفظ: ") + (r.error ?? "")); return; }
+    if (removedPaths.current.length) void API.removeOfficeFiles(org.id, removedPaths.current);
+    newPaths.current = []; removedPaths.current = [];
     notify(t("Saved.", "تم الحفظ.")); setForm(null); void load();
   };
   const remove = async (it: OfficeItem): Promise<void> => {
     if (!org || !(await confirmAsync(t(`Delete "${it.title}"?`, `حذف «${it.title}»؟`)))) return;
     const r = await API.deleteItem(org.id, it.id);
     if (!r.ok) { notify(t("Could not delete: ", "تعذّر الحذف: ") + (r.error ?? "")); return; }
+    if (it.data.files?.length) void API.removeOfficeFiles(org.id, it.data.files.map((f) => f.path));
     void load();
   };
   const pin = async (it: OfficeItem): Promise<void> => { if (org && (await API.togglePin(org.id, it.id, !it.pinned))) void load(); };
@@ -122,7 +156,7 @@ export default function OfficePage(): JSX.Element {
           {row(t("Phone", "الجوال"), d.phone, d.phone ? <a className={BTN} href={`tel:${d.phone.replace(/\s/g, "")}`}><Phone size={13} /></a> : undefined)}
           {row(t("Email", "البريد"), d.email)}
         </>)}
-        {it.kind === "document" && (<>{row(t("Number", "الرقم"), d.number)}{row(t("Issuer", "الجهة"), d.issuer)}{row(t("Expires", "ينتهي"), it.expires_on ?? undefined)}</>)}
+        {it.kind === "document" && (<>{row(t("Number", "الرقم"), d.number)}{row(t("Issuer", "الجهة"), d.issuer)}{row(t("Expires", "ينتهي"), it.expires_on ?? undefined)}{(d.files ?? []).length > 0 && <div className="flex flex-wrap gap-1.5" data-testid="office-files">{(d.files ?? []).map((f) => <button key={f.path} className={BTN} onClick={() => void openFile(f)} title={fmtSize(f.size)}><Paperclip size={12} /><span className="max-w-[160px] truncate" dir="auto">{f.name}</span></button>)}</div>}</>)}
         {it.kind === "note" && row(t("Note", "الملاحظة"), d.body)}
         {it.kind !== "note" && row(t("Notes", "ملاحظات"), d.note)}
         <div className="flex flex-wrap gap-1.5 pt-1">
@@ -136,7 +170,7 @@ export default function OfficePage(): JSX.Element {
     );
   };
 
-  const field = (label: string, key: keyof OfficeData, opts?: { ltr?: boolean; area?: boolean }): JSX.Element => (
+  const field = (label: string, key: Exclude<keyof OfficeData, "files">, opts?: { ltr?: boolean; area?: boolean }): JSX.Element => (
     <div><label className={LBL}>{label}</label>
       {opts?.area
         ? <textarea className={INPUT} rows={3} dir="auto" value={form?.data[key] ?? ""} onChange={(e) => setData({ [key]: e.target.value })} />
@@ -183,7 +217,9 @@ export default function OfficePage(): JSX.Element {
             <div><label className={LBL}>{form.kind === "bank" ? t("Label (e.g. Al Rajhi - main)", "الاسم (مثل: الراجحي - الرئيسي)") : t("Title", "العنوان")}</label><input className={INPUT} dir="auto" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} data-testid="office-f-title" /></div>
             {form.kind === "bank" && (<>{field(t("Bank", "البنك"), "bank")}{field(t("Beneficiary name", "اسم المستفيد"), "holder")}{field("IBAN", "iban", { ltr: true })}{field(t("Account number", "رقم الحساب"), "account", { ltr: true })}{field("SWIFT", "swift", { ltr: true })}</>)}
             {form.kind === "contact" && (<>{field(t("Contact person", "اسم المسؤول"), "person")}{field(t("Role", "الوظيفة"), "role")}{field(t("Phone", "الجوال"), "phone", { ltr: true })}{field(t("WhatsApp (if different)", "واتساب (إن اختلف)"), "whatsapp", { ltr: true })}{field(t("Email", "البريد"), "email", { ltr: true })}</>)}
-            {form.kind === "document" && (<>{field(t("Number", "الرقم"), "number", { ltr: true })}{field(t("Issuer", "الجهة المصدرة"), "issuer")}<div><label className={LBL}>{t("Expiry date", "تاريخ الانتهاء")}</label><DatePicker value={form.expires_on} onChange={(e) => setForm({ ...form, expires_on: e.target.value })} className={INPUT} /></div></>)}
+            {form.kind === "document" && (<>{field(t("Number", "الرقم"), "number", { ltr: true })}{field(t("Issuer", "الجهة المصدرة"), "issuer")}<div><label className={LBL}>{t("Expiry date", "تاريخ الانتهاء")}</label><DatePicker value={form.expires_on} onChange={(e) => setForm({ ...form, expires_on: e.target.value })} className={INPUT} /></div><div data-testid="office-file-box"><label className={LBL}>{t("Attachments (private — PDF, images, Word, Excel · up to 10 MB)", "المرفقات (خاصة — PDF وصور وWord وExcel · حتى 10 ميجا)")}</label>
+              <div className="space-y-1">{(form.data.files ?? []).map((f) => <div key={f.path} className="flex items-center gap-2 text-xs text-slate-200 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1"><Paperclip size={12} className="shrink-0 text-slate-400" /><span className="flex-1 truncate" dir="auto">{f.name}</span><span className="text-slate-400" dir="ltr">{fmtSize(f.size)}</span><button type="button" className="text-red-300" onClick={() => dropFile(f)} aria-label={t("Remove", "إزالة")}><X size={13} /></button></div>)}</div>
+              <label className={`${BTN} mt-1 cursor-pointer ${fileBusy ? "opacity-60 pointer-events-none" : ""}`}><Upload size={13} />{fileBusy ? t("Uploading…", "جارٍ الرفع…") : t("Add file", "إضافة ملف")}<input type="file" multiple className="hidden" accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,.doc,.docx,.xls,.xlsx,image/*" onChange={(e) => { pickFiles(e.target.files); e.target.value = ""; }} data-testid="office-file-input" /></label></div></>)}
             {form.kind === "note" ? field(t("Note", "الملاحظة"), "body", { area: true }) : field(t("Notes", "ملاحظات"), "note", { area: true })}
             {form.kind !== "note" && parties.length > 0 && (
               <div><label className={LBL}>{t("Linked customer / supplier (optional)", "عميل / مورد مرتبط (اختياري)")}</label>
@@ -191,10 +227,11 @@ export default function OfficePage(): JSX.Element {
             )}
             <label className="flex items-center gap-2 text-sm text-slate-200"><input type="checkbox" className="w-4 h-4 accent-blue-500" checked={form.pinned} onChange={(e) => setForm({ ...form, pinned: e.target.checked })} />{t("Pin to top", "تثبيت في الأعلى")}</label>
             {err && <div className="text-xs text-red-300" role="alert" data-testid="office-err">{ERR[err]}</div>}
-            <div className="flex justify-end gap-2"><button className={BTN} onClick={() => setForm(null)}>{t("Cancel", "إلغاء")}</button><button className={`${BTN} !bg-blue-600 !text-white !border-blue-500`} disabled={busy} onClick={() => void save()} data-testid="office-save">{t("Save", "حفظ")}</button></div>
+            <div className="flex justify-end gap-2"><button className={BTN} onClick={cancelForm}>{t("Cancel", "إلغاء")}</button><button className={`${BTN} !bg-blue-600 !text-white !border-blue-500`} disabled={busy} onClick={() => void save()} data-testid="office-save">{t("Save", "حفظ")}</button></div>
           </div>
         </div>
       )}
+      {scan && <DocScanQueue files={scan} onDone={(out) => { setScan(null); void uploadFiles(out); }} />}
     </div>
   );
 }

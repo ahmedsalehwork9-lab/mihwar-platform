@@ -54,3 +54,16 @@ describe("validate", () => {
     expect(validateItem("contact", "c", { phone: "0501234567" }, "2026-12-15")).toBeNull();
   });
 });
+
+import { checkFile, fmtSize, isOfficePath, officeFilePath, safeFileName, MAX_FILE_BYTES, MAX_FILES_PER_ITEM } from "./officeLogic";
+describe("office files", () => {
+  const f = (name: string, size = 1000, type = "application/pdf") => ({ name, size, type });
+  it("accepts pdf/images/office, rejects others", () => {
+    expect(checkFile(f("a.pdf"), 0)).toBeNull(); expect(checkFile(f("a.jpg", 5, "image/jpeg"), 0)).toBeNull(); expect(checkFile(f("a.docx", 5, ""), 0)).toBeNull();
+    expect(checkFile(f("a.exe", 5, "application/x-msdownload"), 0)).toBe("type"); expect(checkFile(f("a.html", 5, "text/html"), 0)).toBe("type");
+  });
+  it("size, empty and count limits", () => { expect(checkFile(f("a.pdf", MAX_FILE_BYTES + 1), 0)).toBe("size"); expect(checkFile(f("a.pdf", 0), 0)).toBe("empty"); expect(checkFile(f("a.pdf"), MAX_FILES_PER_ITEM)).toBe("count"); });
+  it("safe names keep extension and arabic letters", () => { expect(safeFileName("سجل تجاري 2026.PDF")).toBe("سجل_تجاري_2026.pdf"); expect(safeFileName("../../etc/passwd")).toBe("etc_passwd"); expect(safeFileName("???.png")).toBe("file.png"); });
+  it("path is org-prefixed and guarded", () => { const p = officeFilePath(5, 123, "x y.pdf"); expect(p).toBe("5/office/123-x_y.pdf"); expect(isOfficePath(5, p)).toBe(true); expect(isOfficePath(6, p)).toBe(false); expect(isOfficePath(5, "5/office/../7/x")).toBe(false); expect(isOfficePath(5, "5/12/x.pdf")).toBe(false); });
+  it("size label", () => { expect(fmtSize(500)).toBe("1 KB"); expect(fmtSize(2 * 1048576)).toBe("2.0 MB"); });
+});

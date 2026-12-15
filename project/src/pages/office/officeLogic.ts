@@ -5,7 +5,8 @@ export type OfficeKind = "bank" | "contact" | "document" | "note";
 
 export type BankData = { bank?: string; holder?: string; iban?: string; account?: string; swift?: string; note?: string };
 export type ContactData = { person?: string; phone?: string; whatsapp?: string; email?: string; role?: string; note?: string };
-export type DocData = { number?: string; issuer?: string; note?: string };
+export type OfficeFile = { name: string; path: string; size: number; mime: string };
+export type DocData = { number?: string; issuer?: string; note?: string; files?: OfficeFile[] };
 export type NoteData = { body?: string };
 export type OfficeData = BankData & ContactData & DocData & NoteData;
 
@@ -126,3 +127,34 @@ export function validateItem(kind: OfficeKind, title: string, data: OfficeData, 
 export function expiryAlerts(items: OfficeItem[], today: Date = new Date()): OfficeItem[] {
   return sortItems(items.filter((x) => { const s = expiryStatus(x.expires_on, today); return s === "expired" || s === "soon"; }), today);
 }
+
+// ───────── مرفقات المستندات (تُحفظ في الـbucket الخاص، ولا روابط عامة) ─────────
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_FILES_PER_ITEM = 8;
+const OK_MIME = /^(application\/pdf|image\/(png|jpe?g|webp|heic|heif)|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet)|application\/msword|application\/vnd\.ms-excel)$/i;
+const OK_EXT = /\.(pdf|png|jpe?g|webp|heic|heif|docx?|xlsx?)$/i;
+
+export type FileErr = "size" | "type" | "count" | "empty";
+/** يتحقق من ملف قبل الرفع. null = مقبول. */
+export function checkFile(f: { name: string; size: number; type: string }, existing: number): FileErr | null {
+  if (existing >= MAX_FILES_PER_ITEM) return "count";
+  if (!(f.size > 0)) return "empty";
+  if (f.size > MAX_FILE_BYTES) return "size";
+  if (!(OK_MIME.test(f.type || "") || OK_EXT.test(f.name || ""))) return "type";
+  return null;
+}
+
+/** اسم آمن للمسار (بلا مسافات أو رموز تكسر المسار) مع إبقاء الامتداد */
+export function safeFileName(name: string): string {
+  const m = /\.([A-Za-z0-9]{1,8})$/.exec(name); const ext = m ? `.${m[1].toLowerCase()}` : "";
+  const stem = m ? name.slice(0, m.index) : name;
+  const base = stem.replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "file";
+  return base + ext;
+}
+
+/** مسار الملف: المجلد الأول = رقم المنشأة (تعتمد عليه سياسة التخزين) */
+export function officeFilePath(orgId: number, stamp: number, name: string): string { return `${orgId}/office/${stamp}-${safeFileName(name)}`; }
+/** هل المسار يخص منشأة وقسم المكتب؟ (حماية من حذف مسار غريب) */
+export function isOfficePath(orgId: number, path: string): boolean { return path.startsWith(`${orgId}/office/`) && !path.includes(".."); }
+
+export function fmtSize(n: number): string { return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`; }

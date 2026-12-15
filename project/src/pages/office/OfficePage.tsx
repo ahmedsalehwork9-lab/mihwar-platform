@@ -16,6 +16,7 @@ import * as DB from "../lib/accountingDb";
 import { smartMatch } from "../lib/smartSearch";
 import * as API from "./officeApi";
 import TasksPanel from "./TasksPanel";
+import AccessLogPanel from "./AccessLogPanel";
 import { KINDS, checkFile, fmtSize, bankShareText, cleanIban, contactShareText, daysUntil, expiryAlerts, expiryStatus, groupIban, maskIban, searchText, sortItems, validateItem, whatsappNumber, type FormErr, type OfficeData, type OfficeFile, type OfficeItem, type OfficeKind } from "./officeLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
@@ -29,8 +30,10 @@ const emptyForm = (kind: OfficeKind): Form => ({ id: null, kind, title: "", data
 
 export default function OfficePage(): JSX.Element {
   const { t, lang } = useLang();
-  const auth = useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number }[]; isAdmin: boolean };
+  const auth = useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number }[]; isAdmin: boolean; permissions: string[] | null };
   const isAdmin = !!auth.isAdmin;
+  // البنوك: للمدير أو لمن مُنح «office-bank» صراحةً (والتحقق الفعلي في القاعدة)
+  const canBank = isAdmin || (Array.isArray(auth.permissions) && auth.permissions.includes("office-bank"));
   const L = (lang === "ar" ? "ar" : "en") as "ar" | "en";
   const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
   const [items, setItems] = useState<OfficeItem[]>([]);
@@ -43,13 +46,13 @@ export default function OfficePage(): JSX.Element {
   const [form, setForm] = useState<Form | null>(null);
   const [err, setErr] = useState<FormErr | null>(null);
   const [busy, setBusy] = useState(false);
-  const [section, setSection] = useState<"info" | "tasks">("info");
+  const [section, setSection] = useState<"info" | "tasks" | "log">("info");
   const [scan, setScan] = useState<File[] | null>(null);
   const [fileBusy, setFileBusy] = useState(false);
   const newPaths = useRef<string[]>([]); const removedPaths = useRef<string[]>([]);
   useEffect(() => { if (form === null) { newPaths.current = []; removedPaths.current = []; } }, [form]);
 
-  const kinds = useMemo(() => KINDS.filter((k) => k !== "bank" || isAdmin), [isAdmin]);
+  const kinds = useMemo(() => KINDS.filter((k) => k !== "bank" || canBank), [canBank]);
   const KIND_LBL: Record<OfficeKind, string> = { bank: t("Bank details", "بيانات البنوك"), contact: t("Contacts", "جهات الاتصال"), document: t("Documents", "المستندات"), note: t("Notes", "ملاحظات") };
   const KIND_ONE: Record<OfficeKind, string> = { bank: t("bank account", "حساب بنكي"), contact: t("contact", "جهة اتصال"), document: t("document", "مستند"), note: t("note", "ملاحظة") };
   const ERR: Record<FormErr, string> = { title: t("Title is required.", "العنوان مطلوب."), iban: t("IBAN is not valid.", "رقم الآيبان غير صحيح."), date: t("Invalid date.", "تاريخ غير صحيح."), phone: t("Phone number looks wrong.", "رقم الجوال غير صحيح.") };
@@ -185,10 +188,12 @@ export default function OfficePage(): JSX.Element {
         <h2 className="text-lg font-bold text-white flex-1">{t("Office Center", "مركز المكتب")}</h2>
         <button className={`${BTN} ${section === "info" ? "!bg-blue-600 !text-white !border-blue-500" : ""}`} onClick={() => setSection("info")} data-testid="office-sec-info">{t("Info book", "دفتر المعلومات")}</button>
         <button className={`${BTN} ${section === "tasks" ? "!bg-blue-600 !text-white !border-blue-500" : ""}`} onClick={() => setSection("tasks")} data-testid="office-sec-tasks">{t("Tasks", "المهام")}</button>
+        {isAdmin && <button className={`${BTN} ${section === "log" ? "!bg-blue-600 !text-white !border-blue-500" : ""}`} onClick={() => setSection("log")} data-testid="office-sec-log">{t("Access log", "سجل الاطلاع")}</button>}
         {section === "info" && available && kinds.map((k) => <button key={k} className={BTN} onClick={() => { setErr(null); setForm(emptyForm(k)); }} data-testid={`office-new-${k}`}><Plus size={13} />{KIND_ONE[k]}</button>)}
       </div>
 
       {section === "tasks" && org && <TasksPanel orgId={org.id} parties={parties} />}
+      {section === "log" && isAdmin && org && <AccessLogPanel orgId={org.id} />}
       {section === "info" && !available && <div className={`${CARD} p-4 text-sm text-amber-300`} role="alert" data-testid="office-unavailable">{t("The Office Center tables are not set up yet. Ask the administrator to apply the setup script.", "جداول مركز المكتب غير مفعّلة بعد. اطلب من المسؤول تطبيق سكربت الإعداد.")}</div>}
 
       {section === "info" && alerts.length > 0 && (

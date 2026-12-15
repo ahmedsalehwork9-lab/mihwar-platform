@@ -94,3 +94,32 @@ export async function officeFileUrl(path: string): Promise<string | null> {
   const { data, error } = await supabase.storage.from(ATT_BUCKET).createSignedUrl(path, 600);
   return error ? null : data?.signedUrl ?? null;
 }
+
+// ───────── ملخص اليوم وسجل الاطلاع ─────────
+import type { DayInvoice } from "./dailyLogic";
+import type { AccessRow } from "./accessLogLogic";
+
+/** فواتير اليوم (مبيعات/مشتريات) حسب الصلاحية. أي خطأ → قائمة فارغة. */
+export async function fetchDayRows(orgId: number, day: string, wantSales: boolean, wantPurch: boolean): Promise<{ sales: DayInvoice[]; purchases: DayInvoice[] }> {
+  const one = async (table: string): Promise<DayInvoice[]> => {
+    const { data, error } = await supabase.from(table).select("total, status").eq("organization_id", orgId).eq("date", day).limit(2000);
+    return error ? [] : ((data as unknown as DayInvoice[]) ?? []);
+  };
+  const [sales, purchases] = await Promise.all([wantSales ? one("gl_sales_invoices") : Promise.resolve([]), wantPurch ? one("gl_purchase_invoices") : Promise.resolve([])]);
+  return { sales, purchases };
+}
+
+/** سجل الاطلاع (للمدير: تسمح به السياسة). يُرجع الصفوف مع أسماء العناصر والمستخدمين إن أمكن. */
+export async function fetchAccessLog(orgId: number): Promise<{ rows: AccessRow[]; titles: Map<number, string>; users: Map<string, string> }> {
+  const titles = new Map<number, string>(); const users = new Map<string, string>();
+  const { data, error } = await supabase.from("office_access_log").select("id, item_id, action, user_id, created_at").eq("organization_id", orgId).order("created_at", { ascending: false }).limit(300);
+  if (error || !data) return { rows: [], titles, users };
+  const rows = data as unknown as AccessRow[];
+  const itemIds = [...new Set(rows.map((r) => r.item_id).filter((x): x is number => x != null))];
+  const userIds = [...new Set(rows.map((r) => r.user_id).filter((x): x is string => !!x))];
+  try {
+    if (itemIds.length) { const r = await supabase.from("office_items").select("id, title").in("id", itemIds); for (const x of (r.data as { id: number; title: string }[] | null) ?? []) titles.set(x.id, x.title); }
+    if (userIds.length) { const r = await supabase.from("profiles").select("id, full_name, email").in("id", userIds); for (const x of (r.data as { id: string; full_name: string | null; email: string | null }[] | null) ?? []) { const n = x.full_name || x.email; if (n) users.set(x.id, n); } }
+  } catch { /* الأسماء اختيارية */ }
+  return { rows, titles, users };
+}

@@ -539,6 +539,9 @@ registerNavPages(OPERATIONS.flatMap((e): NavPageInput[] => {
   });
 }));
 
+// صلاحية مستقلة لبيانات البنوك في مركز المكتب (تظهر في نموذج الصلاحيات)
+registerNavPages([{ id: 'office-bank', ar: 'بيانات البنوك في مركز المكتب', en: 'Office Center bank details', group: 'ops' }]);
+
 export default function Layout({ page, setPage, accSection, setAccSection, children }: LayoutProps) {
   const { signOut, isAdmin, ownedShopId, permissions, branches } = useAuth();
   // صلاحية مفتاح تبويب/إدخال: صفحة عادية أو قسم من الحسابات

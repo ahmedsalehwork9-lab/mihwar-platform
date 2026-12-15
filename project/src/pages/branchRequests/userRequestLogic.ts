@@ -5,13 +5,13 @@
 import { normalizeText } from "../accounting/chart/chartLogic";
 
 export type UserReqStatus = "pending" | "approved" | "rejected" | "cancelled";
-export type UserReqPayload = { full_name: string; email: string; phone: string | null; branch_id: number; user_id?: string; pages?: string[]; read_only?: boolean };
+export type UserReqPayload = { full_name: string; email: string; phone: string | null; branch_id: number; user_id?: string; pages?: string[]; read_only?: boolean; all_branches?: boolean };
 export type UserRequest = {
   id: number; organization_id: number; requested_by: string; status: UserReqStatus; payload: UserReqPayload;
   reject_reason: string | null; decided_at: string | null; result_user_id: string | null; created_at: string;
 };
-export type UserDraft = { fullName: string; email: string; phone: string; branchId: number | null; password: string; pages: string[]; readOnly: boolean };
-export const EMPTY_USER_DRAFT: UserDraft = { fullName: "", email: "", phone: "", branchId: null, password: "", pages: ["dashboard"], readOnly: false };
+export type UserDraft = { fullName: string; email: string; phone: string; branchId: number | null; password: string; pages: string[]; readOnly: boolean; allBranches: boolean };
+export const EMPTY_USER_DRAFT: UserDraft = { fullName: "", email: "", phone: "", branchId: null, password: "", pages: ["dashboard"], readOnly: false, allBranches: false };
 
 /** الصفحات التي يستطيع المالك منحها للموظف (بلا صفحات إدارة المنصة). */
 export const ASSIGNABLE_PAGES: { id: string; ar: string; en: string; group: "ops" | "reports" | "settings" }[] = [
@@ -53,17 +53,19 @@ export function validateUserDraft(d: UserDraft, takenEmails: string[]): UserFiel
   if (!EMAIL_RE.test(em)) e.email = { ar: "بريد إلكتروني غير صالح", en: "Invalid email" };
   else if (takenEmails.some((x) => x.trim().toLowerCase() === em)) e.email = { ar: "البريد مستخدم أو عليه طلب معلّق", en: "Email is in use or has a pending request" };
   if (d.phone.trim() && !PHONE_RE.test(d.phone.trim())) e.phone = { ar: "رقم الهاتف غير صالح", en: "Invalid phone number" };
-  if (d.branchId == null) e.branchId = { ar: "اختر الفرع", en: "Select a branch" };
+  if (!d.allBranches && d.branchId == null) e.branchId = { ar: "اختر الفرع", en: "Select a branch" };
   const pw = validateTempPassword(d.password); if (pw) e.password = pw;
   if (d.pages.length < 1) e.pages = { ar: "حدّد صفحة واحدة على الأقل", en: "Select at least one page" };
   return e;
 }
 
 /** الحمولة لا تحوي كلمة المرور أبدًا؛ user_id يضاف بعد إنشاء الحساب. */
-export function buildUserPayload(d: UserDraft, userId?: string): UserReqPayload {
+/** homeBranchId: فرع الحساب الأساسي عند «كل الفروع» (الخادم يربط الموظف بكل فروع المنشأة عند الاعتماد). */
+export function buildUserPayload(d: UserDraft, userId?: string, homeBranchId?: number | null): UserReqPayload {
   const ok = new Set(ASSIGNABLE_PAGES.map((p) => p.id));
-  return { full_name: d.fullName.trim(), email: d.email.trim().toLowerCase(), phone: d.phone.trim() || null, branch_id: d.branchId as number,
-    ...(userId ? { user_id: userId } : {}), pages: [...new Set(d.pages)].filter((p) => ok.has(p)), read_only: d.readOnly === true };
+  return { full_name: d.fullName.trim(), email: d.email.trim().toLowerCase(), phone: d.phone.trim() || null, branch_id: (d.allBranches ? (homeBranchId ?? d.branchId) : d.branchId) as number,
+    ...(userId ? { user_id: userId } : {}), pages: [...new Set(d.pages)].filter((p) => ok.has(p)), read_only: d.readOnly === true,
+    ...(d.allBranches ? { all_branches: true } : {}) };
 }
 
 export function validateTempPassword(p: string): { ar: string; en: string } | null {

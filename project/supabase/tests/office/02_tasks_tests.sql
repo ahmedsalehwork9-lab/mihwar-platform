@@ -1,5 +1,5 @@
 -- بعد 00_stubs + 01 (أو بعد إنشاء my_organizations و office_touch) ثم المقترح.
-\i supabase/proposals/20261215_office_tasks.sql
+\i supabase/proposals/applied_20261215_office_tasks.sql
 create or replace function pg_temp.t(name text, ok boolean) returns void language plpgsql as $$
 begin if ok then raise notice 'PASS %', name; else raise exception 'FAIL %', name; end if; end $$;
 insert into public.office_tasks(organization_id,title) values (1,'a'),(2,'b');

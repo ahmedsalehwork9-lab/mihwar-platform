@@ -49,10 +49,17 @@ export function MyUserRequests({ org, branches }: { org: { id: number; name: str
 
   const submit = async () => {
     setTouched(true); if (bad) return;
-    setBusy(true); const r = await submitUserRequestWithAccount(org.id, d); setBusy(false);
+    const home = d.allBranches ? (branches[0]?.id ?? null) : d.branchId;
+    if (home == null) { setMsg({ ok: false, text: t("This company has no branches yet.", "لا توجد فروع في هذه المنشأة بعد.") }); return; }
+    setBusy(true); const r = await submitUserRequestWithAccount(org.id, d, home); setBusy(false);
     if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
-    setMsg({ ok: true, text: t("Request sent. The employee can sign in once the platform owner approves.", "تم إرسال الطلب. يستطيع الموظف تسجيل الدخول بعد اعتماد صاحب المنصة.") });
-    setOpen(false); setD(EMPTY_USER_DRAFT); setTouched(false); await load();
+    const wantsAll = d.allBranches;
+    setOpen(false); setD(EMPTY_USER_DRAFT); setTouched(false);
+    const fresh = await listUserRequests(org.id); if (fresh.ok) setRows(fresh.data);
+    // حارس: إن لم يحفظ الخادم خيار «كل الفروع» (تحديث قاعدة البيانات غير مطبّق) لا نوحي بنجاح كامل
+    const saved = fresh.ok ? fresh.data.find((x) => x.id === r.data.id) : undefined;
+    if (wantsAll && saved && !saved.payload.all_branches) setMsg({ ok: false, text: t("The request was sent for ONE branch only: the server does not support group-wide employees yet. Withdraw it and ask the platform owner to apply the update.", "أُرسل الطلب لفرع واحد فقط: الخادم لا يدعم الموظف على مستوى المجموعة بعد. اسحب الطلب واطلب من صاحب المنصة تطبيق التحديث.") });
+    else setMsg({ ok: true, text: t("Request sent. The employee can sign in once the platform owner approves.", "تم إرسال الطلب. يستطيع الموظف تسجيل الدخول بعد اعتماد صاحب المنصة.") });
   };
   const cancel = async (r: UserRequest) => {
     if (!await confirmAsync({ message: t(`Withdraw the request for “${r.payload.full_name}”?`, `سحب طلب «${r.payload.full_name}»؟`), tone: "warn", confirmLabel: t("Withdraw", "سحب"), cancelLabel: t("Keep", "إبقاء") })) return;
@@ -71,7 +78,7 @@ export function MyUserRequests({ org, branches }: { org: { id: number; name: str
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div><b>{r.payload.full_name}</b><div className={`text-xs ${P.muted}`} dir="ltr">{r.payload.email}</div></div><Chip s={r.status} />
           </div>
-          <div className={`text-xs ${P.muted}`}>{t("Branch", "الفرع")}: {branchName(r.payload.branch_id)} · {new Date(r.created_at).toLocaleDateString(lang === "en" ? "en-GB" : "ar-SA-u-nu-latn")}</div>
+          <div className={`text-xs ${P.muted}`}>{r.payload.all_branches ? t("All branches (group-wide)", "كل فروع المجموعة") : `${t("Branch", "الفرع")}: ${branchName(r.payload.branch_id)}`} · {new Date(r.created_at).toLocaleDateString(lang === "en" ? "en-GB" : "ar-SA-u-nu-latn")}</div>
           {r.status === "rejected" && r.reject_reason && <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 text-sm"><b>{t("Reason:", "سبب الرفض:")}</b> {r.reject_reason}</div>}
           {r.status === "approved" && <div className={`text-xs ${P.green}`}>{t("Account created — the platform owner will share the login details with you.", "تم إنشاء الحساب — سيسلّمك صاحب المنصة بيانات الدخول.")}</div>}
           {r.status === "pending" && <div><button type="button" onClick={() => void cancel(r)} className={`h-10 px-4 rounded-xl border ${P.line2} text-sm ${P.hover}`}>{t("Withdraw request", "سحب الطلب")}</button></div>}
@@ -84,8 +91,12 @@ export function MyUserRequests({ org, branches }: { org: { id: number; name: str
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Full name", "الاسم الكامل")}<input className={inp} value={d.fullName} onChange={(e) => setD({ ...d, fullName: e.target.value })} data-testid="ur-name" />{fe("fullName")}</label>
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Login email", "إيميل الدخول")}<input className={inp} dir="ltr" type="email" value={d.email} onChange={(e) => setD({ ...d, email: e.target.value })} data-testid="ur-email" />{fe("email")}</label>
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Phone (optional)", "الهاتف (اختياري)")}<input className={inp} dir="ltr" value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} />{fe("phone")}</label>
-            <label className="flex flex-col gap-1 text-sm font-medium">{t("Branch", "الفرع")}
-              <SearchSelect<number> value={d.branchId ?? ""} onChange={(v) => setD({ ...d, branchId: v === "" ? null : Number(v) })} className={`${inp} flex items-center justify-between gap-2 text-start`} testId="ur-branch" emptyLabel={t("— Select —", "— اختر —")} options={branches.map((b) => ({ value: b.id, label: b.shop_name }))} />{fe("branchId")}</label>
+            <label className={`flex items-start gap-2 rounded-xl border p-3 text-sm cursor-pointer ${d.allBranches ? P.sel : P.selOff}`} data-testid="ur-allbranches">
+              <input type="checkbox" className="mt-1" checked={d.allBranches} onChange={(e) => setD({ ...d, allBranches: e.target.checked })} />
+              <span><b>{t("Group-wide employee (all branches)", "موظف على مستوى المجموعة (كل الفروع)")}</b><span className={`block text-xs ${P.muted}`}>{t("Linked to every current branch of the company, not one branch. Branches added later need to be granted to him.", "يُربط بكل فروع المنشأة الحالية وليس بفرع واحد. الفروع التي تُضاف لاحقًا تُمنح له عند إنشائها.")}</span></span>
+            </label>
+            {!d.allBranches && (<label className="flex flex-col gap-1 text-sm font-medium">{t("Branch", "الفرع")}
+              <SearchSelect<number> value={d.branchId ?? ""} onChange={(v) => setD({ ...d, branchId: v === "" ? null : Number(v) })} className={`${inp} flex items-center justify-between gap-2 text-start`} testId="ur-branch" emptyLabel={t("— Select —", "— اختر —")} options={branches.map((b) => ({ value: b.id, label: b.shop_name }))} />{fe("branchId")}</label>)}
             <label className="flex flex-col gap-1 text-sm font-medium">{t("Password (min 8)", "كلمة المرور (٨ أحرف فأكثر)")}
               <span className="flex gap-2"><input className={`${inp} flex-1 min-w-0`} dir="ltr" type={showPw ? "text" : "password"} autoComplete="new-password" value={d.password} onChange={(e) => setD({ ...d, password: e.target.value })} data-testid="ur-password" />
                 <button type="button" onClick={() => setShowPw((v) => !v)} className={`h-11 px-3 rounded-xl border ${P.line2} text-xs ${P.hover}`}>{showPw ? t("Hide", "إخفاء") : t("Show", "إظهار")}</button></span>{fe("password")}</label>
@@ -163,7 +174,7 @@ export function UserInbox({ query }: { query: string }) {
             <div className="flex items-center gap-2"><span className={`text-xs ${P.muted}`}>{new Date(r.created_at).toLocaleDateString(lang === "en" ? "en-GB" : "ar-SA-u-nu-latn")}</span><Chip s={r.status} /></div>
           </div>
           {r.status === "rejected" && <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 text-sm"><b>{t("Reason:", "سبب الرفض:")}</b> {r.reject_reason}</div>}
-          <div className={`text-xs ${P.muted}`}>{t("Branch", "الفرع")} #{r.payload.branch_id} · {r.payload.read_only && <b className={P.amber}>{t("Read-only", "قراءة فقط")} · </b>}{t("Pages", "الصفحات")}: {(r.payload.pages ?? []).map((id) => { const p = ASSIGNABLE_PAGES.find((x) => x.id === id); return p ? t(p.en, p.ar) : id; }).join("، ") || "—"}</div>
+          <div className={`text-xs ${P.muted}`}>{r.payload.all_branches ? <b className={P.green}>{t("All branches (group-wide)", "كل فروع المجموعة")}</b> : <>{t("Branch", "الفرع")} #{r.payload.branch_id}</>} · {r.payload.read_only && <b className={P.amber}>{t("Read-only", "قراءة فقط")} · </b>}{t("Pages", "الصفحات")}: {(r.payload.pages ?? []).map((id) => { const p = ASSIGNABLE_PAGES.find((x) => x.id === id); return p ? t(p.en, p.ar) : id; }).join("، ") || "—"}</div>
           {r.status === "pending" && (
             <div className="flex flex-col gap-2">
               <label className="flex flex-col gap-1 text-sm font-medium">{t("Rejection reason", "سبب الرفض")}<input className={inp} value={reason[r.id] ?? ""} onChange={(e) => setReason({ ...reason, [r.id]: e.target.value })} /></label>

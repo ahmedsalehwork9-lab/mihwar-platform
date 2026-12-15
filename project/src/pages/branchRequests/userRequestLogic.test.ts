@@ -38,3 +38,17 @@ describe("payload/password/search", () => {
     expect(matchesUserRequest(r, "محور", "سعد")).toBe(false);
   });
 });
+
+describe("موظف على مستوى المجموعة", () => {
+  it("لا يشترط فرعًا محددًا عند تفعيل كل الفروع، ويشترطه بدونه", () => {
+    const base = { fullName: "سعد علي", email: "a@b.com", password: "abcdefg1" };
+    expect(validateUserDraft(d({ ...base, allBranches: true }), [])).toEqual({});
+    expect(validateUserDraft(d({ ...base }), []).branchId).toBeTruthy();
+  });
+  it("الحمولة تحمل all_branches وفرع الحساب الأساسي فقط عند التفعيل", () => {
+    const p = buildUserPayload(d({ allBranches: true, fullName: "س", email: "a@b.com" }), "u1", 7);
+    expect(p.all_branches).toBe(true); expect(p.branch_id).toBe(7);
+    const q = buildUserPayload(d({ branchId: 3 }), "u1", 7);
+    expect(q.all_branches).toBeUndefined(); expect(q.branch_id).toBe(3);
+  });
+});

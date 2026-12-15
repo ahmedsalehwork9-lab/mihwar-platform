@@ -78,7 +78,7 @@ export async function listUserRequests(orgId: number | null): Promise<ApiRes<Use
   return { ok: true, data: ((data as unknown) as UserRequest[]) || [] };
 }
 /** المالك: ينشئ حساب الدخول بكلمة مروره (عميل مؤقت بلا Service Role) ثم يرسل الطلب. الحساب يبقى محظورًا حتى اعتماد صاحب المنصة. */
-export async function submitUserRequestWithAccount(orgId: number, draft: UserDraft): Promise<ApiRes<{ id: number }>> {
+export async function submitUserRequestWithAccount(orgId: number, draft: UserDraft, homeBranchId?: number | null): Promise<ApiRes<{ id: number }>> {
   const { createClient } = await import("@supabase/supabase-js");
   const tmp = createClient(import.meta.env.VITE_SUPABASE_URL as string, import.meta.env.VITE_SUPABASE_ANON_KEY as string, { auth: { persistSession: false, autoRefreshToken: false } });
   const email = draft.email.trim().toLowerCase();
@@ -89,7 +89,7 @@ export async function submitUserRequestWithAccount(orgId: number, draft: UserDra
   if (!uid) return { ok: false, error: "تعذّر إنشاء الحساب" };
   // بريد مسجّل مسبقًا: Supabase يرجع مستخدمًا بلا identities بدل خطأ
   if (Array.isArray(data.user?.identities) && data.user.identities.length === 0) return { ok: false, error: "هذا البريد مسجّل مسبقًا" };
-  const r = await rpc("submit_user_request", { p_org: orgId, p_payload: buildUserPayload(draft, uid) });
+  const r = await rpc("submit_user_request", { p_org: orgId, p_payload: buildUserPayload(draft, uid, homeBranchId) });
   if (!r.ok) return r;
   return { ok: true, data: { id: Number(r.data.id) } };
 }

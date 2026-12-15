@@ -4,6 +4,7 @@
 // =============================================================
 import { supabase } from "../lib/supabase";
 import type { OfficeData, OfficeItem, OfficeKind } from "./officeLogic";
+import { officeAttentionCounts, type OfficeAttention } from "./collectionLogic";
 
 export type LoadResult = { items: OfficeItem[]; available: boolean };
 
@@ -65,4 +66,13 @@ export async function setTaskState(orgId: number, id: number, patch: { status: "
 export async function deleteTask(orgId: number, id: number): Promise<boolean> {
   const { error } = await supabase.from("office_tasks").delete().eq("id", id).eq("organization_id", orgId);
   return !error;
+}
+
+/** أعداد تنبيهات الرئيسية. أي خطأ أو جداول غير مفعّلة → null (لا يُظهر شيئًا). */
+export async function fetchOfficeAttention(orgId: number): Promise<OfficeAttention | null> {
+  try {
+    const [t, i] = await Promise.all([fetchTasks(orgId), fetchItems(orgId)]);
+    if (!t.available && !i.available) return null;
+    return officeAttentionCounts(t.tasks, i.items);
+  } catch { return null; }
 }

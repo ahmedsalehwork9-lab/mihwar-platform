@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
-import { ArrowDownUp, Download, FileText, Keyboard, MessageCircle, Pencil, Plus, Printer, RotateCcw, Save, Search, Trash2, Users, X } from "lucide-react";
+import { ArrowDownUp, Download, FileText, Keyboard, ListChecks, MessageCircle, Pencil, Plus, Printer, RotateCcw, Save, Search, Trash2, Users, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
 import type { GLAccount, GLParty, LedgerLine } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
@@ -30,6 +30,8 @@ import { supabase } from "../../lib/supabase";
 import { findOrphanAccounts } from "./orphanAccounts";
 import { canRemind, overdueList, reminderLink } from "./reminderLogic";
 import OverdueRemindDialog from "./OverdueRemindDialog";
+import * as OfficeAPI from "../../office/officeApi";
+import { collectionCandidates, collectionTaskInput } from "../../office/collectionLogic";
 import { DEFAULT_CREDIT_DAYS, accountPayload, resolveParent, suggestCode, type LinkedInput } from "../chart/linkedAccountLogic";
 import { checkParent, makeGroup } from "../chart/linkedAccountApi";
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -191,6 +193,25 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
     if (!r.ok) { notify(t("Delete failed: ", "تعذّر الحذف: ") + (r.error || "")); return; }
     await reload();
   };
+  // مهام التحصيل في مركز المكتب: لا تُكرَّر لعميل لديه مهمة تحصيل مفتوحة
+  const createCollectionTasks = useCallback(async (): Promise<void> => {
+    const today = new Date().toISOString().slice(0, 10); const L = lang === "en" ? "en" : "ar";
+    const cur = await OfficeAPI.fetchTasks(org.id);
+    if (!cur.available) { notify.warn(t("Office tasks are not set up yet.", "مهام المكتب غير مفعّلة بعد.")); return; }
+    const { fresh, skipped } = collectionCandidates(rows, cur.tasks);
+    let ok = 0; let fail = 0;
+    for (const c of fresh) { const r = await OfficeAPI.saveTask(org.id, null, collectionTaskInput(c, today, L)); if (r.ok) ok++; else fail++; }
+    if (fail) notify.warn(t(`Created ${ok}; ${fail} failed.`, `أُنشئ ${ok}، وتعذّر ${fail}.`));
+    else notify(ok === 0 ? t("No new tasks: every overdue customer already has an open collection task.", "لا مهام جديدة: كل عميل متأخر لديه مهمة تحصيل مفتوحة.") : t(`Created ${ok} collection task(s)${skipped ? `, skipped ${skipped} already open` : ""}.`, `أُنشئت ${ok} مهمة تحصيل${skipped ? `، وتخطّيت ${skipped} لوجود مهمة مفتوحة` : ""}.`));
+  }, [rows, org.id, lang, t]);
+  const followUpTask = useCallback(async (p: GLParty, balance: number, overdue: number, over90: number): Promise<void> => {
+    const cur = await OfficeAPI.fetchTasks(org.id);
+    if (!cur.available) { notify.warn(t("Office tasks are not set up yet.", "مهام المكتب غير مفعّلة بعد.")); return; }
+    const { fresh } = collectionCandidates([{ party: { id: p.id, name: p.name, type: p.type }, balance, overdue: Math.max(overdue, 0.01), aging: { d90p: over90 } }], cur.tasks);
+    if (fresh.length === 0) { notify(t("This customer already has an open collection task.", "لهذا العميل مهمة تحصيل مفتوحة بالفعل.")); return; }
+    const r = await OfficeAPI.saveTask(org.id, null, collectionTaskInput(fresh[0], new Date().toISOString().slice(0, 10), lang === "en" ? "en" : "ar"));
+    notify(r.ok ? t("Follow-up task created in Office Center.", "أُنشئت مهمة متابعة في مركز المكتب.") : t("Could not create the task.", "تعذّر إنشاء المهمة."));
+  }, [org.id, lang, t]);
   const closeStmt = useCallback(() => { stmtSeq.current++; setStmt(null); }, []);
   const newParty = () => setEdit({ type: ptype, credit_days: DEFAULT_CREDIT_DAYS, is_active: true, name: "" });
 
@@ -244,7 +265,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
 
   return (
     <div dir={dir} data-testid="parties-tab">
-      {showOverdue && <OverdueRemindDialog orgId={org.id} items={overdueItems} today={new Date().toISOString().slice(0, 10)} onClose={() => setShowOverdue(false)} />}
+      {showOverdue && <OverdueRemindDialog orgId={org.id} items={overdueItems} today={new Date().toISOString().slice(0, 10)} onClose={() => setShowOverdue(false)} onCreateTasks={createCollectionTasks} />}
       {/* الشريط العلوي */}
       <div className={`${CARD} p-3 mb-3`}>
         <div className="flex flex-wrap items-end gap-3">
@@ -440,7 +461,11 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
                 <Users size={17} className="text-blue-400" />
                 <div className="min-w-0"><div className="text-sm font-bold text-white truncate" data-testid="stmt-title">{t("Statement —", "كشف حساب —")} {stmt.party.name}</div>
                   <div className="text-[10px] text-slate-500">{stmt.party.phone && <span dir="ltr">{stmt.party.phone} · </span>}{acc ? `${acc.code} ${nameOf(acc)}` : stmt.party.parent_id ? `${t("via", "عبر")} ${parentName(stmt.party.parent_id)}` : ""} · {t("as of", "حتى")} {asOf}</div></div>
-                <button type="button" onClick={doPrint} disabled={st.rows.length === 0} className={`${BTN_SOFT} ms-auto`} data-testid="stmt-print"><Printer size={13} /> {t("Print", "طباعة")}</button>
+                {stmt.party.type === "customer" && (() => { const od = ag.d30 + ag.d60 + ag.d90 + ag.d90p; const wl = reminderLink({ name: stmt.party.name, balance: ag.total, overdue: od, asOf, orgName: org.name, lang: lang === "en" ? "en" : "ar", phone: stmt.party.phone }); return (<>
+                  {wl && <button type="button" onClick={() => window.open(wl, "_blank", "noopener")} className={`${BTN_SOFT} ms-auto`} data-testid="stmt-remind"><MessageCircle size={13} /> {t("WhatsApp reminder", "تذكير واتساب")}</button>}
+                  {ag.total > 0.004 && <button type="button" onClick={() => void followUpTask(stmt.party, ag.total, od, ag.d90p)} className={`${BTN_SOFT} ${wl ? "" : "ms-auto"}`} data-testid="stmt-followup"><ListChecks size={13} /> {t("Follow-up task", "مهمة متابعة")}</button>}
+                </>); })()}
+                <button type="button" onClick={doPrint} disabled={st.rows.length === 0} className={`${BTN_SOFT} ${stmt.party.type === "customer" ? "" : "ms-auto"}`} data-testid="stmt-print"><Printer size={13} /> {t("Print", "طباعة")}</button>
                 <button type="button" onClick={() => closeStmt()} aria-label={t("Close", "إغلاق")} data-testid="stmt-close" className="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center"><X size={15} /></button>
               </div>
               <div className="px-4 py-3 border-b border-slate-800 grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">

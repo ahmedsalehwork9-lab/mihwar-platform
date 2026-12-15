@@ -3,17 +3,18 @@
 // المستخدم يضغط إرسال في واتساب بنفسه لكل عميل؛ لا إرسال تلقائي.
 // =============================================================
 import { useEffect, useMemo, useState } from "react";
-import { Check, MessageCircle, X } from "lucide-react";
+import { Check, ListChecks, MessageCircle, X } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import { loadReminded, markReminded, type OverdueItem, type RemindedMap } from "./reminderLogic";
 
-type Props = { orgId: number; items: OverdueItem[]; today: string; onClose: () => void };
+type Props = { orgId: number; items: OverdueItem[]; today: string; onClose: () => void; /** إنشاء مهام تحصيل للمتأخرين في مركز المكتب */ onCreateTasks?: () => Promise<void> };
 const money = (n: number): string => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export default function OverdueRemindDialog({ orgId, items, today, onClose }: Props): JSX.Element {
+export default function OverdueRemindDialog({ orgId, items, today, onClose, onCreateTasks }: Props): JSX.Element {
   const { t, lang } = useLang(); const ar = lang !== "en";
   const [done, setDone] = useState<RemindedMap>(() => loadReminded(orgId));
   const [hideDone, setHideDone] = useState(false);
+  const [taskBusy, setTaskBusy] = useState(false);
   useEffect(() => { const h = (e: KeyboardEvent): void => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
   const shown = useMemo(() => (hideDone ? items.filter((i) => done[String(i.id)] !== today) : items), [items, done, hideDone, today]);
   const total = useMemo(() => shown.reduce((s, i) => s + i.overdue, 0), [shown]);
@@ -37,7 +38,7 @@ export default function OverdueRemindDialog({ orgId, items, today, onClose }: Pr
                   <td className="p-2 text-center"><button type="button" onClick={() => send(i)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold" data-testid="od-send"><MessageCircle size={13} />{d ? t("Again", "إعادة") : t("Remind", "تذكير")}</button></td>
                 </tr>); })}</tbody></table>)}
         </div>
-        <div className="flex items-center justify-between text-xs text-slate-300"><span>{shown.length} {t("customer(s)", "عميل")}</span><span>{t("Total overdue", "إجمالي المتأخر")}: <b className="font-mono tabular-nums text-red-300" dir="ltr">{money(total)}</b></span></div>
+        <div className="flex items-center justify-between text-xs text-slate-300"><span>{shown.length} {t("customer(s)", "عميل")}</span><span>{t("Total overdue", "إجمالي المتأخر")}: <b className="font-mono tabular-nums text-red-300" dir="ltr">{money(total)}</b></span>{onCreateTasks && <button type="button" disabled={taskBusy || items.length === 0} onClick={() => { setTaskBusy(true); void onCreateTasks().finally(() => setTaskBusy(false)); }} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800 text-slate-100 text-xs font-bold hover:bg-slate-700 disabled:opacity-50" data-testid="od-create-tasks"><ListChecks size={13} />{t("Create collection tasks", "إنشاء مهام تحصيل")}</button>}</div>
       </div>
     </div>
   );

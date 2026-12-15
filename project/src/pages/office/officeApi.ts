@@ -3,7 +3,8 @@
 // إذا لم يُطبَّق مقترح SQL بعد يُرجع available=false وتعرض الصفحة رسالة مفهومة.
 // =============================================================
 import { supabase } from "../lib/supabase";
-import type { OfficeData, OfficeItem, OfficeKind } from "./officeLogic";
+import { ATT_BUCKET } from "../lib/accountingDb";
+import { isOfficePath, officeFilePath, type OfficeData, type OfficeFile, type OfficeItem, type OfficeKind } from "./officeLogic";
 import { officeAttentionCounts, type OfficeAttention } from "./collectionLogic";
 
 export type LoadResult = { items: OfficeItem[]; available: boolean };
@@ -75,4 +76,21 @@ export async function fetchOfficeAttention(orgId: number): Promise<OfficeAttenti
     if (!t.available && !i.available) return null;
     return officeAttentionCounts(t.tasks, i.items);
   } catch { return null; }
+}
+
+// ───────── ملفات المستندات: نفس الـbucket الخاص للمرفقات، مسار <المنشأة>/office/… وروابط موقّعة مؤقتة فقط ─────────
+export async function uploadOfficeFile(orgId: number, file: File): Promise<{ ok: true; file: OfficeFile } | { ok: false; error: string }> {
+  const path = officeFilePath(orgId, Date.now(), file.name);
+  const { error } = await supabase.storage.from(ATT_BUCKET).upload(path, file, { upsert: false, contentType: file.type || undefined });
+  return error ? { ok: false, error: error.message } : { ok: true, file: { name: file.name, path, size: file.size, mime: file.type || "" } };
+}
+export async function removeOfficeFiles(orgId: number, paths: string[]): Promise<void> {
+  const ok = paths.filter((p) => isOfficePath(orgId, p));
+  if (!ok.length) return;
+  try { await supabase.storage.from(ATT_BUCKET).remove(ok); } catch { /* best-effort */ }
+}
+/** رابط مؤقت (10 دقائق) لفتح الملف */
+export async function officeFileUrl(path: string): Promise<string | null> {
+  const { data, error } = await supabase.storage.from(ATT_BUCKET).createSignedUrl(path, 600);
+  return error ? null : data?.signedUrl ?? null;
 }

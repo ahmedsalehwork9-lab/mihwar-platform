@@ -9,7 +9,7 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Store, RefreshCw, Receipt, ShoppingCart, BookOpen, ClipboardCheck, Search, CreditCard, History, BellRing, CheckCircle2, Circle, ArrowUpLeft, Inbox, FileEdit, Sparkles, AlertTriangle, Calculator, Package, Landmark, ListTree, Users, FileBarChart, ArrowLeftRight, Bell, Settings, LayoutGrid,
+  Briefcase, Store, RefreshCw, Receipt, ShoppingCart, BookOpen, ClipboardCheck, Search, CreditCard, History, BellRing, CheckCircle2, Circle, ArrowUpLeft, Inbox, FileEdit, Sparkles, AlertTriangle, Calculator, Package, Landmark, ListTree, Users, FileBarChart, ArrowLeftRight, Bell, Settings, LayoutGrid,
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import * as DB from "./lib/accountingDb";
@@ -19,6 +19,8 @@ import type { Page } from "../components/Layout";
 import { readRecent, greetingKey } from "./home/recentPages";
 import InspirationBar from "../components/InspirationBar";
 import { fetchTransferEvents } from "./alerts/alertsApi";
+import { fetchOfficeAttention } from "./office/officeApi";
+import type { OfficeAttention } from "./office/collectionLogic";
 import { transferAlerts, type Alert as TrAlert } from "./alerts/alertsLogic";
 
 type Props = { onNavigate?: (p: Page) => void; onSection?: (s: string) => void };
@@ -33,7 +35,7 @@ const PAGE_LABEL: Partial<Record<Page, [string, string]>> = {
   purchases: ["Purchases", "المشتريات"], "purchase-invoices": ["Purchase invoices", "فواتير المشتريات"], "purchase-returns": ["Purchase returns", "مرتجعات المشتريات"],
   "supplier-payments": ["Supplier payments", "مدفوعات الموردين"], "fixed-expenses": ["Fixed expenses", "المصروفات الثابتة"], "reports-center": ["Reports center", "مركز التقارير"],
   "business-analytics": ["Business analytics", "تحليلات الأعمال"], "monthly-financial": ["Monthly financial", "التقرير المالي الشهري"], "report-builder": ["Report builder", "مُنشئ التقارير"],
-  accounting: ["Accounting", "الحسابات"], "branch-transfer": ["Branch transfer", "التحويل بين الفروع"], alerts: ["Alerts", "التنبيهات"], "shop-settings": ["Company settings", "إعدادات الشركة والفروع"],
+  accounting: ["Accounting", "الحسابات"], "branch-transfer": ["Branch transfer", "التحويل بين الفروع"], alerts: ["Alerts", "التنبيهات"], office: ["Office Center", "مركز المكتب"], "shop-settings": ["Company settings", "إعدادات الشركة والفروع"],
 };
 const labelOf = (p: string, t: (e: string, a: string) => string): string => { const l = PAGE_LABEL[p as Page]; return l ? t(l[0], l[1]) : p; };
 
@@ -51,6 +53,7 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
   const [counts, setCounts] = useState<Counts | null>(null);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [tr, setTr] = useState<TrDash | null>(null);
+  const [off, setOff] = useState<OfficeAttention | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
@@ -77,6 +80,7 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
         can("accounting") ? cnt(supabase.from("gl_journal_entries").select("id", { count: "exact", head: true }).eq("organization_id", o.id).eq("status", "posted")) : zero,
       ]);
       setCounts({ orders, drafts }); setSetup({ accounts, products, invoices, entries });
+      setOff(can("office") || can("accounting") ? await fetchOfficeAttention(o.id) : null);
       if (can("branch-transfer") || can("inventory")) {
         try {
           const evs = await fetchTransferEvents(o.id); const mine = (branches || []).map((b) => Number(b.id)); const day = new Date().toISOString().slice(0, 10);
@@ -133,17 +137,22 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
     { id: "accounting", key: "parties", icon: Users, en: "Customers & suppliers", ar: "العملاء والموردون", go: { page: "accounting", section: "parties" } as Go, bg: "from-lime-500 to-green-700" },
     { id: "branch-transfer", icon: ArrowLeftRight, en: "Branch transfers", ar: "التحويل بين الفروع", go: { page: "branch-transfer" } as Go, bg: "from-cyan-500 to-blue-700" },
     { id: "reports-center", icon: FileBarChart, en: "Reports", ar: "التقارير", go: { page: "reports-center" } as Go, bg: "from-yellow-500 to-amber-700" },
+    { id: "office", icon: Briefcase, en: "Office Center", ar: "مركز المكتب", go: { page: "office" } as Go, bg: "from-indigo-500 to-blue-700", badge: (off?.tasks ?? 0) + (off?.docs ?? 0) },
     { id: "alerts", icon: Bell, en: "Alerts", ar: "التنبيهات", go: { page: "alerts" } as Go, bg: "from-red-500 to-red-700" },
     { id: "shop-settings", icon: Settings, en: "Company & branch settings", ar: "إعدادات الشركة والفروع", go: { page: "shop-settings" } as Go, bg: "from-slate-500 to-slate-700" },
-  ] as { id: string; key?: string; icon: typeof Inbox; en: string; ar: string; go: Go; bg: string; badge?: number }[]).filter((a) => can(a.id)), [can, counts]);
+  ] as { id: string; key?: string; icon: typeof Inbox; en: string; ar: string; go: Go; bg: string; badge?: number }[]).filter((a) => can(a.id) || (a.id === "office" && can("accounting"))), [can, counts, off]);
 
   const attention = useMemo(() => {
     if (!counts) return [];
     const list: { id: string; icon: typeof Inbox; en: string; ar: string; n: number; go: Go }[] = [];
     if (can("orders")) list.push({ id: "orders", icon: Inbox, en: "Incoming orders awaiting your decision", ar: "طلبات واردة بانتظار قرارك", n: counts.orders ?? 0, go: { page: "orders" } });
     if (can("accounting")) list.push({ id: "drafts", icon: FileEdit, en: "Draft journal entries not yet posted", ar: "قيود مسودة لم تُرحَّل بعد", n: counts.drafts ?? 0, go: { page: "accounting", section: "journal" } });
+    if (off && (can("office") || can("accounting"))) {
+      list.push({ id: "office-tasks", icon: Briefcase, en: "Office tasks overdue or due today", ar: "مهام مكتب متأخرة أو مستحقة اليوم", n: off.tasks, go: { page: "office" } });
+      list.push({ id: "office-docs", icon: Briefcase, en: "Documents expired or expiring within 30 days", ar: "مستندات منتهية أو تنتهي خلال 30 يومًا", n: off.docs, go: { page: "office" } });
+    }
     return list;
-  }, [counts, can]);
+  }, [counts, can, off]);
   const attentionTotal = attention.reduce((s, a) => s + a.n, 0);
 
   const steps = useMemo(() => {

@@ -36,6 +36,7 @@ import {
   FolderOpen,
   Calculator,
   Inbox,
+  Briefcase,
 } from 'lucide-react';
 
 import { supabase } from '../pages/lib/supabase';
@@ -70,6 +71,7 @@ export type Page =
   | 'sales-reps'
   | 'discount-rules'
   | 'loyalty'
+  | 'office'
   | 'party-import'
   | 'installments'
   | 'item-movement'
@@ -125,6 +127,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'bank-reconciliation': { en: 'Bank Reconciliation', ar: 'التسوية البنكية' },
   'discount-rules': { en: 'Discount Rules', ar: 'قواعد الخصم' },
   'loyalty': { en: 'Loyalty Points', ar: 'نقاط الولاء' },
+  'office': { en: 'Office Center', ar: 'مركز المكتب' },
   'party-import': { en: 'Import Customers & Suppliers', ar: 'استيراد العملاء والموردين' },
   'sales-targets': { en: 'Sales Targets & Commissions', ar: 'أهداف المبيعات والعمولات' },
   'sales-reps': { en: 'Salespeople', ar: 'المناديب' },
@@ -342,6 +345,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Financial Report (Ops)', labelAr: 'التقرير التشغيلي (التوصيل)', page: 'financial-report' },
     { labelEn: 'Reports',          labelAr: 'التقارير',       page: 'reports' },
   ] },
+  { type: 'item', id: 'office', icon: <Briefcase size={17} />, labelEn: 'Office Center', labelAr: 'مركز المكتب' },
   { type: 'item', id: 'alerts',        icon: <Bell size={17} />,   labelEn: 'Alerts',        labelAr: 'التنبيهات' },
   { type: 'item', id: 'shop-settings', icon: <QrCode size={17} />, labelEn: 'Company & Branch Settings', labelAr: 'إعدادات الشركة والفروع' },
   { type: 'item', id: 'branch-requests', icon: <Inbox size={17} />, labelEn: 'Branch & Employee Requests', labelAr: 'طلبات الفروع والموظفين' },
@@ -509,6 +513,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'sales-reps': ['sales-invoice', 'accounting'],
   'discount-rules': ['sales-invoice', 'accounting'],
   'loyalty': ['sales-invoice', 'accounting'],
+  'office': ['accounting'],
   'manager-dashboard': ['reports-center', 'reports', 'monthly-financial', 'accounting'],
   'party-import': ['accounting'],
   'installments': ['sales-invoice', 'accounting'],

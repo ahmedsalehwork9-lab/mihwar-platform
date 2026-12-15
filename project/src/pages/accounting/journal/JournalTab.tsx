@@ -186,7 +186,7 @@ export default function JournalTab(P: Props) {
   /** البيان التلقائي: يُملأ فقط إن كان البيان فارغًا أو هو نفسه الذي ولّدناه سابقًا؛ ولا يمس ما كتبه المستخدم. */
   const withNote = (l: Draft, type: string): Draft => {
     if (l.note.trim() !== "" && l.note !== l.autoNote) return l;
-    const n = l.account_id === "" ? "" : lineNoteFor(type, accById.get(Number(l.account_id)), ar ? "ar" : "en");
+    const n = l.account_id === "" ? "" : lineNoteFor(type, accById.get(Number(l.account_id)), ar ? "ar" : "en", accById);
     return n ? { ...l, note: n, autoNote: n } : l.note === l.autoNote ? { ...l, note: "", autoNote: undefined } : l;
   };
   useEffect(() => { if (editingId == null && showForm) setLines((p) => p.map((l) => withNote(l, eType))); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [eType, ar]);
@@ -212,7 +212,7 @@ export default function JournalTab(P: Props) {
   useEffect(() => {
     const ref = extRef.trim(); if (!showForm || !ref) { setDups([]); return; }
     const pids = [...new Set(lines.map((l) => l.party_id).filter((x): x is number => x != null))];
-    const sacc = [...new Set(lines.filter((l) => l.account_id !== "").map((l) => Number(l.account_id)).filter((id) => { const a = accById.get(id); return !!a && roleOf(a) === "supplier"; }))];
+    const sacc = [...new Set(lines.filter((l) => l.account_id !== "").map((l) => Number(l.account_id)).filter((id) => { const a = accById.get(id); return !!a && roleOf(a, accById) === "supplier"; }))];
     let alive = true; const h = window.setTimeout(() => { void API.fetchRefCandidates(org.id, ref).then((c) => { if (alive) setDups(dupMatches(c, pids, sacc, editingId)); }); }, 500);
     return () => { alive = false; window.clearTimeout(h); };
   }, [showForm, extRef, lines, accById, org.id, editingId]);
@@ -241,9 +241,12 @@ export default function JournalTab(P: Props) {
     await reload();
   };
   const [sugOff, setSugOff] = useState<string[]>([]);
-  useEffect(() => { setSugOff([]); }, [showForm]);
+  // نوع القيد يُطبَّق تلقائيًا من الحسابات (قيد جديد فقط) ما لم يختره المستخدم بنفسه؛ التراجع بنقرة ويُثبّت اختياره
+  const [typeAuto, setTypeAuto] = useState(false); const typeTouched = useRef(false);
+  useEffect(() => { setSugOff([]); if (!showForm) { typeTouched.current = false; setTypeAuto(false); } }, [showForm]);
   const sugBranch = useMemo(() => (showForm && editingId == null && multiBranch && eBranch === "" && !sugOff.includes("branch") ? suggestBranch(lines, accById, branches) : null), [showForm, editingId, multiBranch, eBranch, sugOff, lines, accById, branches]);
   const sugType = useMemo(() => { if (!showForm || editingId != null || eType !== "general" || sugOff.includes("type")) return null; const t = suggestEntryType(lines, accById); return t && typeOpts.some((o) => o.value === t) ? t : null; }, [showForm, editingId, eType, sugOff, lines, accById, typeOpts]);
+  useEffect(() => { if (sugType && !typeTouched.current) { setEType(sugType); setTypeAuto(true); } }, [sugType]);
   const setLine = (i: number, patch: Partial<Draft>) => setLines((p) => p.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   // تغيير الفرع/مركز التكلفة الافتراضي يُسقط القيمة على أسطر القيد التي لم يُغيَّر مركزها يدويًا (فارغ أو يساوي الافتراضي السابق)، وتبقى قابلة للتعديل لكل سطر
   const changeBranch = (v: string): void => {
@@ -251,7 +254,7 @@ export default function JournalTab(P: Props) {
     setLines((p) => p.map((l) => (l.branch_id === "" || String(l.branch_id) === prev ? { ...l, branch_id: v === "" ? "" : Number(v) } : l)));
   };
   const newLine = (): Draft => ({ ...emptyLine(), branch_id: eBranch ? Number(eBranch) : "" });
-  const resetForm = () => { setDate(today()); setEType("general"); setDesc(""); setNotes(""); setEBranch(""); setLines([emptyLine(), emptyLine()]); setPendingFiles([]); setExistingAtts([]); setCurrency(defCur); setFx("1"); setExtRef(""); setProject(""); setCostCenter(""); setFormErr(""); setTplName(null); setTplMsg(""); };
+  const resetForm = () => { typeTouched.current = false; setTypeAuto(false); setDate(today()); setEType("general"); setDesc(""); setNotes(""); setEBranch(""); setLines([emptyLine(), emptyLine()]); setPendingFiles([]); setExistingAtts([]); setCurrency(defCur); setFx("1"); setExtRef(""); setProject(""); setCostCenter(""); setFormErr(""); setTplName(null); setTplMsg(""); };
   const scrollForm = () => window.setTimeout(() => { try { formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* noop */ } }, 50);
   // مسودة القيد غير المحفوظ: تُحفظ تلقائيًا في المتصفح وتعود عند الرجوع للشاشة (حتى بعد الانتقال لتبويب/صفحة أخرى أو إعادة التحميل).
   // المرفقات (ملفات) لا تُحفظ؛ تُحذف المسودة عند الترحيل أو الإلغاء أو فتح قيد جديد صراحةً.
@@ -260,7 +263,7 @@ export default function JournalTab(P: Props) {
   const openNew = () => { clearDraft(); setEditingId(null); setEditingNo(""); resetForm(); setShowForm(true); scrollForm(); };
   const closeForm = () => { clearDraft(); setShowForm(false); setEditingId(null); setEditingNo(""); resetForm(); };
   const fillFrom = (e: JEntry, copy: boolean) => {
-    setDate(copy ? today() : e.date); setEType(e.entry_type || "general"); setDesc(e.description || ""); setNotes(copy ? "" : (e.notes || "")); setEBranch(e.branch_id != null ? String(e.branch_id) : "");
+    typeTouched.current = true; setDate(copy ? today() : e.date); setEType(e.entry_type || "general"); setDesc(e.description || ""); setNotes(copy ? "" : (e.notes || "")); setEBranch(e.branch_id != null ? String(e.branch_id) : "");
     setCurrency(e.currency_code || curEn()); setExtRef(copy ? "" : e.external_ref || ""); setProject(e.project || ""); setCostCenter(e.cost_center || "");
     const ls: Draft[] = (e.lines || []).map((l) => ({ account_id: l.account_id, debit: Number(l.debit) ? String(l.debit) : "", credit: Number(l.credit) ? String(l.credit) : "", branch_id: l.branch_id != null ? Number(l.branch_id) : "", note: l.note || "", party_id: l.party_id ?? null }));
     setLines(ls.length >= 2 ? ls : [...ls, emptyLine(), emptyLine()].slice(0, Math.max(2, ls.length))); setPendingFiles([]); setExistingAtts([]);
@@ -268,7 +271,7 @@ export default function JournalTab(P: Props) {
   const startEdit = (e: JEntry) => { setEditingId(e.id); setEditingNo(jvOf(e)); fillFrom(e, false); DB.fetchAttachments(e.id).then((all) => { setExistingAtts(all.filter((a) => a.line_no == null)); setLines((p) => p.map((l, k) => ({ ...l, atts: all.filter((a) => a.line_no === k + 1) }))); }); setShowForm(true); setDrawer(null); scrollForm(); };
   const startCopy = (e: JEntry) => { setEditingId(null); setEditingNo(""); fillFrom(e, true); setShowForm(true); setDrawer(null); scrollForm(); note(T("Entry copied — review and save", "تم نسخ القيد — راجع ثم احفظ")); };
   const applyTemplate = (t: API.Template) => {
-    setEditingId(null); setEditingNo(""); resetForm(); setEType(t.entry_type || "general"); setDesc(t.description || "");
+    setEditingId(null); setEditingNo(""); resetForm(); typeTouched.current = true; setEType(t.entry_type || "general"); setDesc(t.description || "");
     const ls: Draft[] = t.lines.map((l) => ({ ...emptyLine(), account_id: l.account_id, note: l.note || "", debit: t.keep_amounts && l.side === "debit" && l.amount ? String(l.amount) : "", credit: t.keep_amounts && l.side === "credit" && l.amount ? String(l.amount) : "" }));
     setLines(ls.length >= 2 ? ls : [...ls, emptyLine(), emptyLine()].slice(0, Math.max(2, ls.length))); setShowForm(true); scrollForm();
   };
@@ -281,7 +284,7 @@ export default function JournalTab(P: Props) {
       const raw = localStorage.getItem(draftKey); if (!raw) return;
       const d = JSON.parse(raw) as { at?: number; date?: string; eType?: string; desc?: string; notes?: string; eBranch?: string; lines?: Draft[]; currency?: string; fx?: string; extRef?: string; project?: string; costCenter?: string };
       if (!d || !Array.isArray(d.lines) || (d.at && Date.now() - d.at > 3 * 24 * 3600 * 1000)) { localStorage.removeItem(draftKey); return; }
-      setEditingId(null); setEditingNo(""); setDate(d.date || today()); setEType(d.eType || "general"); setDesc(d.desc || ""); setNotes(d.notes || ""); setEBranch(d.eBranch || "");
+      setEditingId(null); setEditingNo(""); typeTouched.current = true; setDate(d.date || today()); setEType(d.eType || "general"); setDesc(d.desc || ""); setNotes(d.notes || ""); setEBranch(d.eBranch || "");
       setLines(d.lines.length >= 2 ? d.lines : [...d.lines, emptyLine(), emptyLine()].slice(0, 2)); setCurrency(d.currency || curEn()); setFx(d.fx || "1"); setExtRef(d.extRef || ""); setProject(d.project || ""); setCostCenter(d.costCenter || "");
       setShowForm(true); note(T("Restored your unfinished entry — attachments need to be added again.", "تم استرجاع القيد غير المكتمل — أعد إضافة المرفقات إن وُجدت."));
     } catch { /* ignore */ }
@@ -341,7 +344,7 @@ export default function JournalTab(P: Props) {
     }
     if (id && pendingFiles.length) for (const f of pendingFiles) { const up = await DB.uploadAttachment(org.id, id, f); if (!up.ok) notify(T(`Could not upload "${f.name}": `, `تعذّر رفع «${f.name}»: `) + (up.error || "")); }
     setSaving(false);
-    if (opt?.andNew) { const k = { d: date, t: eType, b: eBranch }; closeForm(); setShowForm(true); setDate(k.d); setEType(k.t); setEBranch(k.b); setSaveTick((x) => x + 1); } else closeForm();
+    if (opt?.andNew) { const k = { d: date, t: eType, b: eBranch }; closeForm(); setShowForm(true); typeTouched.current = true; setDate(k.d); setEType(k.t); setEBranch(k.b); setSaveTick((x) => x + 1); } else closeForm();
     note(status === "posted" ? T("Entry posted", "تم ترحيل القيد") : opt?.sendApproval ? T("Draft saved and sent for approval", "حُفظت المسودة وأُرسلت للاعتماد") : T("Draft saved", "تم حفظ المسودة")); await reload();
   };
   const saveAsTemplate = async () => {
@@ -451,7 +454,8 @@ export default function JournalTab(P: Props) {
             <div><label className={LABEL}>{T("Entry date", "تاريخ القيد")} *</label><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={DATE} data-testid="je-date" />
               <div className="flex gap-1 mt-1"><button type="button" data-testid="d-today" onClick={() => setDate(today())} className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white">{T("Today", "اليوم")}</button><button type="button" data-testid="d-yest" onClick={() => setDate(shiftDate(today(), -1))} className="text-[10px] px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 hover:text-white">{T("Yesterday", "أمس")}</button></div>
               {settings?.lock_through && date <= settings.lock_through && <div className="text-[10px] text-red-400 mt-1" data-testid="je-locked">{T("This period is closed", "هذه الفترة مغلقة")}</div>}</div>
-            <div><label className={LABEL}>{T("Entry type", "نوع القيد")} *</label><select value={eType} onChange={(e) => setEType(e.target.value)} className={INPUT} data-testid="je-type">{typeOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
+            <div><label className={LABEL}>{T("Entry type", "نوع القيد")} *</label><select value={eType} onChange={(e) => { typeTouched.current = true; setTypeAuto(false); setEType(e.target.value); }} className={INPUT} data-testid="je-type">{typeOpts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>{typeAuto && eType !== "general" && <div className="mt-1 flex items-center gap-2 text-[11px] text-blue-300" data-testid="je-type-auto"><span>{T("Chosen automatically from the accounts", "اختير تلقائيًا من الحسابات")}</span>
+                <button type="button" onClick={() => { typeTouched.current = true; setTypeAuto(false); setEType("general"); }} className="underline hover:text-white" data-testid="je-type-undo">{T("Undo", "تراجع")}</button></div>}</div>
             {multiBranch && <div><label className={LABEL}>{T("Branch / default cost center", "الفرع / مركز التكلفة الافتراضي")}</label><SearchSelect<string> value={eBranch} onChange={(v) => changeBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="je-branch" emptyLabel={T("— None", "— بدون")} options={branches.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
             <div className={multiBranch ? "" : "lg:col-span-2"}><label className={LABEL}>{T("Main description", "البيان الرئيسي")} *</label><input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={T("Describe the entry", "وصف القيد")} className={INPUT} data-testid="je-desc" /></div>
             {caps.applied && <>

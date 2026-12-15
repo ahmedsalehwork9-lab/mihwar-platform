@@ -1,0 +1,68 @@
+// =============================================================
+// officeApi.ts — استدعاءات مركز المكتب. القراءة/الكتابة عبر الجداول (RLS). لا Service Role.
+// إذا لم يُطبَّق مقترح SQL بعد يُرجع available=false وتعرض الصفحة رسالة مفهومة.
+// =============================================================
+import { supabase } from "../lib/supabase";
+import type { OfficeData, OfficeItem, OfficeKind } from "./officeLogic";
+
+export type LoadResult = { items: OfficeItem[]; available: boolean };
+
+const COLS = "id, organization_id, kind, title, data, party_id, expires_on, pinned, updated_at";
+
+export async function fetchItems(orgId: number): Promise<LoadResult> {
+  const { data, error } = await supabase.from("office_items").select(COLS).eq("organization_id", orgId).order("updated_at", { ascending: false });
+  if (error) {
+    const missing = /office_items|does not exist|schema cache|42P01|PGRST205/i.test(`${error.code ?? ""} ${error.message}`);
+    return { items: [], available: !missing };
+  }
+  return { items: (data as unknown as OfficeItem[]).map((r) => ({ ...r, data: (r.data ?? {}) as OfficeData })), available: true };
+}
+
+export type ItemInput = { kind: OfficeKind; title: string; data: OfficeData; party_id: number | null; expires_on: string | null; pinned: boolean };
+
+export async function saveItem(orgId: number, id: number | null, v: ItemInput): Promise<{ ok: boolean; error?: string }> {
+  const row = { organization_id: orgId, kind: v.kind, title: v.title.trim(), data: v.data, party_id: v.party_id, expires_on: v.expires_on || null, pinned: v.pinned };
+  const { error } = id == null
+    ? await supabase.from("office_items").insert(row)
+    : await supabase.from("office_items").update(row).eq("id", id).eq("organization_id", orgId);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function deleteItem(orgId: number, id: number): Promise<{ ok: boolean; error?: string }> {
+  const { error } = await supabase.from("office_items").delete().eq("id", id).eq("organization_id", orgId);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function togglePin(orgId: number, id: number, pinned: boolean): Promise<boolean> {
+  const { error } = await supabase.from("office_items").update({ pinned }).eq("id", id).eq("organization_id", orgId);
+  return !error;
+}
+
+/** تسجيل الاطلاع/النسخ/المشاركة. لا يُفشل العملية أبدًا. */
+export async function logAccess(itemId: number, action: "reveal" | "copy" | "share"): Promise<void> {
+  try { await supabase.rpc("office_log_access", { p_item: itemId, p_action: action }); } catch { /* best-effort */ }
+}
+
+// ───────── المهام (المرحلة 2) ─────────
+import type { OfficeTask, Priority, Recurrence } from "./tasksLogic";
+const TCOLS = "id, organization_id, title, notes, due_on, priority, status, recurrence, party_id, updated_at";
+
+export async function fetchTasks(orgId: number): Promise<{ tasks: OfficeTask[]; available: boolean }> {
+  const { data, error } = await supabase.from("office_tasks").select(TCOLS).eq("organization_id", orgId);
+  if (error) return { tasks: [], available: !/office_tasks|does not exist|schema cache|42P01|PGRST205/i.test(`${error.code ?? ""} ${error.message}`) };
+  return { tasks: data as unknown as OfficeTask[], available: true };
+}
+export type TaskInput = { title: string; notes: string | null; due_on: string | null; priority: Priority; recurrence: Recurrence; party_id: number | null };
+export async function saveTask(orgId: number, id: number | null, v: TaskInput): Promise<{ ok: boolean; error?: string }> {
+  const row = { organization_id: orgId, ...v, title: v.title.trim() };
+  const { error } = id == null ? await supabase.from("office_tasks").insert(row) : await supabase.from("office_tasks").update(row).eq("id", id).eq("organization_id", orgId);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+export async function setTaskState(orgId: number, id: number, patch: { status: "open" | "done"; due_on: string | null }): Promise<boolean> {
+  const { error } = await supabase.from("office_tasks").update({ ...patch, done_at: patch.status === "done" ? new Date().toISOString() : null }).eq("id", id).eq("organization_id", orgId);
+  return !error;
+}
+export async function deleteTask(orgId: number, id: number): Promise<boolean> {
+  const { error } = await supabase.from("office_tasks").delete().eq("id", id).eq("organization_id", orgId);
+  return !error;
+}

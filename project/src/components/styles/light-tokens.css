@@ -414,3 +414,17 @@ html.light button:disabled.bg-emerald-600 *, html.light button:disabled.bg-emera
 html.light button:disabled.bg-red-600 *, html.light button:disabled.bg-red-500 * { color: #4A5D78 !important; }
 html.light button:disabled kbd { background: #F4F7FB !important; color: #4A5D78 !important; border-color: #C3D1E3 !important; }
 html.light button:disabled.bg-slate-800, html.light button:disabled.bg-slate-800 * { color: #5A6C86 !important; opacity: 1 !important; background-color: #F1F5FA !important; }
+
+/* ───────── 16. نصوص «100» الفاتحة فوق خلفيات شفافة مُلوّنة (لافتات تنبيه/معلومات) ─────────
+   في الداكن تكون الخلفية قاتمة فيكفي نص فاتح؛ في الفاتح تصير الخلفية بنفسجية/كهرمانية باهتة فيختفي النص (تباين < 2:1).
+   تُحوَّل إلى ظلال داكنة من العائلة نفسها (تباين ≥ 7:1 على خلفيات *-soft). حارس الانحدار: lightContrast.test.ts */
+html.light .text-violet-50, html.light .text-violet-100, html.light .text-violet-100\/90 { color: #4C1D95 !important; }
+html.light .text-amber-100 { color: #78350F !important; }
+html.light .text-emerald-100 { color: #064E3B !important; }
+html.light .text-red-100 { color: #7F1D1D !important; }
+/* حدود وأزرار بنفس العائلات (كانت تبدو شبه شفافة على الأبيض) */
+html.light .border-violet-500\/30, html.light .border-violet-500\/40 { border-color: #C4B5FD !important; }
+html.light .border-amber-500\/30, html.light .border-amber-500\/40 { border-color: #FCD34D !important; }
+html.light .border-emerald-500\/30, html.light .border-emerald-500\/40 { border-color: #6EE7B7 !important; }
+html.light .bg-violet-500\/30 { background-color: #DDD6FE !important; }
+html.light .bg-red-500\/20, html.light .bg-red-500\/30 { background-color: #FECACA !important; }

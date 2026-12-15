@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distinctiveTokens, suggestBranch, suggestEntryType, type SugAccount, type SugLine } from "./journalSuggest";
+import { distinctiveTokens, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type SugAccount, type SugLine } from "./journalSuggest";
 
 const A = (id: number, type: string, name: string): SugAccount => ({ id, type, name });
 const accs = new Map<number, SugAccount>([
@@ -47,4 +47,32 @@ describe("suggestBranch — ربط الحساب بالفرع", () => {
     const accs = new Map<number, SugAccount>([mk(1, "الصندوق", 99), mk(2, "حساب")]);
     expect(suggestBranch([L2(1, "10"), L2(2, "", "10")], accs, BR2)).toBeNull();
   });
+});
+
+describe("الدور من الحساب الأب (حساب باسم شركة تحت العملاء/الموردين)", () => {
+  const P = (id: number, type: string, name: string, parent_id: number | null): SugAccount => ({ id, type, name, parent_id });
+  const tree = new Map<number, SugAccount>([
+    [100, P(100, "asset", "الأصول المتداولة", null)], [101, P(101, "asset", "العملاء (مدينون)", 100)], [102, P(102, "asset", "الصناديق", 100)],
+    [110, P(110, "asset", "بنك الأهلي 800", 102)], [111, P(111, "asset", "شركة شجان الربيع للسيارات", 101)],
+    [120, P(120, "revenue", "مبيعات الثقبة", null)], [121, P(121, "liability", "ضريبة القيمة المضافة - المخرجات", null)],
+    [130, P(130, "liability", "الموردون", null)], [131, P(131, "liability", "مؤسسة الفرسان للتجارة", 130)], [132, P(132, "asset", "مخزون الثقبة", 100)],
+    [140, P(140, "asset", "شركة بلا أب", null)], [141, P(141, "asset", "شركة تحت أصول فقط", 100)],
+  ]);
+  it("شركة تحت «العملاء (مدينون)» عميل بالوراثة، وبدون الخريطة تبقى other", () => {
+    expect(roleOf(tree.get(111)!, tree)).toBe("customer"); expect(roleOf(tree.get(111)!)).toBe("other");
+  });
+  it("لا وراثة من أب غير واضح الدور أو بلا أب", () => { expect(roleOf(tree.get(140)!, tree)).toBe("other"); expect(roleOf(tree.get(141)!, tree)).toBe("other"); });
+  it("اسم الحساب نفسه يتقدّم على أبيه", () => { expect(roleOf(tree.get(110)!, tree)).toBe("cash"); });
+  it("قيد المستخدم الفعلي (بنك + عميل بالوراثة / مبيعات + ضريبة) ⇒ مبيعات", () => {
+    expect(suggestEntryType([L(110, "510"), L(111, "490"), L(120, "", "869.57"), L(121, "", "130.43")], tree)).toBe("sales");
+  });
+  it("بدون الوراثة لم يكن يُقترح شيء (الخلل السابق)", () => {
+    const flat = new Map([...tree].map(([k, v]) => [k, { ...v, parent_id: null }] as const));
+    expect(suggestEntryType([L(110, "510"), L(111, "490"), L(120, "", "869.57"), L(121, "", "130.43")], flat)).toBeNull();
+  });
+  it("مورد بالوراثة: سداد مورد ⇒ payment، وشراء آجل ⇒ purchases", () => {
+    expect(suggestEntryType([L(131, "500"), L(110, "", "500")], tree)).toBe("payment");
+    expect(suggestEntryType([L(132, "500"), L(131, "", "500")], tree)).toBe("purchases");
+  });
+  it("البيان التلقائي للسطر يستفيد من الوراثة (مبيعات آجل)", () => { expect(lineNoteFor("sales", tree.get(111), "ar", tree)).toBe("مبيعات آجل"); });
 });

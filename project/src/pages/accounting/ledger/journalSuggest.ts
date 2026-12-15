@@ -1,11 +1,11 @@
 // =============================================================
-// journalSuggest.ts — اقتراح الفرع ونوع القيد من الحسابات المختارة (منطق نقي، اقتراح فقط ولا يُطبَّق تلقائيًا).
+// journalSuggest.ts — اقتراح الفرع ونوع القيد من الحسابات المختارة (منطق نقي). الواجهة تطبّق النوع تلقائيًا ما دام المستخدم لم يختره بنفسه.
 // • الفرع: كلمة مميِّزة لفرع واحد فقط (لا تتكرر في أسماء بقية الفروع) تظهر في اسم الحساب (مثل «دلة»).
 // • النوع: من نوع الحساب واسمه والجهة (مدين/دائن)؛ عند التعارض أو الشك لا اقتراح.
 // =============================================================
 import { normalizeText } from "../../lib/smartSearch";
 
-export type SugAccount = { id: number; type: string; name: string; name_en?: string | null; branch_id?: number | null };
+export type SugAccount = { id: number; type: string; name: string; name_en?: string | null; branch_id?: number | null; parent_id?: number | null };
 export type SugLine = { account_id: number | ""; debit: string; credit: string };
 export type SugBranch = { id: number; name: string };
 
@@ -37,7 +37,8 @@ export function suggestBranch(lines: SugLine[], accById: Map<number, SugAccount>
 
 type Role = "inventory" | "cash" | "supplier" | "customer" | "sales" | "sales_ret" | "purchases" | "vat" | "other";
 const has = (n: string, ...k: string[]): boolean => k.some((x) => n.includes(normalizeText(x)));
-export function roleOf(a: SugAccount): Role {
+/** الدور من اسم الحساب ونوعه فقط. */
+function nameRole(a: SugAccount): Role {
   const n = normalizeText(`${a.name} ${a.name_en ?? ""}`);
   if (has(n, "ضريبه القيمه", "ضريبة القيمة", "vat")) return "vat";
   if (a.type === "revenue" || has(n, "مبيعات", "sales")) return has(n, "مرتجع", "return") ? "sales_ret" : has(n, "مبيعات", "sales") ? "sales" : "other";
@@ -49,12 +50,25 @@ export function roleOf(a: SugAccount): Role {
   return "other";
 }
 
+/** أدوار تُورَّث من الحساب الأب: حساب باسم شركة (مثل «شركة شجان…») تحت «العملاء (مدينون)» هو عميل وإن لم يحمل اسمه كلمة «عميل». */
+const INHERITED: Role[] = ["customer", "supplier", "cash", "inventory", "purchases"];
+/** دور الحساب: بالاسم أولًا، فإن لم يتضح (other) يُؤخذ من أقرب أب واضح الدور (حتى 6 مستويات) عند توفّر byId. */
+export function roleOf(a: SugAccount, byId?: Map<number, SugAccount>): Role {
+  const r = nameRole(a); if (r !== "other" || !byId) return r;
+  let cur: SugAccount | undefined = a;
+  for (let i = 0; i < 6 && cur?.parent_id != null; i++) {
+    cur = byId.get(cur.parent_id); if (!cur) break;
+    const pr = nameRole(cur); if (INHERITED.includes(pr)) return pr;
+  }
+  return "other";
+}
+
 /** نوع القيد المقترح من الأدوار على الجهتين (أدوار الضريبة تُتجاهل)؛ null إن لم يتضح. */
 export function suggestEntryType(lines: SugLine[], accById: Map<number, SugAccount>): string | null {
   const d = new Set<Role>(), c = new Set<Role>();
   for (const l of lines) {
     if (l.account_id === "") continue; const a = accById.get(Number(l.account_id)); if (!a) continue;
-    const r = roleOf(a); if (r === "vat") continue;
+    const r = roleOf(a, accById); if (r === "vat") continue;
     if (num(l.debit) > 0) d.add(r); if (num(l.credit) > 0) c.add(r);
   }
   if (!d.size || !c.size) return null;
@@ -81,9 +95,9 @@ const NOTE: Record<string, Partial<Record<Role | "bank", [string, string]>>> = {
 };
 
 /** بيان تفصيلي مقترح للسطر من نوع القيد ودور الحساب (نقدًا/بنك/آجل/صافي)؛ فارغ إن لم يتضح. */
-export function lineNoteFor(entryType: string, a: SugAccount | undefined, lang: "ar" | "en"): string {
+export function lineNoteFor(entryType: string, a: SugAccount | undefined, lang: "ar" | "en", byId?: Map<number, SugAccount>): string {
   if (!a) return "";
-  const role = roleOf(a); const key: Role | "bank" = role === "cash" && isBankAccount(a) ? "bank" : role;
+  const role = roleOf(a, byId); const key: Role | "bank" = role === "cash" && isBankAccount(a) ? "bank" : role;
   const v = NOTE[entryType]?.[key]; return v ? v[lang === "en" ? 1 : 0] : "";
 }
 

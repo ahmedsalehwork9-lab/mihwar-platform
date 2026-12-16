@@ -10,6 +10,7 @@ import {
   RefreshCw, Search, X, MoreHorizontal, Eye, Printer, Pencil, Trash2, AlertTriangle, ArrowUpDown, Clock, Building2, Plus, ListChecks, Download,
 } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
+import { useAuth } from "../../../context/AuthContext";
 import * as DB from "../../lib/accountingDb";
 import SmartSelect from "./SmartSelect";
 import { CARD, DATE_INPUT, INPUT, BTN_SOFT, BTN_BLUE, LABEL, Skeleton, Toasts, fmt, jv, monthStartLocal, todayLocal, type Toast } from "./ui";
@@ -43,6 +44,8 @@ export default function TreasuryPage({ org, postable, accById, branches, parties
   branches: { id: number; name: string }[]; parties: DB.GLParty[]; shop: Ctx["shop"];
 }) {
   const { isRTL } = useLang();
+  const { readOnly } = useAuth() as { readOnly?: boolean };
+  const roHide = readOnly ? ({ display: "none" } as const) : undefined;
   const T = useTr();
   const Chev = isRTL ? ChevronLeft : ChevronRight;
 
@@ -307,13 +310,13 @@ export default function TreasuryPage({ org, postable, accById, branches, parties
 
       {/* الإجراءات الرئيسية */}
       <div className="flex flex-wrap gap-2.5">
-        <button type="button" onClick={() => setDlg({ k: "voucher", kind: "receipt" })} className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-emerald-950 font-extrabold text-sm shadow-lg shadow-emerald-500/10 hover:brightness-110"><Plus size={16} /> {T.receiptVoucher}</button>
-        <button type="button" onClick={() => setDlg({ k: "voucher", kind: "payment" })} className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-pink-600 to-purple-600 text-[#fff] font-extrabold text-sm shadow-lg shadow-pink-500/10 hover:brightness-110"><Plus size={16} /> {T.paymentVoucher}</button>
-        <button type="button" onClick={() => setDlg({ k: "transfer" })} className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-[#fff] font-extrabold text-sm shadow-lg shadow-blue-500/10 hover:brightness-110"><ArrowLeftRight size={16} /> {T.transfer}</button>
+        <button type="button" onClick={() => setDlg({ k: "voucher", kind: "receipt" })} style={roHide} className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-emerald-950 font-extrabold text-sm shadow-lg shadow-emerald-500/10 hover:brightness-110"><Plus size={16} /> {T.receiptVoucher}</button>
+        <button type="button" onClick={() => setDlg({ k: "voucher", kind: "payment" })} style={roHide} className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-pink-600 to-purple-600 text-[#fff] font-extrabold text-sm shadow-lg shadow-pink-500/10 hover:brightness-110"><Plus size={16} /> {T.paymentVoucher}</button>
+        <button type="button" onClick={() => setDlg({ k: "transfer" })} style={roHide} className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-[#fff] font-extrabold text-sm shadow-lg shadow-blue-500/10 hover:brightness-110"><ArrowLeftRight size={16} /> {T.transfer}</button>
         <span className="hidden xl:block flex-1" />
         <button type="button" onClick={() => setDlg({ k: "recon" })} className={BTN_SOFT + " !py-3"}><Scale size={15} /> {T.reconciliation}</button>
         <button type="button" onClick={() => setDlg({ k: "statement" })} className={BTN_SOFT + " !py-3"}><FileText size={15} /> {T.statement}</button>
-        <button type="button" onClick={() => setDlg({ k: "manage" })} className={BTN_SOFT + " !py-3"}><Settings size={15} /> {T.settings}</button>
+        <button type="button" onClick={() => setDlg({ k: "manage" })} style={roHide} className={BTN_SOFT + " !py-3"}><Settings size={15} /> {T.settings}</button>
       </div>
 
       {/* التبويبات + البطاقات */}
@@ -355,8 +358,8 @@ export default function TreasuryPage({ org, postable, accById, branches, parties
                                 {[
                                   { l: T.viewTransactions, i: ListChecks, f: () => viewTx(x.id) }, { l: T.viewStatement, i: FileText, f: () => setDlg({ k: "statement", id: x.id }) },
                                   { l: T.printStatement, i: Printer, f: () => printStatement(x.id) }, { l: T.edit, i: Pencil, f: () => setDlg({ k: "edit", t: { ...x } }) },
-                                ].map((m) => (<button key={m.l} role="menuitem" type="button" onClick={() => { setMenu(null); m.f(); }} className="w-full flex items-center gap-2 px-3 py-2 text-slate-200 hover:bg-slate-800"><m.i size={13} className="text-slate-300" />{m.l}</button>))}
-                                <button role="menuitem" type="button" onClick={() => { setMenu(null); delT(x); }} className="w-full flex items-center gap-2 px-3 py-2 text-red-300 hover:bg-slate-800"><Trash2 size={13} />{T.del}</button>
+                                ].filter((m) => !(readOnly && m.l === T.edit)).map((m) => (<button key={m.l} role="menuitem" type="button" onClick={() => { setMenu(null); m.f(); }} className="w-full flex items-center gap-2 px-3 py-2 text-slate-200 hover:bg-slate-800"><m.i size={13} className="text-slate-300" />{m.l}</button>))}
+                                <button role="menuitem" type="button" style={roHide} onClick={() => { setMenu(null); delT(x); }} className="w-full flex items-center gap-2 px-3 py-2 text-red-300 hover:bg-slate-800"><Trash2 size={13} />{T.del}</button>
                               </div>
                             </>
                           )}

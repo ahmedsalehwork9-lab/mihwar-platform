@@ -50,7 +50,7 @@ const salaryMonthly = (s: Salary) => {
 export default function FixedExpensesPage() {
   const { t, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
-  const { ownedShopId } = (useAuth() as any) ?? {};
+  const { ownedShopId, readOnly } = (useAuth() as any) ?? {};
   const [branch, setBranch] = useState<string>("");
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const waNum = SUPPORT_WA;
@@ -116,7 +116,7 @@ export default function FixedExpensesPage() {
       setReady(true);
     })();
   }, [ownedShopId]);
-  useEffect(() => { if (ready) setSetting(ownedShopId ?? null, SETTING_KEYS.fixedExpenses, { salaries, items, targetUplift } as FEConfig); }, [salaries, items, targetUplift, ready, ownedShopId]);
+  useEffect(() => { if (ready && !readOnly) setSetting(ownedShopId ?? null, SETTING_KEYS.fixedExpenses, { salaries, items, targetUplift } as FEConfig); }, [salaries, items, targetUplift, ready, ownedShopId]);
 
   const addSalary = () => setSalaries((p) => [...p, newSalary()]);
   const delSalary = (id: number) => setSalaries((p) => (p.length > 1 ? p.filter((r) => r.id !== id) : [newSalary()]));

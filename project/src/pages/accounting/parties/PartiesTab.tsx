@@ -11,6 +11,7 @@ import { ArrowDownUp, Download, FileText, Keyboard, ListChecks, MessageCircle, P
 import * as DB from "../../lib/accountingDb";
 import type { GLAccount, GLParty, LedgerLine } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
+import { useAuth } from "../../../context/AuthContext";
 import VatHint from "../../../components/VatHint";
 import { normalizeText, splitHighlight } from "../chart/chartLogic";
 import AccountCombo from "../ledger/AccountCombo";
@@ -57,6 +58,7 @@ type Stmt = { party: GLParty; lines: LedgerLine[]; loading: boolean };
 
 export default function PartiesTab({ org, accounts, onAccountsChanged, postable, accById, branches, shop, printStatement }: Props) {
   const { t, lang, isRTL } = useLang();
+  const { readOnly } = useAuth() as { readOnly?: boolean };
   const dir = isRTL ? "rtl" : "ltr";
   const multiBranch = !!branches && branches.length > 1;
 
@@ -140,6 +142,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
   }, [rows, org.id, asOf, fBranch, t]);
 
   const saveP = async () => {
+    if (readOnly) return;
     if (!edit) return;
     const name = String(edit.name || "").trim();
     if (!name) { notify(t("Enter the party name", "أدخل اسم الطرف")); return; }
@@ -190,6 +193,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
     setEdit(null); await reload();
   };
   const delP = async (p: GLParty) => {
+    if (readOnly) return;
     if (parties.some((x) => x.parent_id === p.id)) { notify(t("This party has sub-parties; delete or re-assign them first.", "لهذا الطرف أطراف فرعية؛ احذفها أو انقلها أولًا.")); return; }
     if (!await confirmAsync(t(`Delete "${p.name}"?`, `حذف «${p.name}»؟`))) return;
     const r = await DB.deleteParty(p.id);
@@ -216,7 +220,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
     notify(r.ok ? t("Follow-up task created in Office Center.", "أُنشئت مهمة متابعة في مركز المكتب.") : t("Could not create the task.", "تعذّر إنشاء المهمة."));
   }, [org.id, lang, t]);
   const closeStmt = useCallback(() => { stmtSeq.current++; setStmt(null); }, []);
-  const newParty = () => setEdit({ type: ptype, credit_days: DEFAULT_CREDIT_DAYS, is_active: true, name: "" });
+  const newParty = () => !readOnly && setEdit({ type: ptype, credit_days: DEFAULT_CREDIT_DAYS, is_active: true, name: "" });
 
   const exportList = () => {
     const head = [t("Party", "الطرف"), t("Phone", "الهاتف"), t("Tax no.", "الرقم الضريبي"), t("Account", "الحساب"), t("Credit days", "مدة السداد"), t("Balance", "الرصيد"), t("Current", "جاري"), "1-30", "31-60", "61-90", "+90", t("Last movement", "آخر حركة")];
@@ -281,7 +285,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
           <div><label className={LABEL}>{t("Aging as of", "أعمار الدين حتى")}</label><DatePicker value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} className={DATE} data-testid="as-of" /></div>
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label>
             <SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="branch" emptyLabel={t("All branches", "كل الفروع")} options={branches!.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
-          <button type="button" onClick={newParty} className={BTN_GHOST_EM} data-testid="new-party"><Plus size={14} /> {t(`New ${noun}`, `${noun} جديد`)}</button>
+          {!readOnly && <button type="button" onClick={newParty} className={BTN_GHOST_EM} data-testid="new-party"><Plus size={14} /> {t(`New ${noun}`, `${noun} جديد`)}</button>}
           <button type="button" onClick={exportList} disabled={!filtered.length} className={BTN_SOFT} data-testid="export-list"><Download size={14} /> Excel</button>
           <button type="button" onClick={printList} disabled={!filtered.length} className={BTN_SOFT} data-testid="print-list"><Printer size={14} /> {t("Print", "طباعة")}</button>
           {ptype === "customer" && <button type="button" onClick={() => setShowOverdue(true)} className={BTN_SOFT} data-testid="open-overdue"><MessageCircle size={14} /> {t("Remind overdue", "تذكير المتأخرين")}</button>}
@@ -384,8 +388,8 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
                     <td className={td}><div className="flex items-center gap-1 justify-center">
                       <button type="button" onClick={(e) => { e.stopPropagation(); void openStmt(p); }} title={t("Statement", "كشف حساب")} data-testid="open-stmt" className="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center hover:text-white"><FileText size={13} /></button>
                       {ptype === "customer" && canRemind(r.balance, p.phone) && <button type="button" onClick={(e) => { e.stopPropagation(); const l = reminderLink({ name: p.name, balance: r.balance, overdue: r.overdue, asOf, orgName: org.name, lang: lang === "en" ? "en" : "ar", phone: p.phone }); if (l) window.open(l, "_blank", "noopener"); }} title={t("WhatsApp payment reminder", "تذكير بالسداد عبر واتساب")} data-testid="remind-party" className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20"><MessageCircle size={13} /></button>}
-                      <button type="button" onClick={(e) => { e.stopPropagation(); setEdit({ ...p }); }} title={t("Edit", "تعديل")} data-testid="edit-party" className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20"><Pencil size={13} /></button>
-                      <button type="button" onClick={(e) => { e.stopPropagation(); void delP(p); }} title={t("Delete", "حذف")} data-testid="del-party" className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><Trash2 size={13} /></button>
+                      {!readOnly && <button type="button" onClick={(e) => { e.stopPropagation(); setEdit({ ...p }); }} title={t("Edit", "تعديل")} data-testid="edit-party" className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20"><Pencil size={13} /></button>}
+                      {!readOnly && <button type="button" onClick={(e) => { e.stopPropagation(); void delP(p); }} title={t("Delete", "حذف")} data-testid="del-party" className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><Trash2 size={13} /></button>}
                     </div></td>
                   </tr>
                 );

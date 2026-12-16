@@ -514,6 +514,8 @@ interface MobileProductCardProps {
 }
 
 function MobileProductCard({ p, selected, onToggle, onEdit, onDelete, t }: MobileProductCardProps) {
+  const { readOnly: cardReadOnly } = useAuth() as { readOnly?: boolean };
+  const cardRoHide = cardReadOnly ? ({ display: 'none' } as const) : undefined;
   const status = getStatus(p.quantity);
   const qtyColor = status === 'in_stock' ? 'text-emerald-400' : status === 'low_stock' ? 'text-amber-400' : 'text-red-400';
 
@@ -576,6 +578,7 @@ function MobileProductCard({ p, selected, onToggle, onEdit, onDelete, t }: Mobil
 
       <div className="flex items-center justify-end gap-1 px-3 py-2 border-t border-slate-800/60">
         <button
+          style={cardRoHide}
           onClick={() => onEdit(p)}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 transition-all text-xs font-bold"
           aria-label={t(`Edit ${p.product_name}`, `تعديل ${p.product_name}`)}
@@ -583,6 +586,7 @@ function MobileProductCard({ p, selected, onToggle, onEdit, onDelete, t }: Mobil
           <Edit2 size={13} /> {t('Edit', 'تعديل')}
         </button>
         <button
+          style={cardRoHide}
           onClick={() => onDelete(p.id)}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all text-xs font-bold"
           aria-label={t(`Delete ${p.product_name}`, `حذف ${p.product_name}`)}
@@ -597,7 +601,8 @@ function MobileProductCard({ p, selected, onToggle, onEdit, onDelete, t }: Mobil
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) => void } = {}) {
-  const { ownedShopId, user, branches, branchFilter } = (useAuth() as any) ?? {};
+  const { ownedShopId, user, branches, branchFilter, readOnly } = (useAuth() as any) ?? {};
+  const roHide = readOnly ? ({ display: 'none' } as const) : undefined;
   const [showMovesReport, setShowMovesReport] = useState(false);
   const { t, isRTL }   = useLang();
   const [orgId, setOrgId] = useState<number | null>(null);
@@ -937,6 +942,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   useEffect(() => { fetchDefaultMargin(); }, [fetchDefaultMargin]);
 
   const openMarginModal = useCallback(() => {
+    if (readOnly) return;
     setMarginInput(String(defaultMarginPercent));
     setMarginError(null);
     setShowMarginModal(true);
@@ -945,6 +951,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   const closeMarginModal = useCallback(() => setShowMarginModal(false), []);
 
   const handleSaveMargin = useCallback(async () => {
+    if (readOnly) return;
     const parsed = Number(marginInput);
     if (marginInput.trim() === '' || !Number.isFinite(parsed) || parsed < 0) {
       setMarginError(t(
@@ -1001,6 +1008,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   }, []);
 
   const handleSave = async (another = false) => {
+    if (readOnly) return;
     if (!form.product_code || !form.product_name || !form.quantity) {
       setFormError(t('Required fields missing', 'الحقول المطلوبة ناقصة'));
       return;
@@ -1168,6 +1176,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   };
 
   const handleDelete = async (id: number) => {
+    if (readOnly) return;
     if (!await confirmAsync(t('Delete item?', 'حذف المنتج؟'))) return;
     const { error } = await supabase.from('products').delete().eq('id', id);
     if (!error) { fetchProducts(); showSuccess(t('Deleted', 'تم الحذف')); }
@@ -1190,6 +1199,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   };
 
   const handleBulkDelete = useCallback(async () => {
+    if (readOnly) return;
     const ids = Array.from(selected);
     if (ids.length === 0) return;
     if (!await confirmAsync(t(
@@ -1240,6 +1250,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
 
   // ─── PRODUCTION IMPORT HANDLER ────────────────────────────────────────────
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (readOnly) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -1605,6 +1616,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   const discardDraft = () => { clearProductDraft(localStorage, draftKey); setDraftBanner(null); };
 
   const openAdd = useCallback(() => {
+    if (readOnly) return;
     setEditItem(null);
     setForm({ ...EMPTY_FORM, unit: '', warehouse_id: mainWarehouseId != null ? String(mainWarehouseId) : '' });
     setAttrRows([]);
@@ -1620,6 +1632,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   }, [mainWarehouseId, ownedShopId]);
 
   const openEdit = useCallback(async (p: Product) => {
+    if (readOnly) return;
     setEditItem(p);
     setAttrRows(p.attributes && typeof p.attributes === 'object' ? Object.entries(p.attributes).filter(([k]) => k !== 'unit').map(([k, v]) => ({ key: k, value: String(v ?? '') })) : []);
     setForm({
@@ -2083,10 +2096,10 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
         {/* ── Actions Rail (desktop) ── */}
         <aside className="hidden lg:flex flex-col gap-1.5 w-56 shrink-0 sticky top-4 self-start">
           <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-2 mb-1 flex items-center gap-1.5"><Boxes size={13} /> {t('Inventory Actions', 'إجراءات المخزون')}</div>
-          <button onClick={openAdd} className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 text-white text-sm font-black hover:bg-emerald-500 shadow-lg active:scale-95 transition-all">
+          <button onClick={openAdd} style={roHide} className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 text-white text-sm font-black hover:bg-emerald-500 shadow-lg active:scale-95 transition-all">
             <Plus size={17} /> {t('Add Product', 'إضافة صنف')}
           </button>
-          <RailBtn icon={<Upload size={15} />} label={t('Import Excel', 'استيراد Excel')} onClick={() => importRef.current?.click()} />
+          {!readOnly && <RailBtn icon={<Upload size={15} />} label={t('Import Excel', 'استيراد Excel')} onClick={() => importRef.current?.click()} />}
           <RailBtn icon={<Download size={15} />} label={t('Import Template', 'قالب الاستيراد')} onClick={() => void downloadItemTemplate(isRTL ? 'ar' : 'en')} />
           <RailBtn icon={<Download size={15} />} label={t('Export Excel', 'تصدير Excel')} onClick={handleExportXLSX} />
           <RailBtn icon={<Printer size={15} />} label={t('Print List', 'طباعة قائمة الأصناف')} onClick={handleExportPDF} />
@@ -2250,6 +2263,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       >
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
+            style={roHide}
             onClick={() => importRef.current?.click()}
             disabled={importing}
             className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-300 text-xs font-bold hover:bg-slate-800 transition-colors disabled:opacity-50"
@@ -2275,6 +2289,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
             <Download size={14} /> {t('PDF', 'PDF')}
           </button>
           <button
+            style={roHide}
             onClick={openMarginModal}
             className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400 text-xs font-bold hover:bg-amber-500/20 transition-colors"
             title={t('Set the profit margin applied to your products in the public marketplace', 'ضبط هامش الربح المُطبَّق على منتجاتك في السوق العام')}
@@ -2313,6 +2328,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
           </div>
         </div>
         <button
+          style={roHide}
           onClick={openAdd}
           className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 text-white text-sm font-black hover:bg-emerald-500 shadow-lg active:scale-95 transition-all"
         >
@@ -2566,6 +2582,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
                           <Eye size={16} />
                         </button>
                         <button
+                          style={roHide}
                           onClick={() => openEdit(p)}
                           className="p-2 text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-all"
                           title={t('Edit', 'تعديل')}
@@ -2574,6 +2591,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
                           <Edit2 size={16} />
                         </button>
                         <button
+                          style={roHide}
                           onClick={() => handleDelete(p.id)}
                           className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
                           title={t('Delete', 'حذف')}
@@ -2990,8 +3008,8 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
               </button>
             </>
           )}
-          <button onClick={() => setBulkEditOpen(true)} data-testid="bulk-edit-open" className="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-black hover:bg-blue-500 whitespace-nowrap">{t('Bulk Edit', 'تعديل جماعي')}</button>
-          <button onClick={handleBulkDelete} disabled={bulkDeleting} className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-black hover:bg-red-500 transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap">
+          <button style={roHide} onClick={() => setBulkEditOpen(true)} data-testid="bulk-edit-open" className="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-black hover:bg-blue-500 whitespace-nowrap">{t('Bulk Edit', 'تعديل جماعي')}</button>
+          <button style={roHide} onClick={handleBulkDelete} disabled={bulkDeleting} className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-black hover:bg-red-500 transition-all active:scale-95 disabled:opacity-50 whitespace-nowrap">
             {bulkDeleting ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
             {t('Delete Selected', 'حذف المحدد')}
           </button>

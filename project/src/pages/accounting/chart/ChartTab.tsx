@@ -18,6 +18,7 @@ import { chartCountryInfo } from "../../lib/chartCountries";
 import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
 import type { AccType, GLAccount } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
+import { useAuth } from "../../../context/AuthContext";
 import {
   DEFAULT_FILTERS, TYPE_LABEL_AR, TYPE_LABEL_EN, buildChildren, computeVisibility, depthMap, descendantsOf, flattenFlat, flattenTree,
   isFiltering, nextChildCode, queryTokens, rollupBalances, splitHighlight,
@@ -69,7 +70,10 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [sel, setSel] = useState<number | null>(null);
-  const [edit, setEdit] = useState<Partial<GLAccount> | null>(null);
+  const { readOnly } = useAuth() as { readOnly?: boolean };
+  const roHide = readOnly ? ({ display: "none" } as const) : undefined;
+  const [edit, setEditRaw] = useState<Partial<GLAccount> | null>(null);
+  const setEdit: typeof setEditRaw = (v) => { if (readOnly) return; setEditRaw(v); };
   const [balances, setBalances] = useState<Map<number, number> | null>(null);
   const [balBusy, setBalBusy] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
@@ -138,12 +142,14 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
 
   // ── العمليات ──
   const openNew = (parentId: number | null) => {
+    if (readOnly) return;
     const p = parentId != null ? byId.get(parentId) : undefined;
     setEdit({ parent_id: parentId, type: p?.type ?? "asset", is_group: false, is_active: true, code: nextChildCode(accounts, parentId), name: "", name_en: "" });
   };
   // «+» على أي صف: حساب مورد/عميل/خزنة/بنك الرئيسي يفتح نافذة الربط (الأب محدد مسبقًا)، وغيره يفتح نموذج حساب جديد تحته.
   // الحماية (أب عليه حركة يرفض / أب نظيف يتحوّل تجميعيًا) تتم في النافذة وفي saveAcc.
   const addUnder = (a: GLAccount) => {
+    if (readOnly) return;
     const k = LINKED_KINDS.find((x) => resolveParent(x, accounts)?.id === a.id);
     if (k) { setLinkedInit({ kind: k, parentId: a.id }); setLinkedOpen(true); return; }
     // نفحص الأب قبل فتح النموذج: حساب عليه حركة لا يقبل أبناء، فنخبره فورًا بدل أن يملأ النموذج ثم يُرفض
@@ -154,6 +160,7 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
     })();
   };
   const saveAcc = async () => {
+    if (readOnly) return;
     if (!edit) return;
     const code = (edit.code || "").trim(); const name = (edit.name || "").trim();
     if (!code) { notify(t("Enter the account code", "أدخل كود الحساب")); return; }
@@ -183,6 +190,7 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
     await reload();
   };
   const del = async (a: GLAccount) => {
+    if (readOnly) return;
     if ((children.get(a.id) || []).length > 0) { notify(t("This account has sub-accounts; delete or move them first.", "هذا الحساب يحتوي على حسابات فرعية؛ احذفها أو انقلها أولًا.")); return; }
     if (!await confirmAsync(t(`Delete account "${a.code} - ${displayName(a)}"?`, `حذف الحساب «${a.code} - ${a.name}»؟`))) return;
     const r = await DB.deleteAccount(a.id);
@@ -190,6 +198,7 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
     await reload();
   };
   const seed = async () => {
+    if (readOnly) return;
     if (orgCountry == null) return; // لم تُحمَّل دولة الشركة بعد
     const n = DB.chartForCountry(orgCountry).length;
     const msg = cInfo.supported
@@ -223,6 +232,7 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
     XLSX.writeFile(wb, "نموذج_دليل_الحسابات.xlsx");
   };
   const importFile = (file: File) => {
+    if (readOnly) return;
     const reader = new FileReader();
     reader.onload = async (ev) => {
       try {
@@ -357,11 +367,11 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
 
       {/* الأدوات */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <button onClick={() => openNew(null)} className={BTN_GHOST_EM} data-testid="new-account"><Plus size={14} /> {t("New account", "حساب جديد")}</button>
-        <button onClick={() => { setLinkedInit({}); setLinkedOpen(true); }} className={BTN_GHOST_EM} data-testid="add-linked"><Link2 size={14} /> {t("Add supplier / customer / cash box", "إضافة مورد / عميل / خزنة")}</button>
-        <button data-testid="chart-seed" onClick={seed} disabled={busy || orgCountry == null} className={BTN_PRIMARY}><Network size={14} /> {busy ? "…" : accounts.length > 0 ? t("Add missing standard accounts & auto-link", "إضافة المفقود من الدليل القياسي + الربط التلقائي") : cInfo.supported ? t(`Initialize ${cName} standard chart`, `تهيئة دليل ${cName} القياسي`) : t("Initialize general chart", "تهيئة الدليل العام")}</button>
+        <button style={roHide} onClick={() => openNew(null)} className={BTN_GHOST_EM} data-testid="new-account"><Plus size={14} /> {t("New account", "حساب جديد")}</button>
+        <button style={roHide} onClick={() => { setLinkedInit({}); setLinkedOpen(true); }} className={BTN_GHOST_EM} data-testid="add-linked"><Link2 size={14} /> {t("Add supplier / customer / cash box", "إضافة مورد / عميل / خزنة")}</button>
+        <button style={roHide} data-testid="chart-seed" onClick={seed} disabled={busy || orgCountry == null} className={BTN_PRIMARY}><Network size={14} /> {busy ? "…" : accounts.length > 0 ? t("Add missing standard accounts & auto-link", "إضافة المفقود من الدليل القياسي + الربط التلقائي") : cInfo.supported ? t(`Initialize ${cName} standard chart`, `تهيئة دليل ${cName} القياسي`) : t("Initialize general chart", "تهيئة الدليل العام")}</button>
         <button onClick={downloadTemplate} className={BTN_SOFT}><Download size={14} /> {t("Excel template", "نموذج Excel")}</button>
-        <button onClick={() => fileRef.current?.click()} disabled={busy} className={BTN_GHOST_BL}><Upload size={14} /> {t("Import chart", "رفع دليل حسابات")}</button>
+        <button style={roHide} onClick={() => fileRef.current?.click()} disabled={busy} className={BTN_GHOST_BL}><Upload size={14} /> {t("Import chart", "رفع دليل حسابات")}</button>
         {accounts.length > 0 && <button onClick={exportChart} data-testid="export-chart" className={BTN_GHOST_EM}><Download size={14} /> {t("Export chart", "تصدير الدليل")}</button>}
         {accounts.length > 0 && <button onClick={printChart} data-testid="print-chart" className={BTN_GHOST_EM}><Printer size={14} /> {t("Print", "طباعة")}</button>}
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ""; }} />
@@ -456,9 +466,9 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
                   <span><span className={`text-[10px] px-2 py-0.5 rounded-full ${a.is_group ? "bg-blue-500/15 text-blue-300" : "bg-slate-700/40 text-slate-400"}`}>{a.is_group ? t("Group", "رئيسي") : t("Posting", "فرعي")}</span></span>
                   {showBal && <span className={`text-end font-mono text-xs ${bal != null && bal < 0 ? "text-red-400" : "text-slate-200"}`} dir="ltr" data-testid="row-balance">{bal == null ? "—" : money(bal)}</span>}
                   <span className="flex items-center gap-1 w-24 justify-end opacity-60 group-hover:opacity-100 transition-opacity">
-                    <button onClick={(ev) => { ev.stopPropagation(); addUnder(a); }} title={t("Add sub-account", "إضافة حساب فرعي")} data-testid="add-child" className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20"><Plus size={13} /></button>
-                    <button onClick={(ev) => { ev.stopPropagation(); setEdit({ ...a }); }} title={t("Edit", "تعديل")} data-testid="edit-row" className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20"><Pencil size={13} /></button>
-                    <button onClick={(ev) => { ev.stopPropagation(); void del(a); }} title={t("Delete", "حذف")} data-testid="del-row" className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><Trash2 size={13} /></button>
+                    <button style={roHide} onClick={(ev) => { ev.stopPropagation(); addUnder(a); }} title={t("Add sub-account", "إضافة حساب فرعي")} data-testid="add-child" className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20"><Plus size={13} /></button>
+                    <button style={roHide} onClick={(ev) => { ev.stopPropagation(); setEdit({ ...a }); }} title={t("Edit", "تعديل")} data-testid="edit-row" className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20"><Pencil size={13} /></button>
+                    <button style={roHide} onClick={(ev) => { ev.stopPropagation(); void del(a); }} title={t("Delete", "حذف")} data-testid="del-row" className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><Trash2 size={13} /></button>
                   </span>
                 </div>
               );

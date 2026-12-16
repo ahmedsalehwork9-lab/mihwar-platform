@@ -20,7 +20,8 @@ const fmt = (n: number) => (Number(n) || 0).toLocaleString("en-US", { minimumFra
 const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
 export default function SupplierPaymentsPage() {
-  const { ownedShopId, branchFilter } = (useAuth() as any) ?? {};
+  const { ownedShopId, branchFilter, readOnly } = (useAuth() as any) ?? {};
+  const roHide = readOnly ? ({ display: "none" } as const) : undefined;
   const { t, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
   const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
@@ -121,12 +122,14 @@ export default function SupplierPaymentsPage() {
   const clearAll = () => setAlloc({});
 
   const openNew = () => {
+    if (readOnly) return;
     setPDate(today()); setPSupplier(""); setPNotes(""); setOpenInvs([]); setAlloc({});
     setPTreasury(treasuryOptions[0]?.id ?? ""); setErr(null); setMode("new"); window.scrollTo(0, 0);
   };
   const closeNew = () => { if (!saving) { setMode("list"); setErr(null); } };
 
   const save = async () => {
+    if (readOnly) return;
     if (!org) return;
     setErr(null); setOk(null);
     if (!pSupplier) { setErr(t("Select a supplier.", "اختر المورد.")); return; }
@@ -270,7 +273,7 @@ export default function SupplierPaymentsPage() {
             <p className="text-xs text-slate-500">{org?.name ?? "—"} {t("· Payment vouchers and allocation to supplier invoices", "· سندات صرف وتخصيص الدفعات على فواتير الموردين")}</p>
           </div>
         </div>
-        <button onClick={openNew} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-[#fff] font-bold px-4 py-2.5 rounded-xl text-sm">
+        <button onClick={openNew} style={roHide} className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-[#fff] font-bold px-4 py-2.5 rounded-xl text-sm">
           <Plus size={18} /> {t("New payment voucher", "سند صرف جديد")}
         </button>
       </div>

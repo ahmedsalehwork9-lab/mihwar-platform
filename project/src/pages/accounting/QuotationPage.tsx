@@ -39,7 +39,8 @@ const blankItem = (): DraftItem => ({ key: newKey(), code: "", description: "", 
 const STATUS_ORDER: QStatus[] = ["draft", "sent", "accepted", "rejected", "expired", "converted"];
 
 export default function QuotationPage() {
-  const { ownedShopId, branches, user } = (useAuth() as any) ?? {};
+  const { ownedShopId, branches, user, readOnly } = (useAuth() as any) ?? {};
+  const roHide = readOnly ? ({ display: "none" } as const) : undefined;
   const { lang, t, isRTL } = useLang();
   const [org, setOrg] = useState<{id:number;name:string}|null>(null);
   const [accounts,setAccounts] = useState<GLAccount[]>([]);
@@ -262,7 +263,7 @@ export default function QuotationPage() {
     const sm=users.find(u=>u.id===salesmanId);
     return {ref_no:refNo.trim()||undefined,delivery_time:deliveryTime.trim()||undefined,customer_phone:custPhone.trim()||undefined,customer_address:custAddress.trim()||undefined,customer_rep:custRep.trim()||undefined,customer_tax:party?.tax_number||undefined,salesman_id:sm?.id,salesman_name:sm?(sm.full_name||sm.email||undefined):undefined};
   };
-  const save=async()=>{
+  const save=async()=>{if(readOnly)return;
     if(!org||saving)return;
     const clean=cleanItems();
     if(!clean.length){notify(t("Enter at least one item with quantity and price.", "أدخل صنفًا واحدًا على الأقل مع الكمية والسعر."));return;}
@@ -277,7 +278,7 @@ export default function QuotationPage() {
     clearDraft();setShowForm(false);reset();await reload();
   };
 
-  const duplicate=(q:GLQuotation)=>{
+  const duplicate=(q:GLQuotation)=>{if(readOnly)return;
     reset();
     setBranch(q.branch_id!=null?String(q.branch_id):(branches?.length===1?String(branches[0].id):""));
     setPartyId(q.party_id!=null?String(q.party_id):"");setCustomerName(q.customer_name||"");
@@ -385,7 +386,7 @@ export default function QuotationPage() {
       <div><h1 className="text-2xl font-black">{t("Quotations", "عروض الأسعار")}</h1><p className="mt-1 text-xs text-slate-400">{t("Create and track quotations and convert accepted ones into a sales invoice.", "أنشئ عروض الأسعار وتابعها وحوّل المقبول منها إلى فاتورة مبيعات.")}</p></div>
       <div className="flex items-center gap-2" role="tablist">
         <button role="tab" aria-selected={!showForm} data-testid="q-tab-log" className={`${btn} ${!showForm?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>setShowForm(false)}><History size={15}/> {t("Log", "السجل")}</button>
-        <button role="tab" aria-selected={showForm} data-testid="q-tab-new" className={`${btn} ${showForm?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>{if(!showForm&&isBlank&&hasDraft){restoreDraft();return;}if(!showForm&&isBlank)reset();setShowForm(true);}}><FilePlus2 size={15}/> {t("New quotation", "عرض سعر جديد")}</button>
+        <button role="tab" aria-selected={showForm} style={roHide} data-testid="q-tab-new" className={`${btn} ${showForm?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>{if(!showForm&&isBlank&&hasDraft){restoreDraft();return;}if(!showForm&&isBlank)reset();setShowForm(true);}}><FilePlus2 size={15}/> {t("New quotation", "عرض سعر جديد")}</button>
       </div>
     </div>
 
@@ -424,7 +425,7 @@ export default function QuotationPage() {
         <th className="p-3">{t("Customer", "العميل")}</th><th className="p-3">{t("Items", "الأصناف")}</th>
         <th className="cursor-pointer p-3" onClick={()=>toggleSort("total_asc","total_desc")}>{t("Total", "الإجمالي")}{sortMark("total_asc","total_desc")}</th>
         <th className="p-3">{t("Validity", "الصلاحية")}</th><th className="p-3">{t("Status", "الحالة")}</th><th className="p-3">{t("Actions", "إجراءات")}</th></tr></thead><tbody>
-        {filtered.map(q=>{const st=effStatus(q,todayStr);const canConvert=!q.invoice_id&&st!=="converted"&&st!=="rejected";return <>
+        {filtered.map(q=>{const st=effStatus(q,todayStr);const canConvert=!readOnly&&!q.invoice_id&&st!=="converted"&&st!=="rejected";return <>
           <tr className="border-t border-slate-800 hover:bg-slate-800/40" key={q.id}>
             <td className="p-3 font-bold"><button type="button" className="flex items-center gap-1" onClick={()=>setOpenId(openId===q.id?null:q.id)} aria-expanded={openId===q.id}><ChevronDown size={13} className={openId===q.id?"rotate-180":""}/>{quoteNo(q)}</button></td>
             <td className="p-3 tabular-nums">{q.date}</td><td className="p-3">{partyName(q)||"—"}</td><td className="p-3 tabular-nums">{(q.items||[]).length}</td>
@@ -433,9 +434,9 @@ export default function QuotationPage() {
             <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${stCls(st)}`}>{stTxt(st)}</span></td>
             <td className="p-3"><div className="flex flex-wrap gap-1.5">
               <button title={t("Print","طباعة")} className={`${btn} bg-slate-800 text-slate-200 !px-2`} onClick={()=>void print(q)}><Printer size={13}/></button>
-              <button title={t("Duplicate","نسخ كعرض جديد")} data-testid={`q-dup-${q.id}`} className={`${btn} bg-slate-800 text-slate-200 !px-2`} onClick={()=>duplicate(q)}><Copy size={13}/></button>
+              <button title={t("Duplicate","نسخ كعرض جديد")} style={roHide} data-testid={`q-dup-${q.id}`} className={`${btn} bg-slate-800 text-slate-200 !px-2`} onClick={()=>duplicate(q)}><Copy size={13}/></button>
               {canConvert&&<button title={t("Convert to invoice","تحويل إلى فاتورة")} className={`${btn} bg-emerald-600 text-white !px-2`} onClick={()=>{setConvertRow(q);setPayType("cash");}}><ArrowRightLeft size={13}/> {t("Convert","تحويل")}</button>}
-              {!q.invoice_id&&<button title={t("Delete","حذف")} className={`${btn} bg-red-600/20 text-red-300 !px-2`} onClick={async()=>{if(!await confirmAsync(t("Delete this quotation?","حذف عرض السعر؟")))return;const r=await DB.deleteQuotation(q.id);if(!r.ok)notify(t("Could not delete: ","تعذر الحذف: ")+r.error);else{notify(t("Quotation deleted","تم حذف العرض"));await reload();}}}><Trash2 size={13}/></button>}
+              {!readOnly&&!q.invoice_id&&<button title={t("Delete","حذف")} className={`${btn} bg-red-600/20 text-red-300 !px-2`} onClick={async()=>{if(!await confirmAsync(t("Delete this quotation?","حذف عرض السعر؟")))return;const r=await DB.deleteQuotation(q.id);if(!r.ok)notify(t("Could not delete: ","تعذر الحذف: ")+r.error);else{notify(t("Quotation deleted","تم حذف العرض"));await reload();}}}><Trash2 size={13}/></button>}
             </div></td></tr>
           {openId===q.id&&<tr className="border-t border-slate-800 bg-slate-950/60" key={`${q.id}-d`}><td colSpan={8} className="p-3">
             <table className="w-full text-[11px]"><thead className="text-slate-500"><tr><th className="p-1 text-right">{t("Item","الصنف")}</th><th className="p-1">{t("Qty","الكمية")}</th><th className="p-1">{t("Price","السعر")}</th><th className="p-1">{t("Total","الإجمالي")}</th></tr></thead><tbody>

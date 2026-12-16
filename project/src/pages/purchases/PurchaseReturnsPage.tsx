@@ -27,7 +27,8 @@ const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 type RetLine = { qty: string; max: number };
 
 export default function PurchaseReturnsPage() {
-  const { ownedShopId, branchFilter } = (useAuth() as any) ?? {};
+  const { ownedShopId, branchFilter, readOnly } = (useAuth() as any) ?? {};
+  const roHide = readOnly ? ({ display: "none" } as const) : undefined;
   const { t, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
   const KIND_LABEL: Record<PurchaseKind, string> = { inventory: t("Inventory", "مخزون"), expense: t("Expense", "مصروف"), asset: t("Fixed asset", "أصل ثابت") };
@@ -111,6 +112,7 @@ export default function PurchaseReturnsPage() {
 
   // open new → load recent invoices
   const openNew = async () => {
+    if (readOnly) return;
     if (!org) return;
     setErr(null); setSel(null); setRetLines([]); setNotes(""); setRetDate(today()); setRefundMode("credit"); setInvSearch("");
     const ivk = returnsInvoicesKey("purchase", org.id, ownedShopId);
@@ -156,6 +158,7 @@ export default function PurchaseReturnsPage() {
   const setQty = (i: number, v: string) => setRetLines((ls) => ls.map((l, idx) => idx === i ? { ...l, qty: v } : l));
 
   const save = async () => {
+    if (readOnly) return;
     if (!org || !sel) return;
     setErr(null); setOk(null);
     const items: PurchaseReturnItem[] = sel.items.map((it, i) => {
@@ -334,7 +337,7 @@ export default function PurchaseReturnsPage() {
             <p className="text-xs text-slate-500">{org?.name ?? "—"} {t("· Return goods to the supplier, reversing the entry and removing stock", "· إرجاع بضاعة للمورد بعكس القيد وإخراج المخزون")}</p>
           </div>
         </div>
-        <button onClick={openNew} className="flex items-center gap-2 bg-orange-600 hover:bg-orange-500 text-[#fff] font-bold px-4 py-2.5 rounded-xl text-sm">
+        <button onClick={openNew} style={roHide} className="flex items-center gap-2 bg-orange-600 hover:bg-orange-500 text-[#fff] font-bold px-4 py-2.5 rounded-xl text-sm">
           <Plus size={18} /> {t("New return", "مرتجع جديد")}
         </button>
       </div>

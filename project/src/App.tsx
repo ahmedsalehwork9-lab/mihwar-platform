@@ -23,6 +23,7 @@ const ShopPublicPage = lazy(() => import('./pages/ShopPublicPage'));
 
 // ── Shop user pages ─────────────────────────────────────────────────────────
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const PlatformHome = lazy(() => import('./pages/admin/PlatformHome'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const InventoryPage = lazy(() => import('./pages/InventoryPage'));
 const OrdersPage = lazy(() => import('./pages/orders/OrdersPage'));
@@ -157,7 +158,9 @@ function AppContent() {
         <Suspense fallback={<PageLoader />}>
 
           {/* USER PAGES */}
-          {page === 'dashboard' && <DashboardPage onNavigate={setPage} onSection={setAccSection} />}
+          {page === 'dashboard' && (isAdmin
+            ? <PlatformHome onNavigate={(p) => setPage(p as Page)} onSection={setAccSection} />
+            : <DashboardPage onNavigate={setPage} onSection={setAccSection} />)}
           {page === 'search' && <SearchPage />}
           {page === 'inventory' && <InventoryPage onNavigate={setPage} />}
           {page === 'stock-adjustments' && <StockAdjustmentsPage />}

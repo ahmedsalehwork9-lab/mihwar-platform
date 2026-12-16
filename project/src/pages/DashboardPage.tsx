@@ -14,6 +14,7 @@ import {
 import { supabase } from "./lib/supabase";
 import * as DB from "./lib/accountingDb";
 import { useAuth } from "../context/AuthContext";
+import { isEntryBlocked } from "./lib/readOnlyPages";
 import { useLang } from "../context/LanguageContext";
 import type { Page } from "../components/Layout";
 import { readRecent, greetingKey } from "./home/recentPages";
@@ -47,7 +48,7 @@ type TrDash = { incoming: TrAlert[]; short: TrAlert[]; ok: TrAlert[] };
 type Setup = { accounts: number; products: number; invoices: number; entries: number };
 
 export default function DashboardPage({ onNavigate, onSection }: Props) {
-  const { user, ownedShopId, isAdmin, permissions, branchFilter, branches } = (useAuth() as unknown as { user: { email?: string; user_metadata?: { full_name?: string } } | null; ownedShopId: number | null; isAdmin: boolean; permissions: string[] | null; branchFilter: number | null; branches: { id: number; name: string }[] }) ?? ({} as never);
+  const { user, ownedShopId, isAdmin, permissions, branchFilter, branches, readOnly } = (useAuth() as unknown as { readOnly: boolean; user: { email?: string; user_metadata?: { full_name?: string } } | null; ownedShopId: number | null; isAdmin: boolean; permissions: string[] | null; branchFilter: number | null; branches: { id: number; name: string }[] }) ?? ({} as never);
   const { t, lang, isRTL } = useLang();
   const [shopName, setShopName] = useState<string>("");
   const [org, setOrg] = useState<Org | undefined>(undefined);
@@ -60,7 +61,7 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
   const [loading, setLoading] = useState(true);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
 
-  const can = useCallback((id: string) => !!isAdmin || !permissions || permissions.includes(id), [isAdmin, permissions]);
+  const can = useCallback((id: string) => !isEntryBlocked(id, readOnly, !!isAdmin) && (!!isAdmin || !permissions || permissions.includes(id)), [isAdmin, permissions, readOnly]);
   const go = useCallback((g: Go) => { if (g.section) onSection?.(g.section); onNavigate?.(g.page); }, [onNavigate, onSection]);
 
   const load = useCallback(async () => {

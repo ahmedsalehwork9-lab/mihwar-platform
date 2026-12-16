@@ -23,6 +23,8 @@ const ShopPublicPage = lazy(() => import('./pages/ShopPublicPage'));
 
 // ── Shop user pages ─────────────────────────────────────────────────────────
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+import { isEntryBlocked } from './pages/lib/readOnlyPages';
+import ReadOnlyGate from './components/ReadOnlyGate';
 const PlatformHome = lazy(() => import('./pages/admin/PlatformHome'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const InventoryPage = lazy(() => import('./pages/InventoryPage'));
@@ -114,10 +116,12 @@ function ComingSoon({ title }: { title: string }) {
 
 // ── App content ─────────────────────────────────────────────────────────────
 function AppContent() {
-  const { session, loading, isAdmin } = useAuth();
+  const { session, loading, isAdmin, readOnly } = useAuth();
 
   const OWNER_DEVICES_PATH = '/owner/devices';
   const [page, setPage] = useState<Page>(() => (window.location.pathname === OWNER_DEVICES_PATH ? 'owner-devices' : 'dashboard'));
+  const blockedEntry = isEntryBlocked(page, readOnly, isAdmin);
+  const gate = <ReadOnlyGate onHome={() => setPage('dashboard')} />;
   // الرابط /owner/devices يطابق الصفحة (المتصفح يبقى SPA بلا تغيير لبقية الصفحات)
   useEffect(() => {
     const here = window.location.pathname;
@@ -163,7 +167,7 @@ function AppContent() {
             : <DashboardPage onNavigate={setPage} onSection={setAccSection} />)}
           {page === 'search' && <SearchPage />}
           {page === 'inventory' && <InventoryPage onNavigate={setPage} />}
-          {page === 'stock-adjustments' && <StockAdjustmentsPage />}
+          {page === 'stock-adjustments' && (blockedEntry ? gate : <StockAdjustmentsPage />)}
           {page === 'branch-transfer' && <BranchTransferPage />}
           {page === 'installments' && <InstallmentsPage />}
           {page === 'sales-targets' && <SalesTargetsPage />}
@@ -199,8 +203,8 @@ function AppContent() {
 
           {/* صفحات قيد التطوير (مجموعات المبيعات/المشتريات) */}
           {page === 'sales' && <ComingSoon title={tNow('Sales', 'المبيعات')} />}
-          {page === 'pos' && <POSPage />}
-          {page === 'sales-invoice' && <SalesInvoicePage onNavigate={(p) => setPage(p as Page)} onSection={setAccSection} />}
+          {page === 'pos' && (blockedEntry ? gate : <POSPage />)}
+          {page === 'sales-invoice' && (blockedEntry ? gate : <SalesInvoicePage onNavigate={(p) => setPage(p as Page)} onSection={setAccSection} />)}
           {page === 'quotation' && <QuotationPage />}
           {page === 'purchase-invoices' && <PurchaseInvoicesPage />}
           {page === 'landed-cost' && <LandedCostPage />}

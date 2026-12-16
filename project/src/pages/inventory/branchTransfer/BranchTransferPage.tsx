@@ -39,7 +39,9 @@ const ymdOf = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1
 
 export default function BranchTransferPage() {
   const { t, lang, isRTL } = useLang();
-  const auth = (useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number; name: string }[]; isAdmin?: boolean; permissions?: string[] | null; actionPermissions?: ActionMap | null }) ?? { ownedShopId: null };
+  const auth = (useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number; name: string }[]; isAdmin?: boolean; permissions?: string[] | null; actionPermissions?: ActionMap | null; readOnly?: boolean }) ?? { ownedShopId: null };
+  const readOnly = !!auth.readOnly;
+  const roHide = readOnly ? ({ display: "none" } as const) : undefined;
   const acc = { pages: auth.permissions ?? null, actions: auth.actionPermissions ?? null, isAdmin: !!auth.isAdmin };
   const canSend = canTransferAction(acc, "create"), canRecv = canTransferAction(acc, "approve"), canCanc = canTransferAction(acc, "delete"), canPrint = canTransferAction(acc, "export");
   const branches = useMemo(() => auth.branches ?? [], [auth.branches]);
@@ -96,6 +98,7 @@ export default function BranchTransferPage() {
     setPick(""); setQtyRaw("1");
   };
   const send = async () => {
+    if (readOnly) return;
     if (!org || from == null || to == null) return;
     const e = validateSend(from, to, lines); if (e) { notify.warn(SEND_ERROR_TXT[e][l2]); return; }
     const ok = await confirmAsync({ title: t("Send transfer", "إرسال التحويل"), message: t(`Send ${lines.length} item(s) worth ${fmt(totalCost(lines))}? Stock leaves the sending branch now and joins the receiving branch on confirmation.`, `إرسال ${lines.length} صنف بقيمة ${fmt(totalCost(lines))}؟ تُخصم الكمية من الفرع المرسِل الآن وتُضاف للمستلِم عند تأكيد الاستلام.`), tone: "primary" });
@@ -112,6 +115,7 @@ export default function BranchTransferPage() {
   };
   const recv = useMemo(() => evalReceived(recvItems, recvRaw), [recvItems, recvRaw]);
   const confirmReceive = async () => {
+    if (readOnly) return;
     if (!org || !recvFor || recv.error) return;
     setBusy(true); const r = await API.receiveTransfer(org.id, recvFor.id, recv.hasShortage ? recv.entries : undefined); setBusy(false);
     if (!r.ok) { notify.error(r.error ?? t("Failed", "تعذّر التنفيذ")); return; }
@@ -240,7 +244,7 @@ export default function BranchTransferPage() {
           <div><label className={LABEL}>{t("Notes", "ملاحظات")}</label><textarea className={INPUT} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <span className="text-[11px] text-slate-400">{!canSend ? t("You do not have permission to send transfers.", "ليست لديك صلاحية إرسال التحويلات.") : lines.length > 0 && err ? SEND_ERROR_TXT[err][l2] : t("Two steps: send now, then the receiving branch confirms.", "خطوتان: إرسال الآن ثم يؤكد الفرع المستلِم الاستلام.")}</span>
-            <button className={BTN_BLUE} disabled={busy || !!err || !canSend} onClick={() => void send()} data-testid="bt-send"><Send size={14} />{t("Send transfer", "إرسال التحويل")}</button>
+            <button style={roHide} className={BTN_BLUE} disabled={busy || !!err || !canSend} onClick={() => void send()} data-testid="bt-send"><Send size={14} />{t("Send transfer", "إرسال التحويل")}</button>
           </div>
         </div>
       ) : (
@@ -304,7 +308,7 @@ export default function BranchTransferPage() {
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-[11px] text-slate-400">{t("Cost entry value:", "قيمة القيد بالتكلفة:")} <b className="text-slate-100 tabular-nums">{fmt(recv.receivedValue)}</b></span>
               <div className="flex gap-2"><button className={BTN_SOFT} onClick={() => setRecvFor(null)}>{t("Close", "إغلاق")}</button>
-                <button className={BTN_BLUE} disabled={busy || !!recv.error} onClick={() => void confirmReceive()} data-testid="bt-recv-confirm"><Check size={14} />{recv.hasShortage ? t("Receive partially", "استلام جزئي") : t("Confirm receipt", "تأكيد الاستلام")}</button></div>
+                <button style={roHide} className={BTN_BLUE} disabled={busy || !!recv.error} onClick={() => void confirmReceive()} data-testid="bt-recv-confirm"><Check size={14} />{recv.hasShortage ? t("Receive partially", "استلام جزئي") : t("Confirm receipt", "تأكيد الاستلام")}</button></div>
             </div>
           </div>
         </div>

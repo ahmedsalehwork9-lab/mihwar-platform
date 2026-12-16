@@ -21,6 +21,18 @@ export async function fetchAllRows(table: string, orgId: number, opts: { dateCol
   return { rows, truncated: true, error: null };
 }
 
+/** الأصناف تتبع الفرع (shop_id) لا المجموعة؛ تُقرأ لفروع المستخدم فقط عبر RLS. */
+export async function fetchProductsForShops(shopIds: number[]): Promise<{ rows: Row[]; truncated: boolean; error: string | null }> {
+  const rows: Row[] = []; if (!shopIds.length) return { rows, truncated: false, error: null };
+  for (let off = 0; off < MAX_ROWS; off += PAGE) {
+    const { data, error } = await supabase.from("products").select("*").in("shop_id", shopIds).order("id").range(off, off + PAGE - 1);
+    if (error) return { rows, truncated: false, error: `products: ${error.message}` };
+    const got = (data as unknown as Row[]) ?? []; rows.push(...got);
+    if (got.length < PAGE) return { rows, truncated: false, error: null };
+  }
+  return { rows, truncated: true, error: null };
+}
+
 /** أسطر القيود لقيود الفترة: نقرأ ترويسات القيود أولًا ثم أسطرها على دفعات من المعرّفات. */
 export async function fetchLinesForEntries(entryIds: number[]): Promise<{ rows: Row[]; error: string | null }> {
   const rows: Row[] = [];

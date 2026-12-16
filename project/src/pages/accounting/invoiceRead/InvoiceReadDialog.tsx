@@ -12,11 +12,13 @@ import { roleOf } from "../ledger/journalSuggest";
 import { MAX_BYTES, getKey, readInvoiceFile, setKey, type CallError } from "./invoiceReadApi";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { suggestParty } from "./partySuggest";
-import { extractText, type FreeError } from "./freeRead";
+import { extractAllPages, extractText, type FreeError } from "./freeRead";
 import { parseInvoiceText } from "./freeParse";
+import { buildTransferLines, looksLikeTransfer, parseTransferText } from "./transferParse";
+import { isBankAccount } from "../ledger/journalSuggest";
 import { buildLines, matchByName, parseReadResult, type DraftLine, type ReadInvoice } from "./invoiceReadLogic";
 
-export type ReadApply = { date: string; description: string; extRef: string; lines: DraftLine[]; file: File };
+export type ReadApply = { date: string; description: string; extRef: string; lines: DraftLine[]; file: File; /** نوع القيد المقترح (افتراضيًا مشتريات) */ etype?: "purchases" | "payment" | "receipt" };
 type Props = { postable: GLAccount[]; parties: GLParty[]; resolvePartyAccount: (p: GLParty, all: GLParty[]) => number | null; onClose: () => void; onApply: (r: ReadApply) => void;
   /** وضع صفحة فواتير الشراء: يُرجع البيانات المقروءة فقط (بلا أسطر قيد) مع المورد المطابق من حسابات الموردين */
   purchase?: { suppliers: { id: number; name: string }[]; onApply: (r: PurchaseReadApply) => void } };
@@ -38,11 +40,12 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
     API: { en: "The service returned an error.", ar: "أعادت الخدمة خطأ." }, PARSE: { en: "Could not understand the result. Try a clearer file.", ar: "تعذّر فهم النتيجة. جرّب ملفًا أوضح." }, EMPTY: { en: "No amounts were found in the file.", ar: "لم تُوجد مبالغ في الملف." },
     LOAD: { en: "Could not load the free reader (internet needed the first time).", ar: "تعذّر تحميل القارئ المجاني (يحتاج إنترنت أول مرة)." }, OCR: { en: "Could not read this file. Try a clearer/straighter image.", ar: "تعذّرت قراءة الملف. جرّب صورة أوضح ومستقيمة." },
   };
-  const WARN: Record<string, { en: string; ar: string }> = { TOTAL_MISMATCH: { en: "Subtotal + VAT does not equal the total — check the amounts.", ar: "المجموع قبل الضريبة + الضريبة لا يساوي الإجمالي — راجع المبالغ." }, NO_VAT: { en: "No VAT line was found — the total is used as the subtotal.", ar: "لم يُعثر على سطر ضريبة — يُستخدم الإجمالي كمبلغ قبل الضريبة." }, NO_DATE: { en: "No date was found; today's date is kept.", ar: "لم يُعثر على تاريخ؛ يبقى تاريخ اليوم." } };
+  const WARN: Record<string, { en: string; ar: string }> = { TRANSFER: { en: "Bank transfer receipt detected — check the direction, the party and the bank account.", ar: "تم التعرّف على إيصال تحويل بنكي — راجع الاتجاه والطرف وحساب البنك." }, NO_DIRECTION: { en: "Transfer direction was not clear — choose it below.", ar: "اتجاه التحويل غير واضح — اخترْه أدناه." }, TOTAL_MISMATCH: { en: "Subtotal + VAT does not equal the total — check the amounts.", ar: "المجموع قبل الضريبة + الضريبة لا يساوي الإجمالي — راجع المبالغ." }, NO_VAT: { en: "No VAT line was found — the total is used as the subtotal.", ar: "لم يُعثر على سطر ضريبة — يُستخدم الإجمالي كمبلغ قبل الضريبة." }, NO_DATE: { en: "No date was found; today's date is kept.", ar: "لم يُعثر على تاريخ؛ يبقى تاريخ اليوم." } };
 
   // الطرف المقترح (قابل للتغيير): في وضع المشتريات الموردون فقط، وفي القيد كل الأطراف (عملاء وموردون) كي يُعرف مرسل إيصال التحويل
   const candidates = useMemo(() => purchase ? purchase.suppliers.map((x) => ({ id: x.id, name: x.name })) : parties.map((p) => ({ id: p.id, name: p.name })), [parties, purchase]);
   const [partyId, setPartyId] = useState<number | "">("");
+  const [dir, setDir] = useState<"out" | "in" | "">("");
   const supplierNames = useMemo(() => purchase ? purchase.suppliers.map((x) => x.name) : parties.filter((p) => /supplier|مورد/i.test(p.type)).map((p) => p.name), [parties, purchase]);
   const read = async (): Promise<void> => {
     if (!file) { notify(t("Choose a file first", "اختر ملفًا أولًا")); return; }
@@ -50,6 +53,15 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
     if (engine === "free") {
       const x = await extractText(file, setStatus); setBusy(false);
       if (x.error) { setErr(x.error); return; }
+      if (!purchase) {
+        let tr = parseTransferText(x.text);
+        if (!tr && looksLikeTransfer(x.text) && file.type === "application/pdf") { setBusy(true); const y = await extractAllPages(file, setStatus, 1); setBusy(false); if (!y.error) tr = parseTransferText(y.text); }
+        if (tr) {
+          const sg = suggestParty(tr.counterparty, candidates); setPartyId(sg.party?.id ?? ""); setDir(tr.direction === "unknown" ? "" : tr.direction);
+          const warnings = ["TRANSFER"].concat(tr.direction === "unknown" ? ["NO_DIRECTION"] : [], tr.date ? [] : ["NO_DATE"]);
+          setRes({ inv: { supplier: sg.party?.name || tr.counterparty, invoiceNo: tr.ref, date: tr.date, description: tr.description, subtotal: tr.amount, vat: 0, total: tr.amount, vatRatePct: null, paid: "unknown", transfer: { direction: tr.direction, ref: tr.ref, bankAccountNo: tr.bankAccountNo } }, warnings }); return;
+        }
+      }
       const p = parseInvoiceText(x.text, supplierNames); if (!p.ok) { setErr(p.error); return; }
       const sg = suggestParty(x.text, candidates); setPartyId(sg.party?.id ?? "");
       setRes({ inv: { ...p.inv, supplier: sg.party?.name || p.inv.supplier || sg.rawName }, warnings: p.warnings }); return;
@@ -76,6 +88,16 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
       notify(t("Invoice filled — review the supplier, items and amounts, then save.", "تمت تعبئة الفاتورة — راجع المورد والأصناف والمبالغ ثم احفظ."));
       onClose(); return;
     }
+    if (res.inv.transfer) {
+      if (dir === "") { notify(t("Choose the transfer direction first.", "اختر اتجاه التحويل أولًا.")); return; }
+      const sel = partyId === "" ? null : parties.find((p) => p.id === partyId) ?? null;
+      const pAcc = sel ? resolvePartyAccount(sel, parties) : null;
+      const banks = postable.filter((a) => !a.is_group && a.is_active !== false && isBankAccount(a));
+      const tl = buildTransferLines({ amount: res.inv.total, direction: dir, counterparty: sel?.name ?? res.inv.supplier, ref: res.inv.transfer.ref }, { bank: banks.length === 1 ? banks[0]!.id : "", party: pAcc ?? "", partyId: sel?.id ?? null });
+      onApply({ date: res.inv.date, description: tl[0]!.note, extRef: res.inv.transfer.ref, lines: tl, file, etype: dir === "out" ? "payment" : "receipt" });
+      notify(t("Entry filled from the transfer receipt — pick the bank account if empty, review, then save.", "تمت تعبئة القيد من إيصال التحويل — اختر حساب البنك إن كان فارغًا، راجع ثم احفظ."));
+      onClose(); return;
+    }
     const sup = partyId === "" ? matchByName(res.inv.supplier, candidates) : candidates.find((x) => x.id === partyId) ?? null;
     const party = sup ? parties.find((p) => p.id === sup.id) ?? null : null;
     const credit = party ? resolvePartyAccount(party, parties) : null;
@@ -92,7 +114,7 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
     {scanFiles && <DocScanQueue files={scanFiles} onDone={(out) => { setScanFiles(null); if (out[0]) setFile(out[0]); }} />}
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" dir={ar ? "rtl" : "ltr"}>
       <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto" data-testid="ir-dialog">
-        <div className="flex items-center justify-between"><h3 className="font-bold flex items-center gap-2"><FileText size={16} />{t("Read a supplier invoice", "قراءة فاتورة مورد")}</h3><button type="button" onClick={onClose} aria-label={t("Close", "إغلاق")} className="text-slate-400 hover:text-white"><X size={16} /></button></div>
+        <div className="flex items-center justify-between"><h3 className="font-bold flex items-center gap-2"><FileText size={16} />{t("Read an invoice / bank transfer receipt", "قراءة فاتورة مورد / إيصال تحويل بنكي")}</h3><button type="button" onClick={onClose} aria-label={t("Close", "إغلاق")} className="text-slate-400 hover:text-white"><X size={16} /></button></div>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("Reading engine", "محرك القراءة")}>
           <button type="button" role="radio" aria-checked={engine === "free"} onClick={() => { setEngine("free"); setRes(null); setErr(null); }} data-testid="ir-eng-free" className={`rounded-xl border p-2 text-start text-xs ${engine === "free" ? "border-blue-400 bg-blue-500/15 text-blue-100" : "border-slate-700 bg-slate-950 text-slate-300"}`}><b className="block">{t("Free (on your device)", "مجاني (على جهازك)")}</b>{t("PDF text or OCR. No key, no cost. Less accurate.", "نص PDF أو OCR. بلا مفتاح ولا تكلفة. دقة أقل.")}</button>
           <button type="button" role="radio" aria-checked={engine === "claude"} onClick={() => { setEngine("claude"); setRes(null); setErr(null); }} data-testid="ir-eng-claude" className={`rounded-xl border p-2 text-start text-xs ${engine === "claude" ? "border-blue-400 bg-blue-500/15 text-blue-100" : "border-slate-700 bg-slate-950 text-slate-300"}`}><b className="block">{t("Claude (your key)", "Claude (بمفتاحك)")}</b>{t("More accurate. Cost is on your own account.", "أدق. والتكلفة على حسابك أنت.")}</button>
@@ -108,10 +130,17 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
             <div className="space-y-1"><span className="block text-slate-400 text-[11px]">{purchase ? t("Supplier", "المورد") : t("Party (customer / supplier)", "الطرف (عميل / مورد)")}</span>
               <SearchSelect<number> value={partyId} onChange={setPartyId} options={candidates.map((c) => ({ value: c.id, label: c.name }))} emptyLabel={t("— Not linked —", "— بدون ربط —")} searchPlaceholder={t("Search a name…", "ابحث بالاسم…")} testId="ir-party" ariaLabel={t("Party", "الطرف")} />
               {partyId === "" && res.inv.supplier && <span className="block text-[11px] text-amber-300" data-testid="ir-party-raw">{t(`Name found in the file: ${res.inv.supplier} — no matching party; choose one above or leave unlinked.`, `الاسم في الملف: ${res.inv.supplier} — لا يوجد طرف مطابق؛ اختر من القائمة أو اتركه دون ربط.`)}</span>}</div>
-            <div className="flex justify-between"><span className="text-slate-400">{t("Invoice no. / date", "رقم الفاتورة / التاريخ")}</span><b dir="ltr">{res.inv.invoiceNo || "—"} · {res.inv.date || "—"}</b></div>
-            <div className="flex justify-between"><span className="text-slate-400">{t("Subtotal", "قبل الضريبة")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.subtotal)}</b></div>
+            <div className="flex justify-between"><span className="text-slate-400">{res.inv.transfer ? t("Reference / date", "المرجع / التاريخ") : t("Invoice no. / date", "رقم الفاتورة / التاريخ")}</span><b dir="ltr">{res.inv.invoiceNo || "—"} · {res.inv.date || "—"}</b></div>
+            {res.inv.transfer && <>
+              <div className="flex justify-between items-center gap-2"><span className="text-slate-400">{t("Direction", "الاتجاه")}</span>
+                <div className="flex gap-1" role="radiogroup" aria-label={t("Transfer direction", "اتجاه التحويل")}>
+                  {(["out", "in"] as const).map((d) => <button key={d} type="button" role="radio" aria-checked={dir === d} onClick={() => setDir(d)} data-testid={`ir-dir-${d}`} className={`px-3 py-1 rounded-lg border text-xs font-bold ${dir === d ? "border-blue-400 bg-blue-500/20 text-blue-100" : "border-slate-700 bg-slate-900 text-slate-300"}`}>{d === "out" ? t("Outgoing (payment)", "صادر (دفع)") : t("Incoming (receipt)", "وارد (قبض)")}</button>)}
+                </div></div>
+              <div className="flex justify-between border-t border-slate-700 pt-1"><span className="text-slate-300">{t("Amount", "المبلغ")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.total)}</b></div>
+            </>}
+            {!res.inv.transfer && <><div className="flex justify-between"><span className="text-slate-400">{t("Subtotal", "قبل الضريبة")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.subtotal)}</b></div>
             <div className="flex justify-between"><span className="text-slate-400">{t("VAT", "الضريبة")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.vat)}</b></div>
-            <div className="flex justify-between border-t border-slate-700 pt-1"><span className="text-slate-300">{t("Total", "الإجمالي")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.total)}</b></div>
+            <div className="flex justify-between border-t border-slate-700 pt-1"><span className="text-slate-300">{t("Total", "الإجمالي")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.total)}</b></div></>}
             {res.warnings.map((w) => <div key={w} className="text-xs text-amber-300">⚠ {WARN[w][ar ? "ar" : "en"]}</div>)}
           </div>
         )}

@@ -9,7 +9,7 @@ import DatePicker from "../../../components/ui/DatePicker";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
-import { fetchAllRows, fetchLinesForEntries } from "./exportApi";
+import { fetchAllRows, fetchLinesForEntries, fetchProductsForShops } from "./exportApi";
 import { DATASETS, exportFileName, flattenRow, sheetName, toAoa, type DatasetKey } from "./exportLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
@@ -23,7 +23,7 @@ export default function DataExportPage(): JSX.Element {
   const now = new Date();
   const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
   const [from, setFrom] = useState(`${now.getFullYear()}-01-01`); const [to, setTo] = useState(iso(now));
-  const [sel, setSel] = useState<Record<DatasetKey, boolean>>({ accounts: true, parties: true, entries: true, lines: true, sales: true });
+  const [sel, setSel] = useState<Record<DatasetKey, boolean>>({ accounts: true, parties: true, entries: true, lines: true, sales: true, purchases: true, products: true });
   const [busy, setBusy] = useState(false); const [log, setLog] = useState<string[]>([]);
 
   useEffect(() => { let on = true; void (async () => { const o = await DB.getOrgForBranch(auth.ownedShopId ?? auth.branches?.[0]?.id ?? null); if (on && o) setOrg(o); })(); return () => { on = false; }; }, [auth.ownedShopId, auth.branches]);
@@ -46,6 +46,8 @@ export default function DataExportPage(): JSX.Element {
       }
       if (sel.lines && entryIds.length) { const r = await fetchLinesForEntries(entryIds); if (r.error) notes.push(r.error); else add("lines", r.rows); }
       if (sel.sales) { const r = await fetchAllRows("gl_sales_invoices", org.id, { dateCol: "date", from, to }); if (r.error) notes.push(r.error); else { add("sales", r.rows); if (r.truncated) notes.push("sales: truncated"); } }
+      if (sel.purchases) { const r = await fetchAllRows("gl_purchase_invoices", org.id, { dateCol: "date", from, to }); if (r.error) notes.push(r.error); else { add("purchases", r.rows); if (r.truncated) notes.push("purchases: truncated"); } }
+      if (sel.products) { const ids = Array.from(new Set([...(auth.branches ?? []).map((b) => b.id), ...(auth.ownedShopId != null ? [auth.ownedShopId] : [])])); const r = await fetchProductsForShops(ids); if (r.error) notes.push(r.error); else { add("products", r.rows); if (r.truncated) notes.push("products: truncated"); } }
       if (wb.SheetNames.length) XLSX.writeFile(wb, exportFileName(org.name, iso(new Date())));
       else notes.push(t("Nothing exported.", "لم يُصدَّر شيء."));
     } catch (e) { notes.push(e instanceof Error ? e.message : String(e)); }

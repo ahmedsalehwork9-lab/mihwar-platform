@@ -27,13 +27,15 @@ export function toAoa(rows: Record<string, Cell>[]): Cell[][] {
   return [keys, ...rows.map((r) => keys.map((k) => (k in r ? r[k] : null)))];
 }
 export function sheetName(s: string): string { return s.replace(/[\\/?*[\]:]/g, "_").slice(0, 31) || "Sheet"; }
-export type DatasetKey = "accounts" | "parties" | "entries" | "lines" | "sales";
+export type DatasetKey = "accounts" | "parties" | "entries" | "lines" | "sales" | "purchases" | "products";
 export const DATASETS: { key: DatasetKey; en: string; ar: string; dated: boolean }[] = [
   { key: "accounts", en: "Chart of accounts", ar: "دليل الحسابات", dated: false },
   { key: "parties", en: "Customers & suppliers", ar: "العملاء والموردون", dated: false },
   { key: "entries", en: "Journal entries (headers)", ar: "القيود اليومية (الترويسة)", dated: true },
   { key: "lines", en: "Journal lines", ar: "أسطر القيود", dated: true },
   { key: "sales", en: "Sales invoices", ar: "فواتير المبيعات", dated: true },
+  { key: "purchases", en: "Purchase invoices (headers)", ar: "فواتير المشتريات (الترويسة)", dated: true },
+  { key: "products", en: "Products (my branches)", ar: "الأصناف (فروعي)", dated: false },
 ];
 export function exportFileName(orgName: string, d: string): string {
   const base = orgName.replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "export";

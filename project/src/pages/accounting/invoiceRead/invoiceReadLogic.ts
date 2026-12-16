@@ -4,7 +4,7 @@
 // =============================================================
 import { normalizeText } from "../../lib/smartSearch";
 
-export type ReadInvoice = { supplier: string; invoiceNo: string; date: string; description: string; subtotal: number; vat: number; total: number; vatRatePct: number | null; paid: "cash" | "credit" | "unknown" };
+export type ReadInvoice = { supplier: string; invoiceNo: string; date: string; description: string; subtotal: number; vat: number; total: number; vatRatePct: number | null; paid: "cash" | "credit" | "unknown"; /** إيصال تحويل بنكي (لا فاتورة): subtotal=total=المبلغ، بلا ضريبة */ transfer?: { direction: "out" | "in" | "unknown"; ref: string; bankAccountNo: string } };
 export type ReadResult = { ok: true; inv: ReadInvoice; warnings: string[] } | { ok: false; error: "PARSE" | "EMPTY" };
 
 const n2 = (x: unknown): number => { const v = typeof x === "number" ? x : Number(String(x ?? "").replace(/[,\s]/g, "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))); return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0; };

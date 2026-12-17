@@ -209,7 +209,7 @@ function AppContent() {
           {page === 'quotation' && <QuotationPage />}
           {page === 'purchase-invoices' && <PurchaseInvoicesPage />}
           {page === 'landed-cost' && <LandedCostPage />}
-          {page === 'purchase-orders' && <PurchaseOrdersPage />}
+          {page === 'purchase-orders' && <PurchaseOrdersPage onNavigate={(p) => setPage(p as Page)} />}
           {page === 'purchase-reconciliation' && <ComingSoon title={tNow('Purchase Reconciliation', 'تسوية المشتريات')} />}
           {page === 'purchase-returns' && <PurchaseReturnsPage />}
           {page === 'supplier-payments' && <SupplierPaymentsPage />}

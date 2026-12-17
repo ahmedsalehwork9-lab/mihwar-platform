@@ -23,6 +23,10 @@ import {
 } from "./entryLogic";
 import DatePicker from '../../../components/ui/DatePicker';
 import SearchSelect from '../../../components/ui/SearchSelect';
+import { takeHandoff } from "../orders/poHandoff";
+import { setPOStatus } from "../orders/poApi";
+import { notify } from "../../../components/Toaster";
+import { normalizeText } from "../../lib/smartSearch";
 import InvoiceReadDialog, { type PurchaseReadApply } from '../../accounting/invoiceRead/InvoiceReadDialog';
 
 import { confirmChoice } from '../../../components/ConfirmDialog';
@@ -149,6 +153,18 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   const addLine = () => { const l = emptyLine(); setLines((ls) => [...ls, l]); if (fKind !== "inventory") window.setTimeout(() => refs.current[`${l.key}:desc`]?.focus(), 30); else searchRef.current?.focus(); };
   const delLine = (key: number) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : [emptyLine()]));
 
+  const poRef = useRef<number | null>(null); // الأمر المصدر: يُعلَّم «مستلَم» بعد حفظ الفاتورة فعليًا
+  // تعبئة مسبقة من أمر شراء (للمراجعة فقط؛ لا حفظ تلقائي). تُستهلك مرة واحدة.
+  useEffect(() => {
+    const h = takeHandoff(); if (!h) return; poRef.current = h.poId || null;
+    const key = (s: string): string => normalizeText(s);
+    const acc = h.supplierName ? supplierAccounts.find((a) => key(a.name) === key(h.supplierName)) : undefined;
+    if (acc) { setFSupplierAcc(acc.id); setFSupplierName(""); } else { setFSupplierAcc(""); setFSupplierName(h.supplierName); }
+    setFRate(String(h.taxRate)); setFInclusive(false);
+    setLines(h.items.map((i) => ({ ...emptyLine(), product_id: i.product_id, code: i.code, description: i.name, qty: String(i.qty), unit_cost: String(i.cost) })));
+    setFNotes(t(`From purchase order ${h.poNo}`, `من أمر الشراء ${h.poNo}`));
+    setMsg({ ok: true, text: t(`Filled from ${h.poNo} — pick missing items/supplier, review, then save. The order is marked received automatically after saving.`, `تمت التعبئة من ${h.poNo} — اختر الأصناف/المورد الناقص وراجع ثم احفظ. يُعلَّم الأمر «مستلَم» تلقائيًا بعد حفظ الفاتورة.`) });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const applyRead = (r: PurchaseReadApply): void => {
     const inv = r.inv; if (inv.date) setFDate(inv.date); setFSupplierInvNo(inv.invoiceNo);
     if (r.supplierId != null) { setFSupplierAcc(r.supplierId); setFSupplierName(""); } else { setFSupplierAcc(""); setFSupplierName(inv.supplier); }
@@ -206,6 +222,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
     clearDraft(store(), dKey); setDraftAt(null); opKey.current = newOpId(); setQueuedSave(Boolean(res.queued));
     setSaved({ no: res.invoiceNo ?? 0, year: Number(fDate.slice(0, 4)), total: totals.total, paid: paidNow, due: dueNow, items: v.items, supplier: supplierName ?? t("Cash supplier", "مورد نقدي"), date: fDate, sub: totals.subtotal, tax: totals.tax, rate: num(fRate) ?? 0, inclusive: fInclusive, dueDate: supplierRequired ? fDue || null : null, supInv: fSupplierInvNo.trim() || null, notes: fNotes.trim() || null, pay: fPay });
     p.onChanged();
+    if (!res.queued && poRef.current) { const id = poRef.current; poRef.current = null; void setPOStatus(id, "received").then((r) => notify(r.ok ? t("The source purchase order was marked received.", "عُلِّم أمر الشراء المصدر «مستلَم».") : t("Invoice saved, but the purchase order status was not updated — change it from Purchase Orders.", "حُفظت الفاتورة لكن لم تتحدّث حالة أمر الشراء — غيّرها من أوامر الشراء."))); }
   }, [saving, saved, lines, fKind, supplierRequired, fSupplierAcc, dupHits, dupOk, org.id, shopId, fDate, fDue, supplierName, fSupplierInvNo, fDebitAcc, fTaxAcc, fPay, fTreasury, fRate, fInclusive, fPaid, fNotes, dKey, totals, paidNow, dueNow, t, p]);
 
   const reset = () => {

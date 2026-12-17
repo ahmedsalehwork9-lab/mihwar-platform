@@ -9,6 +9,7 @@ import * as DB from "../lib/accountingDb";
 import type { GLAccount, GLPurchaseInvoice, GLTreasury } from "../lib/accountingDb";
 import PurchaseListView from "./list/PurchaseListView";
 import PurchaseEntryForm from "./entry/PurchaseEntryForm";
+import { peekHandoff } from "./orders/poHandoff";
 import { saveCache, loadCache } from "../../lib/offline/cache";
 import { purchaseInitKey } from "./offlinePurchase";
 import { refreshProductSnapshot } from "../sales/offlineSales";
@@ -27,7 +28,7 @@ export default function PurchaseInvoicesPage() {
   const [loading, setLoading] = useState(true);
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
-  const [mode, setMode] = useState<"list" | "new">("list");
+  const [mode, setMode] = useState<"list" | "new">(() => (peekHandoff() ? "new" : "list"));
   const shopId = ownedShopId ? Number(ownedShopId) : null;
 
   useEffect(() => {

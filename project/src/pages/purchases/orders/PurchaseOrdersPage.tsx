@@ -3,7 +3,7 @@
 // الأمر وثيقة لا قيد: لا يغيّر المخزون ولا الأرصدة. الاستلام الفعلي بفاتورة مشتريات.
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Plus, Printer, Save, Search, Trash2, X } from "lucide-react";
+import { Download, Plus, Printer, Save, Search, Sparkles, Trash2, X } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import { confirmAsync } from "../../../components/ConfirmDialog";
@@ -15,6 +15,8 @@ import { canDo } from "../../lib/permModel";
 import { exportXlsx, printTable, type TableSpec } from "../../accounting/journal/exportKit";
 import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
 import { buildHandoff, putHandoff } from "./poHandoff";
+import AutoPODialog from "./AutoPODialog";
+import { fetchBranchProducts, type PickProduct } from "./autoPoApi";
 import { PO_UNSUPPORTED, createPO, deletePO, fetchPOs, setPOStatus, updatePO, type POInput } from "./poApi";
 import { PO_STATUSES, STATUS_LABEL, canDelete, canEdit, canMove, computeTotals, matchPO, poNumber, validatePO, type POItem, type POStatus, type PurchaseOrder } from "./poLogic";
 
@@ -28,13 +30,13 @@ type Line = { key: number; product_id: number | "" ; code: string; name: string;
 
 export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: string) => void } = {}): JSX.Element {
   const { t, isRTL } = useLang(); const dir = isRTL ? "rtl" : "ltr";
-  const auth = useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number }[]; branchFilter?: number | null; isAdmin?: boolean; readOnly?: boolean; permissions?: string[] | null; actionPermissions?: Record<string, never> | null };
+  const auth = useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number; name: string }[]; branchFilter?: number | null; isAdmin?: boolean; readOnly?: boolean; permissions?: string[] | null; actionPermissions?: Record<string, never> | null };
   const acc = { pages: auth.permissions ?? null, actions: (auth.actionPermissions ?? null) as never, isAdmin: !!auth.isAdmin, readOnly: !!auth.readOnly };
   const can = (a: "create" | "edit" | "delete" | "approve" | "export"): boolean => canDo(acc, "purchase-orders", a);
   const shopId = auth.ownedShopId ?? auth.branches?.[0]?.id ?? null;
 
   const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
-  const [suppliers, setSuppliers] = useState<DB.GLParty[]>([]); const [products, setProducts] = useState<DB.POSProduct[]>([]);
+  const [suppliers, setSuppliers] = useState<DB.GLParty[]>([]); const [products, setProducts] = useState<PickProduct[]>([]); const [poBranch, setPoBranch] = useState<number | null>(auth.branchFilter ?? shopId); const [showAuto, setShowAuto] = useState(false);
   const [list, setList] = useState<PurchaseOrder[]>([]); const [loading, setLoading] = useState(true); const [unsupported, setUnsupported] = useState(false);
   const [from, setFrom] = useState(daysAgo(90)); const [to, setTo] = useState(today()); const [q, setQ] = useState(""); const [st, setSt] = useState<"all" | POStatus>("all");
   const [edit, setEdit] = useState<PurchaseOrder | "new" | null>(null); const [busy, setBusy] = useState(false); const [touched, setTouched] = useState(false);
@@ -43,8 +45,9 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
 
   useEffect(() => { let on = true; void (async () => {
     const o = await DB.getOrgForBranch(shopId); if (!on) return; setOrg(o);
-    if (o) { const [p, pr] = await Promise.all([DB.fetchParties(o.id, "supplier"), shopId ? DB.fetchProducts(shopId) : Promise.resolve([])]); if (on) { setSuppliers(p); setProducts(pr); } }
+    if (o) { const p = await DB.fetchParties(o.id, "supplier"); if (on) setSuppliers(p); }
   })(); return () => { on = false; }; }, [shopId]);
+  useEffect(() => { let on = true; setProducts([]); if (poBranch != null) void fetchBranchProducts(poBranch).then((pr) => { if (on) setProducts(pr); }); return () => { on = false; }; }, [poBranch]);
 
   const load = useCallback(async () => {
     if (!org) return; setLoading(true);
@@ -57,22 +60,22 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
   const shown = useMemo(() => list.filter((o) => (st === "all" || o.status === st) && matchPO(o, q)), [list, st, q]);
   const shownTotal = useMemo(() => shown.filter((o) => o.status !== "cancelled").reduce((s, o) => s + o.total, 0), [shown]);
 
-  const openNew = (): void => { if (!can("create")) return; setF({ date: today(), expected: "", supplierId: "", supplierName: "", notes: "", discount: "0", tax: "15", lines: [{ key: nk(), product_id: "", code: "", name: "", qty: "1", cost: "0" }] }); setTouched(false); setEdit("new"); };
+  const openNew = (): void => { if (!can("create")) return; setPoBranch(auth.branchFilter ?? shopId); setF({ date: today(), expected: "", supplierId: "", supplierName: "", notes: "", discount: "0", tax: "15", lines: [{ key: nk(), product_id: "", code: "", name: "", qty: "1", cost: "0" }] }); setTouched(false); setEdit("new"); };
   const openEdit = (o: PurchaseOrder): void => {
     if (!can("edit") || !canEdit(o.status)) return;
     setF({ date: o.date, expected: o.expected_date ?? "", supplierId: o.party_id ?? "", supplierName: o.supplier_name ?? "", notes: o.notes ?? "", discount: String(o.discount_amount), tax: String(o.tax_rate),
-      lines: o.items.map((i) => ({ key: nk(), product_id: i.product_id ?? "", code: i.code, name: i.name, qty: String(i.qty), cost: String(i.cost) })) }); setTouched(false); setEdit(o);
+      lines: o.items.map((i) => ({ key: nk(), product_id: i.product_id ?? "", code: i.code, name: i.name, qty: String(i.qty), cost: String(i.cost) })) }); setTouched(false); setPoBranch(o.branch_id ?? auth.branchFilter ?? shopId); setEdit(o);
   };
   const items: POItem[] = useMemo(() => f.lines.map((l) => ({ product_id: l.product_id === "" ? null : l.product_id, code: l.code, name: l.name.trim(), qty: Number(l.qty) || 0, cost: Number(l.cost) || 0 })).filter((i) => i.name && i.qty > 0), [f.lines]);
   const tot = useMemo(() => computeTotals(items, Number(f.discount) || 0, Number(f.tax) || 0), [items, f.discount, f.tax]);
   const errs = validatePO({ items, supplierId: f.supplierId, supplierName: f.supplierName, date: f.date });
   const supName = f.supplierId === "" ? f.supplierName : suppliers.find((s) => s.id === f.supplierId)?.name ?? f.supplierName;
   const setLine = (key: number, p: Partial<Line>): void => setF((x) => ({ ...x, lines: x.lines.map((l) => (l.key === key ? { ...l, ...p } : l)) }));
-  const pickProduct = (key: number, id: number | ""): void => { const p = id === "" ? null : products.find((x) => x.id === id) ?? null; setLine(key, p ? { product_id: p.id, code: p.product_code ?? "", name: p.product_name, cost: String(p.price ?? 0) } : { product_id: "" }); };
+  const pickProduct = (key: number, id: number | ""): void => { const p = id === "" ? null : products.find((x) => x.id === id) ?? null; setLine(key, p ? { product_id: p.id, code: p.code, name: p.name, cost: String(p.cost ?? 0) } : { product_id: "" }); };
 
   const save = async (): Promise<void> => {
     if (!org || !edit || busy) return; setTouched(true); if (Object.keys(errs).length) return;
-    const input: POInput = { branch_id: shopId, date: f.date, expected_date: f.expected || null, party_id: f.supplierId === "" ? null : f.supplierId, supplier_name: supName || null, items, discount: tot.discount, tax_rate: Number(f.tax) || 0, notes: f.notes };
+    const input: POInput = { branch_id: poBranch ?? shopId, date: f.date, expected_date: f.expected || null, party_id: f.supplierId === "" ? null : f.supplierId, supplier_name: supName || null, items, discount: tot.discount, tax_rate: Number(f.tax) || 0, notes: f.notes };
     setBusy(true); const r = edit === "new" ? await createPO(org.id, input) : await updatePO(edit.id, input); setBusy(false);
     if (!r.ok) { notify(r.error === PO_UNSUPPORTED ? t("Purchase orders are not enabled on the server yet. Ask the platform owner.", "أوامر الشراء غير مفعّلة على الخادم بعد. اطلب من صاحب المنصة.") : r.error); return; }
     notify(t("Saved.", "تم الحفظ.")); setEdit(null); void load();
@@ -113,6 +116,7 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
         <div className="flex flex-wrap gap-2">
           <button type="button" className={BTN} onClick={() => exportXlsx(`purchase_orders_${from}_${to}.xlsx`, listSpec(), isRTL)} disabled={!shown.length || !can("export")}><Download size={14} /> Excel</button>
           <button type="button" className={BTN} onClick={() => void printList()} disabled={!shown.length || !can("export")}><Printer size={14} /> {t("Print", "طباعة")}</button>
+          {can("create") && org && (auth.branches?.length ?? 0) > 0 && <button type="button" className={BTN} onClick={() => setShowAuto(true)} data-testid="po-auto"><Sparkles size={14} /> {t("Auto orders", "أوامر تلقائية")}</button>}
           {can("create") && <button type="button" className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2 text-xs font-black text-white" onClick={openNew} data-testid="po-new"><Plus size={14} /> {t("New order", "أمر جديد")}</button>}
         </div>
       </div>
@@ -144,6 +148,7 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
                 {can("delete") && canDelete(o.status) && <button type="button" className={`${BTN} text-red-300`} onClick={() => void del(o)} aria-label={t("Delete", "حذف")}><Trash2 size={13} /></button>}
               </div></td></tr>))}</tbody></table></div>)}
 
+      {showAuto && org && <AutoPODialog orgId={org.id} orgName={org.name} branches={auth.branches ?? []} poBranchId={auth.branchFilter ?? shopId} suppliers={suppliers.map((x) => ({ id: x.id, name: x.name }))} onClose={(created) => { setShowAuto(false); if (created) void load(); }} />}
       {edit && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" data-testid="po-dialog">
           <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 text-slate-100 shadow-2xl space-y-3">
@@ -156,11 +161,13 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-1"><div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Date", "التاريخ")}</label><DatePicker value={f.date} onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} className={INPUT} /></div>
                 <div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Expected delivery", "التسليم المتوقع")}</label><DatePicker value={f.expected} onChange={(e) => setF({ ...f, expected: e.target.value })} className={INPUT} /></div></div>
             </div>
+            {(auth.branches?.length ?? 0) > 1 && <div className="sm:w-1/2"><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Branch (items are listed from it)", "الفرع (تُعرض أصنافه)")}</label>
+              <SearchSelect<number> value={poBranch ?? ""} onChange={(v) => setPoBranch(v === "" ? null : Number(v))} options={(auth.branches ?? []).map((b) => ({ value: b.id, label: b.name }))} ariaLabel={t("Branch", "الفرع")} searchPlaceholder={t("Search branches…", "ابحث في الفروع…")} testId="po-branch" /></div>}
             <div className="rounded-xl border border-slate-800 p-2 space-y-2" data-testid="po-lines">
               {f.lines.map((l) => (
                 <div key={l.key} className="grid gap-1.5 sm:grid-cols-[1fr_90px_110px_36px] items-end">
                   <div><label className="block text-[11px] text-slate-400 mb-0.5">{t("Item", "الصنف")}</label>
-                    <SearchSelect<number> value={l.product_id} onChange={(v) => pickProduct(l.key, v === "" ? "" : Number(v))} options={products.map((p) => ({ value: p.id, label: `${p.product_code ? p.product_code + " — " : ""}${p.product_name}` }))} emptyLabel={t("— Free text —", "— نص حر —")} searchPlaceholder={t("Search by name or code…", "ابحث بالاسم أو الكود…")} ariaLabel={t("Item", "الصنف")} />
+                    <SearchSelect<number> value={l.product_id} onChange={(v) => pickProduct(l.key, v === "" ? "" : Number(v))} options={products.map((p) => ({ value: p.id, label: `${p.code ? p.code + " — " : ""}${p.name}` }))} emptyLabel={t("— Free text —", "— نص حر —")} searchPlaceholder={t("Search by name or code…", "ابحث بالاسم أو الكود…")} ariaLabel={t("Item", "الصنف")} />
                     {l.product_id === "" && <input className={`${INPUT} mt-1`} value={l.name} onChange={(e) => setLine(l.key, { name: e.target.value })} placeholder={t("Item name", "اسم الصنف")} />}</div>
                   <div><label className="block text-[11px] text-slate-400 mb-0.5">{t("Qty", "الكمية")}</label><input className={INPUT} inputMode="decimal" dir="ltr" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></div>
                   <div><label className="block text-[11px] text-slate-400 mb-0.5">{t("Cost", "التكلفة")}</label><input className={INPUT} inputMode="decimal" dir="ltr" value={l.cost} onChange={(e) => setLine(l.key, { cost: e.target.value })} /></div>

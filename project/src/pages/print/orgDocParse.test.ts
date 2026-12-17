@@ -31,6 +31,16 @@ District An Nur Dist.
 Postal Code 32444
 DAMMAM
 Kingdom of Saudi Arabia`;
+describe("orgDocParse hardening", () => {
+  it("postal code only next to its label; footer 19992 ignored", () => {
+    const f = parseOrgDoc("Address Proof\nPostal Code ala 3 2 4 4 4\n19992 https://splonline.com.sa"); expect(f.postal).toBe("32444");
+    expect(parseOrgDoc("Address Proof\nPostal Code ??? \n19992").postal).toBeUndefined();
+  });
+  it("garbled Arabic street line is rejected", () => { expect(parseOrgDoc("Address Proof\nلمهم [] شارع امير المؤمنين عمر بن 19992").street).toBeUndefined(); });
+  it("city has no digits; CR taken from VAT cert is flagged", () => {
+    const m = mergeOrgDocs([parseOrgDoc(VAT.replace("الدمام،صناعية","الدمام32442،صناعية"))]); expect(m.city).toBe("الدمام"); expect(m.notes).toContain("cr_from_vat");
+  });
+});
 describe("orgDocParse", () => {
   it("detects kinds", () => { expect(detectKind(VAT)).toBe("vat"); expect(detectKind(CR)).toBe("cr"); expect(detectKind(ADDR)).toBe("address"); expect(detectKind("hello")).toBe("unknown"); });
   it("VAT certificate: name, number (not the 10/15-digit reference numbers), effective date", () => {

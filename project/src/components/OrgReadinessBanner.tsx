@@ -35,6 +35,7 @@ export default function OrgReadinessBanner({ page, onOpenSettings }: Props) {
   const prevPage = useRef(page); const hadGaps = useRef(false);
 
   // إعادة الفحص عند الخروج من «إعدادات المتجر» (بعد احتمال الحفظ)
+  useEffect(() => { const h = (): void => setTick((x) => x + 1); window.addEventListener("mihwar-org-readiness", h); return () => window.removeEventListener("mihwar-org-readiness", h); }, []);
   useEffect(() => { if (prevPage.current === "shop-settings" && page !== "shop-settings") setTick((x) => x + 1); prevPage.current = page; }, [page]);
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export default function OrgReadinessBanner({ page, onOpenSettings }: Props) {
               <li key={i.code} data-testid={`readiness-${i.code}`}><b>{isRTL ? i.ar : i.en}</b><span className="opacity-80"> — {isRTL ? i.hintAr : i.hintEn}</span></li>
             ))}
           </ul>
-          <button type="button" onClick={onOpenSettings} data-testid="readiness-open" className="mt-2 rounded-lg border border-current bg-white/15 px-3 py-1.5 text-xs font-bold hover:bg-white/25">{t("Open Shop Settings", "فتح إعدادات المتجر")}</button>
+          <button type="button" onClick={onOpenSettings} data-testid="readiness-open" className="mt-2 rounded-lg border border-current bg-white/15 px-3 py-1.5 text-xs font-bold hover:bg-white/25">{t("Open Company & Branch Settings", "فتح إعدادات الشركة والفروع")}</button>
         </div>
         {!required && <button type="button" aria-label={t("Hide for this session", "إخفاء لهذه الجلسة")} onClick={() => { try { sessionStorage.setItem(`mihwar_readiness_hide_${ownedShopId}`, "1"); } catch { /* ignore */ } setHidden(true); }} className="shrink-0 rounded p-1 hover:bg-white/15"><X size={14} /></button>}
       </div>

@@ -39,9 +39,9 @@ export default function GroupDataCard({ orgId, readOnly, onApplyBranch }: { orgI
     const facts: OrgDocFacts[] = []; const rows: { name: string; kind: string; ok: boolean; why?: string }[] = [];
     for (const file of Array.from(list).slice(0, 6)) {
       setStatus(file.name); const on = (s: string): void => setStatus(`${file.name} — ${s}`);
-      let r = await extractText(file, on); let f = r.error ? null : parseOrgDoc(r.text);
+      let r = await extractText(file, on); let f = r.error ? null : parseOrgDoc(r.text, file.name);
       // نص الـPDF الرقمي قد يكون ناقصًا/غير مفيد: نعيد المحاولة بالتعرّف الضوئي على صورة الصفحة
-      if ((!f || f.kind === "unknown") && file.type === "application/pdf" && r.error !== "TOO_BIG" && r.error !== "TYPE") { r = await extractText(file, on, { forceOcr: true }); f = r.error ? null : parseOrgDoc(r.text); }
+      if ((!f || f.kind === "unknown") && file.type === "application/pdf" && r.error !== "TOO_BIG" && r.error !== "TYPE") { r = await extractText(file, on, { forceOcr: true }); f = r.error ? null : parseOrgDoc(r.text, file.name); }
       if (!f || f.kind === "unknown") { rows.push({ name: file.name, kind: f ? "unknown" : (r.error ?? "OCR"), ok: false, why: !f ? (r.error === "LOAD" ? t("needs internet to load the reader", "يلزم اتصال بالإنترنت لتحميل القارئ") : r.error === "TOO_BIG" ? t("file too large (12MB max)", "الملف كبير (الحد 12MB)") : t("read failed", "فشلت القراءة")) : t("document type not recognized", "لم يُعرف نوع المستند") }); continue; }
       rows.push({ name: file.name, kind: f.kind, ok: true }); facts.push(f);
     }

@@ -19,11 +19,18 @@ const norm = (s: string): string => s.normalize("NFKC").replace(/[\u200e\u200f\u
 const clean = (s: string): string => s.replace(/[|_«»]+/g, " ").replace(/\s+/g, " ").trim();
 const AR = /[\u0600-\u06FF]/;
 
-export function detectKind(raw: string): OrgDocKind {
-  const t = norm(raw);
+export function detectKind(raw: string, fileName = ""): OrgDocKind {
+  const t = norm(raw); const nm = norm(fileName).replace(/[_.\-]+/g, " ");
   if (/VAT Registration Certificate|شهادة تسجيل في ضريبة|رقم التسجيل الضريبي/.test(t)) return "vat";
   if (/شهادة السجل التجاري|الرقم الوطني الموحد|Commercial Registration/i.test(t)) return "cr";
   if (/Address Proof|إثبات عنوان|العنوان الوطني|National Address|Short Address/i.test(t)) return "address";
+  // OCR قد يشوّه العناوين: نقبل علامات أضعف (وزارة التجارة/نوع الكيان/حالة السجل/رقم موحد من 10 أرقام يبدأ بـ7) ثم اسم الملف كتلميح أخير
+  if (/السجل التجاري|حالة السجل|نوع الكيان|Ministry of Commerce|mc\.gov\.sa|الموحد/i.test(t) && /(?<!\d)7\d{9}(?!\d)/.test(t)) return "cr";
+  if (/Customer Acc|Building No|Postal Code|Secondary No|Short Address/i.test(t)) return "address";
+  if (/ضريبة القيمة المضافة|Taxpayer/i.test(t) && /(?<!\d)3\d{13}3(?!\d)/.test(t)) return "vat";
+  if (/السجل التجاري|Commercial Registration/i.test(nm)) return "cr";
+  if (/العنوان الوطني|National Address|إثبات عنوان/i.test(nm)) return "address";
+  if (/ضريبة|VAT/i.test(nm)) return "vat";
   return "unknown";
 }
 
@@ -69,9 +76,11 @@ function parseAddress(t: string, f: OrgDocFacts): void {
   f.review.push("building", "secondary", "postal", "shortAddress");
 }
 
-export function parseOrgDoc(raw: string): OrgDocFacts {
-  const t = norm(raw); const f: OrgDocFacts = { kind: detectKind(t), review: [] };
+export function parseOrgDoc(raw: string, fileName = ""): OrgDocFacts {
+  const t = norm(raw); const f: OrgDocFacts = { kind: detectKind(t, fileName), review: [] };
   if (f.kind === "vat") parseVat(t, f); else if (f.kind === "cr") parseCr(t, f); else if (f.kind === "address") parseAddress(t, f);
+  if (f.kind === "cr" && !f.crNumber) { const n = norm(fileName).match(/(?<!\d)(7\d{9})(?!\d)/); if (n) f.crNumber = n[1]; }
+  if (f.kind === "cr" && !f.legalName) { const n = norm(fileName).replace(/[_.]+/g, " ").match(/(مؤسسة|شركة)\s+[\u0600-\u06FF\s]{3,40}/); if (n) f.legalName = clean(n[0].replace(/\s(عربي|pdf)\b.*$/i, "")); }
   return f;
 }
 

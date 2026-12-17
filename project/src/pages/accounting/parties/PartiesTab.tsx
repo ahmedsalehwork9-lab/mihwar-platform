@@ -15,7 +15,7 @@ import { useAuth } from "../../../context/AuthContext";
 import VatHint from "../../../components/VatHint";
 import { normalizeText, splitHighlight } from "../chart/chartLogic";
 import AccountCombo from "../ledger/AccountCombo";
-import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
+import { buildReportBatchHTML, buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
 import { ENTRY_TYPE_EN, jvLabel } from "../ledger/ledgerLogic";
 import {
   BUCKETS, DEFAULT_PARTY_FILTERS, agingShares, buildPartyRows, filterParties, isPartyFiltering, partyStatement, totalsOf, agingLines,
@@ -140,6 +140,36 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
     const ls = await DB.fetchLedgerMulti(org.id, [acc], "2000-01-01", asOf, fBranch ? Number(fBranch) : null, p.account_id ? null : p.id, true);
     if (my === stmtSeq.current) setStmt({ party: p, lines: ls, loading: false });
   }, [rows, org.id, asOf, fBranch, t]);
+
+  /** كشوف حساب كل العملاء المدينين (رصيد > 0) في مستند طباعة واحد، صفحة لكل عميل. قراءة فقط. */
+  const [batchBusy, setBatchBusy] = useState(false);
+  const printDebtors = async (): Promise<void> => {
+    if (batchBusy) return;
+    const targets = rows.filter((r) => r.party.type === "customer" && r.holderAccId != null && (r.balance ?? 0) > 0.004 && r.party.is_active !== false);
+    if (!targets.length) { notify(t("No customers with a due balance.", "لا يوجد عملاء برصيد مدين.")); return; }
+    const MAX = 100; const use = [...targets].sort((a, b) => (b.balance ?? 0) - (a.balance ?? 0)).slice(0, MAX);
+    if (!await confirmAsync({ message: t(`Print statements for ${use.length} customers with a due balance${targets.length > MAX ? ` (the ${MAX} largest of ${targets.length})` : ""}? This reads their ledger one by one.`, `طباعة كشوف ${use.length} عميل برصيد مدين${targets.length > MAX ? ` (أكبر ${MAX} من ${targets.length})` : ""}؟ سيُجلب دفتر كل عميل على حدة.`) })) return;
+    setBatchBusy(true);
+    try {
+      const cols: ReportCol[] = [{ label: "التاريخ", align: "center", ltr: true }, { label: "القيد", align: "center", ltr: true }, { label: "البيان" }, { label: "مدين", align: "end" }, { label: "دائن", align: "end" }, { label: "الرصيد", align: "end" }];
+      const hdrShop = { ...((shop as object) || {}), shop_name: fBranch ? (branches?.find((b) => String(b.id) === fBranch)?.name || org.name) : org.name } as { shop_name?: string; tax_number?: string | null; logo_url?: string | null; address?: string | null };
+      const docs: Parameters<typeof buildReportBatchHTML>[0] = []; const failed: string[] = [];
+      for (let i = 0; i < use.length; i += 4) {
+        const chunk = use.slice(i, i + 4);
+        const res = await Promise.all(chunk.map(async (r) => { try { return { r, ls: await DB.fetchLedgerMulti(org.id, [r.holderAccId!], "2000-01-01", asOf, fBranch ? Number(fBranch) : null, r.party.account_id ? null : r.party.id, true) }; } catch { return { r, ls: null }; } }));
+        for (const { r, ls } of res) {
+          if (!ls) { failed.push(r.party.name); continue; }
+          const st = partyStatement(ls, r.party.type);
+          docs.push({ title: "كشف حساب", subtitle: `${r.party.name} · حتى: ${asOf}`, orgName: hdrShop.shop_name || org.name, taxNumber: hdrShop.tax_number ?? null, logoUrl: hdrShop.logo_url ?? null, address: hdrShop.address ?? null, dir: "rtl", lang: "ar", cols,
+            rows: st.rows.map((l) => [l.date || "", jvLabel(l.entry_year, l.entry_no), (l.description || "") + (l.note ? ` · ${l.note}` : "") || "—", l.debit || null, l.credit || null, l.running]),
+            totals: ["", "", "الإجمالي", st.totalDebit, st.totalCredit, st.closing] });
+        }
+      }
+      if (!docs.length) { notify(t("Could not load any statement.", "تعذّر جلب أي كشف.")); return; }
+      if (!openPrint(buildReportBatchHTML(docs))) notify(t("Please allow pop-ups for this site to print.", "فضلاً اسمح بالنوافذ المنبثقة لهذا الموقع لتفعيل الطباعة."));
+      else if (failed.length) notify(t(`${failed.length} statements could not be loaded: ${failed.slice(0, 3).join("، ")}…`, `تعذّر جلب ${failed.length} كشف: ${failed.slice(0, 3).join("، ")}…`));
+    } finally { setBatchBusy(false); }
+  };
 
   const saveP = async () => {
     if (readOnly) return;
@@ -287,6 +317,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
             <SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="branch" emptyLabel={t("All branches", "كل الفروع")} options={branches!.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           {!readOnly && <button type="button" onClick={newParty} className={BTN_GHOST_EM} data-testid="new-party"><Plus size={14} /> {t(`New ${noun}`, `${noun} جديد`)}</button>}
           <button type="button" onClick={exportList} disabled={!filtered.length} className={BTN_SOFT} data-testid="export-list"><Download size={14} /> Excel</button>
+          {ptype === "customer" && <button type="button" onClick={() => void printDebtors()} disabled={batchBusy} className={BTN_SOFT} data-testid="print-debtors"><Printer size={14} /> {batchBusy ? "…" : t("Debtor statements", "كشوف المدينين")}</button>}
           <button type="button" onClick={printList} disabled={!filtered.length} className={BTN_SOFT} data-testid="print-list"><Printer size={14} /> {t("Print", "طباعة")}</button>
           {ptype === "customer" && <button type="button" onClick={() => setShowOverdue(true)} className={BTN_SOFT} data-testid="open-overdue"><MessageCircle size={14} /> {t("Remind overdue", "تذكير المتأخرين")}</button>}
           <button type="button" onClick={() => setShowKeys((v) => !v)} className={`${BTN_SOFT} ms-auto`} data-testid="parties-keys-toggle"><Keyboard size={14} /> {t("Shortcuts", "الاختصارات")}</button>

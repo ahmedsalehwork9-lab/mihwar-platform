@@ -48,5 +48,15 @@ export function buildReportHTML(o: ReportOpts): string {
   return documentHTML({ title: o.title, lang: ar ? "ar" : "en", ar, pp, header: printHeaderHTML({ org, pp, ar, T }), main, footer: printFooterHTML({ pp, T }), landscape: o.cols.length > LANDSCAPE_COLS });
 }
 
+/** عدة تقارير متماثلة (مثل كشوف حساب عملاء) في مستند طباعة واحد: كل تقرير في صفحة/صفحات مستقلة بترويسته. */
+export function buildReportBatchHTML(list: ReportOpts[]): string {
+  if (!list.length) return "";
+  const docs = list.map((o) => buildReportHTML(o));
+  const mains = docs.map((h) => (h.match(/<table class="shell"><tbody><tr><td>([\s\S]*)<\/td><\/tr><\/tbody>\s*<tfoot>/) ?? [])[1] ?? "");
+  const first = docs[0]!;
+  const joined = mains.map((m, i) => `<div style="${i < mains.length - 1 ? "page-break-after:always;break-after:page;" : ""}">${m}</div>`).join("");
+  return first.replace(mains[0]!, joined);
+}
+
 /** تفتح نافذة الطباعة (بعد جاهزية الخطوط). تُرجع false عند حجب النوافذ المنبثقة. */
 export function openPrint(html: string): boolean { return printInWindow(html); }

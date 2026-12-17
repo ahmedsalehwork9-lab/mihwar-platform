@@ -12,6 +12,7 @@ import SearchSelect from "../../../components/ui/SearchSelect";
 import * as DB from "../../lib/accountingDb";
 import { canDo } from "../../lib/permModel";
 import { smartMatch } from "../../lib/smartSearch";
+import InvoiceAgingView from "./InvoiceAgingView";
 import { ALLOC_UNSUPPORTED, allocateReceipt, fetchCustomerData, voidAllocation, type CustomerData } from "./allocApi";
 import { checkEntered, fillAmount, type Entered } from "./allocLogic";
 
@@ -32,13 +33,14 @@ export default function ReceiptAllocPage() {
   const [cust, setCust] = useState<number | "">("");
   const [data, setData] = useState<CustomerData | null>(null);
   const [busy, setBusy] = useState(false); const [saving, setSaving] = useState(false); const [unsupported, setUnsupported] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const [rc, setRc] = useState<number | null>(null); const [entered, setEntered] = useState<Entered>(new Map()); const [q, setQ] = useState(""); const [onlyOpen, setOnlyOpen] = useState(true);
+  const [view, setView] = useState<"link" | "aging">("link"); const [rc, setRc] = useState<number | null>(null); const [entered, setEntered] = useState<Entered>(new Map()); const [q, setQ] = useState(""); const [onlyOpen, setOnlyOpen] = useState(true);
 
   useEffect(() => { let on = true; void (async () => {
     const o = await DB.getOrgForBranch(auth.ownedShopId ?? null); if (!on) return; setOrg(o);
     if (o) { const p = await DB.fetchParties(o.id, "customer"); if (on) setCustomers(p.filter((x) => x.is_active !== false)); }
   })(); return () => { on = false; }; }, [auth.ownedShopId]);
 
+  const partyMap = useMemo(() => new Map(customers.map((c) => [c.id, { name: c.name, creditDays: Number(c.credit_days) || 0 }] as const)), [customers]);
   const party = useMemo(() => customers.find((c) => c.id === cust) ?? null, [customers, cust]);
   const load = useCallback(async () => {
     if (!org || !party) { setData(null); return; }
@@ -74,6 +76,8 @@ export default function ReceiptAllocPage() {
     <div className="space-y-4 p-4 md:p-6" dir={dir} data-testid="alloc-page">
       <div><h1 className="text-xl font-black text-slate-100">{t("Link receipts to invoices", "ربط سندات القبض بالفواتير")}</h1>
         <p className="text-xs text-slate-400">{t("Pick a customer, choose a receipt, then enter how much of it settles each credit invoice. This does not change the ledger or the customer balance.", "اختر العميل ثم سند القبض، وأدخل كم يسدّد من كل فاتورة آجلة. لا يغيّر القيود ولا رصيد العميل.")}</p></div>
+      <div className="flex gap-1.5" role="tablist">{(["link", "aging"] as const).map((v) => <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-full border px-3 py-1 text-xs font-bold ${view === v ? "border-blue-500 bg-blue-500/15 text-blue-200" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>{v === "link" ? t("Link receipts", "ربط السندات") : t("Invoice aging", "أعمار الفواتير")}</button>)}</div>
+      {view === "aging" ? (org ? <InvoiceAgingView org={org} shopId={auth.ownedShopId} parties={partyMap} dir={dir} /> : null) : <>
       {unsupported && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100">{t("Receipt linking is not enabled on the server yet. Ask the platform owner.", "ربط السندات غير مفعّل على الخادم بعد. اطلب من صاحب المنصة.")}</div>}
       {err && <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-100">{err}</div>}
       <div className="grid gap-2 sm:grid-cols-3 items-end">
@@ -121,6 +125,7 @@ export default function ReceiptAllocPage() {
                   <td className="p-1.5 text-end"><button type="button" className={BTN} style={roHide} disabled={!canWrite} onClick={() => void undo(a.id)} aria-label={t("Cancel link", "إلغاء الربط")}><Undo2 size={13} /></button></td></tr>)}</tbody></table></div>)}
           </section>
         </div>)}
+      </>}
     </div>
   );
 }

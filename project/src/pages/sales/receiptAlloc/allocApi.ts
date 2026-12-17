@@ -3,6 +3,7 @@
 // =============================================================
 import { supabase } from "../../lib/supabase";
 import { outstandingOf, sumBy, type AllocRow, type InvoiceRow, type ReceiptRow } from "./allocLogic";
+import type { AgeInv } from "./agingLogic";
 
 export const ALLOC_UNSUPPORTED = "alloc-unsupported";
 type Res<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -42,4 +43,26 @@ export async function allocateReceipt(orgId: number, entryId: number, invoiceId:
 export async function voidAllocation(id: number): Promise<Res<null>> {
   const { error } = await supabase.rpc("void_receipt_allocation", { p_alloc: id });
   return error ? fail(error) : { ok: true, data: null };
+}
+
+const PAGE = 1000; const MAX_PAGES = 30;
+/** كل الفواتير الآجلة المرحّلة المفتوحة في المنشأة بعد خصم الروابط (للأعمار). */
+export async function fetchOpenInvoicesForAging(orgId: number, parties: Map<number, { name: string; creditDays: number }>): Promise<Res<AgeInv[]>> {
+  const inv: Record<string, unknown>[] = []; const al: { invoice_id: number; amount: number }[] = [];
+  for (let from = 0, pg = 0; pg < MAX_PAGES; from += PAGE, pg++) {
+    const { data, error } = await supabase.from("gl_sales_invoices").select("id, party_id, invoice_no, invoice_year, date, due_date, total, paid_amount").eq("organization_id", orgId).eq("status", "posted")
+      .in("payment_type", ["credit", "split"]).not("party_id", "is", null).order("id", { ascending: true }).range(from, from + PAGE - 1);
+    if (error) return fail(error); const l = (data as Record<string, unknown>[]) ?? []; inv.push(...l); if (l.length < PAGE) break;
+  }
+  for (let from = 0, pg = 0; pg < MAX_PAGES; from += PAGE, pg++) {
+    const { data, error } = await supabase.from("gl_receipt_allocations").select("invoice_id, amount").eq("organization_id", orgId).eq("voided", false).order("id", { ascending: true }).range(from, from + PAGE - 1);
+    if (error) return fail(error); const l = (data as { invoice_id: number; amount: number }[]) ?? []; al.push(...l); if (l.length < PAGE) break;
+  }
+  const used = new Map<number, number>(); for (const a of al) used.set(Number(a.invoice_id), (used.get(Number(a.invoice_id)) ?? 0) + (Number(a.amount) || 0));
+  const out: AgeInv[] = [];
+  for (const r of inv) {
+    const pid = Number(r.party_id); const p = parties.get(pid); const o = outstandingOf(r.total, r.paid_amount, used.get(Number(r.id)) ?? 0); if (o <= 0.005) continue;
+    out.push({ partyId: pid, partyName: p?.name ?? String(pid), no: `${r.invoice_year}/${r.invoice_no}`, date: String(r.date ?? ""), dueDate: r.due_date ? String(r.due_date) : null, creditDays: p?.creditDays ?? 0, outstanding: o });
+  }
+  return { ok: true, data: out };
 }

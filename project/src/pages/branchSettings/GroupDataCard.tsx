@@ -4,15 +4,19 @@
 // بعد الحفظ تُبلَّغ لافتة الجاهزية لتعيد الفحص (حدث نافذة).
 // =============================================================
 import { useEffect, useState } from "react";
-import { Building, Save } from "lucide-react";
+import { Building, FileUp, Save } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useLang } from "../../context/LanguageContext";
 import { isValidVat } from "../print/issueReadiness";
+import { extractText } from "../accounting/invoiceRead/freeRead";
+import { mergeOrgDocs, parseOrgDoc, type OrgDocFacts, type OrgDocMerged } from "../print/orgDocParse";
 
 export const READINESS_EVENT = "mihwar-org-readiness";
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-sm text-slate-100";
 
-export default function GroupDataCard({ orgId, readOnly }: { orgId: number; readOnly?: boolean }) {
+export interface BranchPatch { commercial_registration?: string; address?: string; city?: string }
+
+export default function GroupDataCard({ orgId, readOnly, onApplyBranch }: { orgId: number; readOnly?: boolean; onApplyBranch?: (p: BranchPatch) => void }) {
   const { t, isRTL } = useLang();
   const [legal, setLegal] = useState(""); const [vat, setVat] = useState(""); const [country, setCountry] = useState<string | null>(null);
   const [saved, setSaved] = useState({ legal: "", vat: "" });
@@ -26,6 +30,28 @@ export default function GroupDataCard({ orgId, readOnly }: { orgId: number; read
     });
     return () => { on = false; };
   }, [orgId]);
+
+  const [reading, setReading] = useState(false); const [status, setStatus] = useState(""); const [files, setFiles] = useState<{ name: string; kind: string; ok: boolean }[]>([]); const [found, setFound] = useState<OrgDocMerged | null>(null);
+  const KIND_AR: Record<string, string> = { vat: t("VAT certificate", "شهادة ضريبة القيمة المضافة"), cr: t("Commercial registration", "السجل التجاري"), address: t("National address proof", "إثبات العنوان الوطني"), unknown: t("Unrecognized", "غير معروف") };
+
+  const readFiles = async (list: FileList | null): Promise<void> => {
+    if (!list || list.length === 0) return; setReading(true); setMsg(null); setFound(null);
+    const facts: OrgDocFacts[] = []; const rows: { name: string; kind: string; ok: boolean }[] = [];
+    for (const file of Array.from(list).slice(0, 6)) {
+      setStatus(file.name); const r = await extractText(file, (s) => setStatus(`${file.name} — ${s}`));
+      if (r.error) { rows.push({ name: file.name, kind: r.error, ok: false }); continue; }
+      const f = parseOrgDoc(r.text); rows.push({ name: file.name, kind: f.kind, ok: f.kind !== "unknown" }); if (f.kind !== "unknown") facts.push(f);
+    }
+    setFiles(rows); setStatus(""); setReading(false);
+    if (facts.length === 0) { setMsg({ ok: false, text: t("Could not read these files. Use the official PDF/photo of the VAT certificate, commercial registration or national address.", "تعذّرت قراءة الملفات. استخدم ملف PDF أو صورة رسمية لشهادة الضريبة أو السجل التجاري أو العنوان الوطني.") }); return; }
+    setFound(mergeOrgDocs(facts));
+  };
+  const applyFound = (): void => {
+    if (!found) return;
+    if (found.legalName) setLegal(found.legalName); if (found.vatNumber) setVat(found.vatNumber);
+    onApplyBranch?.({ ...(found.crNumber ? { commercial_registration: found.crNumber } : {}), ...(found.address ? { address: found.address } : {}), ...(found.city ? { city: found.city } : {}) });
+    setMsg({ ok: true, text: t("Filled from the documents — review, then save group data and the branch.", "تمت التعبئة من المستندات — راجعها ثم احفظ بيانات المجموعة والفرع.") }); setFound(null);
+  };
 
   const isSA = (country ?? "").toUpperCase() === "SA";
   const vatBad = isSA && vat.trim() !== "" && !isValidVat(vat);
@@ -45,6 +71,26 @@ export default function GroupDataCard({ orgId, readOnly }: { orgId: number; read
     <section dir={isRTL ? "rtl" : "ltr"} data-testid="group-data-card" className="mb-4 rounded-2xl border border-emerald-700/40 bg-emerald-500/5 p-4">
       <h3 className="mb-1 flex items-center gap-2 font-bold"><Building size={16} aria-hidden="true" />{t("Group data (shared by all branches)", "بيانات المجموعة (مشتركة لكل الفروع)")}</h3>
       <p className="mb-3 text-xs text-slate-400">{t("One VAT number and legal name for the whole group — used on every invoice, receipt and credit/debit note.", "رقم ضريبي واحد واسم قانوني للمجموعة كلها — يظهر في كل فاتورة وإيصال وإشعار.")}</p>
+      {!readOnly && <div className="mb-3 rounded-xl border border-sky-700/40 bg-sky-500/5 p-3" data-testid="group-docs">
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-current px-3 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/10"><FileUp size={14} aria-hidden="true" />{t("Upload official documents (auto-read)", "رفع المستندات الرسمية (قراءة تلقائية)")}
+          <input type="file" multiple accept="application/pdf,image/*" className="sr-only" data-testid="group-docs-input" disabled={reading || !loaded} onChange={(e) => { void readFiles(e.target.files); e.target.value = ""; }} />
+        </label>
+        <p className="mt-2 text-[11px] text-slate-400">{t("VAT certificate, commercial registration, national address proof. Read on your device — files are not uploaded or stored. You review the values before anything is saved.", "شهادة الضريبة، السجل التجاري، إثبات العنوان الوطني. تُقرأ على جهازك — لا تُرفع الملفات ولا تُخزَّن. تراجع القيم قبل أي حفظ.")}</p>
+        {reading && <p role="status" className="mt-2 text-xs text-sky-200">{t("Reading…", "جارٍ القراءة…")} {status}</p>}
+        {files.length > 0 && <ul className="mt-2 flex flex-wrap gap-2 text-[11px]">{files.map((f, i) => <li key={i} className={`rounded-full border border-current px-2 py-0.5 ${f.ok ? "text-emerald-200" : "text-red-100"}`}>{f.ok ? KIND_AR[f.kind] : t("Unreadable", "تعذّرت القراءة")}</li>)}</ul>}
+        {found && <div className="mt-3 rounded-lg border border-slate-700 p-3 text-xs" data-testid="group-docs-found">
+          <p className="mb-2 font-bold">{t("Found — please review", "المستخرج — راجعه")}</p>
+          <dl className="grid gap-1 md:grid-cols-2">
+            {found.legalName && <div><dt className="text-slate-400">{t("Legal name", "الاسم القانوني")}</dt><dd>{found.legalName}</dd></div>}
+            {found.vatNumber && <div><dt className="text-slate-400">{t("VAT number", "الرقم الضريبي")}</dt><dd dir="ltr" className="font-mono text-end">{found.vatNumber}</dd></div>}
+            {found.crNumber && <div><dt className="text-slate-400">{t("Commercial registration (to the selected branch)", "السجل التجاري (للفرع المحدد)")}</dt><dd dir="ltr" className="font-mono text-end">{found.crNumber}</dd></div>}
+            {found.address && <div><dt className="text-slate-400">{t("Address (to the selected branch)", "العنوان (للفرع المحدد)")}</dt><dd>{found.address}{found.city ? ` — ${found.city}` : ""}</dd></div>}
+          </dl>
+          {found.notes.includes("name_mismatch") && <p role="alert" className="mt-2 text-red-100">{t("The name differs between documents — verify before saving.", "الاسم يختلف بين المستندات — تحقق قبل الحفظ.")}</p>}
+          {(found.kinds.includes("cr") || found.kinds.includes("address")) && <p className="mt-2 text-sky-200">{t("Scanned documents are read by OCR: double-check numbers and the address (building, postal code).", "المستندات الممسوحة تُقرأ بالتعرّف الضوئي: دقّق الأرقام والعنوان (رقم المبنى والرمز البريدي).")}</p>}
+          <button type="button" onClick={applyFound} data-testid="group-docs-apply" className="mt-2 rounded-lg bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-500">{t("Fill the fields", "تعبئة الحقول")}</button>
+        </div>}
+      </div>}
       <div className="grid gap-3 md:grid-cols-2">
         <label className="block text-xs text-slate-400">{t("Legal name (Arabic, as in the commercial registration)", "الاسم القانوني (بالعربية كما في السجل التجاري)")}
           <input className={INPUT + " mt-1"} data-testid="group-legal" value={legal} onChange={(e) => setLegal(e.target.value)} disabled={!loaded || readOnly} maxLength={200} />

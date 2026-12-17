@@ -14,6 +14,9 @@ import { channelAssigned, limitToChannel } from "../lib/channelTreasury";
 import { fetchAccountMap } from "../sales/salesInvoiceApi";
 import type { MapRow } from "../sales/salesInvoiceApi";
 const PosReturnsDialog = lazy(() => import("./AccountingPage").then((m) => ({ default: m.PosReturnsDialog })));
+import { checkIssue, issueMessage } from "../print/issueReadiness";
+import { buildReceiptHTML, sellerFrom, type ReceiptItem } from "./pos/receiptHtml";
+import type { IssueSnapshot } from "../sales/issueSnapshot";
 import type { GLAccount, GLParty, GLTreasury, POSProduct, SalesItem, ShopInfo } from "../lib/accountingDb";
 import SearchSelect, { type SearchSelectHandle } from "../../components/ui/SearchSelect";
 import { smartMatch } from "../lib/smartSearch";
@@ -142,7 +145,7 @@ export default function POSPage() {
           DB.fetchAccounts(o.id),
           DB.fetchTreasuries(o.id),
           DB.fetchParties(o.id, "customer"),
-          DB.fetchShopInfo(Number(ownedShopId)),
+          DB.fetchShopInfo(Number(ownedShopId), o.id),
         ]);
         const cm = (await fetchAccountMap(o.id)).rows;
         if (!alive) return;
@@ -330,11 +333,21 @@ export default function POSPage() {
     });
     if (t2.invDisc > 0) items.push({ description: t("Invoice discount", "خصم على الفاتورة"), qty: 1, unit_price: -t2.invDisc, line_total: -t2.invDisc });
 
-    const finish = async (res: { ok: boolean; error?: string; invoiceNo?: number; warning?: string }) => {
+    // بوابة الإصدار (ZATCA م1): نوع الفاتورة من المعاملة + منع الإصدار عند نقص البيانات الإلزامية (يشمل الأوفلاين)
+    {
+      const bAddr = custParty ? ((custParty.address ?? "").trim() || [custParty.street_name, custParty.building_number, custParty.district, custParty.city].filter((x) => (x ?? "").toString().trim()).join("، ")) : "";
+      const chk = checkIssue({ channel: "pos", seller: { name: shop?.legal_name || shop?.shop_name || org.name, taxNumber: shop?.tax_number ?? null, country: shop?.country ?? null, address: shop?.address ?? null }, buyer: custParty ? { name: custParty.name, taxNumber: custParty.tax_number, address: bAddr } : null, lines: items, total: t2.total });
+      if (chk.errors.length) { setPostErr(issueMessage(chk, isRTL)); return; }
+    }
+
+    const finish = async (res: { ok: boolean; error?: string; invoiceNo?: number; warning?: string; invoiceId?: number }) => {
       if (!res.ok) { setSaving(false); setPostErr(t("Could not issue the invoice: ", "تعذّر إصدار الفاتورة: ") + (res.error || "")); return; }
       // الجرد المستمر: الخصم من المخزون وقيد التكلفة يتمان في الخادم (apply_sale_inventory)؛ وإن تعذّرا يظهر تحذير صريح.
       setSaving(false); setPostErr(res.warning ? t("Invoice issued, but stock/cost was NOT recorded: ", "صدرت الفاتورة لكن لم يُسجَّل المخزون/التكلفة: ") + res.warning : "");
-      printReceipt(res.invoiceNo || 0, items);
+      // وقت الإصدار ولقطة البائع كما خُزّنا في الخادم (فتطابق إعادة الطباعة الأصل ويطابقهما الـQR)
+      let stored: { at: string; snap: IssueSnapshot | null } | null = null;
+      if (res.invoiceId) { try { const { data: row } = await supabase.from("gl_sales_invoices").select("issued_at, created_at, issue_snapshot").eq("id", res.invoiceId).maybeSingle(); const r0 = row as { issued_at?: string | null; created_at?: string | null; issue_snapshot?: IssueSnapshot | null } | null; if (r0 && (r0.issued_at || r0.created_at)) stored = { at: (r0.issued_at || r0.created_at) as string, snap: r0.issue_snapshot ?? null }; } catch { stored = null; } }
+      printReceipt(res.invoiceNo || 0, items, stored);
       clearCart(); await reloadProducts(); if (showToday) await loadToday();
     };
 
@@ -375,8 +388,8 @@ export default function POSPage() {
         const { data, error } = await supabase.rpc("post_pos_invoice", { p_org: org.id, p: { ...payload, offline: false } });
         if (!error) {
           setSaving(false);
-          const r = (data ?? {}) as { invoice_no?: number };
-          await finish({ ok: true, invoiceNo: r.invoice_no });
+          const r = (data ?? {}) as { invoice_no?: number; id?: number };
+          await finish({ ok: true, invoiceNo: r.invoice_no, invoiceId: r.id });
           if (shift && shift.id > 0) DB.shiftSummary(org.id, shift).then((sm) => saveCache(shiftSummaryKey(shift.id), sm)).catch(() => {});
           return;
         }
@@ -389,7 +402,7 @@ export default function POSPage() {
         const nextProducts = deductPosLocal(products, items);
         setProducts(nextProducts);
         saveCache(posInitKey(Number(ownedShopId)), { org, prods: nextProducts, accs: accounts, treas: treasuries, pps: parties, sh: shop, cm: chanMap } as PosInit).catch(() => {});
-        printHTML(receiptHTML(offlineNo as unknown as number, new Date().toISOString(), items, t2.net, t2.vat, t2.total, payText(payType, tenders)));
+        printHTML(receiptHTML("provisional", String(offlineNo), new Date().toISOString(), null, items, t2.net, t2.vat, t2.total, payText(payType, tenders)));
         setOffNotice(t(`Saved offline as ${offlineNo} — it will post automatically when the connection returns.`, `حُفظت بلا إنترنت برقم ${offlineNo} — ستُرحَّل تلقائيًا عند عودة الاتصال.`));
         clearCart();
         if (typeof navigator !== "undefined" && navigator.onLine) syncQueue().catch(() => {});
@@ -539,38 +552,10 @@ export default function POSPage() {
     printHTML(html);
   };
 
-  // فاتورة ضريبية مبسّطة (إيصال حراري ~ 280px) — تبقى بالعربية (مناسبة للسوقين)
-  const receiptHTML = (no: number, when: string, items: SalesItem[], sub: number, tax: number, tot: number, method: string) => {
-    const A = isRTL ? "right" : "left", E = isRTL ? "left" : "right";
-    const rows = items.map((it) => `<tr><td style="text-align:${A};padding:2px 4px">${it.description}</td><td style="text-align:center;padding:2px 4px;direction:ltr">${it.qty}</td><td style="text-align:${E};padding:2px 4px;direction:ltr">${fmt(it.line_total)}</td></tr>`).join("");
-    const when2 = (() => { try { return new Date(when.length <= 10 ? when + "T00:00:00" : when).toLocaleString(isRTL ? "ar-SA" : "en-GB"); } catch { return when; } })();
-    const logo = shop?.logo_url ? `<div style="text-align:center"><img src="${shop.logo_url}" style="max-height:46px;object-fit:contain"/></div>` : "";
-    const vatNo = shop?.tax_number ? `<div style="text-align:center;font-size:11px">${t("VAT No.", "الرقم الضريبي")}: ${shop.tax_number}</div>` : "";
-    const cr = shop?.commercial_registration ? `<div style="text-align:center;font-size:10px;color:#555">${t("CR", "س.ت")}: ${shop.commercial_registration}</div>` : "";
-    return `<html dir="${dir}"><head><meta charset="UTF-8"><title>${t("Invoice", "فاتورة")} ${no}</title></head>
-      <body style="font-family:'Segoe UI',Tahoma,sans-serif;width:280px;margin:0 auto;color:#111">
-      ${logo}
-      <h3 style="text-align:center;margin:6px 0 2px">${shop?.shop_name || org?.name || ""}</h3>
-      ${vatNo}${cr}
-      <div style="text-align:center;font-size:12px;font-weight:700;margin-top:4px">${t("Simplified tax invoice", "فاتورة ضريبية مبسّطة")}</div>
-      <div style="text-align:center;font-size:11px">${branchName} · ${t("No.", "رقم")} #${no}</div>
-      <div style="text-align:center;font-size:11px;color:#555">${when2}</div>
-      <hr/>
-      <table style="width:100%;font-size:12px;border-collapse:collapse">
-        <tr style="border-bottom:1px solid #ccc"><td style="text-align:${A}">${t("Item", "الصنف")}</td><td style="text-align:center">${t("Qty", "كمية")}</td><td style="text-align:${E}">${t("Total", "إجمالي")}</td></tr>
-        ${rows}
-      </table>
-      <hr/>
-      <table style="width:100%;font-size:12px">
-        <tr><td style="text-align:${A}">${t("Subtotal", "الإجمالي قبل الضريبة")}</td><td style="text-align:${E};direction:ltr">${fmt(sub)}</td></tr>
-        <tr><td style="text-align:${A}">${t("VAT", "ضريبة القيمة المضافة")} ${taxRate}%</td><td style="text-align:${E};direction:ltr">${fmt(tax)}</td></tr>
-        <tr style="font-weight:800;font-size:14px"><td style="text-align:${A}">${t("Total incl. VAT", "الإجمالي شامل الضريبة")}</td><td style="text-align:${E};direction:ltr">${fmt(tot)}</td></tr>
-      </table>
-      <hr/>
-      <div style="text-align:center;font-size:11px">${t("Payment", "طريقة الدفع")}: ${method}</div>
-      <div style="text-align:center;font-size:11px;margin-top:4px">${t("Thank you for your visit", "شكرًا لزيارتكم")}</div>
-      </body></html>`;
-  };
+  // إيصال الكاشير: ضريبية مبسّطة صادرة (QR + وقت الإصدار المخزَّن) أو تذكرة مؤقتة أوفلاين (ليست فاتورة ضريبية). البناء في pos/receiptHtml.ts
+  const liveSeller = () => ({ name: shop?.legal_name || shop?.shop_name || org?.name || "", taxNumber: shop?.tax_number ?? null, country: (shop?.country ?? null) as string | null, commercialRegistration: shop?.commercial_registration ?? null, logoUrl: shop?.logo_url ?? null, branchName });
+  const receiptHTML = (kind: "tax" | "provisional", number: string, issuedAt: string, snap: IssueSnapshot | null, items: SalesItem[], sub: number, tax: number, tot: number, method: string) =>
+    buildReceiptHTML({ kind, number, issuedAt, seller: sellerFrom(snap, liveSeller()), items: items as ReceiptItem[], subtotal: sub, tax, total: tot, taxRate, paymentHtml: method });
   // الطباعة عبر iframe مخفي — لا تعتمد على نوافذ منبثقة (تعمل بعد الحفظ غير المتزامن)
   const printHTML = (html: string) => {
     const iframe = document.createElement("iframe");
@@ -592,11 +577,11 @@ export default function POSPage() {
     const en: Record<string, string> = { cash: "Cash", credit: "Credit", partial: "Partial", card: "Card", split: "Split" };
     return t(en[pt] ?? pt, DB.PAYTYPE_LABEL[key] ?? pt);
   };
-  const printReceipt = (no: number, items: SalesItem[]) => printHTML(receiptHTML(no, new Date().toISOString(), items, t2.net, t2.vat, t2.total, payText(payType, rcptTenders.current)));
+  const printReceipt = (no: number, items: SalesItem[], stored: { at: string; snap: IssueSnapshot | null } | null) => printHTML(receiptHTML("tax", String(no), stored?.at ?? new Date().toISOString(), stored?.snap ?? null, items, t2.net, t2.vat, t2.total, payText(payType, rcptTenders.current)));
   const reprint = async (inv: DB.GLSalesInvoice) => {
     let pays: { method: string; amount: number }[] | null = null;
     if (inv.payment_type === "split") { try { pays = await DB.fetchInvoicePayments(inv.id); } catch { pays = null; } }
-    printHTML(receiptHTML(inv.invoice_no, inv.date, inv.items || [], inv.subtotal, inv.tax_amount, inv.total, payText(inv.payment_type, pays)));
+    printHTML(receiptHTML("tax", String(inv.invoice_no), inv.issued_at || inv.created_at || inv.date, (inv.issue_snapshot as IssueSnapshot | null | undefined) ?? null, inv.items || [], inv.subtotal, inv.tax_amount, inv.total, payText(inv.payment_type, pays)));
   };
 
   // اختصارات لوحة المفاتيح
@@ -963,7 +948,7 @@ export default function POSPage() {
                   <span className={`px-2 py-0.5 rounded-full text-[10px] ${q.failed ? "bg-red-500/15 text-red-300" : "bg-amber-500/15 text-amber-300"}`} title={q.error}>{q.failed ? t("Needs review", "تحتاج مراجعة") : t("Pending upload", "بانتظار الرفع")}</span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-700 text-slate-300">{payLabel(pt)}</span>
                   <span className="font-mono text-emerald-300 font-bold [direction:ltr] w-16 text-left">{fmt(tot)}</span>
-                  <button onClick={() => printHTML(receiptHTML(q.offlineNo as unknown as number, new Date().toISOString(), q.payload.items as SalesItem[], sub, r2(tot - sub), tot, payText(pt, q.payload.tenders)))} title={t("Reprint", "إعادة طباعة")} className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20 shrink-0"><Printer size={13} /></button>
+                  <button onClick={() => printHTML(receiptHTML("provisional", String(q.offlineNo), new Date().toISOString(), null, q.payload.items as SalesItem[], sub, r2(tot - sub), tot, payText(pt, q.payload.tenders)))} title={t("Reprint", "إعادة طباعة")} className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20 shrink-0"><Printer size={13} /></button>
                 </div>); })}
               {todayList.length === 0 && todayQueued.length === 0 ? <div className="p-6 text-center text-slate-500 text-sm">{t("No invoices today.", "لا فواتير اليوم.")}</div> : todayList.map((inv) => (
                 <div key={inv.id} className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-800/60 text-xs">

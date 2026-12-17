@@ -119,7 +119,7 @@ describe("sales invoice document", () => {
     });
   }
   it("email is on its own line, separate from phone", () => {
-    const h = buildInvoiceHTML(mkInv(1), org, ex, "en");
+    const h = buildInvoiceHTML(mkInv(1), { ...org, country: "EG" }, ex, "en"); // السعودية تُطبع بالعربية إلزامًا
     expect(h).toMatch(/Phone: <span dir="ltr">0500000000<\/span><\/div>\s*<div[^>]*>Email:/);
   });
   it("draft preview (no invoice number) has no QR", () => {
@@ -137,7 +137,7 @@ describe("sales invoice document", () => {
     expect(h).toContain("&lt;img");
   });
   it("English layout is LTR with English words", () => {
-    const h = buildInvoiceHTML(mkInv(1), org, ex, "en");
+    const h = buildInvoiceHTML(mkInv(1), { ...org, country: "EG" }, ex, "en");
     expect(h).toContain('dir="ltr"');
     expect(h).toContain("Amount in words");
     expect(h).toContain("Saudi Riyals");

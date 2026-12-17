@@ -72,6 +72,7 @@ export type Page =
   | 'sales-reps'
   | 'discount-rules'
   | 'receipt-allocation'
+  | 'debit-note'
   | 'loyalty'
   | 'office'
   | 'profitability'
@@ -132,6 +133,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'bank-reconciliation': { en: 'Bank Reconciliation', ar: 'التسوية البنكية' },
   'discount-rules': { en: 'Discount Rules', ar: 'قواعد الخصم' },
   'receipt-allocation': { en: 'Link Receipts', ar: 'ربط السندات بالفواتير' },
+  'debit-note': { en: 'Debit Notes', ar: 'إشعارات المدين' },
   'loyalty': { en: 'Loyalty Points', ar: 'نقاط الولاء' },
   'office': { en: 'Office Center', ar: 'مركز المكتب' },
   'profitability': { en: 'Sales Profitability', ar: 'ربحية المبيعات' },
@@ -308,6 +310,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Targets & Commissions', labelAr: 'الأهداف والعمولات', page: 'sales-targets' },
     { labelEn: 'Discount Rules', labelAr: 'قواعد الخصم', page: 'discount-rules' },
     { labelEn: 'Link Receipts', labelAr: 'ربط السندات بالفواتير', page: 'receipt-allocation' },
+    { labelEn: 'Debit Notes', labelAr: 'إشعارات المدين', page: 'debit-note' },
     { labelEn: 'Loyalty Points', labelAr: 'نقاط الولاء', page: 'loyalty' },
   ] },
   { type: 'group', key: 'purchases', icon: <ShoppingBag size={17} />, labelEn: 'Purchases', labelAr: 'المشتريات', homePage: 'purchase-invoices', children: [
@@ -526,6 +529,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'sales-reps': ['sales-invoice', 'accounting'],
   'discount-rules': ['sales-invoice', 'accounting'],
   'receipt-allocation': ['sales-invoice', 'accounting'],
+  'debit-note': ['sales-invoice', 'accounting'],
   'loyalty': ['sales-invoice', 'accounting'],
   'office': ['accounting'],
   'profitability': ['reports', 'reports-center', 'accounting'],

@@ -12,7 +12,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import SearchSelect from "../../components/ui/SearchSelect";
 import {
   Home, ChevronLeft, Network, BookOpen, FileText, Scale,
-  Plus, Trash2, Download, Save, Check, Search,
+  Plus, Lock, Download, Save, Check, Search,
   Building2,
   Wallet, Landmark, ArrowDownCircle, Users, Printer,
   TrendingDown, TrendingUp, BarChart3, ShoppingCart,
@@ -763,13 +763,6 @@ function SalesTab({ org, postable, branches, branchName, parties, shop, onNaviga
 
 
 
-  const del = async (inv: DB.GLSalesInvoice) => {
-    if (!await confirmAsync(t(`Delete invoice no. ${inv.invoice_no}? Its journal entry will also be deleted.`, `حذف الفاتورة رقم ${inv.invoice_no}؟ سيُحذف قيدها المحاسبي أيضًا.`))) return;
-    const r = await DB.deleteSalesInvoice(inv);
-    if (!r.ok) { notify(t("Could not delete: ", "تعذّر الحذف: ") + (r.error || "")); return; }
-    await reload();
-  };
-
   const partyName = (id: number | null) => (id == null ? "" : parties.find((p: DB.GLParty) => p.id === id)?.name || "");
   const invCustomer = (inv: DB.GLSalesInvoice) => inv.customer_name || partyName(inv.party_id) || t("Cash customer", "عميل نقدي");
 
@@ -864,7 +857,7 @@ function SalesTab({ org, postable, branches, branchName, parties, shop, onNaviga
                   <td className={`px-2 py-2 text-xs text-center font-mono [direction:ltr] border-b border-slate-800 ${d > 0.009 ? "text-red-300 font-bold" : "text-slate-600"}`}>{fmt(d)}</td>
                   <td className="px-2 py-2 text-center border-b border-slate-800">{(() => { const st = invStatus(inv); return <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${st.cls}`}>{st.label}</span>; })()}</td>
                   {multiBranch && <td className="px-2 py-2 text-xs text-center text-slate-400 border-b border-slate-800">{inv.branch_id != null ? branchName(inv.branch_id) : "—"}</td>}
-                  <td className="px-2 py-2 border-b border-slate-800"><div className="flex items-center gap-1 justify-center"><button onClick={() => printInv(inv)} title={t("Print", "طباعة")} className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20"><Printer size={13} /></button><button onClick={() => del(inv)} title={t("Delete", "حذف")} className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><Trash2 size={13} /></button></div></td>
+                  <td className="px-2 py-2 border-b border-slate-800"><div className="flex items-center gap-1 justify-center"><button onClick={() => printInv(inv)} title={t("Print", "طباعة")} className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-300 flex items-center justify-center hover:bg-blue-500/20"><Printer size={13} /></button><span title={t("Issued invoices are locked. Correct with a credit note (sales return).", "الفاتورة الصادرة مقفلة. صحّحها بإشعار دائن (مرتجع مبيعات).")} className="w-7 h-7 rounded-lg bg-slate-500/10 text-slate-400 flex items-center justify-center" aria-label={t("Locked", "مقفلة")} data-testid="inv-locked"><Lock size={13} /></span></div></td>
                 </tr>
               ); })}
               {invoices.length === 0 && <tr><td colSpan={multiBranch ? 11 : 10} className="p-8 text-center text-slate-500 text-sm">{loading ? t("Working…", "جارٍ…") : t("No invoices in the period. Press “New invoice”.", "لا فواتير في الفترة. اضغط «فاتورة جديدة».")}</td></tr>}

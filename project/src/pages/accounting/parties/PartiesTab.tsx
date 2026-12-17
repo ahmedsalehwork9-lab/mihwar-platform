@@ -19,7 +19,7 @@ import { buildReportBatchHTML, buildReportHTML, openPrint, type ReportCol } from
 import { ENTRY_TYPE_EN, jvLabel } from "../ledger/ledgerLogic";
 import {
   BUCKETS, DEFAULT_PARTY_FILTERS, agingShares, buildPartyRows, filterParties, isPartyFiltering, partyStatement, totalsOf, agingLines,
-  type Bucket, type PartyFilters, type SortKey,
+  type AgingFn, type Bucket, type PartyFilters, type SortKey,
   statementHasSubParties,
 } from "./partiesLogic";
 import type { PrintStatementFn } from "../ledger/LedgerTab";
@@ -44,7 +44,8 @@ const BTN_SOFT = "inline-flex items-center justify-center gap-1.5 px-3 py-2 roun
 const BTN_GHOST_EM = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-xs transition-colors disabled:opacity-50";
 const BTN_SUCCESS = "inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-emerald-950 font-extrabold text-sm transition-colors disabled:opacity-50";
 const KBD = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300";
-const BUCKET_TONE: Record<Bucket, string> = { current: "bg-emerald-500", d30: "bg-sky-500", d60: "bg-amber-400", d90: "bg-orange-500", d90p: "bg-red-500" };
+const AGING_SEP: AgingFn = (l, ty, cd, asOf) => DB.partyAging(l, ty, cd, asOf, true);   // الأرصدة الافتتاحية في فئة مستقلة
+const BUCKET_TONE: Record<Bucket, string> = { current: "bg-emerald-500", d30: "bg-sky-500", d60: "bg-amber-400", d90: "bg-orange-500", d90p: "bg-red-500", opening: "bg-violet-500" };
 
 const todayStr = (): string => new Date().toISOString().slice(0, 10);
 const fmt = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -115,7 +116,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
   }, [org.id, ptype, asOf, fBranch]);
   useEffect(() => { void reload(); }, [reload]);
 
-  const rows = useMemo(() => buildPartyRows(parties, lines, asOf, DB.partyAging), [parties, lines, asOf]);
+  const rows = useMemo(() => buildPartyRows(parties, lines, asOf, AGING_SEP), [parties, lines, asOf]);
   const filtered = useMemo(() => filterParties(rows, filters, accById), [rows, filters, accById]);
   const overdueItems = useMemo(() => overdueList(rows, { asOf, orgName: org.name, lang: lang === "en" ? "en" : "ar" }), [rows, asOf, org.name, lang]);
   const all = useMemo(() => totalsOf(rows), [rows]);
@@ -125,7 +126,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
   const tokens = useMemo(() => normalizeText(filters.q).split(/\s+/).filter(Boolean), [filters.q]);
   const parentName = (id: number | null): string => (id == null ? "" : parties.find((p) => p.id === id)?.name || "");
   const Hl = ({ text }: { text: string }) => (<>{splitHighlight(text, tokens).map((p, i) => (p.hit ? <mark key={i} className="bg-amber-400/30 text-inherit rounded px-0.5">{p.s}</mark> : <span key={i}>{p.s}</span>))}</>);
-  const bucketLabel: Record<Bucket, string> = { current: t("Current", "جاري"), d30: "1-30", d60: "31-60", d90: "61-90", d90p: "+90" };
+  const bucketLabel: Record<Bucket, string> = { current: t("Current", "جاري"), d30: "1-30", d60: "31-60", d90: "61-90", d90p: "+90", opening: t("Opening (age unknown)", "رصيد افتتاحي (عمر غير معروف)") };
 
   useEffect(() => { if (!filtered.length) setSel(null); else if (sel == null || !filtered.some((r) => r.party.id === sel)) setSel(filtered[0].party.id); }, [filtered, sel]);
   useEffect(() => { bodyRef.current?.querySelector<HTMLElement>('[data-sel="1"]')?.scrollIntoView({ block: "nearest" }); }, [sel]);
@@ -253,10 +254,10 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
   const newParty = () => !readOnly && setEdit({ type: ptype, credit_days: DEFAULT_CREDIT_DAYS, is_active: true, name: "" });
 
   const exportList = () => {
-    const head = [t("Party", "الطرف"), t("Phone", "الهاتف"), t("Tax no.", "الرقم الضريبي"), t("Account", "الحساب"), t("Credit days", "مدة السداد"), t("Balance", "الرصيد"), t("Current", "جاري"), "1-30", "31-60", "61-90", "+90", t("Last movement", "آخر حركة")];
+    const head = [t("Party", "الطرف"), t("Phone", "الهاتف"), t("Tax no.", "الرقم الضريبي"), t("Account", "الحساب"), t("Credit days", "مدة السداد"), t("Balance", "الرصيد"), t("Current", "جاري"), "1-30", "31-60", "61-90", "+90", t("Opening", "افتتاحي"), t("Last movement", "آخر حركة")];
     const body = filtered.map((r) => { const a = r.party.account_id ? accById.get(r.party.account_id) : undefined; const g = r.aging;
-      return [r.party.name, r.party.phone || "", r.party.tax_number || "", a ? `${a.code} ${nameOf(a)}` : "", r.party.credit_days || 0, r.holderAccId != null ? r.balance : "", g?.current ?? "", g?.d30 ?? "", g?.d60 ?? "", g?.d90 ?? "", g?.d90p ?? "", r.lastDate || ""]; });
-    const ws = XLSX.utils.aoa_to_sheet([[ptype === "customer" ? t("Customers", "العملاء") : t("Suppliers", "الموردون"), `${t("As of", "حتى")} ${asOf}`], [], head, ...body, [], [t("Totals", "الإجماليات"), "", "", "", "", shownTot.balance, shownTot.current, shownTot.d30, shownTot.d60, shownTot.d90, shownTot.d90p]]);
+      return [r.party.name, r.party.phone || "", r.party.tax_number || "", a ? `${a.code} ${nameOf(a)}` : "", r.party.credit_days || 0, r.holderAccId != null ? r.balance : "", g?.current ?? "", g?.d30 ?? "", g?.d60 ?? "", g?.d90 ?? "", g?.d90p ?? "", g?.opening ?? "", r.lastDate || ""]; });
+    const ws = XLSX.utils.aoa_to_sheet([[ptype === "customer" ? t("Customers", "العملاء") : t("Suppliers", "الموردون"), `${t("As of", "حتى")} ${asOf}`], [], head, ...body, [], [t("Totals", "الإجماليات"), "", "", "", "", shownTot.balance, shownTot.current, shownTot.d30, shownTot.d60, shownTot.d90, shownTot.d90p, shownTot.opening]]);
     ws["!cols"] = head.map((_, i) => ({ wch: i === 0 ? 30 : 14 }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, ptype === "customer" ? "Customers" : "Suppliers");
     XLSX.writeFile(wb, `${ptype === "customer" ? "customers" : "suppliers"}_aging_${asOf}.xlsx`);
@@ -265,10 +266,10 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
   const printList = () => {
     const sh = (shop || {}) as { shop_name?: string; logo_url?: string; tax_number?: string; address?: string };
     const num = (l: string): ReportCol => ({ label: l, mono: true, align: "end" });
-    const cols: ReportCol[] = [{ label: t("Party", "الطرف") }, { label: t("Phone", "الهاتف"), mono: true }, { label: t("Credit days", "مدة السداد"), mono: true, align: "center" }, num(t("Balance", "الرصيد")), num(t("Current", "جاري")), num("1-30"), num("31-60"), num("61-90"), num("+90"), { label: t("Last movement", "آخر حركة"), mono: true }];
+    const cols: ReportCol[] = [{ label: t("Party", "الطرف") }, { label: t("Phone", "الهاتف"), mono: true }, { label: t("Credit days", "مدة السداد"), mono: true, align: "center" }, num(t("Balance", "الرصيد")), num(t("Current", "جاري")), num("1-30"), num("31-60"), num("61-90"), num("+90"), num(t("Opening", "افتتاحي")), { label: t("Last movement", "آخر حركة"), mono: true }];
     const rows = filtered.map((r) => { const g = r.aging;
-      return [r.party.name, r.party.phone || "", r.party.credit_days || 0, r.holderAccId != null ? r.balance : "", g?.current ?? "", g?.d30 ?? "", g?.d60 ?? "", g?.d90 ?? "", g?.d90p ?? "", r.lastDate || ""]; });
-    const totals = [t("Totals", "الإجماليات"), "", "", shownTot.balance, shownTot.current, shownTot.d30, shownTot.d60, shownTot.d90, shownTot.d90p, ""];
+      return [r.party.name, r.party.phone || "", r.party.credit_days || 0, r.holderAccId != null ? r.balance : "", g?.current ?? "", g?.d30 ?? "", g?.d60 ?? "", g?.d90 ?? "", g?.d90p ?? "", g?.opening ?? "", r.lastDate || ""]; });
+    const totals = [t("Totals", "الإجماليات"), "", "", shownTot.balance, shownTot.current, shownTot.d30, shownTot.d60, shownTot.d90, shownTot.d90p, shownTot.opening, ""];
     const ok = openPrint(buildReportHTML({ title: ptype === "customer" ? t("Customers", "العملاء") : t("Suppliers", "الموردون"), subtitle: `${t("As of", "حتى")} ${asOf} · ${filtered.length}`, orgName: sh.shop_name || org.name, taxNumber: sh.tax_number, logoUrl: sh.logo_url, address: sh.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows, totals }));
     if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
@@ -484,7 +485,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
       {/* كشف الطرف */}
       {stmt && (() => {
         const st = partyStatement(stmt.lines, stmt.party.type);
-        const ag = DB.partyAging(agingLines(stmt.lines), stmt.party.type, stmt.party.credit_days, asOf);
+        const ag = DB.partyAging(agingLines(stmt.lines), stmt.party.type, stmt.party.credit_days, asOf, true);
         const acc = stmt.party.account_id ? accById.get(stmt.party.account_id) : undefined;
         const hdrShop = { ...((shop as object) || {}), shop_name: fBranch ? (branches?.find((b) => String(b.id) === fBranch)?.name || org.name) : org.name };
         const showSub = statementHasSubParties(st.rows, stmt.party.id);
@@ -500,7 +501,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
                 <Users size={17} className="text-blue-400" />
                 <div className="min-w-0"><div className="text-sm font-bold text-white truncate" data-testid="stmt-title">{t("Statement —", "كشف حساب —")} {stmt.party.name}</div>
                   <div className="text-[10px] text-slate-500">{stmt.party.phone && <span dir="ltr">{stmt.party.phone} · </span>}{acc ? `${acc.code} ${nameOf(acc)}` : stmt.party.parent_id ? `${t("via", "عبر")} ${parentName(stmt.party.parent_id)}` : ""} · {t("as of", "حتى")} {asOf}</div></div>
-                {stmt.party.type === "customer" && (() => { const od = ag.d30 + ag.d60 + ag.d90 + ag.d90p; const wl = reminderLink({ name: stmt.party.name, balance: ag.total, overdue: od, asOf, orgName: org.name, lang: lang === "en" ? "en" : "ar", phone: stmt.party.phone }); return (<>
+                {stmt.party.type === "customer" && (() => { const od = ag.d30 + ag.d60 + ag.d90 + ag.d90p + (ag.opening ?? 0); const wl = reminderLink({ name: stmt.party.name, balance: ag.total, overdue: od, asOf, orgName: org.name, lang: lang === "en" ? "en" : "ar", phone: stmt.party.phone }); return (<>
                   {wl && <button type="button" onClick={() => window.open(wl, "_blank", "noopener")} className={`${BTN_SOFT} ms-auto`} data-testid="stmt-remind"><MessageCircle size={13} /> {t("WhatsApp reminder", "تذكير واتساب")}</button>}
                   {ag.total > 0.004 && <button type="button" onClick={() => void followUpTask(stmt.party, ag.total, od, ag.d90p)} className={`${BTN_SOFT} ${wl ? "" : "ms-auto"}`} data-testid="stmt-followup"><ListChecks size={13} /> {t("Follow-up task", "مهمة متابعة")}</button>}
                 </>); })()}

@@ -8,7 +8,7 @@ import type { Aging, GLAccount, GLParty, LedgerLine } from "../../lib/accounting
 import { reversedPairIds } from "../ledger/ledgerLogic";
 import { normalizeText } from "../chart/chartLogic";
 
-export type AgingFn = (lines: { date: string; debit: number; credit: number }[], type: string, creditDays: number, asOf: string) => Aging;
+export type AgingFn = (lines: { date: string; debit: number; credit: number; entry_type?: string | null }[], type: string, creditDays: number, asOf: string) => Aging;
 
 export type PartyRow = {
   party: GLParty;
@@ -62,7 +62,7 @@ export function buildPartyRows(parties: GLParty[], lines: LedgerLine[], asOf: st
     const cust = p.type === "customer";
     const bal = ls.reduce((s, l) => s + (cust ? l.debit - l.credit : l.credit - l.debit), 0);
     let last: string | null = null; for (const l of ls) if (!last || l.date > last) last = l.date;
-    return { ...base, balance: r2(bal), aging: ag, overdue: r2(ag.d30 + ag.d60 + ag.d90 + ag.d90p), lastDate: last };
+    return { ...base, balance: r2(bal), aging: ag, overdue: r2(ag.d30 + ag.d60 + ag.d90 + ag.d90p + (ag.opening ?? 0)), lastDate: last };
   });
 }
 
@@ -111,23 +111,23 @@ export function filterParties(rows: PartyRow[], f: PartyFilters, accById: Map<nu
   });
 }
 
-export type PartyTotals = { count: number; holders: number; balance: number; current: number; d30: number; d60: number; d90: number; d90p: number; overdue: number; inDebt: number; noAccount: number };
+export type PartyTotals = { count: number; holders: number; balance: number; current: number; d30: number; d60: number; d90: number; d90p: number; opening: number; overdue: number; inDebt: number; noAccount: number };
 /** الإجماليات تعدّ أصحاب الحسابات فقط (حركة الأطراف الفرعية مشمولة أصلًا في حساب مركزها). */
 export function totalsOf(rows: PartyRow[]): PartyTotals {
-  const t: PartyTotals = { count: rows.length, holders: 0, balance: 0, current: 0, d30: 0, d60: 0, d90: 0, d90p: 0, overdue: 0, inDebt: 0, noAccount: 0 };
+  const t: PartyTotals = { count: rows.length, holders: 0, balance: 0, current: 0, d30: 0, d60: 0, d90: 0, d90p: 0, opening: 0, overdue: 0, inDebt: 0, noAccount: 0 };
   for (const r of rows) {
     if (r.holderAccId == null) t.noAccount++;
     if (!r.hasOwnAccount) continue;
     t.holders++; t.balance += r.balance;
     if (r.balance > 0.004) t.inDebt++;
-    if (r.aging) { t.current += r.aging.current; t.d30 += r.aging.d30; t.d60 += r.aging.d60; t.d90 += r.aging.d90; t.d90p += r.aging.d90p; }
+    if (r.aging) { t.current += r.aging.current; t.d30 += r.aging.d30; t.d60 += r.aging.d60; t.d90 += r.aging.d90; t.d90p += r.aging.d90p; t.opening += r.aging.opening ?? 0; }
   }
-  for (const k of ["balance", "current", "d30", "d60", "d90", "d90p"] as const) t[k] = r2(t[k]);
-  t.overdue = r2(t.d30 + t.d60 + t.d90 + t.d90p);
+  for (const k of ["balance", "current", "d30", "d60", "d90", "d90p", "opening"] as const) t[k] = r2(t[k]);
+  t.overdue = r2(t.d30 + t.d60 + t.d90 + t.d90p + t.opening);
   return t;
 }
 
-export const BUCKETS = ["current", "d30", "d60", "d90", "d90p"] as const;
+export const BUCKETS = ["current", "d30", "d60", "d90", "d90p", "opening"] as const;
 export type Bucket = (typeof BUCKETS)[number];
 /** نسب أعمار الدين لشريط التوزيع (قيم سالبة/صفرية لا تُرسم). */
 export function agingShares(t: Pick<PartyTotals, Bucket>): { key: Bucket; value: number; pct: number }[] {

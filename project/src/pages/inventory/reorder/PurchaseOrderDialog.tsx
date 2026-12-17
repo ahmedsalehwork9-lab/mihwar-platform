@@ -4,7 +4,10 @@
 // =============================================================
 import { useMemo, useState } from "react";
 import * as XLSX from "xlsx";
-import { Copy, Download, MessageCircle, Printer, Trash2, X } from "lucide-react";
+import { Copy, Download, MessageCircle, Printer, Save, Trash2, X } from "lucide-react";
+import { useAuth } from "../../../context/AuthContext";
+import { PO_UNSUPPORTED, createPO } from "../../purchases/orders/poApi";
+import { itemsFromReorder } from "../../purchases/orders/poLogic";
 import { notify } from "../../../components/Toaster";
 import DatePicker from "../../../components/ui/DatePicker";
 import SearchSelect from "../../../components/ui/SearchSelect";
@@ -24,6 +27,8 @@ type Props = {
 
 export default function PurchaseOrderDialog({ lines: init, branchName, orgId, shopId, orgName, suppliers, onClose }: Props): JSX.Element {
   const { t, lang } = useLang(); const L = (lang === "en" ? "en" : "ar") as "ar" | "en";
+  const { readOnly } = useAuth() as unknown as { readOnly?: boolean };
+  const [saving, setSaving] = useState(false);
   const [lines, setLines] = useState<POLine[]>(init);
   const [supId, setSupId] = useState<number | "">("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -41,6 +46,14 @@ export default function PurchaseOrderDialog({ lines: init, branchName, orgId, sh
   };
   const copy = async (): Promise<void> => { try { await navigator.clipboard.writeText(text); notify(t("Copied.", "تم النسخ.")); } catch { notify(t("Could not copy.", "تعذّر النسخ.")); } };
   const wa = (): void => { const base = whatsappLink(sup?.phone, "966") ?? "https://wa.me/"; window.open(`${base}${base.includes("?") ? "&" : "?"}text=${encodeURIComponent(text)}`, "_blank", "noopener"); };
+  /** حفظ الأمر في «أوامر الشراء» كمسودة (يمكن تعديله وإرساله من هناك). */
+  const saveAsOrder = async (): Promise<void> => {
+    if (readOnly || saving || !lines.length) return; setSaving(true);
+    const r = await createPO(orgId, { branch_id: shopId, date, expected_date: null, party_id: sup?.id ?? null, supplier_name: sup?.name ?? null, items: itemsFromReorder(lines), discount: 0, tax_rate: 15, notes });
+    setSaving(false);
+    if (!r.ok) { notify(r.error === PO_UNSUPPORTED ? t("Purchase orders are not enabled on the server yet.", "أوامر الشراء غير مفعّلة على الخادم بعد.") : r.error); return; }
+    notify(t("Saved as a draft purchase order (Purchases → Purchase Orders).", "تم الحفظ كمسودة أمر شراء (المشتريات ← أوامر الشراء)."));
+  };
   const print = (): void => {
     void printReportDoc({
       title: t("Purchase order", "أمر شراء"), subtitle: `${sup?.name ?? ""}${sup ? " — " : ""}${date}`,
@@ -76,6 +89,7 @@ export default function PurchaseOrderDialog({ lines: init, branchName, orgId, sh
           <button className={BTN} onClick={xlsx} disabled={!lines.length} data-testid="po-xlsx"><Download size={13} />Excel</button>
           <button className={BTN} onClick={() => void copy()} disabled={!lines.length} data-testid="po-copy"><Copy size={13} />{t("Copy text", "نسخ النص")}</button>
           <button className={BTN} onClick={wa} disabled={!lines.length} data-testid="po-wa"><MessageCircle size={13} />{t("WhatsApp", "واتساب")}</button>
+          {!readOnly && <button className={`${BTN} !border-blue-500/50 !text-blue-100`} onClick={() => void saveAsOrder()} disabled={!lines.length || saving} data-testid="po-save-order"><Save size={13} />{saving ? "…" : t("Save as purchase order", "حفظ كأمر شراء")}</button>}
           <button className={BTN} onClick={print} disabled={!lines.length} data-testid="po-print"><Printer size={13} />{t("Print", "طباعة")}</button>
         </div>
       </div>

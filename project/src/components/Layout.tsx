@@ -312,7 +312,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Purchase Returns',        labelAr: 'مرتجعات المشتريات', page: 'purchase-returns' },
     { labelEn: 'Landed Cost',             labelAr: 'تكلفة الاستيراد',  page: 'landed-cost' },
     { labelEn: 'Marketplace',             labelAr: 'سوق التوريد',      page: 'purchases' },
-    { labelEn: 'Purchase Orders',         labelAr: 'أوامر الشراء',    page: 'purchase-orders',         placeholder: true },
+    { labelEn: 'Purchase Orders',         labelAr: 'أوامر الشراء',    page: 'purchase-orders' },
     { labelEn: 'Purchase Reconciliation', labelAr: 'تسوية المشتريات', page: 'purchase-reconciliation', placeholder: true },
   ] },
   { type: 'group', key: 'inventory', icon: <Package size={17} />, labelEn: 'Inventory', labelAr: 'المخزون', homePage: 'inventory', children: [
@@ -362,7 +362,7 @@ const OPERATIONS: OpEntry[] = [
 ];
 
 // صفحات «قريبًا» — مسموح بها للجميع دون صلاحية خاصة (حتى لا يعيد التوجيه طردها)
-const PLACEHOLDER_PAGES: Page[] = ['sales', 'purchase-orders', 'purchase-reconciliation'];
+const PLACEHOLDER_PAGES: Page[] = ['sales', 'purchase-reconciliation'];
 
 // ══════════════════════════════════════════════════════════════════════
 // BOTTOM NAV

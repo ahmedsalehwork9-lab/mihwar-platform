@@ -109,8 +109,8 @@ export async function listEmployees(orgId: number): Promise<ApiRes<Employee[]>> 
   if (error) return fnMissing(error) ? { ok: false, error: EMPLOYEES_UNSUPPORTED } : err(error, "load failed");
   return { ok: true, data: parseEmployees(data) };
 }
-export async function saveEmployeeAccess(orgId: number, userId: string, draft: EmployeeDraft, orgBranchIds: number[]): Promise<ApiRes<null>> {
-  const { error } = await supabase.rpc("owner_set_employee_access", saveArgs(orgId, userId, draft, orgBranchIds));
+export async function saveEmployeeAccess(orgId: number, userId: string, draft: EmployeeDraft, orgBranchIds: number[], orig?: Employee): Promise<ApiRes<null>> {
+  const { error } = await supabase.rpc("owner_set_employee_access", saveArgs(orgId, userId, draft, orgBranchIds, orig));
   if (error) return fnMissing(error) ? { ok: false, error: EMPLOYEES_UNSUPPORTED } : err(error, "save failed");
   return { ok: true, data: null };
 }

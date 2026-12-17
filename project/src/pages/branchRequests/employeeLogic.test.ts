@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { branchSummary, draftOf, effectiveBranches, isDirty, matchesEmployee, parseEmployees, saveArgs, validateDraft, type Employee } from "./employeeLogic";
 
-const E = (p: Partial<Employee> = {}): Employee => ({ id: "u1", full_name: "خالد الاسماعيل", email: "khaled@x.com", phone: null, is_active: true, read_only: false, store_id: 1, pages: ["dashboard", "accounting"], branches: [1, 2], ...p });
+const E = (p: Partial<Employee> = {}): Employee => ({ id: "u1", full_name: "خالد الاسماعيل", email: "khaled@x.com", phone: null, is_active: true, read_only: false, store_id: 1, pages: ["dashboard", "accounting"], branches: [1, 2], actions: null, ...p });
 const ORG = [1, 2, 3];
 
 describe("parseEmployees", () => {
@@ -48,4 +48,39 @@ describe("search / summary", () => {
     expect(matchesEmployee(E(), "خالد")).toBe(true); expect(matchesEmployee(E(), "khaled x.com")).toBe(true); expect(matchesEmployee(E(), "سعد")).toBe(false); expect(matchesEmployee(E(), "")).toBe(true);
   });
   it("branch summary", () => { expect(branchSummary(E({ branches: [1, 2, 3] }), ORG)).toBe("all"); expect(branchSummary(E(), ORG)).toBe(2); });
+});
+
+import type { ActionMap } from "../lib/permModel";
+import { cleanActions, effectiveActions, fullActionMap, normalizeActions, pageActions } from "./employeeLogic";
+describe("per-page actions", () => {
+  it("page actions come from the permission model", () => {
+    expect(pageActions("dashboard")).toEqual([]); expect(pageActions("quotation")).toEqual(["create", "edit", "delete", "export"]);
+  });
+  it("full map and normalization", () => {
+    const pages = ["quotation", "dashboard"]; const full = fullActionMap(pages);
+    expect(normalizeActions(full, pages)).toBeNull();
+    expect(normalizeActions({ quotation: ["create"] }, pages)).toEqual({ quotation: ["create"], dashboard: [] });
+    expect(normalizeActions(null, pages)).toBeNull();
+  });
+  it("cleanActions drops unknown pages/actions", () => {
+    expect(cleanActions({ quotation: ["create", "approve", "nuke"], other: ["create"] }, ["quotation"])).toEqual({ quotation: ["create"] });
+    expect(cleanActions([], ["quotation"])).toBeNull();
+  });
+  it("draft carries actions; dirty + args only when changed", () => {
+    const e = E({ pages: ["quotation", "dashboard"], actions: { quotation: ["create", "edit"], dashboard: [] } as ActionMap }); const d = draftOf(e, ORG);
+    expect(d.actions).toEqual({ quotation: ["create", "edit"], dashboard: [] });
+    expect(isDirty(e, d, ORG)).toBe(false);
+    expect("p_actions_set" in saveArgs(7, "u1", d, ORG, e)).toBe(false);
+    const d2 = { ...d, actions: { quotation: ["create", "edit", "delete"], dashboard: [] } as ActionMap };
+    expect(isDirty(e, d2, ORG)).toBe(true);
+    expect(saveArgs(7, "u1", d2, ORG, e)).toMatchObject({ p_actions: { quotation: ["create", "edit", "delete"], dashboard: [] }, p_actions_set: true });
+  });
+  it("back to all actions sends null with the flag", () => {
+    const e = E({ pages: ["quotation"], actions: { quotation: ["create"] } as ActionMap }); const d = { ...draftOf(e, ORG), actions: null };
+    expect(saveArgs(7, "u1", d, ORG, e)).toMatchObject({ p_actions: null, p_actions_set: true });
+    expect(effectiveActions({ ...d, actions: fullActionMap(["quotation"]) })).toBeNull();
+  });
+  it("legacy server without actions key behaves as all", () => {
+    expect(parseEmployees([{ id: "a" }])[0]!.actions).toBeNull();
+  });
 });

@@ -8,7 +8,8 @@ import { useLang } from "../../context/LanguageContext";
 import { confirmAsync } from "../../components/ConfirmDialog";
 import { usePalette, type Palette } from "./requestTheme";
 import { EMPLOYEES_UNSUPPORTED, listEmployees, saveEmployeeAccess } from "./branchRequestApi";
-import { branchSummary, draftOf, isDirty, matchesEmployee, validateDraft, type Employee, type EmployeeDraft } from "./employeeLogic";
+import { branchSummary, draftOf, fullActionMap, isDirty, matchesEmployee, pageActions, validateDraft, type Employee, type EmployeeDraft } from "./employeeLogic";
+import { ACTIONS, pageDef, type Action } from "../lib/permModel";
 import { ASSIGNABLE_PAGES } from "./userRequestLogic";
 
 const inpOf = (P: Palette) => `h-11 rounded-xl border ${P.line} ${P.field} px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500`;
@@ -40,13 +41,23 @@ export default function EmployeesPanel({ org, branches }: { org: { id: number; n
     if (!isDirty(edit, d, orgBranchIds)) { close(); return; }
     const warn = d.readOnly !== edit.read_only || d.active !== edit.is_active || !d.active;
     if (warn && !await confirmAsync({ message: t(`Apply these changes to “${edit.full_name ?? edit.email}”?${!d.active ? " The account will be unable to sign in." : ""}`, `تطبيق التغييرات على «${edit.full_name ?? edit.email}»؟${!d.active ? " لن يستطيع الحساب تسجيل الدخول." : ""}`), tone: "warn", confirmLabel: t("Apply", "تطبيق"), cancelLabel: t("Cancel", "إلغاء") })) return;
-    setBusy(true); const r = await saveEmployeeAccess(org.id, edit.id, d, orgBranchIds); setBusy(false);
+    setBusy(true); const r = await saveEmployeeAccess(org.id, edit.id, d, orgBranchIds, edit); setBusy(false);
     if (!r.ok) { setMsg({ ok: false, text: r.error === EMPLOYEES_UNSUPPORTED ? t("The server update for employee permissions is not applied yet. Ask the platform owner.", "تحديث الخادم لصلاحيات الموظفين غير مطبّق بعد. اطلب من صاحب المنصة.") : r.error }); return; }
     setMsg({ ok: true, text: t("Permissions saved. They apply at the employee's next sign-in or refresh.", "تم حفظ الصلاحيات. تسري عند دخول الموظف التالي أو تحديث الصفحة.") }); close(); await load();
   };
 
   const visiblePages = useMemo(() => { const k = pq.trim().toLowerCase(); return ASSIGNABLE_PAGES.filter((p) => !k || p.ar.includes(pq.trim()) || p.en.toLowerCase().includes(k)); }, [pq]);
-  const togglePage = (id: string, on: boolean): void => setD((x) => (x ? { ...x, pages: on ? [...new Set([...x.pages, id])] : x.pages.filter((p) => p !== id) } : x));
+  const togglePage = (id: string, on: boolean): void => setD((x) => {
+    if (!x) return x; const pages = on ? [...new Set([...x.pages, id])] : x.pages.filter((p) => p !== id);
+    const actions = x.actions ? { ...x.actions, ...(on && !x.actions[id] ? { [id]: [...pageActions(id)] } : {}) } : null; if (actions && !on) delete actions[id];
+    return { ...x, pages, actions };
+  });
+  const setAction = (page: string, a: Action, on: boolean): void => setD((x) => {
+    if (!x) return x; const cur = x.actions ?? fullActionMap(x.pages); const list = new Set(cur[page] ?? []); if (on) list.add(a); else list.delete(a);
+    return { ...x, actions: { ...cur, [page]: pageActions(page).filter((k) => list.has(k)) } };
+  });
+  const actLabel = (page: string, a: Action): string => { const l = pageDef(page)?.labels?.[a]; const base = ACTIONS.find((k) => k.id === a)!; return t(l?.en ?? base.en, l?.ar ?? base.ar); };
+  const pageName = (id: string): string => { const p = ASSIGNABLE_PAGES.find((x) => x.id === id); return p ? t(p.en, p.ar) : id; };
 
   return (
     <div className={`flex flex-col gap-3 ${P.root}`} data-testid="emp-panel">
@@ -61,6 +72,7 @@ export default function EmployeesPanel({ org, branches }: { org: { id: number; n
             <div><b>{e.full_name ?? e.email}</b><div className={`text-xs ${P.muted}`} dir="ltr">{e.email}{e.phone ? ` · ${e.phone}` : ""}</div></div>
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className={`h-7 px-3 rounded-full border text-xs font-bold inline-flex items-center ${e.is_active ? "border-emerald-500/40 text-emerald-600" : "border-red-500/40 text-red-600"}`}>{e.is_active ? t("Active", "نشط") : t("Disabled", "معطّل")}</span>
+              {e.actions && <span className="h-7 px-3 rounded-full border border-blue-500/40 text-blue-600 text-xs font-bold inline-flex items-center" data-testid="emp-actions-badge">{t("Custom actions", "إجراءات مخصصة")}</span>}
               {e.read_only && <span className="h-7 px-3 rounded-full border border-amber-500/40 text-amber-600 text-xs font-bold inline-flex items-center">{t("Read-only", "قراءة فقط")}</span>}
               <button type="button" onClick={() => open(e)} className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold" data-testid="emp-edit">{t("Edit permissions", "تعديل الصلاحيات")}</button>
             </div>
@@ -82,13 +94,32 @@ export default function EmployeesPanel({ org, branches }: { org: { id: number; n
             <fieldset className="flex flex-col gap-2" data-testid="emp-pages">
               <legend className="text-sm font-medium mb-1">{t("Pages this employee can open", "الصفحات المسموحة للموظف")}</legend>
               <div className="flex gap-2 text-xs flex-wrap"><input className={`${inp} h-9 flex-1 min-w-[140px]`} value={pq} onChange={(e) => setPq(e.target.value)} placeholder={t("Search pages…", "ابحث في الصفحات…")} data-testid="emp-pq" />
-                <button type="button" onClick={() => setD({ ...d, pages: ASSIGNABLE_PAGES.map((p) => p.id) })} className={`h-9 px-3 rounded-lg border ${P.line2} ${P.hover}`}>{t("Select all", "تحديد الكل")}</button>
-                <button type="button" onClick={() => setD({ ...d, pages: [] })} className={`h-9 px-3 rounded-lg border ${P.line2} ${P.hover}`}>{t("Clear", "مسح")}</button></div>
+                <button type="button" onClick={() => { const pages = ASSIGNABLE_PAGES.map((p) => p.id); setD({ ...d, pages, actions: d.actions ? { ...fullActionMap(pages), ...d.actions } : null }); }} className={`h-9 px-3 rounded-lg border ${P.line2} ${P.hover}`}>{t("Select all", "تحديد الكل")}</button>
+                <button type="button" onClick={() => setD({ ...d, pages: [], actions: d.actions ? {} : null })} className={`h-9 px-3 rounded-lg border ${P.line2} ${P.hover}`}>{t("Clear", "مسح")}</button></div>
               <div className={`rounded-xl border ${P.line} p-2 max-h-56 overflow-y-auto flex flex-col gap-2`}>
                 {GROUPS.map((g) => { const ps = visiblePages.filter((p) => p.group === g.id); return ps.length === 0 ? null : (
                   <div key={g.id}><div className={`text-[11px] font-bold ${P.muted} mb-1`}>{t(g.en, g.ar)}</div><div className="grid grid-cols-2 gap-1.5">{ps.map((p) => (<label key={p.id} className="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" checked={d.pages.includes(p.id)} onChange={(e) => togglePage(p.id, e.target.checked)} />{t(p.en, p.ar)}</label>))}</div></div>); })}
               </div>{fe("pages")}
             </fieldset>
+            {d.pages.length > 0 && (
+              <fieldset className="flex flex-col gap-2" data-testid="emp-actions">
+                <legend className="text-sm font-medium mb-1">{t("Actions per page", "الإجراءات لكل صفحة")}</legend>
+                <label className={`flex items-start gap-2 text-sm rounded-xl border p-2.5 cursor-pointer ${d.actions ? P.sel : P.selOff}`}>
+                  <input type="checkbox" className="mt-1" checked={d.actions !== null} onChange={(e) => setD({ ...d, actions: e.target.checked ? fullActionMap(d.pages) : null })} data-testid="emp-actions-custom" />
+                  <span>{t("Customize actions (otherwise every action on the allowed pages)", "تخصيص الإجراءات (وإلا فكل الإجراءات في الصفحات المسموحة)")}</span>
+                </label>
+                {d.actions && (
+                  <div className={`rounded-xl border ${P.line} p-2 max-h-64 overflow-y-auto flex flex-col gap-2`}>
+                    {d.pages.filter((p) => pageActions(p).length > 0).map((p) => (
+                      <div key={p} className="flex flex-col gap-1" data-testid={`emp-act-${p}`}>
+                        <div className="text-xs font-bold">{pageName(p)}</div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-1">
+                          {pageActions(p).map((a) => (<label key={a} className="flex items-center gap-1.5 text-xs cursor-pointer"><input type="checkbox" checked={(d.actions![p] ?? []).includes(a)} onChange={(e) => setAction(p, a, e.target.checked)} />{actLabel(p, a)}</label>))}
+                        </div>
+                      </div>))}
+                  </div>)}
+                {d.readOnly && <p className={`text-xs ${P.muted}`}>{t("Read-only is on: add/edit/delete/approve stay blocked whatever is ticked here.", "وضع القراءة فقط مفعّل: الإضافة والتعديل والحذف والاعتماد ممنوعة مهما حُدّد هنا.")}</p>}
+              </fieldset>)}
             <div className="flex gap-2 justify-end pt-1">
               <button type="button" onClick={close} className={`h-11 px-5 rounded-xl border ${P.line2} text-sm`}>{t("Cancel", "إلغاء")}</button>
               <button type="button" onClick={() => void save()} disabled={busy} className="h-11 px-6 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-sm" data-testid="emp-save">{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}</button>

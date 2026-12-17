@@ -23,7 +23,7 @@ const ocr = async (img: unknown, onStatus: (s: string) => void): Promise<string>
 };
 
 /** نص الفاتورة: PDF رقمي مباشرة، وإلا OCR لأول صفحة. */
-export async function extractText(file: File, onStatus: (s: string) => void): Promise<{ text: string; error: null } | { text: ""; error: FreeError }> {
+export async function extractText(file: File, onStatus: (s: string) => void, opts?: { forceOcr?: boolean }): Promise<{ text: string; error: null } | { text: ""; error: FreeError }> {
   if (file.size > FREE_MAX_BYTES) return { text: "", error: "TOO_BIG" };
   const isPdf = file.type === "application/pdf"; const isImg = /^image\//.test(file.type);
   if (!isPdf && !isImg) return { text: "", error: "TYPE" };
@@ -33,7 +33,7 @@ export async function extractText(file: File, onStatus: (s: string) => void): Pr
     const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
     const page = await doc.getPage(1); const tc = await page.getTextContent();
     let text = ""; for (const it of tc.items) { text += (it.str ?? "") + (it.hasEOL ? "\n" : " "); }
-    if (text.replace(/\s/g, "").length >= 30) return { text, error: null };
+    if (!opts?.forceOcr && text.replace(/\s/g, "").length >= 30) return { text, error: null };
     onStatus("scan");
     const vp = page.getViewport({ scale: 2 }); const cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
     const ctx = cv.getContext("2d"); if (!ctx) return { text: "", error: "OCR" };

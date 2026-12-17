@@ -57,11 +57,14 @@ function parseAddress(t: string, f: OrgDocFacts): void {
   const sa = t.match(/(?<![A-Za-z])([A-Z]{4})\s?(\d{4})(?!\d)/); if (sa) f.shortAddress = `${sa[1]}${sa[2]}`;
   const lines = t.split("\n").map(clean).filter(Boolean);
   const b = lines.map((l) => l.match(/Building\s*N\S{0,2}\.?\s*((?:\d\s*){4})(?!\d)/i)?.[1]?.replace(/\s/g, "")).find(Boolean); if (b) f.building = b;
-  const pc = t.match(/(?<!\d)(\d{5})(?!\d)/g); if (pc) f.postal = pc.find((x) => /^[1-9]/.test(x));
+  // الرمز البريدي: فقط الأرقام الملاصقة لعبارة Postal Code (تجنّب أرقام التذييل كـ19992)
+  const pc = t.match(/Postal\s*Code[\s\S]{0,25}?((?:\d\s*){5})(?!\d)/i); if (pc) { const v = pc[1].replace(/\s/g, ""); if (v !== "19992") f.postal = v; }
   const st = t.match(/([A-Za-z][A-Za-z' .-]{3,50}\bSt\b\.?)/); if (st) f.street = clean(st[1]);
   const di = t.match(/([A-Za-z][A-Za-z' .-]{2,30}\bDist\b\.?)/); if (di) f.district = clean(di[1]);
   const city = t.match(/\b(DAMMAM|RIYADH|JEDDAH|MAKKAH|MADINAH|KHOBAR|AL KHOBAR|DHAHRAN|JUBAIL|TABUK|ABHA|BURAIDAH|HOFUF)\b/i); if (city) f.city = city[1].toUpperCase();
-  const ar = lines.find((l) => /شارع/.test(l) && AR.test(l)); if (ar) f.street = f.street ?? clean(ar.replace(/[A-Za-z0-9]/g, " "));
+  // سطر عربي للشارع يُقبل فقط إن كان نظيفًا (حروف عربية ومسافات، 2–8 كلمات) — OCR العربي للجداول كثيرًا ما يُنتج رموزًا
+  const ar = lines.find((l) => /شارع/.test(l) && /^[\u0600-\u06FF\s]+$/.test(l) && l.split(/\s+/).length >= 2 && l.split(/\s+/).length <= 8);
+  if (ar && !f.street) f.street = clean(ar);
   const nm = t.match(/(?:Customer Acc|رقم الحساب)\D{0,10}((?:\d\s*){10,12})/); void nm;
   f.review.push("building", "secondary", "postal", "shortAddress");
 }
@@ -78,9 +81,11 @@ export function mergeOrgDocs(list: OrgDocFacts[]): OrgDocMerged {
   const g = (k: OrgDocKind) => list.find((x) => x.kind === k);
   const vat = g("vat"), cr = g("cr"), ad = g("address"); const notes: string[] = [];
   const legalName = vat?.legalName ?? cr?.legalName;
+  if (!cr?.crNumber && vat?.crNumber) notes.push("cr_from_vat");
+  else if (cr?.crNumber && vat?.crNumber && cr.crNumber !== vat.crNumber) notes.push("cr_differs");
   if (vat?.legalName && cr?.legalName && vat.legalName.replace(/\s/g, "") !== cr.legalName.replace(/\s/g, "")) notes.push("name_mismatch");
   const parts: string[] = []; if (ad) { if (ad.building) parts.push(ad.building); if (ad.street) parts.push(ad.street); if (ad.district) parts.push(ad.district); if (ad.postal) parts.push(ad.postal); }
   const address = parts.length ? parts.join(" ") : vat?.taxAddress;
-  const arCity = vat?.taxAddress?.split(/[،,]/)[0]?.trim();
+  const arCity = vat?.taxAddress?.split(/[،,]/)[0]?.replace(/[0-9]+/g, "").trim();
   return { legalName, vatNumber: vat?.vatNumber, crNumber: cr?.crNumber ?? vat?.crNumber, address, city: arCity && AR.test(arCity) ? arCity : ad?.city, kinds: list.map((x) => x.kind), notes };
 }

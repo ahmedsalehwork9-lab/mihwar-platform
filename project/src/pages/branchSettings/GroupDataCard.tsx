@@ -31,16 +31,19 @@ export default function GroupDataCard({ orgId, readOnly, onApplyBranch }: { orgI
     return () => { on = false; };
   }, [orgId]);
 
-  const [reading, setReading] = useState(false); const [status, setStatus] = useState(""); const [files, setFiles] = useState<{ name: string; kind: string; ok: boolean }[]>([]); const [found, setFound] = useState<OrgDocMerged | null>(null);
+  const [reading, setReading] = useState(false); const [status, setStatus] = useState(""); const [files, setFiles] = useState<{ name: string; kind: string; ok: boolean; why?: string }[]>([]); const [found, setFound] = useState<OrgDocMerged | null>(null);
   const KIND_AR: Record<string, string> = { vat: t("VAT certificate", "شهادة ضريبة القيمة المضافة"), cr: t("Commercial registration", "السجل التجاري"), address: t("National address proof", "إثبات العنوان الوطني"), unknown: t("Unrecognized", "غير معروف") };
 
   const readFiles = async (list: FileList | null): Promise<void> => {
     if (!list || list.length === 0) return; setReading(true); setMsg(null); setFound(null);
-    const facts: OrgDocFacts[] = []; const rows: { name: string; kind: string; ok: boolean }[] = [];
+    const facts: OrgDocFacts[] = []; const rows: { name: string; kind: string; ok: boolean; why?: string }[] = [];
     for (const file of Array.from(list).slice(0, 6)) {
-      setStatus(file.name); const r = await extractText(file, (s) => setStatus(`${file.name} — ${s}`));
-      if (r.error) { rows.push({ name: file.name, kind: r.error, ok: false }); continue; }
-      const f = parseOrgDoc(r.text); rows.push({ name: file.name, kind: f.kind, ok: f.kind !== "unknown" }); if (f.kind !== "unknown") facts.push(f);
+      setStatus(file.name); const on = (s: string): void => setStatus(`${file.name} — ${s}`);
+      let r = await extractText(file, on); let f = r.error ? null : parseOrgDoc(r.text);
+      // نص الـPDF الرقمي قد يكون ناقصًا/غير مفيد: نعيد المحاولة بالتعرّف الضوئي على صورة الصفحة
+      if ((!f || f.kind === "unknown") && file.type === "application/pdf" && r.error !== "TOO_BIG" && r.error !== "TYPE") { r = await extractText(file, on, { forceOcr: true }); f = r.error ? null : parseOrgDoc(r.text); }
+      if (!f || f.kind === "unknown") { rows.push({ name: file.name, kind: f ? "unknown" : (r.error ?? "OCR"), ok: false, why: !f ? (r.error === "LOAD" ? t("needs internet to load the reader", "يلزم اتصال بالإنترنت لتحميل القارئ") : r.error === "TOO_BIG" ? t("file too large (12MB max)", "الملف كبير (الحد 12MB)") : t("read failed", "فشلت القراءة")) : t("document type not recognized", "لم يُعرف نوع المستند") }); continue; }
+      rows.push({ name: file.name, kind: f.kind, ok: true }); facts.push(f);
     }
     setFiles(rows); setStatus(""); setReading(false);
     if (facts.length === 0) { setMsg({ ok: false, text: t("Could not read these files. Use the official PDF/photo of the VAT certificate, commercial registration or national address.", "تعذّرت قراءة الملفات. استخدم ملف PDF أو صورة رسمية لشهادة الضريبة أو السجل التجاري أو العنوان الوطني.") }); return; }
@@ -77,7 +80,7 @@ export default function GroupDataCard({ orgId, readOnly, onApplyBranch }: { orgI
         </label>
         <p className="mt-2 text-[11px] text-slate-400">{t("VAT certificate, commercial registration, national address proof. Read on your device — files are not uploaded or stored. You review the values before anything is saved.", "شهادة الضريبة، السجل التجاري، إثبات العنوان الوطني. تُقرأ على جهازك — لا تُرفع الملفات ولا تُخزَّن. تراجع القيم قبل أي حفظ.")}</p>
         {reading && <p role="status" className="mt-2 text-xs text-sky-200">{t("Reading…", "جارٍ القراءة…")} {status}</p>}
-        {files.length > 0 && <ul className="mt-2 flex flex-wrap gap-2 text-[11px]">{files.map((f, i) => <li key={i} className={`rounded-full border border-current px-2 py-0.5 ${f.ok ? "text-emerald-200" : "text-red-100"}`}>{f.ok ? KIND_AR[f.kind] : t("Unreadable", "تعذّرت القراءة")}</li>)}</ul>}
+        {files.length > 0 && <ul className="mt-2 flex flex-wrap gap-2 text-[11px]">{files.map((f, i) => <li key={i} className={`rounded-full border border-current px-2 py-0.5 ${f.ok ? "text-emerald-200" : "text-red-100"}`}>{f.ok ? KIND_AR[f.kind] : `${t("Unreadable", "تعذّرت القراءة")}: ${f.name.slice(0, 28)} — ${f.why ?? ""}`}</li>)}</ul>}
         {found && <div className="mt-3 rounded-lg border border-slate-700 p-3 text-xs" data-testid="group-docs-found">
           <p className="mb-2 font-bold">{t("Found — please review", "المستخرج — راجعه")}</p>
           <dl className="grid gap-1 md:grid-cols-2">
@@ -87,6 +90,8 @@ export default function GroupDataCard({ orgId, readOnly, onApplyBranch }: { orgI
             {found.address && <div><dt className="text-slate-400">{t("Address (to the selected branch)", "العنوان (للفرع المحدد)")}</dt><dd>{found.address}{found.city ? ` — ${found.city}` : ""}</dd></div>}
           </dl>
           {found.notes.includes("name_mismatch") && <p role="alert" className="mt-2 text-red-100">{t("The name differs between documents — verify before saving.", "الاسم يختلف بين المستندات — تحقق قبل الحفظ.")}</p>}
+          {found.notes.includes("cr_from_vat") && <p className="mt-2 text-sky-200">{t("The registration number came from the VAT certificate; upload the commercial registration to use the unified national number.", "رقم السجل مأخوذ من شهادة الضريبة؛ ارفع شهادة السجل التجاري لاعتماد الرقم الوطني الموحد.")}</p>}
+          {found.notes.includes("cr_differs") && <p role="alert" className="mt-2 text-red-100">{t("Registration number differs between the VAT certificate and the commercial registration — the unified number was used.", "رقم السجل يختلف بين شهادة الضريبة والسجل التجاري — اعتُمد الرقم الوطني الموحد.")}</p>}
           {(found.kinds.includes("cr") || found.kinds.includes("address")) && <p className="mt-2 text-sky-200">{t("Scanned documents are read by OCR: double-check numbers and the address (building, postal code).", "المستندات الممسوحة تُقرأ بالتعرّف الضوئي: دقّق الأرقام والعنوان (رقم المبنى والرمز البريدي).")}</p>}
           <button type="button" onClick={applyFound} data-testid="group-docs-apply" className="mt-2 rounded-lg bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-500">{t("Fill the fields", "تعبئة الحقول")}</button>
         </div>}

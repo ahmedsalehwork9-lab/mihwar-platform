@@ -1488,7 +1488,7 @@ function daysDiff(a: string, b: string): number {   // b - a بالأيام*
 
 
 
-export type Aging = { current: number; d30: number; d60: number; d90: number; d90p: number; total: number };
+export type Aging = { current: number; d30: number; d60: number; d90: number; d90p: number; total: number; /** المتبقي من أرصدة افتتاحية (عمرها غير معروف) عند فصلها؛ جزء من total */ opening?: number };
 
 
 
@@ -1496,9 +1496,9 @@ export type Aging = { current: number; d30: number; d60: number; d90: number; d9
 
 export function partyAging(
 
-  lines: { date: string; debit: number; credit: number }[],
+  lines: { date: string; debit: number; credit: number; entry_type?: string | null }[],
 
-  type: string, creditDays: number, asOf: string
+  type: string, creditDays: number, asOf: string, separateOpening = false
 
 ): Aging {
 
@@ -1506,7 +1506,7 @@ export function partyAging(
 
   const sorted = [...lines].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
 
-  const open: { due: string; amt: number }[] = [];
+  const open: { due: string; amt: number; op: boolean }[] = [];
 
   for (const l of sorted) {
 
@@ -1514,7 +1514,7 @@ export function partyAging(
 
     const pay = chargeIsDebit ? (Number(l.credit) || 0) : (Number(l.debit) || 0);
 
-    if (charge > 0) open.push({ due: addDaysISO(l.date, creditDays || 0), amt: charge });
+    if (charge > 0) open.push({ due: addDaysISO(l.date, creditDays || 0), amt: charge, op: separateOpening && l.entry_type === "opening" });
 
     if (pay > 0) {
 
@@ -1534,9 +1534,13 @@ export function partyAging(
 
   const b: Aging = { current: 0, d30: 0, d60: 0, d90: 0, d90p: 0, total: 0 };
 
-  for (const o of open) {
+  if (separateOpening) b.opening = 0;
 
-    const age = daysDiff(o.due, asOf);
+  for (const o of open) {
+
+    if (o.op) { b.opening = (b.opening ?? 0) + o.amt; b.total += o.amt; continue; }
+
+    const age = daysDiff(o.due, asOf);
 
     if (age <= 0) b.current += o.amt;
 
@@ -1804,6 +1808,12 @@ export type GLSalesInvoice = {
   source?: string | null;
 
   created_at?: string;
+
+  /** وقت الإصدار ولقطة البائع/المشتري (تُبنى في الخادم عند الإصدار؛ null للمستندات القديمة) */
+
+  issued_at?: string | null;
+
+  issue_snapshot?: import("../sales/issueSnapshot").IssueSnapshot | null;
 
 };
 
@@ -2110,19 +2120,10 @@ export async function createSalesReturn(orgId: number, args: {
   return { ok: true, id: Number((data as any).id), returnNo, returnYear: year, warning, returnLabel: `SR-${year}-${String(returnNo).padStart(4,"0")}` };
 }
 
-export async function deleteSalesInvoice(inv: GLSalesInvoice): Promise<{ ok: boolean; error?: string }> {
-  const { count, error: returnsError } = await supabase.from("gl_sales_returns").select("id", { count: "exact", head: true }).eq("original_invoice_id", inv.id);
-  if (returnsError) return { ok: false, error: `تعذّر التحقق من المرتجعات المرتبطة: ${returnsError.message}` };
-  if ((count || 0) > 0) return { ok: false, error: "لا يمكن حذف الفاتورة لوجود مرتجعات مرتبطة بها. احتفظ بالفاتورة وسجلها المحاسبي." };
-  if (inv.entry_id) {
-    // قيد وردية نقطة البيع مشترك بين فواتير الوردية: لا يُحذف بحذف فاتورة واحدة
-    const { data: sh } = await supabase.from("gl_pos_shifts").select("id").eq("sales_entry_id", inv.entry_id).limit(1);
-    if (((sh as any[]) || []).length) return { ok: false, error: "هذه الفاتورة ضمن قيد وردية نقطة بيع مشترك — لا تُحذف. استخدم مرتجع مبيعات." };
-    await deleteEntry(inv.entry_id);
-  }
-  const { error } = await supabase.from("gl_sales_invoices").delete().eq("id", inv.id);
-  if (error) console.error("deleteSalesInvoice", error);
-  return { ok: !error, error: error?.message };
+/** الفاتورة الصادرة لا تُحذف (قفل على مستوى القاعدة أيضًا): التصحيح بإشعار دائن/مرتجع مرتبط بالأصل. لا تمسّ هذه الدالة القاعدة. */
+export const SALES_INVOICE_LOCKED_MSG = "لا يمكن حذف فاتورة صادرة. صحّحها بإشعار دائن (مرتجع مبيعات) مرتبط بالفاتورة الأصلية.";
+export async function deleteSalesInvoice(_inv: GLSalesInvoice): Promise<{ ok: boolean; error?: string }> {
+  return { ok: false, error: SALES_INVOICE_LOCKED_MSG };
 }
 
 // ══════════════ نقاط البيع — المنتجات والمخزون ══════════════

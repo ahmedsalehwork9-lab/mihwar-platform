@@ -9,20 +9,24 @@ import { invoiceLabel } from "../branchSettings/docNumbers";
 import { buildQuotationFormHTML, inferInclusive, type FormMeta } from "../print/quotationForm";
 import { effectiveRate } from "../print/vat";
 import { invoiceTitle, issueTime, qrAllowed, zatcaQrHTML } from "../print/zatca";
+import { buyerForPrint, orgForPrint } from "./issueSnapshot";
 
 type Item = { description?: string; product_code?: string | null; qty?: number; unit_price?: number; line_total?: number };
 
 export type PrintExtra = { dueDate?: string | null; customerRef?: string | null; salesperson?: string | null; discountTotal?: number; paymentLabel: string; currency: string; /** رمز ISO للمبلغ كتابةً (إن اختلف عن الرمز المعروض) */ currencyCode?: string; customerCenter?: string | null; customerTax?: string | null; customerPhone?: string | null; customerAddress?: string | null };
 
 /** وقت الفاتورة لرمز QR: وقت الإنشاء المخزّن إن وُجد وإلا تاريخ الفاتورة (UTC). */
-export function invoiceTimestamp(inv: Pick<GLSalesInvoice, "date" | "created_at">): string {
-  const t = inv.created_at ? Date.parse(inv.created_at) : NaN;
+export function invoiceTimestamp(inv: Pick<GLSalesInvoice, "date" | "created_at"> & { issued_at?: string | null }): string {
+  const t = (inv.issued_at || inv.created_at) ? Date.parse((inv.issued_at || inv.created_at) as string) : NaN;
   return Number.isNaN(t) ? `${inv.date}T00:00:00Z` : new Date(t).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
 const INVOICE_META: FormMeta = { titleEn: "Tax Invoice — Sales", titleAr: "فاتورة ضريبية — مبيعات", numberEn: "Invoice No", numberAr: "رقم الفاتورة", partyEn: "Customer", partyAr: "العميل", left: ["Prepared by", "أعدّه"], right: ["Receiver signature", "توقيع المستلم"], banks: true, typeEn: "Tax invoice", typeAr: "فاتورة ضريبية" };
 
-export function buildInvoiceHTML(inv: GLSalesInvoice, org: PrintOrg, ex: PrintExtra, lang: "ar" | "en"): string {
+export function buildInvoiceHTML(inv: GLSalesInvoice, liveOrg: PrintOrg, exLive: PrintExtra, lang: "ar" | "en"): string {
+  // لقطة الإصدار (إن وُجدت) تحكم البائع والمشتري ووقت الإصدار: إعادة الطباعة = نفس المستند
+  const org = orgForPrint(liveOrg, inv.issue_snapshot); const buyer = buyerForPrint(inv.issue_snapshot, { tax: exLive.customerTax, address: exLive.customerAddress });
+  const ex: PrintExtra = { ...exLive, customerTax: buyer.tax, customerAddress: buyer.address };
   const pp = loadPrintPrefs(browserStore(), inv.branch_id ?? null);
   const T = makeT(pp, lang);
   const items = ((inv.items as unknown) as Item[]) || [];
@@ -32,7 +36,7 @@ export function buildInvoiceHTML(inv: GLSalesInvoice, org: PrintOrg, ex: PrintEx
   const rate = effectiveRate(inv.tax_rate);
   const qItems = items.map((it) => ({ code: it.product_code ?? null, description: it.description || "—", qty: Number(it.qty) || 0, unit_price: Number(it.unit_price) || 0, line_total: Number(it.line_total) || 0 }));
   const sumLines = qItems.reduce((a, i) => a + i.line_total, 0);
-  const ttl = invoiceTitle(ex.customerTax, { en: "Sales", ar: "مبيعات" }); const itime = issueTime(inv.created_at);
+  const ttl = invoiceTitle(ex.customerTax, { en: "Sales", ar: "مبيعات" }); const itime = issueTime(inv.issued_at || inv.created_at);
   const info: [string, string][] = [
     ...(itime ? [[T("Issue time", "وقت الإصدار"), itime] as [string, string]] : []),
     ...(ex.dueDate ? [[T("Due date", "تاريخ الاستحقاق"), ex.dueDate] as [string, string]] : []),

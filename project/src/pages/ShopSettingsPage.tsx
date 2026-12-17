@@ -97,6 +97,7 @@ export default function ShopSettingsPage() {
     whatsapp:        '',
     google_maps_url: '',
     tax_number:              '',
+    legal_name:              '',
     commercial_registration: '',
     street_name: '', building_number: '', district: '', city: '', postal_code: '',
   });
@@ -107,7 +108,7 @@ export default function ShopSettingsPage() {
   const [slugSaving, setSlugSaving] = useState(false);
   const [slugError, setSlugError]   = useState<string | null>(null);
   const slugDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const orgRef = useRef<{ id: number; tax: string; country: string | null } | null>(null);
+  const orgRef = useRef<{ id: number; tax: string; country: string | null; legal: string } | null>(null);
 
   // ── Fetch shop ────────────────────────────────────────────
 
@@ -128,7 +129,8 @@ export default function ShopSettingsPage() {
         phone:           data.phone            ?? '',
         whatsapp:        data.whatsapp         ?? '',
         google_maps_url: data.google_maps_url  ?? '',
-        tax_number:              (data as any).tax_number              ?? '',
+        tax_number:              '',
+        legal_name:              '',
         commercial_registration: (data as any).commercial_registration ?? '',
         street_name: (data as any).street_name ?? '', building_number: (data as any).building_number ?? '', district: (data as any).district ?? '', city: (data as any).city ?? '', postal_code: (data as any).postal_code ?? '',
       });
@@ -136,10 +138,10 @@ export default function ShopSettingsPage() {
       // الرقم الضريبي والدولة يخصّان المنشأة (organizations) لا الفرع: جدول shops بلا عمود tax_number
       const oid = (data as any).organization_id as number | null | undefined;
       if (oid) {
-        const { data: o } = await supabase.from('organizations').select('tax_number, country').eq('id', oid).maybeSingle();
-        const od = o as { tax_number?: string | null; country?: string | null } | null;
-        orgRef.current = { id: oid, tax: od?.tax_number ?? '', country: od?.country ?? null };
-        setForm(f => ({ ...f, tax_number: od?.tax_number ?? '' }));
+        const { data: o } = await supabase.from('organizations').select('tax_number, country, legal_name').eq('id', oid).maybeSingle();
+        const od = o as { tax_number?: string | null; country?: string | null; legal_name?: string | null } | null;
+        orgRef.current = { id: oid, tax: od?.tax_number ?? '', country: od?.country ?? null, legal: od?.legal_name ?? '' };
+        setForm(f => ({ ...f, tax_number: od?.tax_number ?? '', legal_name: od?.legal_name ?? '' }));
       }
     }
     setLoading(false);
@@ -159,10 +161,11 @@ export default function ShopSettingsPage() {
     setSaving(true);
     setError(null);
     // الرقم الضريبي على مستوى المنشأة (organizations): يغيّره مالك المنشأة فقط (سياسة الأمان)
-    if (org && vat !== org.tax.trim()) {
-      const { data: upd, error: oerr } = await supabase.from('organizations').update({ tax_number: vat || null }).eq('id', org.id).select('id');
-      if (oerr || !upd || upd.length === 0) { setError(oerr?.message || t('Only the establishment owner can change the VAT number.', 'الرقم الضريبي يغيّره مالك المنشأة فقط.')); setSaving(false); return; }
-      orgRef.current = { ...org, tax: vat };
+    const legal = form.legal_name.trim();
+    if (org && (vat !== org.tax.trim() || legal !== org.legal.trim())) {
+      const { data: upd, error: oerr } = await supabase.from('organizations').update({ tax_number: vat || null, legal_name: legal || null }).eq('id', org.id).select('id');
+      if (oerr || !upd || upd.length === 0) { setError(oerr?.message || t('Only the establishment owner can change the VAT number and legal name.', 'الرقم الضريبي والاسم القانوني يغيّرهما مالك المنشأة فقط.')); setSaving(false); return; }
+      orgRef.current = { ...org, tax: vat, legal };
     }
     const { error: err } = await supabase
       .from('shops')
@@ -490,6 +493,7 @@ export default function ShopSettingsPage() {
             { label: t('Phone', 'رقم الجوال'),           key: 'phone',           placeholder: '05xxxxxxxx',                                                       icon: Phone,          inputType: 'tel',  inputMode: 'tel'  },
             { label: t('WhatsApp', 'واتساب'),            key: 'whatsapp',        placeholder: t('WhatsApp number (if different)', 'واتساب (لو مختلف عن الجوال)'), icon: MessageCircle,  inputType: 'tel',  inputMode: 'tel'  },
             { label: t('Google Maps URL', 'رابط الخريطة'), key: 'google_maps_url', placeholder: 'https://maps.google.com/...',                                    icon: MapPin,         inputType: 'url',  inputMode: 'url'  },
+            { label: t('Legal name (Arabic, as in CR)', 'الاسم القانوني (بالعربية كما في السجل التجاري)'), key: 'legal_name', placeholder: t('Legal name', 'الاسم القانوني'), icon: FileText, inputType: 'text', inputMode: 'text' },
             { label: t('VAT Number', 'الرقم الضريبي'),   key: 'tax_number',              placeholder: '3xxxxxxxxxxxxx3',                                                 icon: FileText,       inputType: 'text', inputMode: 'numeric' },
             { label: t('Commercial Registration', 'السجل التجاري'), key: 'commercial_registration', placeholder: t('CR number', 'رقم السجل التجاري'),                     icon: FileText,       inputType: 'text', inputMode: 'text' },
             { label: t('Street (national address)', 'الشارع (العنوان الوطني)'), key: 'street_name', placeholder: t('Street name', 'اسم الشارع'), icon: MapPin, inputType: 'text', inputMode: 'text' },

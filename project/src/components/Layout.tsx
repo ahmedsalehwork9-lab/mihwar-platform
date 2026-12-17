@@ -50,6 +50,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { InspirationSettingsHost, openInspirationSettings } from './InspirationSettings';
 import BranchSwitcher from './BranchSwitcher';
 import TrialBanner from './TrialBanner';
+import OrgReadinessBanner from './OrgReadinessBanner';
 import InstallAppButton from '../pwa/InstallAppButton';
 import { registerNavPages, type NavPageInput } from '../pages/lib/permModel';
 import { smartMatch } from "../pages/lib/smartSearch";
@@ -1147,6 +1148,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
             </div>
           )}
           <TrialBanner />
+          <OrgReadinessBanner page={page} onOpenSettings={() => setPage('shop-settings')} />
           {(() => {
             const cur = navKey(page, accSection);
             const fam = familyOf(cur);

@@ -30,6 +30,7 @@ import { invoiceLabel, normPrefix, returnLabelFor } from "./docNumbers";
 import { checkLogoFile, fileToLogoDataUrl, isDataImage } from "./logoUpload";
 import SearchSelect from "../../components/ui/SearchSelect";
 import { confirmAsync } from '../../components/ConfirmDialog';
+import GroupDataCard from "./GroupDataCard";
 const PublicShopSettings = lazy(() => import("../ShopSettingsPage"));
 const CompanySettings = lazy(() => import("../CompanySettingsPage"));
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -51,7 +52,7 @@ const WH_ERR: Record<WhErr, [string, string]> = { name: ["Name is required", "ا
 
 export default function BranchSettingsPage() {
   const { t, lang, isRTL } = useLang(); const l2 = lang === "en" ? "en" : "ar";
-  const { ownedShopId, isAdmin } = (useAuth() as { ownedShopId?: number | string | null; isAdmin?: boolean } | undefined) ?? {};
+  const { ownedShopId, isAdmin, readOnly } = (useAuth() as { ownedShopId?: number | string | null; isAdmin?: boolean; readOnly?: boolean } | undefined) ?? {};
   const { cfg } = (useOrgConfig() as { cfg?: Record<string, unknown> } | undefined) ?? {};
   const activeShop = ownedShopId ? Number(ownedShopId) : null;
   const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
@@ -207,7 +208,7 @@ export default function BranchSettingsPage() {
             </div>
             {msg && <div className={`rounded-xl border text-sm p-3 flex justify-between gap-2 ${msg.ok ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200" : "border-red-500/40 bg-red-500/10 text-red-200"}`} data-testid="bs-msg"><span>{msg.text}</span><button type="button" onClick={() => setMsg(null)} aria-label={t("Close", "إغلاق")}><X size={14} /></button></div>}
 
-            {tab === "basic" && form && <div className={`${CARD} p-4`} data-testid="bs-panel-basic"><h3 className="font-bold mb-3">{t("Branch data", "بيانات الفرع")}</h3>
+            {tab === "basic" && form && <div data-testid="bs-panel-basic-wrap">{org && <GroupDataCard orgId={org.id} readOnly={readOnly} />}<div className={`${CARD} p-4`} data-testid="bs-panel-basic"><h3 className="font-bold mb-3">{t("Branch data", "بيانات الفرع")}</h3>
               <div className="grid gap-3 md:grid-cols-2">{field("shop_name", t("Branch name", "اسم الفرع") + " *")}{field("activity_type", t("Activity", "النشاط"))}{field("phone", t("Phone", "الهاتف"), { ltr: true })}{field("whatsapp", t("WhatsApp", "واتساب"), { ltr: true })}
                 {field("city", t("City", "المدينة"))}{field("email", t("Email", "البريد الإلكتروني"), { ltr: true })}{field("commercial_registration", t("Commercial registration", "السجل التجاري"), { ltr: true })}{field("website", t("Website", "الموقع الإلكتروني"), { ltr: true, ph: "https://" })}
                 <div className="md:col-span-2">{field("address", t("Address", "العنوان"))}</div>{field("google_maps_url", t("Google Maps link", "رابط خرائط جوجل"), { ltr: true, ph: "https://" })}</div>
@@ -228,7 +229,7 @@ export default function BranchSettingsPage() {
                 </div>
                 <div className="mt-2 text-[11px] text-slate-500">{t("PNG / JPG / WEBP, resized automatically. Prints in the header when “Show logo” is on in Print settings.", "PNG / JPG / WEBP ويُصغَّر تلقائيًا. يُطبع في الترويسة عند تفعيل «إظهار الشعار» من إعدادات الطباعة.")}</div>
               </div>
-              {saveBar}</div>}
+              {saveBar}</div></div>}
 
             {tab === "warehouses" && <div className={`${CARD} p-4 space-y-3`} data-testid="bs-panel-warehouses"><h3 className="font-bold">{t("Warehouses of this branch", "مخازن هذا الفرع")}</h3>
               {myWhs.length === 0 && <div className="text-sm text-slate-500 py-6 text-center" data-testid="wh-none">{t("No warehouses are linked to this branch.", "لا توجد مخازن مرتبطة بهذا الفرع.")}</div>}

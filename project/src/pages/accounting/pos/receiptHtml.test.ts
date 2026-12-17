@@ -49,3 +49,15 @@ describe("receiptHtml", () => {
     expect(isoStamp("bad")).toBeNull(); expect(fullStamp("bad")).toBe("");
   });
 });
+
+describe("receiptHtml — عنوان البائع", () => {
+  it("يظهر عنوان البائع في الفاتورة ولا يظهر في التذكرة المؤقتة", () => {
+    const withAddr = { ...base, seller: { ...seller, address: "الرياض - العليا" } };
+    expect(buildReceiptHTML(withAddr)).toContain("الرياض - العليا");
+    expect(buildReceiptHTML({ ...withAddr, kind: "provisional" })).not.toContain("الرياض - العليا");
+  });
+  it("لقطة الإصدار تحمل العنوان وتغلب الحالي", () => {
+    const s = sellerFrom({ seller: { name: "ق", tax_number: "300000000000003", country: "SA", address: "عنوان وقت الإصدار" } }, { ...seller, address: "عنوان حالي" });
+    expect(s.address).toBe("عنوان وقت الإصدار");
+  });
+});

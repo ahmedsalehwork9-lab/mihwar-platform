@@ -337,6 +337,7 @@ export default function POSPage() {
     {
       const bAddr = custParty ? ((custParty.address ?? "").trim() || [custParty.street_name, custParty.building_number, custParty.district, custParty.city].filter((x) => (x ?? "").toString().trim()).join("، ")) : "";
       const chk = checkIssue({ channel: "pos", seller: { name: shop?.legal_name || shop?.shop_name || org.name, taxNumber: shop?.tax_number ?? null, country: shop?.country ?? null, address: shop?.address ?? null }, buyer: custParty ? { name: custParty.name, taxNumber: custParty.tax_number, address: bAddr } : null, lines: items, total: t2.total });
+      if (chk.type === "standard" && (shop?.country ?? "").toUpperCase() === "SA") { setPostErr(isRTL ? "العميل لديه رقم ضريبي: هذه فاتورة ضريبية قياسية (B2B) ولا تُصدر من الكاشير المبسّط. أصدرها من «فاتورة مبيعات» أو أزل العميل لبيع مبسّط." : "This customer has a VAT number: a standard (B2B) tax invoice cannot be issued from the simplified cashier. Use Sales Invoice, or remove the customer for a simplified sale."); return; }
       if (chk.errors.length) { setPostErr(issueMessage(chk, isRTL)); return; }
     }
 
@@ -553,9 +554,9 @@ export default function POSPage() {
   };
 
   // إيصال الكاشير: ضريبية مبسّطة صادرة (QR + وقت الإصدار المخزَّن) أو تذكرة مؤقتة أوفلاين (ليست فاتورة ضريبية). البناء في pos/receiptHtml.ts
-  const liveSeller = () => ({ name: shop?.legal_name || shop?.shop_name || org?.name || "", taxNumber: shop?.tax_number ?? null, country: (shop?.country ?? null) as string | null, commercialRegistration: shop?.commercial_registration ?? null, logoUrl: shop?.logo_url ?? null, branchName });
+  const liveSeller = () => ({ name: shop?.legal_name || shop?.shop_name || org?.name || "", taxNumber: shop?.tax_number ?? null, country: (shop?.country ?? null) as string | null, commercialRegistration: shop?.commercial_registration ?? null, address: shop?.address ?? null, logoUrl: shop?.logo_url ?? null, branchName });
   const receiptHTML = (kind: "tax" | "provisional", number: string, issuedAt: string, snap: IssueSnapshot | null, items: SalesItem[], sub: number, tax: number, tot: number, method: string) =>
-    buildReceiptHTML({ kind, number, issuedAt, seller: sellerFrom(snap, liveSeller()), items: items as ReceiptItem[], subtotal: sub, tax, total: tot, taxRate, paymentHtml: method });
+    buildReceiptHTML({ kind, number, issuedAt, seller: sellerFrom(snap, liveSeller()), items: items as ReceiptItem[], subtotal: sub, tax, total: tot, taxRate: sub > 0 ? Math.round((tax / sub) * 10000) / 100 : 0, paymentHtml: method });
   // الطباعة عبر iframe مخفي — لا تعتمد على نوافذ منبثقة (تعمل بعد الحفظ غير المتزامن)
   const printHTML = (html: string) => {
     const iframe = document.createElement("iframe");

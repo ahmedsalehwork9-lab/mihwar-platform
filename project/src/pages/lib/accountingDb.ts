@@ -2078,6 +2078,7 @@ export type GLSalesReturn = {
   party_id: number | null; customer_name: string | null; subtotal: number; tax_amount: number; total: number;
   items: SalesReturnItem[]; refund_mode: "cash" | "credit"; refund_account_id: number | null;
   notes: string | null; entry_id: number | null; status: string;
+  created_at?: string | null; issued_at?: string | null; issue_snapshot?: import("../sales/issueSnapshot").IssueSnapshot | null;
 };
 
 export async function fetchSalesReturns(orgId: number): Promise<GLSalesReturn[]> {
@@ -2175,14 +2176,14 @@ export async function adjustProductStock(productId: number, delta: number): Prom
 export type ShopInfo = { shop_name: string | null; logo_url: string | null; tax_number: string | null; commercial_registration: string | null; phone: string | null; address: string | null; country?: string | null; legal_name?: string | null };
 // الرقم الضريبي والدولة من organizations (جدول shops بلا عمود tax_number في القاعدة الحية — كان الاستعلام يفشل ويُرجع null).
 export async function fetchShopInfo(shopId: number, orgId?: number): Promise<ShopInfo | null> {
-  const { data } = await supabase.from("shops").select("shop_name, logo_url, commercial_registration, phone, address, organization_id").eq("id", shopId).maybeSingle();
+  const { data } = await supabase.from("shops").select("shop_name, logo_url, commercial_registration, phone, address, street_name, building_number, district, city, organization_id").eq("id", shopId).maybeSingle();
   if (!data) return null;
-  const sh = data as { shop_name: string | null; logo_url: string | null; commercial_registration: string | null; phone: string | null; address: string | null; organization_id?: number | null };
+  const sh = data as { shop_name: string | null; logo_url: string | null; commercial_registration: string | null; phone: string | null; address: string | null; street_name?: string | null; building_number?: string | null; district?: string | null; city?: string | null; organization_id?: number | null };
   const oid = orgId ?? sh.organization_id ?? null;
   type OrgRow = { tax_number?: string | null; country?: string | null; legal_name?: string | null; name?: string | null };
   let o = null as OrgRow | null;
   if (oid != null) { const r = await supabase.from("organizations").select("name, legal_name, tax_number, country").eq("id", oid).maybeSingle(); o = (r.data as OrgRow | null) ?? null; }
-  return { shop_name: sh.shop_name, logo_url: sh.logo_url, commercial_registration: sh.commercial_registration, phone: sh.phone, address: sh.address, tax_number: o?.tax_number ?? null, country: o?.country ?? null, legal_name: o?.legal_name ?? null };
+  return { shop_name: sh.shop_name, logo_url: sh.logo_url, commercial_registration: sh.commercial_registration, phone: sh.phone, address: (sh.address ?? "").trim() || [sh.street_name, sh.building_number, sh.district, sh.city].filter((x) => (x ?? "").toString().trim()).join("، ") || null, tax_number: o?.tax_number ?? null, country: o?.country ?? null, legal_name: o?.legal_name ?? null };
 }
 
 // ══════════════ تقسيم الدفع (عدة وسائل في فاتورة واحدة) ══════════════

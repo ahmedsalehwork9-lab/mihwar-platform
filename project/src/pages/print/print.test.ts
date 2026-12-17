@@ -155,7 +155,7 @@ describe("sales return document", () => {
   it("prints the reason for return as a labeled row (credit note requirement)", () => {
     const h = buildSalesReturnHTML({ ...r, notes: "بضاعة تالفة" }, org, "SAR", "ar");
     expect(h).toContain("سبب الإرجاع"); expect(h).toContain("بضاعة تالفة");
-    expect(buildSalesReturnHTML({ ...r, notes: "" }, org, "SAR", "en")).toContain("Reason for return");
+    expect(buildSalesReturnHTML({ ...r, notes: "" }, { ...org, country: "EG" }, "SAR", "en")).toContain("Reason for return");
   });
 });
 

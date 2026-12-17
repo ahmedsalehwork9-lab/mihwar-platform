@@ -3,6 +3,7 @@ import { supabase } from './lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LanguageContext';
 import VatHint from '../components/VatHint';
+import { isValidVat } from './print/issueReadiness';
 import { sellerGaps, type SellerGap } from './print/zatcaP2/ublInvoice';
 import {
   Store, QrCode, Download, Copy, Check, ExternalLink,
@@ -106,6 +107,7 @@ export default function ShopSettingsPage() {
   const [slugSaving, setSlugSaving] = useState(false);
   const [slugError, setSlugError]   = useState<string | null>(null);
   const slugDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const orgRef = useRef<{ id: number; tax: string; country: string | null } | null>(null);
 
   // ── Fetch shop ────────────────────────────────────────────
 
@@ -114,7 +116,7 @@ export default function ShopSettingsPage() {
     setLoading(true);
     const { data, error: err } = await supabase
       .from('shops')
-      .select('id, shop_name, phone, whatsapp, google_maps_url, logo_url, visibility_mode, default_margin_percent, is_active, slug, tax_number, commercial_registration, street_name, building_number, district, city, postal_code')
+      .select('id, shop_name, phone, whatsapp, google_maps_url, logo_url, visibility_mode, default_margin_percent, is_active, slug, organization_id, commercial_registration, street_name, building_number, district, city, postal_code')
       .eq('id', ownedShopId)
       .single();
     if (err || !data) {
@@ -131,6 +133,14 @@ export default function ShopSettingsPage() {
         street_name: (data as any).street_name ?? '', building_number: (data as any).building_number ?? '', district: (data as any).district ?? '', city: (data as any).city ?? '', postal_code: (data as any).postal_code ?? '',
       });
       setSlugInput(data.slug ?? '');
+      // الرقم الضريبي والدولة يخصّان المنشأة (organizations) لا الفرع: جدول shops بلا عمود tax_number
+      const oid = (data as any).organization_id as number | null | undefined;
+      if (oid) {
+        const { data: o } = await supabase.from('organizations').select('tax_number, country').eq('id', oid).maybeSingle();
+        const od = o as { tax_number?: string | null; country?: string | null } | null;
+        orgRef.current = { id: oid, tax: od?.tax_number ?? '', country: od?.country ?? null };
+        setForm(f => ({ ...f, tax_number: od?.tax_number ?? '' }));
+      }
     }
     setLoading(false);
   }, [ownedShopId, t]);
@@ -143,8 +153,17 @@ export default function ShopSettingsPage() {
     if (!ownedShopId || !form.shop_name.trim()) return;
     if (form.building_number.trim() && !/^\d{4}$/.test(form.building_number.trim())) { setError(t('Building number must be 4 digits.', 'رقم المبنى يجب أن يكون 4 أرقام.')); return; }
     if (form.postal_code.trim() && !/^\d{5}$/.test(form.postal_code.trim())) { setError(t('Postal code must be 5 digits.', 'الرمز البريدي يجب أن يكون 5 أرقام.')); return; }
+    const vat = form.tax_number.trim();
+    const org = orgRef.current;
+    if (vat && (org?.country ?? '').toUpperCase() === 'SA' && !isValidVat(vat)) { setError(t('VAT number must be 15 digits starting and ending with 3.', 'الرقم الضريبي يجب أن يكون 15 رقمًا يبدأ وينتهي بـ3.')); return; }
     setSaving(true);
     setError(null);
+    // الرقم الضريبي على مستوى المنشأة (organizations): يغيّره مالك المنشأة فقط (سياسة الأمان)
+    if (org && vat !== org.tax.trim()) {
+      const { data: upd, error: oerr } = await supabase.from('organizations').update({ tax_number: vat || null }).eq('id', org.id).select('id');
+      if (oerr || !upd || upd.length === 0) { setError(oerr?.message || t('Only the establishment owner can change the VAT number.', 'الرقم الضريبي يغيّره مالك المنشأة فقط.')); setSaving(false); return; }
+      orgRef.current = { ...org, tax: vat };
+    }
     const { error: err } = await supabase
       .from('shops')
       .update({
@@ -152,7 +171,6 @@ export default function ShopSettingsPage() {
         phone:           form.phone.trim(),
         whatsapp:        form.whatsapp.trim() || null,
         google_maps_url: form.google_maps_url.trim() || null,
-        tax_number:              form.tax_number.trim() || null,
         commercial_registration: form.commercial_registration.trim() || null,
         street_name: form.street_name.trim() || null, building_number: form.building_number.trim() || null, district: form.district.trim() || null, city: form.city.trim() || null, postal_code: form.postal_code.trim() || null,
       })

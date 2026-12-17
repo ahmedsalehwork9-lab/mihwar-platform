@@ -202,16 +202,17 @@ export type PrintOrg = { name: string | null; tax_number: string | null; commerc
 export async function fetchPrintOrg(orgId: number, shopId: number | null): Promise<PrintOrg> {
   const [o, s] = await Promise.all([
     supabase.from("organizations").select("name, legal_name, tax_number, country").eq("id", orgId).maybeSingle(),
-    shopId ? supabase.from("shops").select("shop_name, logo_url, commercial_registration, phone, email, address").eq("id", shopId).maybeSingle() : Promise.resolve({ data: null }),
+    shopId ? supabase.from("shops").select("shop_name, logo_url, commercial_registration, phone, email, address, street_name, building_number, district, city").eq("id", shopId).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   // «كل الفروع»: لا فرع محدد فنأخذ أول شعار مرفوع لأي فرع من المنشأة (بدل ترويسة بلا شعار)
   let orgLogo: string | null = null;
   if (!shopId) { const { data: ls } = await supabase.from("shops").select("logo_url").eq("organization_id", orgId).not("logo_url", "is", null).order("id").limit(1); orgLogo = ((ls as { logo_url: string | null }[] | null)?.[0]?.logo_url) ?? null; }
   const od = (o.data ?? null) as { name?: string | null; legal_name?: string | null; tax_number?: string | null; country?: string | null } | null;
-  const sd = (s.data ?? null) as { shop_name?: string | null; logo_url?: string | null; commercial_registration?: string | null; phone?: string | null; email?: string | null; address?: string | null } | null;
+  const sd = (s.data ?? null) as { shop_name?: string | null; logo_url?: string | null; commercial_registration?: string | null; phone?: string | null; email?: string | null; address?: string | null; street_name?: string | null; building_number?: string | null; district?: string | null; city?: string | null } | null;
+  const natAddr = [sd?.street_name, sd?.building_number, sd?.district, sd?.city].filter((x) => (x ?? "").toString().trim()).join("، ");
   return {
     name: od?.legal_name || od?.name || sd?.shop_name || null, tax_number: od?.tax_number ?? null, country: od?.country ?? null,
-    commercial_registration: sd?.commercial_registration ?? null, phone: sd?.phone ?? null, email: sd?.email ?? null, address: sd?.address ?? null, logo_url: sd?.logo_url ?? orgLogo,
+    commercial_registration: sd?.commercial_registration ?? null, phone: sd?.phone ?? null, email: sd?.email ?? null, address: (sd?.address ?? "").trim() || natAddr || null, logo_url: sd?.logo_url ?? orgLogo,
   };
 }
 

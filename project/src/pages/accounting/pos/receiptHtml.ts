@@ -7,7 +7,7 @@ import { qrAllowed, zatcaQrHTML } from "../../print/zatca";
 import type { IssueSnapshot } from "../../sales/issueSnapshot";
 
 export type ReceiptItem = { description?: string; qty?: number; line_total?: number };
-export type ReceiptSeller = { name: string; taxNumber: string | null; country: string | null; commercialRegistration: string | null; logoUrl: string | null; branchName: string };
+export type ReceiptSeller = { name: string; taxNumber: string | null; country: string | null; commercialRegistration: string | null; address?: string | null; logoUrl: string | null; branchName: string };
 export type ReceiptInput = {
   kind: "tax" | "provisional";
   number: string;               // رقم الفاتورة أو OFF-… للمؤقتة
@@ -36,7 +36,7 @@ export function fullStamp(issuedAt: string): string {
 /** البائع من لقطة الإصدار إن وُجدت (الشعار فقط من الحالي)، وإلا من البيانات الحالية. */
 export function sellerFrom(snap: IssueSnapshot | null | undefined, live: ReceiptSeller): ReceiptSeller {
   const s = snap?.seller; if (!s) return live;
-  return { name: s.name ?? live.name, taxNumber: s.tax_number ?? null, country: s.country ?? live.country, commercialRegistration: s.commercial_registration ?? null, logoUrl: live.logoUrl, branchName: s.branch_name ?? live.branchName };
+  return { name: s.name ?? live.name, taxNumber: s.tax_number ?? null, country: s.country ?? live.country, commercialRegistration: s.commercial_registration ?? null, address: s.address ?? live.address ?? null, logoUrl: live.logoUrl, branchName: s.branch_name ?? live.branchName };
 }
 
 /** هل يُطبع QR؟ ضريبية فقط + منشأة سعودية برقم ضريبي + وقت إصدار صالح. */
@@ -49,6 +49,7 @@ export function buildReceiptHTML(i: ReceiptInput): string {
   const rows = i.items.map((it) => `<tr><td style="text-align:right;padding:2px 4px">${esc(it.description)}</td><td style="text-align:center;padding:2px 4px;direction:ltr">${esc(it.qty)}</td><td style="text-align:left;padding:2px 4px;direction:ltr">${money(Number(it.line_total))}</td></tr>`).join("");
   const logo = i.seller.logoUrl ? `<div style="text-align:center"><img src="${esc(i.seller.logoUrl)}" style="max-height:46px;object-fit:contain"/></div>` : "";
   const vatNo = i.seller.taxNumber ? `<div style="text-align:center;font-size:11px">الرقم الضريبي / VAT No.: <span dir="ltr">${esc(i.seller.taxNumber)}</span></div>` : "";
+  const adr = i.seller.address && i.seller.address.trim() ? `<div style="text-align:center;font-size:10px;color:#555">${esc(i.seller.address)}</div>` : "";
   const cr = i.seller.commercialRegistration ? `<div style="text-align:center;font-size:10px;color:#555">س.ت / CR: <span dir="ltr">${esc(i.seller.commercialRegistration)}</span></div>` : "";
   const title = tax
     ? `<div style="text-align:center;font-size:13px;font-weight:800;margin-top:4px">فاتورة ضريبية مبسّطة</div><div style="text-align:center;font-size:10px;color:#444">Simplified Tax Invoice</div>`
@@ -64,7 +65,7 @@ export function buildReceiptHTML(i: ReceiptInput): string {
       <body style="font-family:'Segoe UI',Tahoma,sans-serif;width:280px;margin:0 auto;color:#111">
       ${logo}
       <h3 style="text-align:center;margin:6px 0 2px">${esc(i.seller.name)}</h3>
-      ${tax ? vatNo : ""}${tax ? cr : ""}
+      ${tax ? vatNo : ""}${tax ? cr : ""}${tax ? adr : ""}
       ${title}
       <div style="text-align:center;font-size:11px">${esc(i.seller.branchName)} · رقم <span dir="ltr" data-receipt-no>#${esc(i.number)}</span></div>
       <div style="text-align:center;font-size:11px;color:#555" dir="ltr" data-receipt-time>${esc(stamp)}</div>

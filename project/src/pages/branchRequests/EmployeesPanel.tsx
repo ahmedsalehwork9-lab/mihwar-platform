@@ -7,8 +7,8 @@ import { Loader2, Search } from "lucide-react";
 import { useLang } from "../../context/LanguageContext";
 import { confirmAsync } from "../../components/ConfirmDialog";
 import { usePalette, type Palette } from "./requestTheme";
-import { EMPLOYEES_UNSUPPORTED, listEmployees, saveEmployeeAccess } from "./branchRequestApi";
-import { branchSummary, draftOf, fullActionMap, isDirty, matchesEmployee, pageActions, validateDraft, type Employee, type EmployeeDraft } from "./employeeLogic";
+import { EMPLOYEES_UNSUPPORTED, listEmployees, resetEmployeePassword, saveEmployeeAccess } from "./branchRequestApi";
+import { branchSummary, draftOf, fullActionMap, isDirty, matchesEmployee, pageActions, validateDraft, validateResetPassword, type Employee, type EmployeeDraft } from "./employeeLogic";
 import { ACTIONS, pageDef, type Action } from "../lib/permModel";
 import { ASSIGNABLE_PAGES } from "./userRequestLogic";
 
@@ -32,7 +32,8 @@ export default function EmployeesPanel({ org, branches }: { org: { id: number; n
 
   const shown = useMemo(() => rows.filter((e) => matchesEmployee(e, q)), [rows, q]);
   const open = (e: Employee): void => { setEdit(e); setD(draftOf(e, orgBranchIds)); setPq(""); setTouched(false); };
-  const close = (): void => { setEdit(null); setD(null); };
+  const [pw, setPw] = useState(""); const [pwBusy, setPwBusy] = useState(false); const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const close = (): void => { setEdit(null); setD(null); setPw(""); setPwMsg(null); };
   const errs = d ? validateDraft(d, orgBranchIds) : {};
   const fe = (k: keyof typeof errs) => (touched && errs[k] ? <span role="alert" className={`text-xs ${P.red}`}>{t(errs[k]!.en, errs[k]!.ar)}</span> : null);
 
@@ -44,6 +45,14 @@ export default function EmployeesPanel({ org, branches }: { org: { id: number; n
     setBusy(true); const r = await saveEmployeeAccess(org.id, edit.id, d, orgBranchIds, edit); setBusy(false);
     if (!r.ok) { setMsg({ ok: false, text: r.error === EMPLOYEES_UNSUPPORTED ? t("The server update for employee permissions is not applied yet. Ask the platform owner.", "تحديث الخادم لصلاحيات الموظفين غير مطبّق بعد. اطلب من صاحب المنصة.") : r.error }); return; }
     setMsg({ ok: true, text: t("Permissions saved. They apply at the employee's next sign-in or refresh.", "تم حفظ الصلاحيات. تسري عند دخول الموظف التالي أو تحديث الصفحة.") }); close(); await load();
+  };
+
+  const doReset = async (): Promise<void> => {
+    if (!edit || pwBusy) return; const bad = validateResetPassword(pw); if (bad) { setPwMsg({ ok: false, text: t(bad.en, bad.ar) }); return; }
+    if (!await confirmAsync({ message: t(`Set a new password for “${edit.full_name ?? edit.email}”? Their current sessions will be signed out.`, `تعيين كلمة مرور جديدة لـ«${edit.full_name ?? edit.email}»؟ ستنتهي جلساته الحالية.`) })) return;
+    setPwBusy(true); const r = await resetEmployeePassword(org.id, edit.id, pw); setPwBusy(false);
+    if (!r.ok) { setPwMsg({ ok: false, text: r.error === EMPLOYEES_UNSUPPORTED ? t("The server update for password reset is not applied yet. Ask the platform owner.", "تحديث الخادم لإعادة تعيين كلمة المرور غير مفعّل بعد. اطلب من صاحب المنصة.") : r.error }); return; }
+    setPw(""); setPwMsg({ ok: true, text: t("Password changed. Give it to the employee privately; they should change it after signing in.", "تم تغيير كلمة المرور. سلّمها للموظف بشكل خاص، وعليه تغييرها بعد الدخول.") });
   };
 
   const visiblePages = useMemo(() => { const k = pq.trim().toLowerCase(); return ASSIGNABLE_PAGES.filter((p) => !k || p.ar.includes(pq.trim()) || p.en.toLowerCase().includes(k)); }, [pq]);
@@ -120,6 +129,14 @@ export default function EmployeesPanel({ org, branches }: { org: { id: number; n
                   </div>)}
                 {d.readOnly && <p className={`text-xs ${P.muted}`}>{t("Read-only is on: add/edit/delete/approve stay blocked whatever is ticked here.", "وضع القراءة فقط مفعّل: الإضافة والتعديل والحذف والاعتماد ممنوعة مهما حُدّد هنا.")}</p>}
               </fieldset>)}
+            <fieldset className="flex flex-col gap-2" data-testid="emp-pw">
+              <legend className="text-sm font-medium mb-1">{t("Reset password", "إعادة تعيين كلمة المرور")}</legend>
+              <div className="flex gap-2 flex-wrap">
+                <input type="password" autoComplete="new-password" dir="ltr" className={`${inp} flex-1 min-w-[160px]`} value={pw} onChange={(e) => { setPw(e.target.value); setPwMsg(null); }} placeholder={t("New temporary password (8+ characters)", "كلمة مرور مؤقتة جديدة (٨ أحرف فأكثر)")} data-testid="emp-pw-input" />
+                <button type="button" onClick={() => void doReset()} disabled={pwBusy || !pw} className={`h-11 px-4 rounded-xl border ${P.line2} ${P.hover} text-sm font-bold disabled:opacity-40`} data-testid="emp-pw-save">{pwBusy ? t("Saving…", "جارٍ الحفظ…") : t("Set password", "تعيين")}</button>
+              </div>
+              {pwMsg && <span role={pwMsg.ok ? "status" : "alert"} className={`text-xs ${pwMsg.ok ? "text-emerald-600" : P.red}`}>{pwMsg.text}</span>}
+            </fieldset>
             <div className="flex gap-2 justify-end pt-1">
               <button type="button" onClick={close} className={`h-11 px-5 rounded-xl border ${P.line2} text-sm`}>{t("Cancel", "إلغاء")}</button>
               <button type="button" onClick={() => void save()} disabled={busy} className="h-11 px-6 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-sm" data-testid="emp-save">{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}</button>

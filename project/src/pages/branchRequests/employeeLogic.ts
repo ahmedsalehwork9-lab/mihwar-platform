@@ -85,6 +85,13 @@ export function isDirty(e: Employee, d: EmployeeDraft, orgBranchIds: number[]): 
     || sortJoin(e.branches.filter((b) => orgBranchIds.includes(b))) !== sortJoin(effectiveBranches(d, orgBranchIds));
 }
 
+/** كلمة مرور مؤقتة لإعادة التعيين: 8 أحرف على الأقل، وحد bcrypt 72 بايت. null = صالحة. */
+export function validateResetPassword(p: string): { ar: string; en: string } | null {
+  if (p.length < 8) return { ar: "كلمة المرور ٨ أحرف على الأقل", en: "Password must be at least 8 characters" };
+  if (new TextEncoder().encode(p).length > 72) return { ar: "كلمة المرور طويلة (الحد ٧٢ بايت)", en: "Password is too long (72 bytes max)" };
+  return null;
+}
+
 export function matchesEmployee(e: Employee, q: string): boolean {
   const k = normalizeText(q.trim()); if (!k) return true;
   const hay = normalizeText([e.full_name ?? "", e.email ?? "", e.phone ?? ""].join(" "));

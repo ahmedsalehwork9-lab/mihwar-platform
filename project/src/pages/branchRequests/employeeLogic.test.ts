@@ -84,3 +84,12 @@ describe("per-page actions", () => {
     expect(parseEmployees([{ id: "a" }])[0]!.actions).toBeNull();
   });
 });
+
+import { validateResetPassword } from "./employeeLogic";
+describe("validateResetPassword", () => {
+  it("8..72 bytes", () => {
+    expect(validateResetPassword("1234567")).toBeTruthy(); expect(validateResetPassword("12345678")).toBeNull();
+    expect(validateResetPassword("a".repeat(72))).toBeNull(); expect(validateResetPassword("a".repeat(73))).toBeTruthy();
+    expect(validateResetPassword("ك".repeat(37))).toBeTruthy(); // 74 بايت
+  });
+});

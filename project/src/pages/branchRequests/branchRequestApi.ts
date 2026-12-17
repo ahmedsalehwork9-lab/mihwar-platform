@@ -114,3 +114,10 @@ export async function saveEmployeeAccess(orgId: number, userId: string, draft: E
   if (error) return fnMissing(error) ? { ok: false, error: EMPLOYEES_UNSUPPORTED } : err(error, "save failed");
   return { ok: true, data: null };
 }
+
+/** إعادة تعيين كلمة مرور موظف (دالة خادم منضبطة؛ الكلمة لا تُخزَّن ولا تُسجَّل). */
+export async function resetEmployeePassword(orgId: number, userId: string, password: string): Promise<ApiRes<null>> {
+  const { error } = await supabase.rpc("owner_reset_employee_password", { p_org: orgId, p_user: userId, p_password: password });
+  if (error) return fnMissing(error) ? { ok: false, error: EMPLOYEES_UNSUPPORTED } : err(error, "reset failed");
+  return { ok: true, data: null };
+}

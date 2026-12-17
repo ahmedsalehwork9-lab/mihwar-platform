@@ -91,6 +91,7 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
           {(["all", "buy", "transfer"] as const).map((x) => <button key={x} className={`${BTN} ${act === x ? "!bg-emerald-600" : ""}`} onClick={() => setAct(x)}>{x === "all" ? t("Any action", "أي إجراء") : x === "buy" ? t("Buy", "شراء") : t("Transfer", "تحويل")}</button>)}
           <button className={BTN} onClick={exportXlsx} disabled={!shown.length} data-testid="ro-export"><Download size={13} />{t("Export Excel", "تصدير Excel")}</button>
           <button className={BTN} onClick={() => setShowPO(true)} disabled={!poLines.length} data-testid="ro-po"><ShoppingCart size={13} />{t("Create purchase order", "إنشاء أمر شراء")} ({poLines.length})</button>
+          <button className={BTN} onClick={() => { try { sessionStorage.setItem("mihwar_po_auto_open", "1"); } catch { /* ignore */ } onNavigate?.("purchase-orders"); }} data-testid="ro-auto-po"><ShoppingCart size={13} />{t("Auto purchase orders", "أوامر شراء تلقائية")}</button>
           <button className={BTN} onClick={() => onNavigate?.("branch-transfer")}><ArrowLeftRight size={13} />{t("Branch transfer", "تحويل بين الفروع")}</button>
         </div>
         {msg && <div className="text-xs text-amber-300">{msg}</div>}

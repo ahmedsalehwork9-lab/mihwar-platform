@@ -49,6 +49,8 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
   })(); return () => { on = false; }; }, [shopId]);
   useEffect(() => { let on = true; setProducts([]); if (poBranch != null) void fetchBranchProducts(poBranch).then((pr) => { if (on) setProducts(pr); }); return () => { on = false; }; }, [poBranch]);
 
+  useEffect(() => { if (!org || !can("create")) return; try { if (sessionStorage.getItem("mihwar_po_auto_open") === "1") { sessionStorage.removeItem("mihwar_po_auto_open"); setShowAuto(true); } } catch { /* ignore */ } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [org]);
+
   const load = useCallback(async () => {
     if (!org) return; setLoading(true);
     const r = await fetchPOs(org.id, from, to, auth.branchFilter ?? null);

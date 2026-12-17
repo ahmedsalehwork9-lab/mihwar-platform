@@ -3,7 +3,7 @@
 --  2) منع DELETE لأي مستند صادر، ومنع UPDATE إلا ما تحتاجه التدفقات الداخلية: end_customer_id، وتكلفة السطر unit_cost داخل items.
 --  3) منع حذف القيد المرتبط بمستند صادر، ومنع تعديل/حذف أسطره (باستثناء قيد وردية نقطة البيع المشترك الذي يُضاف إليه).
 --  4) التصحيح يكون بإشعار دائن/مرتجع مرتبط بالأصل. لا يُعدَّل أي مستند قديم (الأعمدة الجديدة تبقى null للقديم).
---  5) التجاوز: متغير الجلسة app.allow_issued_edit='on' (transaction-local) لا يضبطه إلا admin_trial_reset_branch (للمدير، بنسخة احتياطية وكلمة تأكيد).
+--  5) التجاوز: متغير الجلسة app.allow_issued_edit='on' (transaction-local) لا يضبطه إلا admin_trial_reset_branch وadmin_trial_reset (للمدير، بنسخة احتياطية وكلمة تأكيد).
 -- التراجع: ..._rollback.sql (يزيل المشغّلات والدوال ويعيد admin_trial_reset_branch كما كانت؛ يُبقي الأعمدة).
 alter table public.gl_sales_invoices add column if not exists issued_at timestamptz;
 alter table public.gl_sales_invoices add column if not exists issue_snapshot jsonb;
@@ -89,7 +89,7 @@ end $$;
 drop trigger if exists trg_lock_issued_lines on public.gl_journal_lines;
 create trigger trg_lock_issued_lines before update or delete on public.gl_journal_lines for each row execute function public.trg_lock_issued_lines();
 
--- أداة تصفير الفرع التجريبي (للمدير فقط): نفس الدالة الحالية + سطر واحد يفتح التجاوز داخل عملية واحدة.
+-- أدوات التصفير التجريبي (للمدير فقط): admin_trial_reset_branch وadmin_trial_reset — نفس الدالتين الحاليتين + سطر واحد يفتح التجاوز داخل عملية واحدة.
 CREATE OR REPLACE FUNCTION public.admin_trial_reset_branch(p_org bigint, p_branch bigint, p_confirm text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -143,6 +143,52 @@ begin
   delete from public.gl_journal_entries where id = any(ids); get diagnostics n = row_count; res := res || jsonb_build_object('gl_journal_entries', n);
 
   update public.products set quantity = 0 where shop_id = p_branch and quantity <> 0; get diagnostics n = row_count;
+  res := res || jsonb_build_object('products_zeroed', n);
+  return res;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.admin_trial_reset(p_org bigint, p_confirm text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  t text; n bigint; res jsonb := '{}'::jsonb;
+  shop_ids bigint[];
+begin
+  if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
+  if p_org is null or p_confirm is distinct from ('RESET ' || p_org::text) then
+    raise exception 'confirmation mismatch' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.organizations where id = p_org) then
+    raise exception 'organization not found' using errcode = 'P0002';
+  end if;
+  select coalesce(array_agg(id), '{}') into shop_ids from public.shops where organization_id = p_org;
+  -- تجاوز صريح داخل هذه العملية فقط (transaction-local): تصفير المنشأة التجريبية للمدير مع نسخة احتياطية وكلمة تأكيد
+  perform set_config('app.allow_issued_edit', 'on', true);
+
+  foreach t in array array['gl_journal_entries','gl_sales_returns','gl_sales_payments','gl_sales_invoices','gl_purchase_invoices','gl_stock_moves','gl_price_history','gl_journal_entry_counters','gl_sales_return_sequences'] loop
+    execute format($f$insert into public.trial_reset_backups (org_id, taken_by, table_name, row_count, rows)
+                      select %s, auth.uid(), %L, count(*), coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) from public.%I x where organization_id = %s$f$, p_org, t, t, p_org);
+  end loop;
+  insert into public.trial_reset_backups (org_id, taken_by, table_name, row_count, rows)
+    select p_org, auth.uid(), 'gl_journal_lines', count(*), coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb)
+    from public.gl_journal_lines l where entry_id in (select id from public.gl_journal_entries where organization_id = p_org);
+  insert into public.trial_reset_backups (org_id, taken_by, table_name, row_count, rows)
+    select p_org, auth.uid(), 'products_quantity', count(*), coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'quantity', p.quantity)), '[]'::jsonb)
+    from public.products p where p.shop_id = any(shop_ids) and p.quantity <> 0;
+
+  update public.gl_sales_quotations set invoice_id = null where invoice_id in (select id from public.gl_sales_invoices where organization_id = p_org);
+  update public.gl_journal_entries set reversed_by = null, reversed_of = null where organization_id = p_org;
+  foreach t in array array['gl_sales_returns','gl_sales_payments','gl_sales_invoices','gl_purchase_invoices','gl_stock_moves','gl_price_history','gl_journal_entries','gl_journal_entry_counters','gl_sales_return_sequences'] loop
+    execute format('delete from public.%I where organization_id = %s', t, p_org);
+    get diagnostics n = row_count;
+    res := res || jsonb_build_object(t, n);
+  end loop;
+
+  update public.products set quantity = 0 where shop_id = any(shop_ids) and quantity <> 0;
+  get diagnostics n = row_count;
   res := res || jsonb_build_object('products_zeroed', n);
   return res;
 end $function$;

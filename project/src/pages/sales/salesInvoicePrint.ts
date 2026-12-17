@@ -23,10 +23,12 @@ export function invoiceTimestamp(inv: Pick<GLSalesInvoice, "date" | "created_at"
 
 const INVOICE_META: FormMeta = { titleEn: "Tax Invoice — Sales", titleAr: "فاتورة ضريبية — مبيعات", numberEn: "Invoice No", numberAr: "رقم الفاتورة", partyEn: "Customer", partyAr: "العميل", left: ["Prepared by", "أعدّه"], right: ["Receiver signature", "توقيع المستلم"], banks: true, typeEn: "Tax invoice", typeAr: "فاتورة ضريبية" };
 
-export function buildInvoiceHTML(inv: GLSalesInvoice, liveOrg: PrintOrg, exLive: PrintExtra, lang: "ar" | "en"): string {
+export function buildInvoiceHTML(inv: GLSalesInvoice, liveOrg: PrintOrg, exLive: PrintExtra, langReq: "ar" | "en"): string {
   // لقطة الإصدار (إن وُجدت) تحكم البائع والمشتري ووقت الإصدار: إعادة الطباعة = نفس المستند
   const org = orgForPrint(liveOrg, inv.issue_snapshot); const buyer = buyerForPrint(inv.issue_snapshot, { tax: exLive.customerTax, address: exLive.customerAddress });
   const ex: PrintExtra = { ...exLive, customerTax: buyer.tax, customerAddress: buyer.address };
+  // الفاتورة الضريبية في السعودية بالعربية إلزامًا: لا تُطبع بالإنجليزية وحدها (منشآت الدول الأخرى تتبع اللغة المطلوبة)
+  const lang: "ar" | "en" = (org.country ?? "").toUpperCase() === "SA" ? "ar" : langReq;
   const pp = loadPrintPrefs(browserStore(), inv.branch_id ?? null);
   const T = makeT(pp, lang);
   const items = ((inv.items as unknown) as Item[]) || [];

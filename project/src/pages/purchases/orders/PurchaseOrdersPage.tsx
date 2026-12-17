@@ -14,6 +14,7 @@ import * as DB from "../../lib/accountingDb";
 import { canDo } from "../../lib/permModel";
 import { exportXlsx, printTable, type TableSpec } from "../../accounting/journal/exportKit";
 import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
+import { buildHandoff, putHandoff } from "./poHandoff";
 import { PO_UNSUPPORTED, createPO, deletePO, fetchPOs, setPOStatus, updatePO, type POInput } from "./poApi";
 import { PO_STATUSES, STATUS_LABEL, canDelete, canEdit, canMove, computeTotals, matchPO, poNumber, validatePO, type POItem, type POStatus, type PurchaseOrder } from "./poLogic";
 
@@ -25,7 +26,7 @@ const BTN = "inline-flex items-center gap-1.5 rounded-lg border border-slate-700
 const BADGE: Record<POStatus, string> = { draft: "border-slate-500/40 text-slate-300", sent: "border-blue-500/40 text-blue-300", received: "border-emerald-500/40 text-emerald-300", cancelled: "border-red-500/40 text-red-300" };
 type Line = { key: number; product_id: number | "" ; code: string; name: string; qty: string; cost: string };
 
-export default function PurchaseOrdersPage(): JSX.Element {
+export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: string) => void } = {}): JSX.Element {
   const { t, isRTL } = useLang(); const dir = isRTL ? "rtl" : "ltr";
   const auth = useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number }[]; branchFilter?: number | null; isAdmin?: boolean; readOnly?: boolean; permissions?: string[] | null; actionPermissions?: Record<string, never> | null };
   const acc = { pages: auth.permissions ?? null, actions: (auth.actionPermissions ?? null) as never, isAdmin: !!auth.isAdmin, readOnly: !!auth.readOnly };
@@ -81,6 +82,12 @@ export default function PurchaseOrdersPage(): JSX.Element {
     if (to2 === "cancelled" && !await confirmAsync({ message: t(`Cancel ${poNumber(o)}?`, `إلغاء ${poNumber(o)}؟`) })) return;
     const r = await setPOStatus(o.id, to2); if (!r.ok) { notify(r.error); return; } void load();
   };
+  /** فتح نموذج فاتورة مشتريات معبّأ من الأمر (للمراجعة؛ لا حفظ تلقائي). */
+  const toInvoice = (o: PurchaseOrder): void => {
+    if (!onNavigate || !can("create") || o.status !== "sent") return;
+    if (!putHandoff(buildHandoff(o))) { notify(t("Could not hand the order over.", "تعذّر تمرير الأمر.")); return; }
+    onNavigate("purchase-invoices");
+  };
   const del = async (o: PurchaseOrder): Promise<void> => {
     if (!can("delete") || !canDelete(o.status)) return;
     if (!await confirmAsync({ message: t(`Delete ${poNumber(o)} permanently?`, `حذف ${poNumber(o)} نهائيًا؟`) })) return;
@@ -130,6 +137,7 @@ export default function PurchaseOrdersPage(): JSX.Element {
                 <button type="button" className={BTN} onClick={() => void printOne(o)} title={t("Print", "طباعة")}><Printer size={13} /></button>
                 {can("edit") && canEdit(o.status) && <button type="button" className={BTN} onClick={() => openEdit(o)} data-testid="po-edit">{t("Edit", "تعديل")}</button>}
                 {can("approve") && canMove(o.status, "sent") && <button type="button" className={BTN} onClick={() => void move(o, "sent")}>{t("Mark sent", "تم الإرسال")}</button>}
+                {onNavigate && can("create") && o.status === "sent" && <button type="button" className={BTN} onClick={() => toInvoice(o)} data-testid="po-to-invoice">{t("Create purchase invoice", "إنشاء فاتورة مشتريات")}</button>}
                 {can("approve") && canMove(o.status, "received") && <button type="button" className={BTN} onClick={() => void move(o, "received")}>{t("Mark received", "تم الاستلام")}</button>}
                 {can("approve") && o.status === "cancelled" && <button type="button" className={BTN} onClick={() => void move(o, "draft")}>{t("Reopen", "إعادة فتح")}</button>}
                 {can("approve") && canMove(o.status, "cancelled") && <button type="button" className={BTN} onClick={() => void move(o, "cancelled")}>{t("Cancel", "إلغاء")}</button>}

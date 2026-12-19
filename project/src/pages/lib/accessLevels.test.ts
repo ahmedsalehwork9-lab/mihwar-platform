@@ -23,4 +23,9 @@ describe("accessLevels (Odoo-style)", () => {
     for (const r of ["light", "user", "admin"] as const) { const p = rolePreset(r); expect(detectRole(p.pages, p.actions)).toBe(r); }
     const p = rolePreset("user"); const x = applyLevel(p.pages, p.actions, "pos", "reader"); expect(detectRole(x.pages, x.actions)).toBeNull();
   });
+  it("scoped presets: only the scope pages, role detected inside the scope", () => {
+    const scope = ["dashboard", "pos", "sales-invoice"]; const p = rolePreset("user", scope);
+    expect(p.pages).toEqual(scope); expect(p.actions["pos"]).toEqual(["create", "export"]); expect(Object.keys(p.actions)).toEqual(scope);
+    expect(detectRole(p.pages, p.actions, scope)).toBe("user"); expect(detectRole(["dashboard"], { dashboard: [] }, scope)).toBeNull();
+  });
 });

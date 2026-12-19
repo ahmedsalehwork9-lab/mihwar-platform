@@ -11,6 +11,8 @@ import { EMPLOYEES_UNSUPPORTED, listEmployees, resetEmployeePassword, saveEmploy
 import { branchSummary, draftOf, fullActionMap, isDirty, matchesEmployee, pageActions, validateDraft, validateResetPassword, type Employee, type EmployeeDraft } from "./employeeLogic";
 import { ACTIONS, pageDef, type Action } from "../lib/permModel";
 import { ASSIGNABLE_PAGES } from "./userRequestLogic";
+import AccessLevelsEditor from "../../components/AccessLevelsEditor";
+import { applyLevel, rolePreset, type Level, type Role } from "../lib/accessLevels";
 
 const inpOf = (P: Palette) => `h-11 rounded-xl border ${P.line} ${P.field} px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500`;
 const GROUPS: { id: "ops" | "reports" | "settings"; ar: string; en: string }[] = [{ id: "ops", ar: "العمليات", en: "Operations" }, { id: "reports", ar: "التقارير والحسابات", en: "Reports & accounting" }, { id: "settings", ar: "الإعدادات", en: "Settings" }];
@@ -32,6 +34,10 @@ export default function EmployeesPanel({ org, branches }: { org: { id: number; n
 
   const shown = useMemo(() => rows.filter((e) => matchesEmployee(e, q)), [rows, q]);
   const open = (e: Employee): void => { setEdit(e); setD(draftOf(e, orgBranchIds)); setPq(""); setTouched(false); };
+  const [advanced, setAdvanced] = useState(false);
+  const scope = useMemo(() => ASSIGNABLE_PAGES.map((p) => p.id), []);
+  const setLevel = (page: string, l: Level): void => setD((x) => { if (!x) return x; const r = applyLevel(x.pages, x.actions ?? fullActionMap(x.pages), page, l); return { ...x, pages: r.pages, actions: r.actions }; });
+  const setRole = (r: Role): void => setD((x) => { if (!x) return x; const p = rolePreset(r, scope); return { ...x, pages: p.pages, actions: p.actions }; });
   const [pw, setPw] = useState(""); const [pwBusy, setPwBusy] = useState(false); const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const close = (): void => { setEdit(null); setD(null); setPw(""); setPwMsg(null); };
   const errs = d ? validateDraft(d, orgBranchIds) : {};
@@ -100,6 +106,9 @@ export default function EmployeesPanel({ org, branches }: { org: { id: number; n
               {!d.allBranches && <div className={`grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto rounded-xl border ${P.line} p-2`}>{branches.map((b) => (<label key={b.id} className="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" checked={d.branches.includes(b.id)} onChange={(e) => setD({ ...d, branches: e.target.checked ? [...d.branches, b.id] : d.branches.filter((x) => x !== b.id) })} />{b.shop_name}</label>))}</div>}
               {fe("branches")}
             </fieldset>
+            <div className="flex justify-end"><button type="button" data-testid="emp-advanced" onClick={() => setAdvanced((v) => !v)} className="h-8 rounded-lg border border-current px-3 text-xs font-bold text-sky-700 dark:text-sky-200">{advanced ? t("Simple view (levels)", "العرض المبسّط (مستويات)") : t("Advanced (pages & actions)", "متقدم (صفحات وإجراءات)")}</button></div>
+            {!advanced && <div data-testid="emp-levels"><AccessLevelsEditor pages={d.pages} actions={d.actions ?? fullActionMap(d.pages)} onLevel={setLevel} onRole={setRole} scope={scope} />{fe("pages")}</div>}
+            {advanced && <>
             <fieldset className="flex flex-col gap-2" data-testid="emp-pages">
               <legend className="text-sm font-medium mb-1">{t("Pages this employee can open", "الصفحات المسموحة للموظف")}</legend>
               <div className="flex gap-2 text-xs flex-wrap"><input className={`${inp} h-9 flex-1 min-w-[140px]`} value={pq} onChange={(e) => setPq(e.target.value)} placeholder={t("Search pages…", "ابحث في الصفحات…")} data-testid="emp-pq" />
@@ -129,6 +138,7 @@ export default function EmployeesPanel({ org, branches }: { org: { id: number; n
                   </div>)}
                 {d.readOnly && <p className={`text-xs ${P.muted}`}>{t("Read-only is on: add/edit/delete/approve stay blocked whatever is ticked here.", "وضع القراءة فقط مفعّل: الإضافة والتعديل والحذف والاعتماد ممنوعة مهما حُدّد هنا.")}</p>}
               </fieldset>)}
+            </>}
             <fieldset className="flex flex-col gap-2" data-testid="emp-pw">
               <legend className="text-sm font-medium mb-1">{t("Reset password", "إعادة تعيين كلمة المرور")}</legend>
               <div className="flex gap-2 flex-wrap">

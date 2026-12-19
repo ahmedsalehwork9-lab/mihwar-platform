@@ -8,12 +8,12 @@ import { useLang } from "../context/LanguageContext";
 import { PERM_GROUPS, type ActionMap } from "../pages/lib/permModel";
 import { LEVEL_LABEL, ROLE_LABEL, detectRole, levelOf, levelsAvailable, type Level, type Role } from "../pages/lib/accessLevels";
 
-type Props = { pages: string[]; actions: ActionMap; onLevel: (page: string, level: Level) => void; onRole: (role: Role) => void; disabled?: boolean };
-export default function AccessLevelsEditor({ pages, actions, onLevel, onRole, disabled }: Props) {
+type Props = { pages: string[]; actions: ActionMap; onLevel: (page: string, level: Level) => void; onRole: (role: Role) => void; disabled?: boolean; /** قصر المحرّر على صفحات محددة */ scope?: string[] };
+export default function AccessLevelsEditor({ pages, actions, onLevel, onRole, disabled, scope }: Props) {
   const { t, isRTL } = useLang(); const [q, setQ] = useState("");
-  const role = useMemo(() => detectRole(pages, actions), [pages, actions]);
+  const role = useMemo(() => detectRole(pages, actions, scope), [pages, actions, scope]);
   const norm = q.trim().toLowerCase();
-  const groups = PERM_GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => !norm || p.ar.toLowerCase().includes(norm) || p.en.toLowerCase().includes(norm) || p.id.includes(norm)) })).filter((g) => g.pages.length > 0);
+  const groups = PERM_GROUPS.map((g) => ({ ...g, pages: g.pages.filter((p) => (!scope || scope.includes(p.id)) && (!norm || p.ar.toLowerCase().includes(norm) || p.en.toLowerCase().includes(norm) || p.id.includes(norm))) })).filter((g) => g.pages.length > 0);
   return (
     <div dir={isRTL ? "rtl" : "ltr"} data-testid="access-levels" className={disabled ? "opacity-40 pointer-events-none" : ""}>
       <div className="mb-4">

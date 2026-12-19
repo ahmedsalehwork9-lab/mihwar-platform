@@ -49,8 +49,12 @@ export async function applyStocktake(a: ApplyArgs): Promise<ApplyResult> {
       ref_type: "stocktake", ref_id: null, notes: `${a.no}: ${a.reason}`, created_by: a.userId,
     }).select("id").single();
     if (me || !mv) { res.failed.push({ id: r.item.id, name: r.item.name, error: me?.message || "ERR_MOVE" }); continue; }
-    const { error: ue } = await supabase.from("products").update({ quantity: r.actual }).eq("id", r.item.id);
-    if (ue) { await supabase.from("gl_stock_moves").delete().eq("id", (mv as { id: number }).id); res.failed.push({ id: r.item.id, name: r.item.name, error: ue.message }); continue; }
+    // select("id") ضروري: سياسة الأمان قد ترفض التعديل بصمت (0 صفوف بلا خطأ) فيبدو الجرد ناجحًا والرصيد لم يتغيّر
+    const { data: upd, error: ue } = await supabase.from("products").update({ quantity: r.actual }).eq("id", r.item.id).select("id");
+    if (ue || !upd || upd.length === 0) {
+      const { error: de } = await supabase.from("gl_stock_moves").delete().eq("id", (mv as { id: number }).id);
+      res.failed.push({ id: r.item.id, name: r.item.name, error: ue ? ue.message : de ? "ERR_QTY_STALE_MOVE" : "ERR_QTY" }); continue;
+    }
     res.applied.push({ id: r.item.id, name: r.item.name, delta, value: r2(delta * cost) });
   }
   if (a.gl && res.applied.length) {
@@ -78,5 +82,7 @@ export async function fetchHistory(orgId: number, branchId: number | null): Prom
 export const STOCKTAKE_ERR: Record<string, { en: string; ar: string }> = {
   ERR_READ: { en: "Could not read the item", ar: "تعذّر قراءة الصنف" },
   ERR_MOVE: { en: "Could not record the stock movement", ar: "تعذّر تسجيل الحركة" },
+  ERR_QTY: { en: "Stock balance was NOT updated — you may not have permission to edit this branch's items. Nothing was recorded.", ar: "لم يُحدَّث رصيد الصنف — قد لا تملك صلاحية تعديل أصناف هذا الفرع. لم يُسجَّل شيء." },
+  ERR_QTY_STALE_MOVE: { en: "Stock balance was NOT updated and the movement could not be reversed — contact support (movement left in the log)", ar: "لم يُحدَّث رصيد الصنف وتعذّر إلغاء الحركة — راجع الدعم (تبقى حركة في السجل)" },
   ERR_ENTRY: { en: "Could not create the journal entry", ar: "تعذّر إنشاء القيد" },
 };

@@ -7,6 +7,8 @@ import { X, ShieldAlert, Check, Info } from "lucide-react";
 import { useLang } from "../context/LanguageContext";
 import { ACTIONS, PAGE_IDS, SYSTEM_TEMPLATES, diffAccess, matchTemplate, pageDef, sanitize, type Access, type Action, type ActionMap, type Template } from "../pages/lib/permModel";
 import AccessMatrix from "./AccessMatrix";
+import AccessLevelsEditor from "./AccessLevelsEditor";
+import { applyLevel, rolePreset, type Level, type Role } from "../pages/lib/accessLevels";
 import { saveAccess, type ShopLite, type UserRow } from "../pages/admin/permApi";
 
 type Props = { user: UserRow; shops: ShopLite[]; customTemplates: Template[]; actionsSupported: boolean; selfId: string | null; onClose: () => void; onSaved: (u: UserRow, note: string | null) => void };
@@ -29,6 +31,7 @@ export default function UserAccessModal({ user, shops, customTemplates, actionsS
   const [isAdmin, setIsAdmin] = useState(user.is_admin);
   const [branches, setBranches] = useState<number[]>(user.branches);
   const [bq, setBq] = useState("");
+  const [advanced, setAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -49,6 +52,8 @@ export default function UserAccessModal({ user, shops, customTemplates, actionsS
   const togglePageOn = (p: string, on: boolean) => { setPages((cur) => (on ? Array.from(new Set([...cur, p])) : cur.filter((x) => x !== p))); setActions((cur) => ({ ...cur, [p]: on ? (cur[p] && cur[p].length ? cur[p] : [...(pageDef(p)?.actions ?? [])]) : [] })); };
   const toggleAct = (p: string, a: Action, on: boolean) => setActions((cur) => { const s = new Set(cur[p] ?? []); on ? s.add(a) : s.delete(a); return { ...cur, [p]: ACTIONS.map((x) => x.id).filter((x) => s.has(x)) }; });
   const toggleGroup = (ids: string[], on: boolean) => ids.forEach((p) => togglePageOn(p, on));
+  const setLevel = (p: string, l: Level) => { const r = applyLevel(pages, actions, p, l); setPages(r.pages); setActions(r.actions); };
+  const setRolePreset = (r: Role) => { if (r === "admin") { setFull(true); setPages([...PAGE_IDS]); setActions(fullMap(PAGE_IDS)); return; } const p = rolePreset(r); setFull(false); setPages(p.pages); setActions({ ...fullMap(PAGE_IDS), ...p.actions }); };
   const toggleBranch = (id: number) => setBranches((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
 
   const save = async () => {
@@ -100,7 +105,10 @@ export default function UserAccessModal({ user, shops, customTemplates, actionsS
             {/* مصفوفة الصلاحيات */}
             <section aria-label={t("Pages and actions", "الصفحات والإجراءات")} className={full ? "opacity-40 pointer-events-none" : ""} data-testid="uam-matrix">
               {!actionsSupported && <p data-testid="uam-noactions" className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2 mb-3">{t("Action-level permissions are not stored yet — apply the SQL file first. Page access is saved normally.", "صلاحيات الإجراءات لا تُحفظ بعد — طبّق ملف SQL أولًا. صلاحيات الصفحات تُحفظ بشكل طبيعي.")}</p>}
-              <AccessMatrix pages={pages} actions={actions} onPage={togglePageOn} onAction={toggleAct} onGroup={toggleGroup} />
+              <div className="mb-3 flex justify-end"><button type="button" data-testid="uam-advanced" onClick={() => setAdvanced((v) => !v)} className="rounded-lg border border-current px-3 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/10">{advanced ? t("Simple view (levels)", "العرض المبسّط (مستويات)") : t("Advanced (per action)", "متقدم (لكل إجراء)")}</button></div>
+              {advanced
+                ? <AccessMatrix pages={pages} actions={actions} onPage={togglePageOn} onAction={toggleAct} onGroup={toggleGroup} />
+                : <AccessLevelsEditor pages={pages} actions={actions} onLevel={setLevel} onRole={setRolePreset} />}
             </section>
             {empty && <p data-testid="uam-empty" className="text-xs text-amber-300">{t("No page selected — choose at least one or enable full access.", "لم تُختر أي صفحة — اختر واحدة على الأقل أو فعّل الوصول الكامل.")}</p>}
           </>)}

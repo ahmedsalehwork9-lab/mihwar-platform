@@ -45,16 +45,19 @@ export const ROLE_LABEL: Record<Role, { ar: string; en: string; descAr: string; 
   user: { ar: "مستخدم", en: "User", descAr: "إضافة وتعديل بلا حذف أو اعتماد", descEn: "Create and edit, no delete or approve" },
   admin: { ar: "مدير", en: "Administrator", descAr: "كل شيء في كل الصفحات", descEn: "Everything, everywhere" },
 };
-export function rolePreset(role: Role): { pages: string[]; actions: ActionMap } {
+/** scope: قصر الدور على صفحات محددة (مثل الصفحات القابلة للإسناد لموظف). */
+export function rolePreset(role: Role, scope?: string[]): { pages: string[]; actions: ActionMap } {
   const lv: Level = role === "light" ? "reader" : role === "user" ? "user" : "admin";
-  const pages = PAGE_IDS.filter((p) => role === "admin" || !SETTINGS_PAGES.includes(p));
-  return { pages, actions: Object.fromEntries(PAGE_IDS.map((p) => [p, pages.includes(p) ? levelActions(p, lv) : []])) };
+  const base = scope ?? PAGE_IDS;
+  const pages = base.filter((p) => role === "admin" || !SETTINGS_PAGES.includes(p));
+  return { pages, actions: Object.fromEntries(base.map((p) => [p, pages.includes(p) ? levelActions(p, lv) : []])) };
 }
 /** الدور المطابق تمامًا للحالة الحالية (أو null = مخصّص). */
-export function detectRole(pages: string[], actions: ActionMap): Role | null {
+export function detectRole(pages: string[], actions: ActionMap, scope?: string[]): Role | null {
+  const base = scope ?? PAGE_IDS; const inScope = pages.filter((x) => base.includes(x));
   for (const r of ["admin", "user", "light"] as const) {
-    const p = rolePreset(r); if (p.pages.length !== pages.length || !p.pages.every((x) => pages.includes(x))) continue;
-    if (PAGE_IDS.every((id) => ACTION_IDS.filter((a) => (actions[id] ?? []).includes(a)).join(",") === (p.actions[id] ?? []).join(","))) return r;
+    const p = rolePreset(r, scope); if (p.pages.length !== inScope.length || !p.pages.every((x) => inScope.includes(x))) continue;
+    if (base.every((id) => ACTION_IDS.filter((a) => (actions[id] ?? []).includes(a)).join(",") === (p.actions[id] ?? []).join(","))) return r;
   }
   return null;
 }

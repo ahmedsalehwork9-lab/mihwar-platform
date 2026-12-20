@@ -1,0 +1,12 @@
+// موقِّع ECDSA (secp256k1 + SHA-256، صيغة DER) للتشغيل داخل Deno / Edge Functions بلا Node crypto.
+import { secp256k1 } from "npm:@noble/curves@1.9.7/secp256k1";
+import { sha256 } from "npm:@noble/hashes@1.8.0/sha2";
+import type { EcdsaSigner } from "./sign.ts";
+
+/** privateKey: الـ32 بايت الخام (من parseEcPrivateKey). الرسالة تُجزَّأ بـSHA-256 داخليًا كما يفعل OpenSSL/SDK. */
+export function nobleSigner(privateKey: Uint8Array): EcdsaSigner {
+  return (message: Uint8Array) => {
+    const sig = secp256k1.sign(sha256(message), privateKey);
+    return Promise.resolve(sig.toDERRawBytes());
+  };
+}

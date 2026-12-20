@@ -8,12 +8,12 @@ import { browserStore, loadPrintPrefs, makeT } from "../branchSettings/printPref
 import { invoiceLabel } from "../branchSettings/docNumbers";
 import { buildQuotationFormHTML, inferInclusive, type FormMeta } from "../print/quotationForm";
 import { effectiveRate } from "../print/vat";
-import { invoiceTitle, issueTime, qrAllowed, zatcaQrHTML } from "../print/zatca";
+import { invoiceTitle, issueTime, qrAllowed, qrSvg, zatcaQrHTML } from "../print/zatca";
 import { buyerForPrint, orgForPrint } from "./issueSnapshot";
 
 type Item = { description?: string; product_code?: string | null; qty?: number; unit_price?: number; line_total?: number };
 
-export type PrintExtra = { dueDate?: string | null; customerRef?: string | null; salesperson?: string | null; discountTotal?: number; paymentLabel: string; currency: string; /** رمز ISO للمبلغ كتابةً (إن اختلف عن الرمز المعروض) */ currencyCode?: string; customerCenter?: string | null; customerTax?: string | null; customerPhone?: string | null; customerAddress?: string | null };
+export type PrintExtra = { dueDate?: string | null; customerRef?: string | null; salesperson?: string | null; discountTotal?: number; paymentLabel: string; currency: string; /** رمز ISO للمبلغ كتابةً (إن اختلف عن الرمز المعروض) */ currencyCode?: string; customerCenter?: string | null; customerTax?: string | null; customerPhone?: string | null; customerAddress?: string | null; /** QR المرحلة الثانية الموقّع (Base64) */ zatcaQr?: string | null; /** الفرع مفعّل لكن تعذّر الإصدار: لا يُطبع QR */ zatcaFailed?: boolean };
 
 /** وقت الفاتورة لرمز QR: وقت الإنشاء المخزّن إن وُجد وإلا تاريخ الفاتورة (UTC). */
 export function invoiceTimestamp(inv: Pick<GLSalesInvoice, "date" | "created_at"> & { issued_at?: string | null }): string {
@@ -47,7 +47,7 @@ export function buildInvoiceHTML(inv: GLSalesInvoice, liveOrg: PrintOrg, exLive:
     ...(ex.customerCenter ? [[T("Category / center", "الفئة / المركز"), ex.customerCenter] as [string, string]] : []),
     [T("Payment", "الدفع"), ex.paymentLabel],
   ];
-  const qr = inv.invoice_no && qrAllowed(org)
+  const qr = inv.invoice_no && ex.zatcaQr ? `<div data-zatca-qr style="break-inside:avoid">${qrSvg(ex.zatcaQr, 110)}</div>` : inv.invoice_no && qrAllowed(org) && !ex.zatcaFailed
     ? zatcaQrHTML({ seller: org.name ?? "", vatNumber: org.tax_number ?? "", timestamp: invoiceTimestamp(inv), total, vat: tax })
     : "";
   return buildQuotationFormHTML({

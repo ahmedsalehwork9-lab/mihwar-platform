@@ -10,3 +10,9 @@ export function nobleSigner(privateKey: Uint8Array): EcdsaSigner {
     return Promise.resolve(sig.toDERRawBytes());
   };
 }
+
+/** مفتاح جديد على secp256k1: الخاص (32 بايت) والعام غير المضغوط (65 بايت). */
+export function generateKeyPair(): { privateKey: Uint8Array; publicKey: Uint8Array } {
+  const privateKey = secp256k1.utils.randomPrivateKey();
+  return { privateKey, publicKey: secp256k1.getPublicKey(privateKey, false) };
+}

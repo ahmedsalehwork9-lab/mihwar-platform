@@ -1,7 +1,8 @@
 // zatca-issue — توقيع الفاتورة وإبلاغ هيئة الزكاة من جهة الخادم. المفتاح الخاص يُقرأ من Vault فقط ولا يخرج من هنا.
-// لا يُنشر قبل الحزمة 6: هناك يُبنى محتوى الفاتورة من صف الفاتورة في القاعدة، لا من جسم الطلب.
+// محتوى الفاتورة يُبنى هنا من صف gl_sales_invoices (map-invoice.ts)، ولا يُقبل أي محتوى من جسم الطلب.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { nobleSigner } from "../_shared/zatca/noble-signer.ts";
+import { mapInvoice, type InvoiceRow, type ShopRow } from "../_shared/zatca/map-invoice.ts";
 import { BASE_URL, issue, retryReport, type DocRow, type IssueDeps, type UnitRow } from "../_shared/zatca/issue-core.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
@@ -18,7 +19,7 @@ Deno.serve(async (req) => {
   const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
-  let body: { action?: string; unitId?: number; docType?: "invoice" | "credit" | "debit"; sourceTable?: string; sourceId?: number; input?: never; docId?: number };
+  let body: { action?: string; unitId?: number; invoiceId?: number; docId?: number };
   try { body = await req.json(); } catch { return json({ error: "bad json" }, 400); }
   if (!Number.isInteger(body.unitId)) return json({ error: "unitId required" }, 400);
 
@@ -71,12 +72,21 @@ Deno.serve(async (req) => {
       return json({ status: await retryReport(deps, unit!, doc as DocRow) });
     }
     if (body.action === "issue") {
-      if (!body.docType || !body.sourceTable || !Number.isInteger(body.sourceId) || !body.input) return json({ error: "bad request" }, 400);
-      return json(await issue(deps, { unitId: body.unitId!, docType: body.docType, sourceTable: body.sourceTable, sourceId: body.sourceId!, input: body.input }));
+      if (!Number.isInteger(body.invoiceId)) return json({ error: "invoiceId required" }, 400);
+      // يجب أن يرى المستخدم الفاتورة (RLS) وأن تتبع نفس منشأة وفرع الوحدة.
+      const { data: seen } = await asUser.from("gl_sales_invoices").select("id").eq("id", body.invoiceId!).maybeSingle();
+      if (!seen) return json({ error: "forbidden" }, 403);
+      const unit = await deps.getUnit(body.unitId!);
+      if (!unit) return json({ error: "unit not found" }, 404);
+      const { data: inv } = await admin.from("gl_sales_invoices").select("id,organization_id,branch_id,invoice_no,invoice_year,status,tax_rate,tax_inclusive,total,payment_type,payment_method,items,issue_snapshot").eq("id", body.invoiceId!).maybeSingle();
+      if (!inv || inv.organization_id !== unit.organization_id || Number(inv.branch_id) !== Number(unit.branch_id)) return json({ error: "invoice does not belong to this unit" }, 409);
+      const { data: shop } = await admin.from("shops").select("street_name,building_number,district,postal_code,city,commercial_registration").eq("id", inv.branch_id).maybeSingle();
+      const { input } = mapInvoice(inv as InvoiceRow, shop as ShopRow | null, unit.environment);
+      return json(await issue(deps, { unitId: unit.id, docType: "invoice", sourceTable: "gl_sales_invoices", sourceId: inv.id, input }));
     }
     return json({ error: "unknown action" }, 400);
   } catch (e) {
     const m = String((e as Error)?.message ?? e);
-    return json({ error: m }, /ZATCA_UNSUPPORTED|INVALID_INPUT/.test(m) ? 422 : /NOT_ACTIVE|NOT_FOUND/.test(m) ? 409 : 500);
+    return json({ error: m }, /ZATCA_UNSUPPORTED|INVALID_INPUT|ZATCA_RECONCILE/.test(m) ? 422 : /NOT_ACTIVE|NOT_FOUND/.test(m) ? 409 : 500);
   }
 });

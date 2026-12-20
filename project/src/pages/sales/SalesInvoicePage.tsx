@@ -33,6 +33,7 @@ import { isNetworkError } from "../../lib/offline/queue";
 import { useOnline } from "../../lib/offline/useOffline";
 import { initKey, whKey, productsKey, queueSalesInvoice, refreshProductSnapshot, loadProductSnapshot } from "./offlineSales";
 import PartyQuickEditor from "../lib/PartyQuickEditor";
+import { ensureZatcaQr } from "../lib/zatcaClient";
 import { ensurePartyAccount } from "../lib/partyAutoAccount";
 import * as LoyaltyAPI from "./loyalty/loyaltyApi";
 import { notify } from "../../components/Toaster";
@@ -519,6 +520,8 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     if (linkEnd != null && !res.duplicate) { const lr = await setInvoiceEndCustomer(res.id, linkEnd); linkFailed = !lr.ok; }
     // نقاط الولاء: كسب تلقائي لفاتورة عميل (مرة لكل فاتورة، ولا يُفشل الفاتورة)
     if (customer && !res.duplicate) { void LoyaltyAPI.earnForInvoice(org.id, customer.id, res.id, totals.total).then((pts) => { if (pts > 0) notify(t(`${customer.name} earned ${pts} loyalty points.`, `كسب ${customer.name} ${pts} نقطة ولاء.`)); }); }
+    // المرحلة 2: الإصدار والإبلاغ يبدآن عند الترحيل (لا عند الطباعة)، ولا يُفشلان الفاتورة
+    if (!res.duplicate) void ensureZatcaQr(branchId, res.id);
     resetForm();
     setLastPosted({ id: res.id, no: res.invoiceNo, year: res.invoiceYear, duplicate: res.duplicate });
     setMsg({ kind: "ok", text: res.duplicate ? t(`This invoice was already posted as #${res.invoiceNo}. No duplicate was created.`, `هذه الفاتورة رُحّلت سابقًا برقم ${res.invoiceNo}. لم تُنشأ نسخة مكررة.`) : t(`Invoice #${res.invoiceNo}/${res.invoiceYear} posted.`, `تم ترحيل الفاتورة رقم ${res.invoiceNo}/${res.invoiceYear}.`) + (linkFailed ? t(" The invoice was posted but linking the center's customer failed.", " تم الترحيل لكن تعذّر ربط عميل المركز بالفاتورة.") : "") });
@@ -541,7 +544,10 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     if (!org) return;
     const [info, party] = await Promise.all([API.fetchPrintOrg(org.id, inv.branch_id ?? branchId), API.fetchPartyPrint(inv.party_id)]);
     const ext = inv as GLSalesInvoice & { due_date?: string | null; customer_ref?: string | null; salesperson?: string | null; discount_total?: number | null };
-    printHTML(buildInvoiceHTML(inv, info, { dueDate: ext.due_date ?? null, customerRef: ext.customer_ref ?? null, salesperson: ext.salesperson ?? null, discountTotal: Number(ext.discount_total) || 0, customerCenter: centerOf(parties.find((x) => x.id === inv.party_id))?.name ?? null, customerTax: party?.tax_number ?? null, customerPhone: party?.phone ?? null, customerAddress: party?.address ?? null, paymentLabel: payLabel(inv.payment_type), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
+    // المرحلة 2: QR موقّع من الخادم إن كان الفرع مفعّلًا؛ وإن فشل الإصدار لا نطبع QR غير صالح
+    const z = await ensureZatcaQr(inv.branch_id ?? branchId, inv.id);
+    if (z.state === "failed") setMsg({ kind: "err", text: t("Could not issue the e-invoice QR (ZATCA): ", "تعذّر إصدار QR الفاتورة الإلكترونية: ") + z.error });
+    printHTML(buildInvoiceHTML(inv, info, { zatcaQr: z.state === "ok" ? z.qr : null, zatcaFailed: z.state === "failed", dueDate: ext.due_date ?? null, customerRef: ext.customer_ref ?? null, salesperson: ext.salesperson ?? null, discountTotal: Number(ext.discount_total) || 0, customerCenter: centerOf(parties.find((x) => x.id === inv.party_id))?.name ?? null, customerTax: party?.tax_number ?? null, customerPhone: party?.phone ?? null, customerAddress: party?.address ?? null, paymentLabel: payLabel(inv.payment_type), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
   };
 
   const previewDraft = async (): Promise<void> => {

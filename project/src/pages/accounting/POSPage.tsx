@@ -9,6 +9,7 @@ import { useOrgConfig } from "../../context/OrgConfigContext";
 import { useLang } from "../../context/LanguageContext";
 import * as DB from "../lib/accountingDb";
 import { supabase } from "../lib/supabase";
+import { ensureZatcaQr, type ZatcaQrState } from "../lib/zatcaClient";
 import { cashBankOptions } from "../lib/cashAccounts";
 import { channelAssigned, limitToChannel } from "../lib/channelTreasury";
 import { fetchAccountMap } from "../sales/salesInvoiceApi";
@@ -348,7 +349,9 @@ export default function POSPage() {
       // وقت الإصدار ولقطة البائع كما خُزّنا في الخادم (فتطابق إعادة الطباعة الأصل ويطابقهما الـQR)
       let stored: { at: string; snap: IssueSnapshot | null } | null = null;
       if (res.invoiceId) { try { const { data: row } = await supabase.from("gl_sales_invoices").select("issued_at, created_at, issue_snapshot").eq("id", res.invoiceId).maybeSingle(); const r0 = row as { issued_at?: string | null; created_at?: string | null; issue_snapshot?: IssueSnapshot | null } | null; if (r0 && (r0.issued_at || r0.created_at)) stored = { at: (r0.issued_at || r0.created_at) as string, snap: r0.issue_snapshot ?? null }; } catch { stored = null; } }
-      printReceipt(res.invoiceNo || 0, items, stored);
+      const zq = res.invoiceId ? await ensureZatcaQr(Number(ownedShopId), res.invoiceId) : ({ state: "off" } as ZatcaQrState);
+      if (zq.state === "failed") setPostErr(t("Invoice issued, but the e-invoice QR (ZATCA) failed: ", "صدرت الفاتورة لكن تعذّر إصدار QR الفاتورة الإلكترونية: ") + zq.error);
+      printReceipt(res.invoiceNo || 0, items, stored, zq);
       clearCart(); await reloadProducts(); if (showToday) await loadToday();
     };
 
@@ -555,8 +558,8 @@ export default function POSPage() {
 
   // إيصال الكاشير: ضريبية مبسّطة صادرة (QR + وقت الإصدار المخزَّن) أو تذكرة مؤقتة أوفلاين (ليست فاتورة ضريبية). البناء في pos/receiptHtml.ts
   const liveSeller = () => ({ name: shop?.legal_name || shop?.shop_name || org?.name || "", taxNumber: shop?.tax_number ?? null, country: (shop?.country ?? null) as string | null, commercialRegistration: shop?.commercial_registration ?? null, address: shop?.address ?? null, logoUrl: shop?.logo_url ?? null, branchName });
-  const receiptHTML = (kind: "tax" | "provisional", number: string, issuedAt: string, snap: IssueSnapshot | null, items: SalesItem[], sub: number, tax: number, tot: number, method: string) =>
-    buildReceiptHTML({ kind, number, issuedAt, seller: sellerFrom(snap, liveSeller()), items: items as ReceiptItem[], subtotal: sub, tax, total: tot, taxRate: sub > 0 ? Math.round((tax / sub) * 10000) / 100 : 0, paymentHtml: method });
+  const receiptHTML = (kind: "tax" | "provisional", number: string, issuedAt: string, snap: IssueSnapshot | null, items: SalesItem[], sub: number, tax: number, tot: number, method: string, zq?: ZatcaQrState) =>
+    buildReceiptHTML({ kind, number, issuedAt, seller: sellerFrom(snap, liveSeller()), items: items as ReceiptItem[], subtotal: sub, tax, total: tot, taxRate: sub > 0 ? Math.round((tax / sub) * 10000) / 100 : 0, paymentHtml: method, zatcaQr: zq?.state === "ok" ? zq.qr : null, qr: zq?.state === "failed" ? false : undefined });
   // الطباعة عبر iframe مخفي — لا تعتمد على نوافذ منبثقة (تعمل بعد الحفظ غير المتزامن)
   const printHTML = (html: string) => {
     const iframe = document.createElement("iframe");
@@ -578,11 +581,13 @@ export default function POSPage() {
     const en: Record<string, string> = { cash: "Cash", credit: "Credit", partial: "Partial", card: "Card", split: "Split" };
     return t(en[pt] ?? pt, DB.PAYTYPE_LABEL[key] ?? pt);
   };
-  const printReceipt = (no: number, items: SalesItem[], stored: { at: string; snap: IssueSnapshot | null } | null) => printHTML(receiptHTML("tax", String(no), stored?.at ?? new Date().toISOString(), stored?.snap ?? null, items, t2.net, t2.vat, t2.total, payText(payType, rcptTenders.current)));
+  const printReceipt = (no: number, items: SalesItem[], stored: { at: string; snap: IssueSnapshot | null } | null, zq?: ZatcaQrState) => printHTML(receiptHTML("tax", String(no), stored?.at ?? new Date().toISOString(), stored?.snap ?? null, items, t2.net, t2.vat, t2.total, payText(payType, rcptTenders.current), zq));
   const reprint = async (inv: DB.GLSalesInvoice) => {
     let pays: { method: string; amount: number }[] | null = null;
     if (inv.payment_type === "split") { try { pays = await DB.fetchInvoicePayments(inv.id); } catch { pays = null; } }
-    printHTML(receiptHTML("tax", String(inv.invoice_no), inv.issued_at || inv.created_at || inv.date, (inv.issue_snapshot as IssueSnapshot | null | undefined) ?? null, inv.items || [], inv.subtotal, inv.tax_amount, inv.total, payText(inv.payment_type, pays)));
+    const zq = await ensureZatcaQr(inv.branch_id, inv.id);
+    if (zq.state === "failed") setPostErr(t("Could not issue the e-invoice QR (ZATCA): ", "تعذّر إصدار QR الفاتورة الإلكترونية: ") + zq.error);
+    printHTML(receiptHTML("tax", String(inv.invoice_no), inv.issued_at || inv.created_at || inv.date, (inv.issue_snapshot as IssueSnapshot | null | undefined) ?? null, inv.items || [], inv.subtotal, inv.tax_amount, inv.total, payText(inv.payment_type, pays), zq));
   };
 
   // اختصارات لوحة المفاتيح

@@ -3,7 +3,7 @@
 // دوال نقية: العرض عربي دائمًا مع عنوان إنجليزي ثانوي؛ وقت الإصدار كاملًا (تاريخ + ساعة + ثانية) من المخزَّن؛ QR بوقت الإصدار نفسه.
 // الفاتورة الصادرة تُبنى من الفاتورة المحفوظة (لقطة البائع + issued_at) فتخرج إعادة الطباعة مطابقة للأصل.
 // =============================================================
-import { qrAllowed, zatcaQrHTML } from "../../print/zatca";
+import { qrAllowed, qrSvg, zatcaQrHTML } from "../../print/zatca";
 import type { IssueSnapshot } from "../../sales/issueSnapshot";
 
 export type ReceiptItem = { description?: string; qty?: number; line_total?: number };
@@ -17,6 +17,7 @@ export type ReceiptInput = {
   subtotal: number; tax: number; total: number; taxRate: number;
   paymentHtml: string;          // نص جاهز (قد يحوي <br/>)
   qr?: boolean;                 // إتاحة الـQR (افتراضيًا true للضريبية)
+  zatcaQr?: string | null;      // QR المرحلة الثانية الموقّع من الخادم (Base64)؛ يحلّ محل QR المرحلة الأولى
 };
 
 export const esc = (s: unknown): string => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
@@ -54,7 +55,7 @@ export function buildReceiptHTML(i: ReceiptInput): string {
   const title = tax
     ? `<div style="text-align:center;font-size:13px;font-weight:800;margin-top:4px">فاتورة ضريبية مبسّطة</div><div style="text-align:center;font-size:10px;color:#444">Simplified Tax Invoice</div>`
     : `<div style="text-align:center;font-size:13px;font-weight:800;margin-top:4px;border:2px solid #111;padding:3px">تذكرة مؤقتة — ليست فاتورة ضريبية</div><div style="text-align:center;font-size:10px;color:#444">Provisional ticket — not a tax invoice</div>`;
-  const qr = receiptHasQr(i) ? zatcaQrHTML({ seller: i.seller.name, vatNumber: i.seller.taxNumber ?? "", timestamp: isoStamp(i.issuedAt) as string, total: i.total, vat: i.tax }).replace('<div data-zatca-qr', '<div data-zatca-qr data-receipt-qr') : "";
+  const qr = i.kind === "tax" && i.zatcaQr ? `<div data-zatca-qr data-receipt-qr style="break-inside:avoid">${qrSvg(i.zatcaQr, 110)}</div>` : receiptHasQr(i) ? zatcaQrHTML({ seller: i.seller.name, vatNumber: i.seller.taxNumber ?? "", timestamp: isoStamp(i.issuedAt) as string, total: i.total, vat: i.tax }).replace('<div data-zatca-qr', '<div data-zatca-qr data-receipt-qr') : "";
   const totals = tax
     ? `<tr><td style="text-align:right">الإجمالي قبل الضريبة <span style="font-size:9px">Subtotal</span></td><td style="text-align:left;direction:ltr">${money(i.subtotal)}</td></tr>
        <tr><td style="text-align:right">ضريبة القيمة المضافة ${esc(i.taxRate)}% <span style="font-size:9px">VAT</span></td><td style="text-align:left;direction:ltr">${money(i.tax)}</td></tr>

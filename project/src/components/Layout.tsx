@@ -79,6 +79,7 @@ export type Page =
   | 'profitability'
   | 'cash-forecast'
   | 'data-export'
+  | 'zatca'
   | 'party-import'
   | 'installments'
   | 'item-movement'
@@ -140,6 +141,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'profitability': { en: 'Sales Profitability', ar: 'ربحية المبيعات' },
   'cash-forecast': { en: 'Cash Flow Forecast', ar: 'توقع التدفق النقدي' },
   'data-export': { en: 'Data Export / Backup', ar: 'تصدير البيانات / نسخة احتياطية' },
+  'zatca': { en: 'E-invoicing (ZATCA)', ar: 'الفوترة الإلكترونية (الزكاة)' },
   'party-import': { en: 'Import Customers & Suppliers', ar: 'استيراد العملاء والموردين' },
   'sales-targets': { en: 'Sales Targets & Commissions', ar: 'أهداف المبيعات والعمولات' },
   'sales-reps': { en: 'Salespeople', ar: 'المناديب' },
@@ -363,6 +365,7 @@ const OPERATIONS: OpEntry[] = [
   ] },
   { type: 'item', id: 'office', icon: <Briefcase size={17} />, labelEn: 'Office Center', labelAr: 'مركز المكتب' },
   { type: 'item', id: 'data-export', icon: <Download size={17} />, labelEn: 'Data Export', labelAr: 'تصدير البيانات' },
+  { type: 'item', id: 'zatca', icon: <QrCode size={17} />, labelEn: 'E-invoicing (ZATCA)', labelAr: 'الفوترة الإلكترونية (الزكاة)' },
   { type: 'item', id: 'alerts',        icon: <Bell size={17} />,   labelEn: 'Alerts',        labelAr: 'التنبيهات' },
   { type: 'item', id: 'shop-settings', icon: <QrCode size={17} />, labelEn: 'Company & Branch Settings', labelAr: 'إعدادات الشركة والفروع' },
   { type: 'item', id: 'branch-requests', icon: <Inbox size={17} />, labelEn: 'Branch & Employee Requests', labelAr: 'طلبات الفروع والموظفين' },
@@ -536,6 +539,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'profitability': ['reports', 'reports-center', 'accounting'],
   'cash-forecast': ['reports', 'reports-center', 'accounting'],
   'data-export': ['accounting'],
+  'zatca': ['accounting'],
   'manager-dashboard': ['reports-center', 'reports', 'monthly-financial', 'accounting'],
   'party-import': ['accounting'],
   'installments': ['sales-invoice', 'accounting'],

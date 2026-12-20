@@ -14,8 +14,9 @@ const unitCache = new Map<number, { at: number; unit: Unit | null }>();
 export async function activeUnit(branchId: number): Promise<Unit | null> {
   const hit = unitCache.get(branchId);
   if (hit && Date.now() - hit.at < 60_000) return hit.unit;
-  const { data } = await supabase.from("zatca_units").select("id, environment").eq("branch_id", branchId).eq("status", "active").order("environment", { ascending: false }).limit(1);
-  const unit = ((data ?? [])[0] as Unit | undefined) ?? null;
+  const { data } = await supabase.from("zatca_units").select("id, environment").eq("branch_id", branchId).eq("status", "active");
+  const rank = { production: 0, simulation: 1, sandbox: 2 } as const;
+  const unit = ((data ?? []) as Unit[]).sort((a, b) => rank[a.environment] - rank[b.environment])[0] ?? null;
   unitCache.set(branchId, { at: Date.now(), unit });
   return unit;
 }

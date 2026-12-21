@@ -6,12 +6,15 @@ import { SANDBOX_SELLER } from "./map-invoice.ts";
 import { SANDBOX_SAMPLE_KEY_SEC1_B64 } from "./sandbox-material.ts";
 import { BASE_URL, basicAuth, type UnitRow } from "./issue-core.ts";
 import type { ZatcaInvoiceInput } from "./build.ts";
+import { normPrefix } from "./doc-number.ts";
 
 type Env = UnitRow["environment"];
 export type OnboardInput = {
   organizationId: number; branchId: number; environment: Env; otp: string;
   seller: { name: string; vat: string; crn: string; street: string; building: string; district: string; city: string; postal: string };
   orgName: string; branchName: string; category?: string;
+  /** بادئة ترقيم الفرع (إعدادات الفرع). إلزامية في المحاكاة والإنتاج ليتطابق رقم الفاتورة المطبوع مع رقمها في XML. */
+  invPrefix?: string;
 };
 export type GatewayReply = { http: number; body: unknown };
 export type OnboardDeps = {
@@ -44,6 +47,7 @@ export function validateOnboard(i: OnboardInput): string[] {
   const e: string[] = [];
   if (!/^\d{6}$/.test(i.otp)) e.push("OTP must be 6 digits");
   if (i.environment !== "sandbox") {
+    if (!normPrefix(i.invPrefix)) e.push("branch invoice-number prefix is required (Branch settings ▸ print ▸ numbering prefix) so the printed number matches the e-invoice number");
     if (!/^3\d{13}3$/.test(i.seller.vat)) e.push("seller VAT is invalid");
     if (!/[\u0600-\u06FF]/.test(i.seller.name)) e.push("seller Arabic name is required");
     if (!i.seller.crn) e.push("commercial registration is required");

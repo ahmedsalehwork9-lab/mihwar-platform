@@ -1,4 +1,5 @@
 // تحويل صف فاتورة مبيعات في محور (gl_sales_invoices) إلى مدخل فاتورة ZATCA — يعمل على الخادم فقط، فلا يُقبل محتوى من العميل.
+import { debitNumber, invoiceNumber, returnNumber } from "./doc-number.ts";
 import { computeTotals, fmt, toHalala, type ZatcaInvoiceInput, type ZatcaParty } from "./build.ts";
 
 export type InvoiceRow = {
@@ -17,7 +18,7 @@ export type BuyerSnap = {
 };
 /** صف العميل الحي (gl_parties): يكمل ما نقص من لقطة المشتري، ولا يستبدل ما فيها. */
 export type PartyRow = { name: string | null; tax_number: string | null; street_name: string | null; building_number: string | null; district: string | null; city: string | null; postal_code: string | null };
-export type ShopRow = { street_name: string | null; building_number: string | null; district: string | null; postal_code: string | null; city: string | null; commercial_registration: string | null };
+export type ShopRow = { street_name: string | null; building_number: string | null; district: string | null; postal_code: string | null; city: string | null; commercial_registration: string | null; /** بادئة ترقيم الفرع (shops.print_prefs.invPrefix) */ invPrefix?: string | null };
 
 /** هوية بائع بيئة التجربة: شهادة الـSDK التجريبية مربوطة بهذا الرقم الضريبي، ولا تقبل الهيئة غيره. لا تُستعمل في الإنتاج. */
 export const SANDBOX_SELLER = { name: "شركة السرعة القصوى", vat: "399999999900003", crn: "1010010000", street: "Prince Sultan", building: "2322", district: "Al-Murabba", city: "Riyadh", postal: "23333" };
@@ -77,7 +78,7 @@ export function mapInvoice(inv: InvoiceRow, shop: ShopRow | null, env: "sandbox"
     street: shop?.street_name ?? "", building: shop?.building_number ?? "", district: shop?.district ?? "", city: (shop?.city ?? "").trim(), postal: shop?.postal_code ?? "",
   };
   const input = {
-    number: `${inv.branch_id ?? 0}-${inv.invoice_year}-${inv.invoice_no}`,
+    number: invoiceNumber(inv.branch_id, inv.invoice_year, inv.invoice_no, shop?.invPrefix),
     kind: who.kind, seller, buyer: who.buyer,
     lines, documentAllowance: allowance > 0 ? { amount: Math.round(allowance * 100) / 100, reason: "خصم على الفاتورة" } : null,
     paymentMeansCode: paymentCode(inv.payment_type, inv.payment_method),
@@ -90,7 +91,7 @@ export function mapInvoice(inv: InvoiceRow, shop: ShopRow | null, env: "sandbox"
 }
 
 // ───────────── الإشعارات (مرتجع = إشعار دائن، إشعار مدين) ─────────────
-export type NoteOriginal = { branch_id: number | null; invoice_no: number; invoice_year: number; tax_rate: number | string; tax_inclusive: boolean };
+export type NoteOriginal = { branch_id: number | null; invoice_no: number; invoice_year: number; tax_rate: number | string; tax_inclusive: boolean; /** رقمها في XML كما صدر (إن كانت مُصدَرة) */ issuedNumber?: string | null };
 export type ReturnRow = {
   id: number; return_no: number; return_year: number; organization_id: number; branch_id: number | null; status: string; total: number | string;
   items: { qty: number; unit_price: number; line_total: number; description: string }[];
@@ -132,7 +133,7 @@ function mapNote(kind: "credit" | "debit", num: string, row: ReturnRow | DebitRo
   }
   const input = {
     number: num,
-    kind: who.kind, docKind: kind, billingRef: `${orig.branch_id ?? 0}-${orig.invoice_year}-${orig.invoice_no}`, reason,
+    kind: who.kind, docKind: kind, billingRef: (orig.issuedNumber ?? "").trim() || invoiceNumber(orig.branch_id, orig.invoice_year, orig.invoice_no, shop?.invPrefix), reason,
     seller: sellerOf(snap, shop, env), buyer: who.buyer,
     lines, documentAllowance: allowance > 0 ? { amount: Math.round(allowance * 100) / 100, reason: "خصم على الفاتورة" } : null, paymentMeansCode: pay,
   };
@@ -145,11 +146,11 @@ function mapNote(kind: "credit" | "debit", num: string, row: ReturnRow | DebitRo
 /** مرتجع مبيعات (إشعار دائن). السبب: ملاحظة المرتجع، وإلا النص القياسي. */
 export function mapReturn(ret: ReturnRow, orig: NoteOriginal, shop: ShopRow | null, env: "sandbox" | "simulation" | "production", party?: PartyRow | null): NoteMapped {
   const m = (ret.refund_mode ?? "").toLowerCase();
-  return mapNote("credit", `${ret.branch_id ?? 0}-R-${ret.return_year}-${ret.return_no}`, ret, orig, shop, env, paymentCode(m, m), (ret.notes ?? "").trim() || DEFAULT_CREDIT_REASON, party);
+  return mapNote("credit", returnNumber(ret.branch_id, ret.return_year, ret.return_no, shop?.invPrefix), ret, orig, shop, env, paymentCode(m, m), (ret.notes ?? "").trim() || DEFAULT_CREDIT_REASON, party);
 }
 
 /** إشعار مدين مبيعات. */
 export function mapDebit(dn: DebitRow, orig: NoteOriginal, shop: ShopRow | null, env: "sandbox" | "simulation" | "production", party?: PartyRow | null): NoteMapped {
   const m = (dn.mode ?? "").toLowerCase();
-  return mapNote("debit", `${dn.branch_id ?? 0}-D-${dn.debit_year}-${dn.debit_no}`, dn, orig, shop, env, paymentCode(m, m), dn.reason.trim(), party);
+  return mapNote("debit", debitNumber(dn.branch_id, dn.debit_year, dn.debit_no, shop?.invPrefix), dn, orig, shop, env, paymentCode(m, m), dn.reason.trim(), party);
 }

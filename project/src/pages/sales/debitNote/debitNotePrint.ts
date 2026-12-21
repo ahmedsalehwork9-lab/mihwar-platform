@@ -29,7 +29,7 @@ export function buildDebitNoteHTML(n: DebitNote, liveOrg: PrintOrg, currency: st
   const st = debitIssueStamp(n); const d = new Date(st); const p2 = (x: number): string => String(x).padStart(2, "0");
   const qr = z?.qr ? `<div data-zatca-qr style="break-inside:avoid">${qrSvg(z.qr, 110)}</div>` : qrAllowed(org) && !z?.failed ? zatcaQrHTML({ seller: org.name ?? "", vatNumber: org.tax_number ?? "", timestamp: st, total, vat: tax }) : "";
   return buildQuotationFormHTML({
-    number: debitLabel(Number(n.debit_no), Number(n.debit_year)), date: n.date,
+    number: debitLabel(Number(n.debit_no), Number(n.debit_year), pp.invPrefix), date: n.date,
     info: [[T("Issue time", "وقت الإصدار"), `${p2(d.getHours())}:${p2(d.getMinutes())}`], [T("Original invoice", "الفاتورة الأصلية"), invoiceLabelLong(Number(n.original_invoice_no), Number(n.original_invoice_year), pp.invPrefix)], [T("Reason", "السبب"), (n.reason ?? "").trim() || "—"], [T("Settlement", "التسوية"), n.mode === "cash" ? T("Cash", "نقدًا") : T("On account", "على حساب العميل")]],
     customer: { name: n.customer_name || T("Cash customer", "عميل نقدي"), taxNo: b?.tax_number ?? null, address: [b?.address, b?.city].filter(Boolean).join("، ") || null },
     items, subtotal: sub, discount: 0, taxRate: rate, tax, total, taxInclusive: inferInclusive(sumLines, total, tax), qr,

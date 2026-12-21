@@ -14,7 +14,11 @@ export function computeDebit(lines: DebitLine[], taxRate: number): DebitTotals {
   return { subtotal, tax, total: r2(subtotal + tax) };
 }
 
-export const debitLabel = (no: number, year: number): string => `DN-${year}-${String(no).padStart(4, "0")}`;
+/** إشعار المدين: D + بادئة الفرع (مثل DDAL/2026/00001) مطابقًا لرقمه في الفاتورة الإلكترونية، وبلا بادئة الشكل القديم DN-سنة-رقم. */
+export const debitLabel = (no: number, year: number, prefix?: string | null): string => {
+  const p = (prefix ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+  return p ? `D${p}/${year}/${String(no).padStart(5, "0")}` : `DN-${year}-${String(no).padStart(4, "0")}`;
+};
 
 export type DebitDraft = { invoiceId: number | ""; invoiceDate: string | null; date: string; reason: string; lines: DebitLine[]; mode: "cash" | "credit"; cashAccount: number | ""; revenueAccount: number | ""; hasReceivable: boolean };
 export type DebitIssue = { code: string; ar: string; en: string };

@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
   const uid = u?.user?.id;
   if (!uid) return json({ error: "unauthenticated" }, 401);
 
-  const { data: shop } = await admin.from("shops").select("id,shop_name,organization_id,commercial_registration,street_name,building_number,district,postal_code,city").eq("id", body.branchId!).maybeSingle();
+  const { data: shop } = await admin.from("shops").select("id,shop_name,organization_id,commercial_registration,street_name,building_number,district,postal_code,city,print_prefs").eq("id", body.branchId!).maybeSingle();
   if (!shop?.organization_id) return json({ error: "branch not found" }, 404);
   const { data: org } = await admin.from("organizations").select("id,name,legal_name,owner_id,tax_number").eq("id", shop.organization_id).maybeSingle();
   if (!org) return json({ error: "organization not found" }, 404);
@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
   try {
     const r = await onboard(deps, {
       organizationId: org.id, branchId: shop.id, environment: env, otp: body.otp!.trim(), orgName: sellerName,
-      branchName: shop.shop_name ?? "Branch",
+      branchName: shop.shop_name ?? "Branch", invPrefix: (shop.print_prefs as { invPrefix?: string } | null)?.invPrefix ?? "",
       seller: { name: sellerName, vat: String(org.tax_number ?? ""), crn: String(shop.commercial_registration ?? ""), street: shop.street_name ?? "", building: shop.building_number ?? "", district: shop.district ?? "", city: (shop.city ?? "").trim(), postal: shop.postal_code ?? "" },
     });
     return json(r);

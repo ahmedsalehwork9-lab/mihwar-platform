@@ -5,6 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { nobleSigner } from "../_shared/zatca/noble-signer.ts";
 import { mapDebit, mapInvoice, mapReturn, type DebitRow, type InvoiceRow, type NoteOriginal, type PartyRow, type ReturnRow, type ShopRow } from "../_shared/zatca/map-invoice.ts";
 import { BASE_URL, issue, retryReport, type DocRow, type IssueDeps, type IssueResult, type UnitRow } from "../_shared/zatca/issue-core.ts";
+import { idFromXml } from "../_shared/zatca/doc-number.ts";
 import { SOURCE_ORDER, clampLimit, dueForRetry, isSkippable, pickMissing, type Candidate, type SourceTable } from "../_shared/zatca/sweep-core.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
@@ -69,7 +70,12 @@ Deno.serve(async (req) => {
     now: () => new Date(),
   };
 
-  const shopOf = async (branch: number | null) => (await admin.from("shops").select("street_name,building_number,district,postal_code,city,commercial_registration").eq("id", branch).maybeSingle()).data as ShopRow | null;
+  const shopOf = async (branch: number | null): Promise<ShopRow | null> => {
+    const { data } = await admin.from("shops").select("street_name,building_number,district,postal_code,city,commercial_registration,print_prefs").eq("id", branch).maybeSingle();
+    if (!data) return null;
+    const { print_prefs, ...rest } = data as ShopRow & { print_prefs?: { invPrefix?: string } | null };
+    return { ...rest, invPrefix: print_prefs?.invPrefix ?? null };
+  };
 
   /** صف العميل الحي لإكمال عنوان المشتري الناقص في اللقطة (لا يُستعمل إلا لمن له رقم ضريبي). */
   const partyOf = async (orgId: number, snap: InvoiceRow["issue_snapshot"]): Promise<PartyRow | null> => {
@@ -99,6 +105,9 @@ Deno.serve(async (req) => {
     const { data: orig } = await admin.from("gl_sales_invoices").select("branch_id,invoice_no,invoice_year,tax_rate,tax_inclusive,organization_id").eq("id", n.original_invoice_id).maybeSingle();
     if (!orig || orig.organization_id !== unit.organization_id) throw new Reject(409, "original invoice not found");
     const shop = await shopOf(n.branch_id);
+    // رقم الفاتورة الأصلية كما كُتب في XML عند إصدارها (إن كانت مُصدَرة)، وإلا يُحسب بنفس القاعدة
+    const { data: origDoc } = await admin.from("zatca_documents").select("xml").eq("source_table", "gl_sales_invoices").eq("source_id", n.original_invoice_id).maybeSingle();
+    (orig as NoteOriginal).issuedNumber = origDoc?.xml ? idFromXml(origDoc.xml) : null;
     const party = await partyOf(unit.organization_id, n.issue_snapshot);
     const { input } = isReturn ? mapReturn(n as ReturnRow, orig as NoteOriginal, shop, unit.environment, party) : mapDebit(n as DebitRow, orig as NoteOriginal, shop, unit.environment, party);
     return await issue(deps, { unitId: unit.id, docType: isReturn ? "credit" : "debit", sourceTable: table, sourceId: n.id, input });

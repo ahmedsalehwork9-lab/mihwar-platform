@@ -19,6 +19,7 @@ import { fetchPrintOrg, newIdempotencyKey } from "../salesInvoiceApi";
 import { DEBIT_UNSUPPORTED, fetchDebitNotes, fetchInvoicesForDebit, postDebitNote, type DebitNote, type InvoiceLite } from "./debitApi";
 import { buildDebitNoteHTML } from "./debitNotePrint";
 import { ensureZatcaQr } from "../../lib/zatcaClient";
+import { browserStore, loadPrintPrefs } from "../../branchSettings/printPrefs";
 import { computeDebit, debitLabel, lineAmount, validateDebit, type DebitLine } from "./debitLogic";
 
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
@@ -43,6 +44,7 @@ export default function DebitNotePage() {
   const [notes, setNotes] = useState<DebitNote[]>([]);
   const [unsupported, setUnsupported] = useState(false); const [loading, setLoading] = useState(false); const [saving, setSaving] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const dl = (no: number, year: number, branch: number | null | undefined): string => debitLabel(no, year, loadPrintPrefs(browserStore(), branch ?? null).invPrefix);
 
   const [invoiceId, setInvoiceId] = useState<number | "">(""); const [date, setDate] = useState(today()); const [reason, setReason] = useState("");
   const [lines, setLines] = useState<DebitLine[]>([newLine()]); const [mode, setMode] = useState<"cash" | "credit">("credit");
@@ -82,7 +84,7 @@ export default function DebitNotePage() {
       const r = await postDebitNote(org.id, { idempotency_key: key.current, original_invoice_id: inv.id, date, reason: reason.trim(), mode, cash_account_id: mode === "cash" ? Number(cashAcc) : null, revenue_account_id: Number(revAcc), items: lines.filter((l) => l.description.trim()).map((l) => ({ description: l.description.trim(), qty: Number(l.qty), unit_price: Number(l.unit_price) })) });
       if (!r.ok) { setErr(r.error === DEBIT_UNSUPPORTED ? t("Debit notes are not enabled on the database yet.", "إشعارات المدين غير مفعّلة في قاعدة البيانات بعد.") : r.error); return; }
       void ensureZatcaQr(inv.branch_id, r.id, "gl_sales_debit_notes");
-      notify(t(`Debit note ${debitLabel(r.debitNo, r.debitYear)} issued.`, `صدر إشعار المدين ${debitLabel(r.debitNo, r.debitYear)}.`));
+      notify(t(`Debit note ${dl(r.debitNo, r.debitYear, inv.branch_id)} issued.`, `صدر إشعار المدين ${dl(r.debitNo, r.debitYear, inv.branch_id)}.`));
       key.current = newIdempotencyKey(); setInvoiceId(""); setReason(""); setLines([newLine()]);
       await load(org);
     } finally { setSaving(false); }
@@ -95,7 +97,7 @@ export default function DebitNotePage() {
     printHTML(buildDebitNoteHTML(n, so, "SAR", isRTL ? "ar" : "en", zq.state === "ok" ? { qr: zq.qr } : zq.state === "failed" ? { failed: true } : undefined));
   };
 
-  const shown = useMemo(() => notes.filter((n) => smartMatch(`${debitLabel(n.debit_no, n.debit_year)} ${n.customer_name ?? ""} ${n.original_invoice_no} ${n.reason}`, q)), [notes, q]);
+  const shown = useMemo(() => notes.filter((n) => smartMatch(`${dl(n.debit_no, n.debit_year, n.branch_id)} ${n.customer_name ?? ""} ${n.original_invoice_no} ${n.reason}`, q)), [notes, q]);
 
   return (
     <div dir={dir} className="space-y-4 p-4 text-slate-100">
@@ -142,7 +144,7 @@ export default function DebitNotePage() {
       <div className={CARD}>
         <div className="mb-2 flex items-center gap-2"><input className={INPUT + " max-w-xs"} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search debit notes…", "بحث في الإشعارات…")} /><span className="text-xs text-slate-400">{shown.length}</span></div>
         <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-xs text-slate-400"><th className="p-1.5 text-start">{t("No.", "الرقم")}</th><th className="p-1.5 text-start">{t("Date", "التاريخ")}</th><th className="p-1.5 text-start">{t("Customer", "العميل")}</th><th className="p-1.5 text-start">{t("Invoice", "الفاتورة")}</th><th className="p-1.5 text-end">{t("Total", "الإجمالي")}</th><th className="w-10" /></tr></thead><tbody>
-          {shown.map((n) => (<tr key={n.id} className="border-t border-slate-800" data-testid="debit-row"><td className="p-1.5 font-mono" dir="ltr">{debitLabel(n.debit_no, n.debit_year)}</td><td className="p-1.5" dir="ltr">{n.date}</td><td className="p-1.5">{n.customer_name ?? "—"}</td><td className="p-1.5 font-mono" dir="ltr">{n.original_invoice_no}/{n.original_invoice_year}</td><td className="p-1.5 text-end font-mono" dir="ltr">{fmt(n.total)}</td>
+          {shown.map((n) => (<tr key={n.id} className="border-t border-slate-800" data-testid="debit-row"><td className="p-1.5 font-mono" dir="ltr">{dl(n.debit_no, n.debit_year, n.branch_id)}</td><td className="p-1.5" dir="ltr">{n.date}</td><td className="p-1.5">{n.customer_name ?? "—"}</td><td className="p-1.5 font-mono" dir="ltr">{n.original_invoice_no}/{n.original_invoice_year}</td><td className="p-1.5 text-end font-mono" dir="ltr">{fmt(n.total)}</td>
             <td className="p-1.5"><button type="button" className={BTN} aria-label={t("Print", "طباعة")} onClick={() => void print(n)}><Printer size={13} /></button></td></tr>))}
           {!shown.length && <tr><td colSpan={6} className="p-4 text-center text-slate-400">{t("No debit notes.", "لا توجد إشعارات مدين.")}</td></tr>}
         </tbody></table></div>

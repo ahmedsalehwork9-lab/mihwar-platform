@@ -60,3 +60,68 @@ export function mapInvoice(inv: InvoiceRow, shop: ShopRow | null, env: "sandbox"
   if (Math.abs(calc - stored) > 1) throw new Error(`ZATCA_RECONCILE: computed ${fmt(calc)} vs invoice total ${fmt(stored)}`);
   return { input, sourceTotal: fmt(stored) };
 }
+
+// ───────────── الإشعارات (مرتجع = إشعار دائن، إشعار مدين) ─────────────
+export type NoteOriginal = { branch_id: number | null; invoice_no: number; invoice_year: number; tax_rate: number | string; tax_inclusive: boolean };
+export type ReturnRow = {
+  id: number; return_no: number; return_year: number; organization_id: number; branch_id: number | null; status: string; total: number | string;
+  items: { qty: number; unit_price: number; line_total: number; description: string }[];
+  refund_mode: string | null; notes: string | null; issue_snapshot: InvoiceRow["issue_snapshot"];
+};
+export type DebitRow = {
+  id: number; debit_no: number; debit_year: number; organization_id: number; branch_id: number | null; status: string; total: number | string;
+  items: { qty: number; unit_price: number; line_total: number; description: string }[];
+  reason: string; mode: string | null; issue_snapshot: InvoiceRow["issue_snapshot"];
+};
+type NoteMapped = ReturnType<typeof mapInvoice>;
+
+export const DEFAULT_CREDIT_REASON = "In case of goods or services refund | عند ترجيع السلع أو الخدمات";
+
+function sellerOf(snap: NonNullable<InvoiceRow["issue_snapshot"]>, shop: ShopRow | null, env: "sandbox" | "simulation" | "production") {
+  return env === "sandbox" ? SANDBOX_SELLER : {
+    name: String(snap.seller?.name ?? ""), vat: String(snap.seller?.tax_number ?? ""),
+    crn: String(snap.seller?.commercial_registration ?? shop?.commercial_registration ?? ""),
+    street: shop?.street_name ?? "", building: shop?.building_number ?? "", district: shop?.district ?? "", city: (shop?.city ?? "").trim(), postal: shop?.postal_code ?? "",
+  };
+}
+
+function mapNote(kind: "credit" | "debit", num: string, row: ReturnRow | DebitRow, orig: NoteOriginal, shop: ShopRow | null, env: "sandbox" | "simulation" | "production", pay: string, reason: string): NoteMapped {
+  if (row.status !== "posted") throw new Error("ZATCA_INVALID_INPUT: document is not posted");
+  const rate = Number(orig.tax_rate);
+  if (rate !== 15) throw new Error(`ZATCA_UNSUPPORTED: tax rate ${rate}% (only 15% implemented)`);
+  const snap = row.issue_snapshot;
+  if (!snap?.seller) throw new Error("ZATCA_INVALID_INPUT: document has no issue snapshot");
+  if ((snap.buyer?.tax_number ?? "").trim()) throw new Error("ZATCA_UNSUPPORTED: buyer has a VAT number — standard (B2B) documents need clearance, not built yet");
+  // المرتجع يُنسخ من الفاتورة الأصلية بأسعارها (قد تكون شاملة)، وإشعار المدين أسعاره صافية دائمًا.
+  const d = kind === "credit" && orig.tax_inclusive ? 1 + rate / 100 : 1;
+  const lines: { name: string; qty: number; unitPrice: number }[] = [];
+  let allowance = 0;
+  for (const it of row.items ?? []) {
+    const lt = Number(it.line_total), q = Number(it.qty);
+    if (lt < 0) { allowance += -lt / d; continue; }
+    if (!(lt > 0) || !(q > 0)) continue;
+    lines.push({ name: String(it.description || "-"), qty: q, unitPrice: r4(lt / q / d) });
+  }
+  const input = {
+    number: num,
+    kind: "simplified" as const, docKind: kind, billingRef: `${orig.branch_id ?? 0}-${orig.invoice_year}-${orig.invoice_no}`, reason,
+    seller: sellerOf(snap, shop, env), buyer: snap.buyer?.name ? { name: snap.buyer.name } : null,
+    lines, documentAllowance: allowance > 0 ? { amount: Math.round(allowance * 100) / 100, reason: "خصم على الفاتورة" } : null, paymentMeansCode: pay,
+  };
+  const calc = computeTotals(input as unknown as ZatcaInvoiceInput).totals.payable;
+  const stored = toHalala(Number(row.total));
+  if (Math.abs(calc - stored) > 1) throw new Error(`ZATCA_RECONCILE: computed ${fmt(calc)} vs document total ${fmt(stored)}`);
+  return { input, sourceTotal: fmt(stored) };
+}
+
+/** مرتجع مبيعات (إشعار دائن). السبب: ملاحظة المرتجع، وإلا النص القياسي. */
+export function mapReturn(ret: ReturnRow, orig: NoteOriginal, shop: ShopRow | null, env: "sandbox" | "simulation" | "production"): NoteMapped {
+  const m = (ret.refund_mode ?? "").toLowerCase();
+  return mapNote("credit", `${ret.branch_id ?? 0}-R-${ret.return_year}-${ret.return_no}`, ret, orig, shop, env, paymentCode(m, m), (ret.notes ?? "").trim() || DEFAULT_CREDIT_REASON);
+}
+
+/** إشعار مدين مبيعات. */
+export function mapDebit(dn: DebitRow, orig: NoteOriginal, shop: ShopRow | null, env: "sandbox" | "simulation" | "production"): NoteMapped {
+  const m = (dn.mode ?? "").toLowerCase();
+  return mapNote("debit", `${dn.branch_id ?? 0}-D-${dn.debit_year}-${dn.debit_no}`, dn, orig, shop, env, paymentCode(m, m), dn.reason.trim());
+}

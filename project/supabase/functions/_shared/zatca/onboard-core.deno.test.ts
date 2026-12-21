@@ -64,3 +64,12 @@ Deno.test("onboard: production CSR flags the simplified-only type (0100) and rea
   const txt = new TextDecoder().decode((await o.output()).stdout);
   ok(txt.includes("title=0100") && txt.includes("PREZATCA-Code-Signing") && txt.includes("302173816500003"), txt);
 });
+
+import { secp256k1 } from "npm:@noble/curves@1.9.7/secp256k1";
+import { b64ToBytes, parseCert, parseEcPrivateKey } from "./der.ts";
+import { SANDBOX_SAMPLE_KEY_SEC1_B64 } from "./sandbox-material.ts";
+Deno.test("sandbox sample key matches the sample certificate public key (the cert the sandbox gateway returns)", () => {
+  const spki = parseCert(b64ToBytes(SANDBOX_SAMPLE_CERT_B64)).spki;
+  const pub = secp256k1.getPublicKey(parseEcPrivateKey(b64ToBytes(SANDBOX_SAMPLE_KEY_SEC1_B64)), false);
+  strictEqual(Array.from(spki.slice(-65)).join(","), Array.from(pub).join(","));
+});

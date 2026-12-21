@@ -20,3 +20,13 @@ describe("طباعة المرتجع/الإشعار الدائن", () => {
   });
   it("سبب فارغ في مرتجع قديم يظهر شرطة لا فراغًا", () => expect(buildSalesReturnHTML(ret({ notes: null }), org, "SAR", "ar")).toContain("—"));
 });
+
+describe("المرتجع — رمز المرحلة الثانية", () => {
+  const signed = "AQ5TaWduZWQgUXIgVGVzdA==";
+  it("الرمز الموقّع يحلّ محلّ رمز المرحلة الأولى", () => {
+    const base = buildSalesReturnHTML(ret(), org, "SAR", "ar"); const h = buildSalesReturnHTML(ret(), org, "SAR", "ar", { qr: signed });
+    expect(h).toContain("data-zatca-qr"); expect(h).toContain("<svg"); expect(h).not.toBe(base);
+  });
+  it("فشل الإصدار في فرع مفعّل: لا يُطبع أي رمز", () => { expect(buildSalesReturnHTML(ret(), org, "SAR", "ar", { failed: true })).not.toContain("data-zatca-qr"); });
+  it("بلا معلومة زكاة: السلوك القديم", () => { expect(buildSalesReturnHTML(ret(), org, "SAR", "ar", {})).toBe(buildSalesReturnHTML(ret(), org, "SAR", "ar")); });
+});

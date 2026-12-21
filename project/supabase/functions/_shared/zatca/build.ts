@@ -44,6 +44,12 @@ export type ZatcaInvoiceInput = {
   paymentMeansCode?: string;
   /** تاريخ التوريد YYYY-MM-DD (افتراضيًا تاريخ الإصدار) */
   deliveryDate?: string;
+  /** نوع المستند: فاتورة (388) أو إشعار دائن (381) أو إشعار مدين (383). الافتراضي فاتورة. */
+  docKind?: "invoice" | "credit" | "debit";
+  /** رقم الفاتورة الأصلية كما ورد في cbc:ID عند إصدارها (إلزامي للإشعارات) */
+  billingRef?: string;
+  /** سبب الإشعار (إلزامي للإشعارات)، يُكتب في InstructionNote */
+  reason?: string;
 };
 
 export type ZatcaTotals = {
@@ -110,6 +116,10 @@ export function validateInput(input: ZatcaInvoiceInput): string[] {
   if (!(input.icv >= 1)) errs.push("icv must be >= 1");
   if (!input.pih) errs.push("pih is required");
   if (!input.lines.length) errs.push("at least one line is required");
+  if (input.docKind === "credit" || input.docKind === "debit") {
+    if (!(input.billingRef ?? "").trim()) errs.push("billingRef (original invoice number) is required for credit/debit notes");
+    if (!(input.reason ?? "").trim()) errs.push("reason is required for credit/debit notes");
+  }
   if (input.kind === "standard") {
     const b = input.buyer;
     if (!b?.name) errs.push("standard invoice requires buyer.name");
@@ -141,6 +151,9 @@ export function buildInvoiceParts(input: ZatcaInvoiceInput): { head: string; aft
   const { totals, lines } = computeTotals(input);
   const rate = input.vatRate ?? 15;
   const code = input.kind === "simplified" ? "0200000" : "0100000";
+  const typeCode = input.docKind === "credit" ? "381" : input.docKind === "debit" ? "383" : "388";
+  const isNote = typeCode !== "388";
+  const billing = isNote ? `<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>${esc((input.billingRef ?? "").trim())}</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>` + NL : "";
   const cur = 'currencyID="SAR"';
   const catS = `<cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>${rate}.00</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>`;
   const classified = `<cac:ClassifiedTaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>${rate}.00</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory>`;
@@ -201,15 +214,15 @@ export function buildInvoiceParts(input: ZatcaInvoiceInput): { head: string; aft
     `<cbc:UUID>${esc(input.uuid)}</cbc:UUID>` + NL +
     `<cbc:IssueDate>${input.issueDate}</cbc:IssueDate>` + NL +
     `<cbc:IssueTime>${input.issueTime}</cbc:IssueTime>` + NL +
-    `<cbc:InvoiceTypeCode name="${code}">388</cbc:InvoiceTypeCode>` + NL +
+    `<cbc:InvoiceTypeCode name="${code}">${typeCode}</cbc:InvoiceTypeCode>` + NL +
     `<cbc:DocumentCurrencyCode>SAR</cbc:DocumentCurrencyCode>` + NL +
-    `<cbc:TaxCurrencyCode>SAR</cbc:TaxCurrencyCode>` + NL +
+    `<cbc:TaxCurrencyCode>SAR</cbc:TaxCurrencyCode>` + NL + billing +
     `<cac:AdditionalDocumentReference><cbc:ID>ICV</cbc:ID><cbc:UUID>${input.icv}</cbc:UUID></cac:AdditionalDocumentReference>` + NL +
     `<cac:AdditionalDocumentReference><cbc:ID>PIH</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">${esc(input.pih)}</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>` + NL;
   const afterQr =
     supplier + NL + buyerBlock + NL +
     `<cac:Delivery><cbc:ActualDeliveryDate>${delivery}</cbc:ActualDeliveryDate><cbc:LatestDeliveryDate>${delivery}</cbc:LatestDeliveryDate></cac:Delivery>` + NL +
-    `<cac:PaymentMeans><cbc:PaymentMeansCode>${input.paymentMeansCode ?? "10"}</cbc:PaymentMeansCode></cac:PaymentMeans>` + NL +
+    `<cac:PaymentMeans><cbc:PaymentMeansCode>${input.paymentMeansCode ?? "10"}</cbc:PaymentMeansCode>${isNote ? `<cbc:InstructionNote>${esc((input.reason ?? "").trim())}</cbc:InstructionNote>` : ""}</cac:PaymentMeans>` + NL +
     (allowance ? allowance + NL : "") +
     taxTotals + NL + monetary + NL + invLines + NL + `</Invoice>`;
   return { head, afterPih: afterExt, afterQr, tail: "", totals };

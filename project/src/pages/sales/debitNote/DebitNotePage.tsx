@@ -18,6 +18,7 @@ import { printHTML } from "../../print/printCore";
 import { fetchPrintOrg, newIdempotencyKey } from "../salesInvoiceApi";
 import { DEBIT_UNSUPPORTED, fetchDebitNotes, fetchInvoicesForDebit, postDebitNote, type DebitNote, type InvoiceLite } from "./debitApi";
 import { buildDebitNoteHTML } from "./debitNotePrint";
+import { ensureZatcaQr } from "../../lib/zatcaClient";
 import { computeDebit, debitLabel, lineAmount, validateDebit, type DebitLine } from "./debitLogic";
 
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
@@ -80,6 +81,7 @@ export default function DebitNotePage() {
       if (chk.errors.length) { setErr(issueMessage(chk, isRTL)); return; }
       const r = await postDebitNote(org.id, { idempotency_key: key.current, original_invoice_id: inv.id, date, reason: reason.trim(), mode, cash_account_id: mode === "cash" ? Number(cashAcc) : null, revenue_account_id: Number(revAcc), items: lines.filter((l) => l.description.trim()).map((l) => ({ description: l.description.trim(), qty: Number(l.qty), unit_price: Number(l.unit_price) })) });
       if (!r.ok) { setErr(r.error === DEBIT_UNSUPPORTED ? t("Debit notes are not enabled on the database yet.", "إشعارات المدين غير مفعّلة في قاعدة البيانات بعد.") : r.error); return; }
+      void ensureZatcaQr(inv.branch_id, r.id, "gl_sales_debit_notes");
       notify(t(`Debit note ${debitLabel(r.debitNo, r.debitYear)} issued.`, `صدر إشعار المدين ${debitLabel(r.debitNo, r.debitYear)}.`));
       key.current = newIdempotencyKey(); setInvoiceId(""); setReason(""); setLines([newLine()]);
       await load(org);
@@ -89,7 +91,8 @@ export default function DebitNotePage() {
   const print = async (n: DebitNote): Promise<void> => {
     if (!org) return;
     const so = await fetchPrintOrg(org.id, n.branch_id).catch(() => null); if (!so) { notify(t("Could not read the seller data.", "تعذّر قراءة بيانات البائع.")); return; }
-    printHTML(buildDebitNoteHTML(n, so, "SAR", isRTL ? "ar" : "en"));
+    const zq = await ensureZatcaQr(n.branch_id, n.id, "gl_sales_debit_notes");
+    printHTML(buildDebitNoteHTML(n, so, "SAR", isRTL ? "ar" : "en", zq.state === "ok" ? { qr: zq.qr } : zq.state === "failed" ? { failed: true } : undefined));
   };
 
   const shown = useMemo(() => notes.filter((n) => smartMatch(`${debitLabel(n.debit_no, n.debit_year)} ${n.customer_name ?? ""} ${n.original_invoice_no} ${n.reason}`, q)), [notes, q]);

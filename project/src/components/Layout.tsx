@@ -54,6 +54,7 @@ import OrgReadinessBanner from './OrgReadinessBanner';
 import InstallAppButton from '../pwa/InstallAppButton';
 import { registerNavPages, type NavPageInput } from '../pages/lib/permModel';
 import { smartMatch } from "../pages/lib/smartSearch";
+import { startZatcaAutoSweep } from "../pages/lib/zatcaAutoSweep";
 import { familyOf, hubActive, hubTarget, hubVisible, isHiddenTab, navKey, visibleTabs } from "./navTabs";
 import { tabIcon } from "./navTabIcons";
 
@@ -592,6 +593,9 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
   }, [isAdmin]);
   // تفضيلات الطباعة المحفوظة على الخادم (تُحمَّل مرة لتسري على كل الأجهزة)
   useEffect(() => { void prefetchRemotePrefs(true); }, [ownedShopId]);
+  // Silent auto-send of pending ZATCA documents (offline sales / connection loss). Only acts if the user has an active unit.
+  const branchKey = (branches ?? []).map((b) => b.id).join(',');
+  useEffect(() => startZatcaAutoSweep((branches ?? []).map((b) => b.id), readOnly), [branchKey, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   // حسابات البنوك للطباعة (عرض السعر/فاتورة المبيعات): تُحمَّل مرة لكل منشأة وتفشل بصمت
   useEffect(() => {
     if (!ownedShopId) return;

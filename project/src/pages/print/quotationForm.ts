@@ -4,6 +4,7 @@
 // + جدول (كود/صنف/وحدة/كمية/سعر/مبلغ/ضريبة/إجمالي) + ملخص + حسابات البنوك + البائع وموافقة العميل.
 // عرض فقط: لا يمس أي منطق محاسبي. كل نص مُهرَّب.
 // =============================================================
+import { splitItem } from "./itemCode";
 import type { PrintOrg } from "../sales/salesInvoiceApi";
 import { loadPrintPrefs, browserStore, makeT, resolveDocLang, type PrintPrefs } from "../branchSettings/printPrefs";
 import { esc, money, safeUrl, printFooterHTML } from "./brandPrint";
@@ -41,7 +42,8 @@ export function lineBreakdown(items: QFormItem[], taxRate: number, inclusive: bo
     const qty = Number(i.qty) || 0;
     const amount = Math.round(net(Number(i.line_total) || 0) * k * 100) / 100;
     const vat = Math.round(amount * r * 100) / 100;
-    return { code: i.code ?? "", description: i.description, unit: i.unit ?? "", qty, price: qty > 0 ? Math.round((amount / qty) * 100) / 100 : 0, amount, vat, total: Math.round((amount + vat) * 100) / 100 };
+    const sp = splitItem(i.description, i.code);
+    return { code: sp.code, description: sp.name, unit: i.unit ?? "", qty, price: qty > 0 ? Math.round((amount / qty) * 100) / 100 : 0, amount, vat, total: Math.round((amount + vat) * 100) / 100 };
   });
   if (out.length) { const sum = Math.round(out.reduce((s, l) => s + l.total, 0) * 100) / 100; const diff = Math.round((grandTotal - sum) * 100) / 100; if (diff !== 0 && Math.abs(diff) < 0.5) { const l = out[out.length - 1]; l.total = Math.round((l.total + diff) * 100) / 100; l.vat = Math.round((l.vat + diff) * 100) / 100; } }
   return out;

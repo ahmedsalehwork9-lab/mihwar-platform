@@ -17,10 +17,10 @@ import { previousPeriod, changePct } from "../accounting/statements/statementsLo
 import type { Page } from "../../components/Layout";
 import { ymd } from "../alerts/alertsLogic";
 import { money, fmtInt, CARD, Loading, Warn, SectionCard, Kpi, LineDual, Donut, DataTable, PeriodBar, OutBtns, PageHead } from "./reportingKit";
-import { aggregateAnalytics, branchLedgerRows, dailySalesAvg, dayExtremes, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
+import { aggregateAnalytics, branchLedgerRows, dailySalesAvg, withTotalRow, dayExtremes, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
 import { fetchJournalPurchaseScope, fetchJournalSaleScope, fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
 import CogsEntryDialog from "./cogsEntry/CogsEntryDialog";
-import { descendantsOf, journalSales, ledgerSalesReturns, revenueFamily } from "./journalSales";
+import { customerAccountNames, descendantsOf, journalSales, ledgerSalesReturns, revenueFamily } from "./journalSales";
 import { journalPurchases, netPurchaseRows, purchaseScope, sumTotal } from "./journalPurchases";
 import { exportBook, printReportDoc, stamp } from "./reportsOut";
 
@@ -71,7 +71,8 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
     const linked = new Set<number>(data.jscope.returnEntryIds);
     for (const x of [...data.sales.rows, ...data.pSales.rows]) if (x.entry_id != null) linked.add(Number(x.entry_id));
     const revIds = revenueFamily(data.jscope.rev, data.accounts), vatIds = descendantsOf(data.jscope.vat, data.accounts);
-    const jCur = journalSales(data.ent.rows, revIds, vatIds, linked, from, to, branchId), jPrev = journalSales(data.ent.rows, revIds, vatIds, linked, pp.from, pp.to, branchId);
+    const custNames = customerAccountNames(data.accounts as never);
+    const jCur = journalSales(data.ent.rows, revIds, vatIds, linked, from, to, branchId, custNames), jPrev = journalSales(data.ent.rows, revIds, vatIds, linked, pp.from, pp.to, branchId, custNames);
     const jTotal = Math.round(jCur.reduce((s, x) => s + (x.total ?? 0), 0) * 100) / 100;
     // مشتريات القيود (شراء من مخزون إلى مورد/بنك/خزنة) ومردوداتها: تُدمج صافيةً مع فواتير الشراء؛ تحويلات المخزون بين الفروع مستبعدة
     const plinked = new Set<number>(data.pscope.returnEntryIds);
@@ -209,7 +210,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
                     { k: "opex", label: t("Expenses", "المصروفات"), align: "l", fmt: (v) => money(v) },
                     { k: "net", label: t("Net", "الصافي"), align: "l", fmt: (v) => <span className={v >= 0 ? "text-emerald-400" : "text-red-400"}>{money(v)}</span> },
                   ]}
-                  rows={calc.ledgerBranches.map((b) => ({ name: b.id == null ? t("Not allocated to a branch", "غير موزّع على فرع") : branchName(b.id), revenue: b.revenue, gross: b.gross, opex: b.opex, net: b.net }))}
+                  rows={withTotalRow(calc.ledgerBranches.map((b) => ({ name: b.id == null ? t("Not allocated to a branch", "غير موزّع على فرع") : branchName(b.id), revenue: b.revenue, gross: b.gross, opex: b.opex, net: b.net })), t("Total", "الإجمالي"), ["revenue", "gross", "opex", "net"])}
                 /></div>
               </SectionCard>}
               <SectionCard title={t("Branch performance", "أداء الفروع")} icon={Building2} pad={false}>
@@ -223,7 +224,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
                     { k: "purchases", label: t("Purchases", "المشتريات"), align: "l", fmt: (v) => money(v) },
                     { k: "net", label: t("Sales − purchases", "مبيعات − مشتريات"), align: "l", fmt: (v) => <span className={v >= 0 ? "text-emerald-400" : "text-red-400"}>{money(v)}</span> },
                   ]}
-                  rows={A.branchRows.map((b) => ({ name: branchName(b.branch_id), tx: b.tx, sales: b.sales, davg: calc.dAvg.days ? Math.round((b.sales / calc.dAvg.days) * 100) / 100 : 0, share: A.salesTotal ? Math.round((b.sales / A.salesTotal) * 1000) / 10 : 0, purchases: b.purchases, net: Math.round((b.sales - b.purchases) * 100) / 100 }))} />
+                  rows={withTotalRow(A.branchRows.map((b) => ({ name: b.branch_id == null ? t("Not allocated to a branch", "غير موزّع على فرع") : branchName(b.branch_id), tx: b.tx, sales: b.sales, davg: calc.dAvg.days ? Math.round((b.sales / calc.dAvg.days) * 100) / 100 : 0, share: A.salesTotal ? Math.round((b.sales / A.salesTotal) * 1000) / 10 : 0, purchases: b.purchases, net: Math.round((b.sales - b.purchases) * 100) / 100 })), t("Total", "الإجمالي"), ["tx", "sales", "davg", "share", "purchases", "net"])} />
               </SectionCard>
             </div>
             <div className="space-y-3">

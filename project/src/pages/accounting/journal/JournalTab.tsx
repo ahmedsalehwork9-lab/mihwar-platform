@@ -23,7 +23,7 @@ import { amountDupMatches, dateWindow, supplierCharges, type AmtCand } from "../
 import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
 import { fillMissingBranch, linesMissingBranch } from "../ledger/branchGate";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAfterEdit, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
-import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
+import { type JEntry, type EntryFilters, type StatusFilter, entryBranchView, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
 import { evalAmount, fmtCents, isAmountExpr, normalizeDigits, toCents } from "./money";
 import * as API from "./journalApi";
 import { JournalDrawer, ReasonDialog, printEntryDoc, stateBadge } from "./JournalDrawer";
@@ -637,7 +637,7 @@ export default function JournalTab(P: Props) {
                         <td className="px-3 py-2.5 font-mono text-slate-400 [direction:ltr] whitespace-nowrap">{e.date}</td>
                         <td className="px-3 py-2.5 text-slate-200 max-w-[260px] truncate">{e.description || "—"}{endByEntry[e.id] && <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/30 ms-1" title={endByEntry[e.id].center ?? undefined}>{T("Center customer", "عميل المركز")}: {endByEntry[e.id].name}</span>}{isReversal(e) && <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 ms-1">{T("Reversal", "قيد عكسي")}</span>}</td>
                         <td className="px-3 py-2.5"><span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-700/40 text-slate-300 whitespace-nowrap">{typeLabel(e.entry_type || "general")}</span></td>
-                        {multiBranch && <td className="px-3 py-2.5 text-slate-400 whitespace-nowrap">{e.branch_id != null ? branchName(e.branch_id) : "—"}</td>}
+                        {multiBranch && <td className="px-3 py-2.5 text-slate-400 whitespace-nowrap">{(() => { const v = entryBranchView(e); return v.id != null ? branchName(v.id) : v.kind === "multi" ? T("Multiple", "متعدد") : "—"; })()}</td>}
                         {caps.applied && <td className="px-3 py-2.5 text-slate-400 font-mono">{e.currency_code || curEn()}</td>}
                         <td className="px-3 py-2.5 text-center font-mono text-emerald-400 [direction:ltr] whitespace-nowrap">{fmtCents(d)}</td><td className="px-3 py-2.5 text-center font-mono text-amber-400 [direction:ltr] whitespace-nowrap">{fmtCents(c)}</td>
                         <td className="px-3 py-2.5 text-slate-400 whitespace-nowrap">{userName(e.created_by)}</td>{caps.applied && <td className="px-3 py-2.5 text-slate-400 whitespace-nowrap">{e.approved_by ? userName(e.approved_by) : "—"}</td>}

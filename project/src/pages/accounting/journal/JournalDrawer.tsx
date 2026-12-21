@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { X, FileCheck2, Paperclip, Send, Pencil, Trash2, RotateCcw, Printer, Copy, ShieldCheck, CheckCircle2, ExternalLink, AlertTriangle } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
-import { type JEntry, stateOf, sumCents, isReversal } from "./reviewLogic";
+import { type JEntry, entryBranchView, stateOf, sumCents, isReversal } from "./reviewLogic";
 import { fmtCents } from "./money";
 import { AuditList, type PrintInfo, type Tr, PBTN, PBTN_BLUE, PIN, PLBL } from "./JournalPanels";
 import { buildDocHTML } from "../../print/docTemplates";
@@ -81,7 +81,7 @@ export function JournalDrawer(p: DrawerProps) {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Info label={tr("Date", "التاريخ")} value={<span className="font-mono [direction:ltr]">{e.date}</span>} />
-            <Info label={tr("Branch", "الفرع")} value={e.branch_id != null ? p.branchName(e.branch_id) : "—"} />
+            <Info label={tr("Branch", "الفرع")} value={(() => { const v = entryBranchView(e); return v.id != null ? p.branchName(v.id) : v.kind === "multi" ? tr("Multiple", "متعدد") : "—"; })()} />
             <div className="col-span-2"><Info label={tr("Description", "البيان")} value={e.description || "—"} /></div>
             <Info label={tr("Created by", "المنشئ")} value={p.userName(e.created_by)} /><Info label={tr("Created at", "أُنشئ في")} value={ts(e.created_at)} />
             {p.caps.applied && <><Info label={tr("Approved by", "المعتمد")} value={e.approved_by ? p.userName(e.approved_by) : "—"} /><Info label={tr("Approved at", "تاريخ الاعتماد")} value={ts(e.approved_at)} />

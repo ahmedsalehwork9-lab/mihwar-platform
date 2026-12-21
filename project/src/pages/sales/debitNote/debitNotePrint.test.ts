@@ -19,3 +19,12 @@ describe("debitNotePrint", () => {
   });
   it("وقت QR من issued_at", () => { expect(debitIssueStamp(note())).toBe("2026-12-10T10:00:05Z"); expect(debitIssueStamp(note({ issued_at: null }))).toBe("2026-12-10T10:00:00Z"); });
 });
+
+describe("إشعار المدين — رمز المرحلة الثانية", () => {
+  const signed = "AQ5TaWduZWQgUXIgVGVzdA==";
+  it("الرمز الموقّع يحلّ محلّ رمز المرحلة الأولى", () => {
+    const base = buildDebitNoteHTML(note(), org, "SAR", "ar"); const h = buildDebitNoteHTML(note(), org, "SAR", "ar", { qr: signed });
+    expect(h).toContain("data-zatca-qr"); expect(h).toContain("<svg"); expect(h).not.toBe(base);
+  });
+  it("فشل الإصدار في فرع مفعّل: لا يُطبع أي رمز", () => { expect(buildDebitNoteHTML(note(), org, "SAR", "ar", { failed: true })).not.toContain("data-zatca-qr"); });
+});

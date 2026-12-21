@@ -23,16 +23,18 @@ export async function activeUnit(branchId: number): Promise<Unit | null> {
 
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 
-/** يضمن وجود مستند موقّع للفاتورة (يصدره إن لزم) ويعيد QR للطباعة. */
-export async function ensureZatcaQr(branchId: number | null | undefined, invoiceId: number): Promise<ZatcaQrState> {
+export type ZatcaSource = "gl_sales_invoices" | "gl_sales_returns" | "gl_sales_debit_notes";
+
+/** يضمن وجود مستند موقّع (فاتورة، أو مرتجع = إشعار دائن، أو إشعار مدين) ويصدره إن لزم، ويعيد QR للطباعة. */
+export async function ensureZatcaQr(branchId: number | null | undefined, invoiceId: number, table: ZatcaSource = "gl_sales_invoices"): Promise<ZatcaQrState> {
   if (!branchId) return { state: "off" };
   try {
     const unit = await activeUnit(Number(branchId));
     if (!unit) return { state: "off" };
     const printable = unit.environment !== "sandbox"; // رمز التجربة يخص بائعًا تجريبيًا: لا يُطبع على فاتورة حقيقية
-    const { data: doc } = await supabase.from("zatca_documents").select("qr, status").eq("source_table", "gl_sales_invoices").eq("source_id", invoiceId).maybeSingle();
+    const { data: doc } = await supabase.from("zatca_documents").select("qr, status").eq("source_table", table).eq("source_id", invoiceId).maybeSingle();
     if (doc) return printable ? { state: "ok", qr: String((doc as { qr: string }).qr), status: String((doc as { status: string }).status) } : { state: "off" };
-    const { data, error } = await withTimeout(supabase.functions.invoke("zatca-issue", { body: { action: "issue", unitId: unit.id, invoiceId } }), 12_000);
+    const { data, error } = await withTimeout(supabase.functions.invoke("zatca-issue", { body: table === "gl_sales_invoices" ? { action: "issue", unitId: unit.id, invoiceId } : { action: "issue", unitId: unit.id, sourceTable: table, sourceId: invoiceId } }), 12_000);
     if (error) throw new Error(error.message);
     const r = data as { qr?: string; status?: string; error?: string } | null;
     if (!r?.qr) throw new Error(r?.error ?? "empty response");

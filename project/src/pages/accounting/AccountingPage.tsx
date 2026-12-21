@@ -44,6 +44,7 @@ import type { GLAccount, GLLine, EntryWithLines, AccType } from "../lib/accounti
 import { smartMatch } from "../lib/smartSearch";
 import DatePicker from '../../components/ui/DatePicker';
 import { buildSalesReturnHTML, salesReturnLabel } from "../sales/salesReturnPrint";
+import { ensureZatcaQr } from "../lib/zatcaClient";
 import { fetchPrintOrg, type PrintOrg } from "../sales/salesInvoiceApi";
 import { buildInvoiceHTML, printHTML } from "../sales/salesInvoicePrint";
 import { ACTIVE, curAr } from "../lib/orgConfig";
@@ -929,7 +930,8 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
   const previewRef = useRef<HTMLIFrameElement>(null);
   const openReturnDoc = async (r: DB.GLSalesReturn) => {
     const info = await fetchPrintOrg(org.id, r.branch_id ?? null);
-    setPreview({ no: salesReturnLabel(r), html: buildSalesReturnHTML(r, info, ren ? ACTIVE.code : ACTIVE.symbol, ren ? "en" : "ar") });
+    const zq = await ensureZatcaQr(r.branch_id, r.id, "gl_sales_returns");
+    setPreview({ no: salesReturnLabel(r), html: buildSalesReturnHTML(r, info, ren ? ACTIVE.code : ACTIVE.symbol, ren ? "en" : "ar", zq.state === "ok" ? { qr: zq.qr } : zq.state === "failed" ? { failed: true } : undefined) });
   };
   const [invoiceId, setInvoiceId] = useState("");
   const [returnDate, setReturnDate] = useState(today());

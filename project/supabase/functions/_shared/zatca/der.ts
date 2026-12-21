@@ -84,7 +84,7 @@ function dnToString(buf: Uint8Array, name: Tlv): string {
     const val = new TextDecoder().decode(slice(buf, atv[1]));
     return `${OID_NAMES[oid] ?? oid}=${val}`;
   });
-  return rdns.reverse().join(",");
+  return rdns.reverse().join(", ");
 }
 
 export function parseCert(der: Uint8Array): CertInfo {

@@ -21,6 +21,7 @@ import { planBulk, runBulk, type BulkAction } from "./bulkActionsLogic";
 import { shouldRemindReceipt, type RcAccount } from "../ledger/receiptReminder";
 import { amountDupMatches, dateWindow, supplierCharges, type AmtCand } from "../ledger/amountDup";
 import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
+import { fillMissingBranch, linesMissingBranch } from "../ledger/branchGate";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAfterEdit, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
 import { evalAmount, fmtCents, isAmountExpr, normalizeDigits, toCents } from "./money";
@@ -260,6 +261,7 @@ export default function JournalTab(P: Props) {
   const [typeAuto, setTypeAuto] = useState(false); const typeTouched = useRef(false);
   useEffect(() => { setSugOff([]); if (!showForm) { typeTouched.current = false; setTypeAuto(false); } }, [showForm]);
   const sugBranch = useMemo(() => (showForm && editingId == null && multiBranch && eBranch === "" && !sugOff.includes("branch") ? suggestBranch(lines, accById, branches) : null), [showForm, editingId, multiBranch, eBranch, sugOff, lines, accById, branches]);
+  const noBranchIdx = useMemo(() => (showForm ? linesMissingBranch(lines, eBranch, multiBranch) : []), [showForm, lines, eBranch, multiBranch]);
   const sugType = useMemo(() => { if (!showForm || editingId != null || eType !== "general" || sugOff.includes("type")) return null; const t = suggestEntryType(lines, accById); return t && typeOpts.some((o) => o.value === t) ? t : null; }, [showForm, editingId, eType, sugOff, lines, accById, typeOpts]);
   useEffect(() => { if (sugType && !typeTouched.current) { setEType(sugType); setTypeAuto(true); } }, [sugType]);
   const setLine = (i: number, patch: Partial<Draft>) => setLines((p) => p.map((l, k) => (k === i ? { ...l, ...patch } : l)));
@@ -336,18 +338,28 @@ export default function JournalTab(P: Props) {
 
   // ── الحفظ ──
   const buildHeader = (status: "draft" | "posted"): API.HeaderX => ({ date, description: desc.trim() || null, branch_id: eBranch ? Number(eBranch) : null, entry_type: eType, notes: notes || null, status, ...(caps.applied ? { currency_code: currency || curEn(), fx_rate: Number(fx) > 0 ? Number(fx) : 1, external_ref: extRef.trim() || null, project: project.trim() || null, cost_center: costCenter.trim() || null } : {}) });
-  const glLines = (): GLLine[] => lines.filter((l) => l.account_id && (toCents(l.debit) || toCents(l.credit))).map((l) => ({ account_id: Number(l.account_id), debit: toCents(l.debit) / 100, credit: toCents(l.credit) / 100, branch_id: l.branch_id === "" ? null : Number(l.branch_id), note: l.note || null, party_id: l.party_id ?? null }));
+  const glLines = (src: Draft[] = lines): GLLine[] => src.filter((l) => l.account_id && (toCents(l.debit) || toCents(l.credit))).map((l) => ({ account_id: Number(l.account_id), debit: toCents(l.debit) / 100, credit: toCents(l.credit) / 100, branch_id: l.branch_id === "" ? null : Number(l.branch_id), note: l.note || null, party_id: l.party_id ?? null }));
   const persist = async (status: "posted" | "draft", opt?: { andNew?: boolean; sendApproval?: boolean }) => {
     if (readOnly) { note(T("Read-only account: saving is not allowed.", "الحساب قراءة فقط: لا يُسمح بالحفظ.")); return; }
     setFormErr("");
     if (dups.length > 0 && !await confirmAsync(T(`This reference ("${extRef.trim()}") is already used in ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join(", ")}. Save anyway?`, `المرجع «${extRef.trim()}» مسجَّل سابقًا في ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join("، ")}. هل تحفظ رغم ذلك؟`))) return;
     if (amtDups.length > 0 && !await confirmAsync(T(`The same supplier already has an entry with the same amount within 15 days: ${amtDups.map((d) => jvLabel(d.entry_year, d.entry_no)).join(", ")}. Could this be a duplicate? Save anyway?`, `لنفس المورد قيد بنفس المبلغ خلال 15 يومًا: ${amtDups.map((d) => jvLabel(d.entry_year, d.entry_no)).join("، ")}. قد تكون فاتورة مكررة. هل تحفظ على أي حال؟`))) return;
     if (status === "posted" && (!balanced || blocking.length || !desc.trim())) { setFormErr(blockMsg || ISSUE.unbalanced); return; }
+    // بوابة الفرع: ترحيل قيد بأسطر بلا فرع يُدخلها في «غير موزّع» ويُفسد تقرير الفروع
+    let saveLines = lines;
+    if (status === "posted" && eType !== "opening") {
+      const miss = linesMissingBranch(lines, eBranch, multiBranch);
+      if (miss.length) {
+        const sug = suggestBranch(lines, accById, branches);
+        if (sug) { saveLines = fillMissingBranch(lines, eBranch, multiBranch, sug.id); setLines(saveLines); note(T(`Branch "${sug.name}" was applied to ${miss.length} line(s) without a branch.`, `طُبّق فرع «${sug.name}» على ${miss.length} سطر بلا فرع.`)); }
+        else if (!await confirmAsync({ tone: "warn", title: T("Lines without a branch", "أسطر بلا فرع"), message: T(`${miss.length} line(s) have no branch, so they will appear as "Unassigned" in the branch reports. Choose a branch for the entry or its lines — or save anyway at organization level.`, `${miss.length} سطر بلا فرع، وستظهر في «غير موزّع» بتقارير الفروع. اختر فرعًا للقيد أو لأسطره — أو احفظ على مستوى المنشأة رغم ذلك.`), confirmLabel: T("Save without branch", "حفظ بدون فرع") })) return;
+      }
+    }
     if (status === "draft" && (issues.some((x) => x.code === "bad_amount" || x.code === "both_sides" || x.code === "parent_account") || glLines().length < 1)) { setFormErr(blockMsg || T("Add at least one line to save a draft", "أضف سطرًا واحدًا على الأقل لحفظ المسودة")); return; }
     // تنبيه إرفاق الإيصال: سداد دفعة لمورد أو تحصيل دفعة من عميل بلا أي مرفق
     const rk = shouldRemindReceipt(lines, accById as unknown as Map<number, RcAccount>, pendingFiles.length + existingAtts.length + lines.reduce((n, l) => n + (l.files?.length || 0) + (l.atts?.length || 0), 0));
     if (rk && !await confirmAsync({ tone: "warn", title: T("Attach the receipt?", "إرفاق الإيصال؟"), message: rk === "supplier_payment" ? T("This entry pays a supplier but has no attachment. Attach the transfer/payment receipt before saving.", "هذا القيد سداد دفعة لمورد وليس فيه أي مرفق. أرفق إيصال التحويل/السداد قبل الحفظ.") : T("This entry collects a payment from a customer but has no attachment. Attach the receipt before saving.", "هذا القيد تحصيل دفعة من عميل وليس فيه أي مرفق. أرفق إيصال التحصيل قبل الحفظ."), confirmLabel: T("Save without receipt", "حفظ بدون إيصال"), cancelLabel: T("Go back and attach", "رجوع وإرفاق") })) return;
-    setSaving(true); const r = await API.saveEntry(caps, org.id, editingId, buildHeader(status), glLines(), status, ar);
+    setSaving(true); const r = await API.saveEntry(caps, org.id, editingId, buildHeader(status), glLines(saveLines), status, ar);
     if (!r.ok) { setSaving(false); setFormErr(T("Could not save the entry: ", "تعذّر حفظ القيد: ") + (r.error || "")); return; }
     const id = r.data!; if (opt?.sendApproval) { const a = await API.requestApproval(id, ar); if (!a.ok) setFormErr(a.error || ""); }
     if (id) {
@@ -485,6 +497,7 @@ export default function JournalTab(P: Props) {
 
           {scan && <DocScanQueue files={scan.files} onDone={(out) => { const a = scan.apply; setScan(null); if (out.length) a(out); }} />}
           {showRead && <InvoiceReadDialog postable={postable} parties={parties} resolvePartyAccount={ui.resolvePartyAccount} onClose={() => setShowRead(false)} onApply={(r) => { if (r.date) setDate(r.date); setDesc(r.description); setExtRef(r.extRef); setEType(r.etype ?? "purchases"); setLines(r.lines.map((l) => ({ ...emptyLine(), ...l })) as Draft[]); setPendingFiles((f) => [...f, r.file]); }} />}
+          {noBranchIdx.length > 0 && eType !== "opening" && <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100" role="alert" data-testid="je-nobranch">{T(`${noBranchIdx.length} line(s) have no branch (${noBranchIdx.map((i) => i + 1).join(", ")}). Pick the entry branch above or a branch per line; otherwise they appear as "Unassigned" in branch reports.`, `${noBranchIdx.length} سطر بلا فرع (${noBranchIdx.map((i) => i + 1).join("، ")}). اختر فرع القيد من الأعلى أو فرعًا لكل سطر، وإلا ظهرت في «غير موزّع» بتقارير الفروع.`)}</div>}
           {(sugBranch || sugType) && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs text-blue-100" data-testid="je-suggest">
               <span className="font-bold">{T("Suggestions from the chosen accounts:", "اقتراحات من الحسابات المختارة:")}</span>

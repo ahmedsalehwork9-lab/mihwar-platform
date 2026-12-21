@@ -43,6 +43,8 @@ import {
 import { supabase } from '../pages/lib/supabase';
 import NotificationBell from '../context/NotificationBell';
 import PrayerChip from './prayer/PrayerChip';
+import { useOrgConfig } from '../context/OrgConfigContext';
+import { zatcaAvailable } from '../pages/lib/zatcaScope';
 import OfflineBadge from './OfflineBadge';
 import { countNew } from './landing/subscriptionApi';
 import { useAuth } from '../context/AuthContext';
@@ -572,6 +574,8 @@ registerNavPages([{ id: 'office-bank', ar: 'بيانات البنوك في مر�
 
 export default function Layout({ page, setPage, accSection, setAccSection, children }: LayoutProps) {
   const { signOut, isAdmin, ownedShopId, permissions, branches, readOnly } = useAuth();
+  const { cfg: orgCfg, loading: orgCfgLoading } = useOrgConfig();
+  const zatcaOk = zatcaAvailable(orgCfg.country, orgCfgLoading); // الفوترة الإلكترونية للمؤسسات السعودية فقط
   // صلاحية مفتاح تبويب/إدخال: صفحة عادية أو قسم من الحسابات
   const canKey = (k: string): boolean => {
     if (k.startsWith('accounting:')) { const sec = k.slice(11); return SECTION_PERM[sec] ? sectionAllowed(permissions, sec) : (!permissions || permissions.includes('accounting')); }
@@ -664,6 +668,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
       OPERATIONS.forEach((entry) => {
         if (entry.type === 'item') {
           if (!canP(entry.id)) return;
+          if (entry.id === 'zatca' && !zatcaOk) return;
           out.push({ id: entry.id, labelAr: entry.labelAr, labelEn: entry.labelEn, group: lang === 'ar' ? 'العمليات' : 'Operations', run: () => { setPage(entry.id); setSidebarOpen(false); } });
         } else {
           const accOk = !permissions || permissions.includes('accounting');
@@ -682,7 +687,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, permissions, lang]);
+  }, [isAdmin, permissions, lang, zatcaOk]);
 
   useEffect(() => {
     if (!ownedShopId) return;
@@ -765,6 +770,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
                   // عنصر مفرد
                   if (entry.type === 'item') {
                     if (!hasPerm(permissions, entry.id)) return null;
+                    if (entry.id === 'zatca' && !zatcaOk) return null;
                     return (
                       <NavButton
                         key={entry.id}

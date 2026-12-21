@@ -27,7 +27,8 @@ import SubstituteHint from "./SubstituteHint";
 import { curAr, curEn } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
 import EndCustomerPicker from "./endCustomers/EndCustomerPicker";
-import { setInvoiceEndCustomer } from "./endCustomers/endCustomerApi";
+import EndVehiclePicker from "./endCustomers/EndVehiclePicker";
+import { setInvoiceEndLink } from "./endCustomers/endCustomerApi";
 import { saveCache, loadCache } from "../../lib/offline/cache";
 import { isNetworkError } from "../../lib/offline/queue";
 import { useOnline } from "../../lib/offline/useOffline";
@@ -101,6 +102,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const [partyId, setPartyId] = useState<number | "">("");
   const [customerRef, setCustomerRef] = useState("");
   const [endCustomerId, setEndCustomerId] = useState<number | "">("");
+  const [endVehicleId, setEndVehicleId] = useState<number | "">("");
   const [salesperson, setSalesperson] = useState("");
   const [reps, setReps] = useState<Rep[]>([]); const [showNewRep, setShowNewRep] = useState(false);
   const [warehouseId, setWarehouseId] = useState<number | "">("");
@@ -398,7 +400,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   };
 
   const resetForm = (): void => {
-    setLines([]); setPartyId(""); setCenterId(""); setEndCustomerId(""); setCustQ(""); setCustomerRef(""); setSalesperson(""); setNotes(""); setPaidNow("");
+    setLines([]); setPartyId(""); setCenterId(""); setEndCustomerId(""); setEndVehicleId(""); setCustQ(""); setCustomerRef(""); setSalesperson(""); setNotes(""); setPaidNow("");
     setDate(today()); setDueDate(""); setDueTouched(false); setSaleType("cash"); setDraftId(null); setTaxInclusive(false);
     idemKey.current = API.newIdempotencyKey(); setMsg(null);
   };
@@ -517,8 +519,9 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     }
     if (draftId) await API.deleteDraft(org.id, draftId);
     const linkEnd = endCustomerId === "" ? null : endCustomerId;
+    const linkVeh = endVehicleId === "" ? null : endVehicleId;
     let linkFailed = false;
-    if (linkEnd != null && !res.duplicate) { const lr = await setInvoiceEndCustomer(res.id, linkEnd); linkFailed = !lr.ok; }
+    if (linkEnd != null && !res.duplicate) { const lr = await setInvoiceEndLink(res.id, linkEnd, linkVeh); linkFailed = !lr.ok; }
     // نقاط الولاء: كسب تلقائي لفاتورة عميل (مرة لكل فاتورة، ولا يُفشل الفاتورة)
     if (customer && !res.duplicate) { void LoyaltyAPI.earnForInvoice(org.id, customer.id, res.id, totals.total).then((pts) => { if (pts > 0) notify(t(`${customer.name} earned ${pts} loyalty points.`, `كسب ${customer.name} ${pts} نقطة ولاء.`)); }); }
     // المرحلة 2: الإصدار والإبلاغ يبدآن عند الترحيل (لا عند الطباعة)، ولا يُفشلان الفاتورة
@@ -576,7 +579,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   // المراكز = الأطراف التي لها حساب ذمة (عملاء) ويمكن أن يتبعها عملاء فرعيون
   const centers = useMemo(() => parties.filter((p) => p.is_active && p.account_id && p.type === "customer"), [parties]);
   const centerOf = (p: GLParty | null | undefined): GLParty | null => (p?.parent_id ? parties.find((x) => x.id === p.parent_id) ?? null : null);
-  const pickCustomer = (id: number | ""): void => { setPartyId(id); if (id !== "") { const pc = parties.find((x) => x.id === id); if (pc?.parent_id) setCenterId(pc.parent_id); } setEndCustomerId(""); setCustOpen(false); setCustQ(""); };
+  const pickCustomer = (id: number | ""): void => { setPartyId(id); if (id !== "") { const pc = parties.find((x) => x.id === id); if (pc?.parent_id) setCenterId(pc.parent_id); } setEndCustomerId(""); setEndVehicleId(""); setCustOpen(false); setCustQ(""); };
   const onPartyCreated = (p0: GLParty): void => {
     let p = p0;
     if (centerId !== "" && p0.id > 0) { p = { ...p0, parent_id: centerId, account_id: null }; void DB.upsertParty({ id: p0.id, parent_id: centerId, account_id: null } as Partial<GLParty>); }
@@ -729,7 +732,8 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
             <div><label className={labelCls}>{t("Salesperson", "مندوب المبيعات")}</label>
               <SearchSelect<string> value={salesperson} onChange={(v) => setSalesperson(v === "" ? "" : String(v))} className={`${inputCls} flex items-center justify-between gap-2 text-start`} testId="salesperson" emptyLabel={t("— none —", "— بدون —")}
                 options={repOptions(reps, branchId ?? null, salesperson)} action={org ? { label: t("+ New salesperson", "+ مندوب جديد"), onClick: () => setShowNewRep(true) } : undefined} /></div>
-            {org && customer && <EndCustomerPicker orgId={org.id} partyId={customer.id} value={endCustomerId} onChange={setEndCustomerId} disabled={!navigator.onLine} inputCls={inputCls} labelCls={labelCls} />}
+            {org && customer && <EndCustomerPicker orgId={org.id} partyId={customer.id} value={endCustomerId} onChange={(id) => { setEndCustomerId(id); setEndVehicleId(""); }} disabled={!navigator.onLine} inputCls={inputCls} labelCls={labelCls} />}
+            {org && customer && endCustomerId !== "" && <EndVehiclePicker orgId={org.id} endCustomerId={endCustomerId} value={endVehicleId} onChange={setEndVehicleId} disabled={!navigator.onLine} inputCls={inputCls} labelCls={labelCls} />}
             <div><label className={labelCls}>{t("Customer reference", "مرجع العميل")}</label><input className={inputCls} dir="ltr" value={customerRef} onChange={(e) => setCustomerRef(e.target.value)} /></div>
             <div className="flex items-end"><label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={taxInclusive} onChange={(e) => setTaxInclusive(e.target.checked)} data-testid="tax-inclusive" />{t("Prices include VAT", "الأسعار شاملة الضريبة")}</label></div>
             {customer && (

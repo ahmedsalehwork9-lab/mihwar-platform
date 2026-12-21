@@ -88,3 +88,19 @@ describe("إشعارات B2B (ضريبية)", () => {
     const x = buildInvoiceParts(full(m)); expect((x.head + x.afterPih + x.afterQr)).toContain('<cbc:InvoiceTypeCode name="0100000">383');
   });
 });
+
+describe("أرقام الإشعارات مع بادئة الفرع", () => {
+  const pshop = { ...shop, invPrefix: "dal" };
+  it("الرقم ومرجع الفاتورة الأصلية يتبعان البادئة", () => {
+    expect(mapReturn(ret(), orig, pshop, "production").input.number).toBe("RDAL/2026/00001");
+    expect(mapReturn(ret(), orig, pshop, "production").input.billingRef).toBe("DAL/2026/00001");
+    expect(mapDebit(deb(), orig, pshop, "production").input.number).toBe("DDAL/2026/00004");
+  });
+  it("مرجع الفاتورة الأصلية يُقرأ من رقمها المُصدَر فعليًا إن وُجد", () => {
+    expect(mapReturn(ret(), { ...orig, issuedNumber: "73-2026-1" }, pshop, "production").input.billingRef).toBe("73-2026-1");
+  });
+  it("بلا بادئة: الشكل القديم كما هو", () => {
+    expect(mapReturn(ret(), orig, shop, "production").input.number).toBe("73-R-2026-1");
+    expect(mapReturn(ret(), orig, shop, "production").input.billingRef).toBe("73-2026-1");
+  });
+});

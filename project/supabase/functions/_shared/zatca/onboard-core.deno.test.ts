@@ -4,7 +4,7 @@ import { onboard, type GatewayReply, type OnboardDeps, type OnboardInput } from 
 import { SANDBOX_SAMPLE_CERT_B64 } from "./sandbox-material.ts";
 
 const seller = { name: "مؤسسة سما السابعة التجارية", vat: "302173816500003", crn: "7007095305", street: "عمر بن الخطاب", building: "8372", district: "صناعية دلة", city: "الدمام", postal: "32444" };
-const input = (o: Partial<OnboardInput> = {}): OnboardInput => ({ organizationId: 1, branchId: 73, environment: "sandbox", otp: "123456", seller, orgName: "سماء", branchName: "دلة", ...o });
+const input = (o: Partial<OnboardInput> = {}): OnboardInput => ({ invPrefix: "DAL", organizationId: 1, branchId: 73, environment: "sandbox", otp: "123456", seller, orgName: "سماء", branchName: "دلة", ...o });
 
 function fake(script: Record<string, GatewayReply>) {
   const vault = new Map<string, string>(); const units = new Map<number, Record<string, unknown>>(); const calls: { url: string; headers: Record<string, string>; body: string }[] = []; let n = 0; let revoked = 0;
@@ -91,4 +91,11 @@ Deno.test("onboard: a failing standard credit-note check names the failing type 
   const orig = f.deps.post; f.deps.post = async (u, h, b) => (u.endsWith("/compliance/invoices") && ++n === 2 ? { http: 200, body: { validationResults: { status: "ERROR" } } } : orig(u, h, b));
   await rejects(() => onboard(f.deps, input()), /CHECK_FAILED\[standard\/credit\]/);
   ok(!f.calls.some((c) => c.url.endsWith("/production/csids")));
+});
+Deno.test("onboard: production/simulation require the branch numbering prefix; sandbox does not", async () => {
+  const f = fake(happy());
+  await rejects(() => onboard(f.deps, input({ environment: "production", invPrefix: "" })), /numbering prefix/);
+  await rejects(() => onboard(f.deps, input({ environment: "simulation", invPrefix: " -- " })), /numbering prefix/);
+  strictEqual(f.calls.length, 0);
+  await onboard(fake(happy()).deps, input({ invPrefix: "" })); // sandbox: بلا بادئة مقبول
 });

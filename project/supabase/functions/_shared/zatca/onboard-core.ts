@@ -31,6 +31,15 @@ const fail = (code: string, r: GatewayReply): never => { throw new Error(`${code
 const hdr = (extra: Record<string, string> = {}) => ({ "content-type": "application/json", "Accept-Version": "V2", "Accept-Language": "en", ...extra });
 type Cred = { binarySecurityToken?: string; secret?: string; requestID?: string | number };
 
+const ZERO_PIH = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
+/** الأنواع الستة التي تطلب الهيئة فحصها لشهادة تعلن الفوترة الضريبية والمبسّطة (1100). */
+export const COMPLIANCE_DOCS = [
+  { kind: "standard", doc: "invoice" }, { kind: "standard", doc: "credit" }, { kind: "standard", doc: "debit" },
+  { kind: "simplified", doc: "invoice" }, { kind: "simplified", doc: "credit" }, { kind: "simplified", doc: "debit" },
+] as const;
+/** مشترٍ تجريبي لوثائق الفحص فقط (بيانات عيّنة الـSDK). */
+const COMPLIANCE_BUYER = { name: "شركة نماذج فاتورة", vat: "399999999800003", street: "Salah Al-Din", building: "1111", district: "Al-Murooj", city: "Riyadh", postal: "12222" };
+
 export function validateOnboard(i: OnboardInput): string[] {
   const e: string[] = [];
   if (!/^\d{6}$/.test(i.otp)) e.push("OTP must be 6 digits");
@@ -59,7 +68,7 @@ export async function onboard(d: OnboardDeps, input: OnboardInput): Promise<Onbo
   const addr = [seller.building, seller.street, seller.district, seller.city].filter(Boolean).join(" ").slice(0, 100) || "-";
   const csr = await buildCsrPem({
     commonName: cn, serial, vat: seller.vat, branchName: input.branchName, orgName: env === "sandbox" ? "Mihwar Sandbox Test" : input.orgName,
-    invoiceType: env === "sandbox" ? "1100" : "0100", address: addr, category: input.category ?? "Retail", template: templateFor(env),
+    invoiceType: "1100", address: addr, category: input.category ?? "Retail", template: templateFor(env),
   }, publicKey, d.makeSigner(privateKey));
 
   // 1) شهادة الامتثال
@@ -76,19 +85,23 @@ export async function onboard(d: OnboardDeps, input: OnboardInput): Promise<Onbo
     api_secret_id: await d.vaultPut(`zatca-api-compliance-${input.branchId}-${env}-${reqId}`, comp.secret!),
   });
 
-  // 2) فحص الامتثال بفاتورة تجريبية مبسّطة موقّعة بالشهادة الجديدة
-  const sample = {
-    number: "COMPLIANCE-1", uuid: d.uuid(), issueDate: "", issueTime: "", kind: "simplified", icv: 1,
-    pih: "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==",
-    seller, lines: [{ name: "فحص الامتثال", qty: 1, unitPrice: 100 }], paymentMeansCode: "10",
-  } as ZatcaInvoiceInput;
-  const t = new Date(d.now().getTime() + 3 * 3600_000).toISOString();
-  sample.issueDate = t.slice(0, 10); sample.issueTime = t.slice(11, 19);
-  const signed = await signInvoice(sample, { certBase64: compCert, sign: d.makeSigner(parseEcPrivateKey(b64ToBytes(keyB64))) }, `${sample.issueDate}T${sample.issueTime}`);
+  // 2) فحص الامتثال: وثيقة تجريبية موقّعة لكل نوع نعلنه في الـCSR (ضريبية ومبسّطة × فاتورة وإشعار دائن ومدين)، بتسلسل ICV/PIH
+  const signer = d.makeSigner(parseEcPrivateKey(b64ToBytes(keyB64)));
   const auth1 = basicAuth(compCert, comp.secret!);
-  const c2 = await d.post(`${base}/compliance/invoices`, hdr({ Authorization: "Basic " + auth1 }), apiRequestBody(signed));
-  const status2 = ((c2.body as { validationResults?: { status?: string } })?.validationResults?.status ?? "").toUpperCase();
-  if (c2.http !== 200 || status2 === "ERROR" || !status2) fail("ZATCA_ONBOARD_CHECK_FAILED", c2);
+  const t = new Date(d.now().getTime() + 3 * 3600_000).toISOString();
+  let pih = ZERO_PIH;
+  for (const [i, c] of COMPLIANCE_DOCS.entries()) {
+    const sample = {
+      number: `COMPLIANCE-${i + 1}`, uuid: d.uuid(), issueDate: t.slice(0, 10), issueTime: t.slice(11, 19), kind: c.kind, docKind: c.doc, icv: i + 1, pih,
+      seller, buyer: c.kind === "standard" ? COMPLIANCE_BUYER : null, lines: [{ name: "فحص الامتثال", qty: 1, unitPrice: 100 }], paymentMeansCode: "10",
+      ...(c.doc === "invoice" ? {} : { billingRef: "COMPLIANCE-ORIGINAL", reason: "Compliance check | فحص الامتثال" }),
+    } as ZatcaInvoiceInput;
+    const signed = await signInvoice(sample, { certBase64: compCert, sign: signer }, `${sample.issueDate}T${sample.issueTime}`);
+    const c2 = await d.post(`${base}/compliance/invoices`, hdr({ Authorization: "Basic " + auth1 }), apiRequestBody(signed));
+    const status2 = ((c2.body as { validationResults?: { status?: string } })?.validationResults?.status ?? "").toUpperCase();
+    if (c2.http !== 200 || status2 === "ERROR" || !status2) fail(`ZATCA_ONBOARD_CHECK_FAILED[${c.kind}/${c.doc}]`, c2);
+    pih = signed.invoiceHash;
+  }
 
   // 3) شهادة الإنتاج
   const c3 = await d.post(`${base}/production/csids`, hdr({ Authorization: "Basic " + auth1 }), JSON.stringify({ compliance_request_id: reqId }));

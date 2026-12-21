@@ -35,8 +35,8 @@ Deno.test("onboard sandbox: compliance -> check -> production, unit becomes acti
   const json = JSON.stringify(u); ok(!json.includes("PRODSECRET") && !json.includes("COMPSECRET"), "no secret in unit row");
   ok([...f.vault.values()].some((v) => v.includes("PRODSECRET")));
   ok([...f.vault.values()].some((v) => v.startsWith("zatca-key-sandbox-sample")));
-  strictEqual(f.calls.length, 3); strictEqual(f.calls[0].headers.OTP, "123456"); ok(f.calls[1].headers.Authorization.startsWith("Basic "));
-  ok(JSON.parse(f.calls[2].body).compliance_request_id === "1234567890123");
+  strictEqual(f.calls.length, 8, "compliance + 6 compliance documents + production"); strictEqual(f.calls[0].headers.OTP, "123456"); ok(f.calls[1].headers.Authorization.startsWith("Basic "));
+  ok(JSON.parse(f.calls[7].body).compliance_request_id === "1234567890123");
   strictEqual(f.revoked, 1);
 });
 Deno.test("onboard: bad OTP / missing address (production) rejected before any network call", async () => {
@@ -55,14 +55,14 @@ Deno.test("onboard: compliance check ERROR -> stays 'compliance', never active, 
   await rejects(() => onboard(f.deps, input()), /ZATCA_ONBOARD_CHECK_FAILED/);
   strictEqual([...f.units.values()][0].status, "compliance"); strictEqual(f.calls.length, 2);
 });
-Deno.test("onboard: production CSR flags the simplified-only type (0100) and real seller", async () => {
+Deno.test("onboard: production CSR declares both standard and simplified (1100) and the real seller", async () => {
   const f = fake(happy());
   await onboard(f.deps, input({ environment: "simulation" }));
   const csr = atob(JSON.parse(f.calls[0].body).csr);
   const o = new Deno.Command("openssl", { args: ["req", "-noout", "-text"], stdin: "piped", stdout: "piped" }).spawn();
   const w = o.stdin.getWriter(); await w.write(new TextEncoder().encode(csr)); await w.close();
   const txt = new TextDecoder().decode((await o.output()).stdout);
-  ok(txt.includes("title=0100") && txt.includes("PREZATCA-Code-Signing") && txt.includes("302173816500003"), txt);
+  ok(txt.includes("title=1100") && txt.includes("PREZATCA-Code-Signing") && txt.includes("302173816500003"), txt);
 });
 
 import { secp256k1 } from "npm:@noble/curves@1.9.7/secp256k1";
@@ -72,4 +72,23 @@ Deno.test("sandbox sample key matches the sample certificate public key (the cer
   const spki = parseCert(b64ToBytes(SANDBOX_SAMPLE_CERT_B64)).spki;
   const pub = secp256k1.getPublicKey(parseEcPrivateKey(b64ToBytes(SANDBOX_SAMPLE_KEY_SEC1_B64)), false);
   strictEqual(Array.from(spki.slice(-65)).join(","), Array.from(pub).join(","));
+});
+
+Deno.test("onboard: all six document types are checked, in order, chained by ICV/PIH", async () => {
+  const f = fake(happy());
+  await onboard(f.deps, input());
+  const docs = f.calls.slice(1, 7).map((c) => new TextDecoder().decode(b64ToBytes(JSON.parse(c.body).invoice)));
+  const kinds = docs.map((x) => /InvoiceTypeCode name="(\d{7})">(\d{3})/.exec(x)!.slice(1).join("/"));
+  strictEqual(kinds.join(","), "0100000/388,0100000/381,0100000/383,0200000/388,0200000/381,0200000/383");
+  docs.forEach((x, i) => ok(x.includes(`<cbc:UUID>${i + 1}</cbc:UUID>`), "ICV " + (i + 1)));
+  const hashes = f.calls.slice(1, 7).map((c) => JSON.parse(c.body).invoiceHash);
+  for (let i = 1; i < 6; i++) ok(docs[i].includes(hashes[i - 1]), "PIH of doc " + (i + 1) + " is the hash of the previous one");
+  ok(docs[0].includes("399999999800003"), "standard samples carry a buyer VAT");
+});
+Deno.test("onboard: a failing standard credit-note check names the failing type and never reaches production", async () => {
+  let n = 0;
+  const f = fake({ ...happy() });
+  const orig = f.deps.post; f.deps.post = async (u, h, b) => (u.endsWith("/compliance/invoices") && ++n === 2 ? { http: 200, body: { validationResults: { status: "ERROR" } } } : orig(u, h, b));
+  await rejects(() => onboard(f.deps, input()), /CHECK_FAILED\[standard\/credit\]/);
+  ok(!f.calls.some((c) => c.url.endsWith("/production/csids")));
 });

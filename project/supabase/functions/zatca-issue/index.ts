@@ -3,7 +3,7 @@
 // الإجراءات: issue (إصدار مستند) · retry (إعادة إبلاغ مستند محفوظ) · sweep (إعادة إرسال المتعثّر + إصدار ما لم يُصدَر).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { nobleSigner } from "../_shared/zatca/noble-signer.ts";
-import { mapDebit, mapInvoice, mapReturn, type DebitRow, type InvoiceRow, type NoteOriginal, type ReturnRow, type ShopRow } from "../_shared/zatca/map-invoice.ts";
+import { mapDebit, mapInvoice, mapReturn, type DebitRow, type InvoiceRow, type NoteOriginal, type PartyRow, type ReturnRow, type ShopRow } from "../_shared/zatca/map-invoice.ts";
 import { BASE_URL, issue, retryReport, type DocRow, type IssueDeps, type IssueResult, type UnitRow } from "../_shared/zatca/issue-core.ts";
 import { SOURCE_ORDER, clampLimit, dueForRetry, isSkippable, pickMissing, type Candidate, type SourceTable } from "../_shared/zatca/sweep-core.ts";
 
@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
       return data as UnitRow | null;
     },
     findDocBySource: async (t, i) => {
-      const { data } = await admin.from("zatca_documents").select("id,icv,uuid,invoice_hash,qr,xml,status").eq("source_table", t).eq("source_id", i).maybeSingle();
+      const { data } = await admin.from("zatca_documents").select("id,icv,uuid,invoice_hash,qr,xml,status,response").eq("source_table", t).eq("source_id", i).maybeSingle();
       return data as DocRow | null;
     },
     getSecret: async (id) => {
@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
       if (error) throw new Error(error.message);
     },
     report: async (env, authBasic, payload, clearance) => {
-      const r = await fetch(`${BASE_URL[env]}/invoices/reporting/single`, {
+      const r = await fetch(`${BASE_URL[env]}/invoices/${clearance ? "clearance" : "reporting"}/single`, {
         method: "POST",
         headers: { "content-type": "application/json", "Accept-Version": "V2", "Accept-Language": "en", "Clearance-Status": clearance ? "1" : "0", Authorization: "Basic " + authBasic },
         body: payload,
@@ -71,13 +71,21 @@ Deno.serve(async (req) => {
 
   const shopOf = async (branch: number | null) => (await admin.from("shops").select("street_name,building_number,district,postal_code,city,commercial_registration").eq("id", branch).maybeSingle()).data as ShopRow | null;
 
+  /** صف العميل الحي لإكمال عنوان المشتري الناقص في اللقطة (لا يُستعمل إلا لمن له رقم ضريبي). */
+  const partyOf = async (orgId: number, snap: InvoiceRow["issue_snapshot"]): Promise<PartyRow | null> => {
+    const id = Number(snap?.buyer?.party_id);
+    if (!Number.isInteger(id) || id <= 0) return null;
+    const { data } = await admin.from("gl_parties").select("name,tax_number,street_name,building_number,district,city,postal_code").eq("id", id).eq("organization_id", orgId).maybeSingle();
+    return data as PartyRow | null;
+  };
+
   /** يبني مستندًا واحدًا من صفه ويصدره. يفترض أن الوحدة فعّالة وأن الاستدعاء تحقق من الصلاحية. */
   async function issueSource(table: SourceTable, sourceId: number, unit: UnitRow): Promise<IssueResult> {
     const same = (r: { organization_id: number; branch_id: number | null }) => r.organization_id === unit.organization_id && Number(r.branch_id) === Number(unit.branch_id);
     if (table === "gl_sales_invoices") {
       const { data: inv } = await admin.from(table).select("id,organization_id,branch_id,invoice_no,invoice_year,status,tax_rate,tax_inclusive,total,payment_type,payment_method,items,issue_snapshot").eq("id", sourceId).maybeSingle();
       if (!inv || !same(inv)) throw new Reject(409, "document does not belong to this unit");
-      const { input } = mapInvoice(inv as InvoiceRow, await shopOf(inv.branch_id), unit.environment);
+      const { input } = mapInvoice(inv as InvoiceRow, await shopOf(inv.branch_id), unit.environment, await partyOf(unit.organization_id, (inv as InvoiceRow).issue_snapshot));
       return await issue(deps, { unitId: unit.id, docType: "invoice", sourceTable: table, sourceId: inv.id, input });
     }
     const isReturn = table === "gl_sales_returns";
@@ -91,7 +99,8 @@ Deno.serve(async (req) => {
     const { data: orig } = await admin.from("gl_sales_invoices").select("branch_id,invoice_no,invoice_year,tax_rate,tax_inclusive,organization_id").eq("id", n.original_invoice_id).maybeSingle();
     if (!orig || orig.organization_id !== unit.organization_id) throw new Reject(409, "original invoice not found");
     const shop = await shopOf(n.branch_id);
-    const { input } = isReturn ? mapReturn(n as ReturnRow, orig as NoteOriginal, shop, unit.environment) : mapDebit(n as DebitRow, orig as NoteOriginal, shop, unit.environment);
+    const party = await partyOf(unit.organization_id, n.issue_snapshot);
+    const { input } = isReturn ? mapReturn(n as ReturnRow, orig as NoteOriginal, shop, unit.environment, party) : mapDebit(n as DebitRow, orig as NoteOriginal, shop, unit.environment, party);
     return await issue(deps, { unitId: unit.id, docType: isReturn ? "credit" : "debit", sourceTable: table, sourceId: n.id, input });
   }
 
@@ -152,7 +161,7 @@ Deno.serve(async (req) => {
       for (const d of due) {
         try {
           const st = await retryReport(deps, unit, d);
-          if (st === "reported") retried.reported++; else if (st === "rejected") retried.rejected++; else retried.error++;
+          if (st === "reported" || st === "cleared") retried.reported++; else if (st === "rejected") retried.rejected++; else retried.error++;
         } catch { retried.error++; }
       }
 

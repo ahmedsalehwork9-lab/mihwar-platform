@@ -27,8 +27,30 @@ describe("mapInvoice — فواتير محور الفعلية", () => {
   it("نسبة 14% (فواتير اختبار فرع 92) تُرفض", () => {
     expect(() => mapInvoice(base({ tax_rate: "14", items: [{ qty: 1, line_total: 50, unit_price: 50, description: "x" }], total: "57" }), shop, "production")).toThrow(/ZATCA_UNSUPPORTED/);
   });
-  it("المشتري برقم ضريبي → B2B غير مدعوم بعد", () => {
-    expect(() => mapInvoice(base({ issue_snapshot: snap("300000000000003"), items: [{ qty: 1, line_total: 1, unit_price: 1, description: "x" }], total: "1.15" }), shop, "production")).toThrow(/clearance/);
+  const b2b = { party_id: 5, name: "شركة العميل", tax_number: "399999999800003", street: "شارع العليا", building: "1234", district: "العليا", city: "الرياض", postal_code: "12222" };
+  const one = [{ qty: 1, line_total: 1, unit_price: 1, description: "x" }];
+  it("المشتري برقم ضريبي وعنوان كامل → فاتورة ضريبية B2B", () => {
+    const r = mapInvoice(base({ issue_snapshot: { ...snap(), buyer: b2b }, items: one }), shop, "production");
+    expect(r.input.kind).toBe("standard");
+    expect(r.input.buyer).toEqual({ name: "شركة العميل", vat: "399999999800003", street: "شارع العليا", building: "1234", district: "العليا", city: "الرياض", postal: "12222" });
+  });
+  it("المشتري بلا رقم ضريبي → مبسّطة كما كانت", () => {
+    const r = mapInvoice(base({ issue_snapshot: { ...snap(), buyer: { name: "عميل", tax_number: "" } }, items: one }), shop, "production");
+    expect(r.input.kind).toBe("simplified"); expect(r.input.buyer).toEqual({ name: "عميل" });
+  });
+  it("عنوان ناقص في اللقطة يُكمَّل من صف العميل الحي دون استبدال ما في اللقطة", () => {
+    const r = mapInvoice(base({ issue_snapshot: { ...snap(), buyer: { ...b2b, street: null, building: "", postal_code: null } }, items: one }), shop, "production",
+      { name: "x", tax_number: null, street_name: "شارع الحي", building_number: "9999", district: "تجاهل", city: "تجاهل", postal_code: "54321" });
+    expect(r.input.buyer).toMatchObject({ street: "شارع الحي", building: "9999", postal: "54321", district: "العليا", city: "الرياض" });
+  });
+  it("العنوان الناقص يوقف الفاتورة الضريبية عند البناء برسالة واضحة", async () => {
+    const { buildInvoiceParts } = await import("./build.ts");
+    const r = mapInvoice(base({ issue_snapshot: { ...snap(), buyer: { ...b2b, street: null, postal_code: null } }, items: one }), shop, "production");
+    expect(() => buildInvoiceParts({ ...(r.input as never), uuid: "u", issueDate: "2026-12-21", issueTime: "10:00:00", icv: 1, pih: "A" })).toThrow(/buyer\.street.*buyer\.postal/);
+  });
+  it("الرقم الضريبي بمسافات أو شرطات يُنظَّف", () => {
+    const r = mapInvoice(base({ issue_snapshot: { ...snap(), buyer: { ...b2b, tax_number: " 3999 9999 98000-03 " } }, items: one }), shop, "production");
+    expect(r.input.buyer?.vat).toBe("399999999800003");
   });
   it("إجمالي لا يطابق يُرفض ولا يُوقَّع", () => {
     expect(() => mapInvoice(base({ total: "9.99", items: [{ qty: 1, line_total: 1, unit_price: 1, description: "x" }] }), shop, "production")).toThrow(/ZATCA_RECONCILE/);

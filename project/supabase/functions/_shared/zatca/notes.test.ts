@@ -27,7 +27,6 @@ describe("mapReturn (إشعار دائن)", () => {
   it("يرفض: غير مرحّل، نسبة 14، مشتري برقم ضريبي، إجمالي لا يطابق", () => {
     expect(() => mapReturn(ret({ status: "draft" }), orig, shop, "production")).toThrow(/not posted/);
     expect(() => mapReturn(ret(), { ...orig, tax_rate: 14 }, shop, "production")).toThrow(/UNSUPPORTED/);
-    expect(() => mapReturn(ret({ issue_snapshot: snap("300000000000003") }), orig, shop, "production")).toThrow(/B2B|clearance/);
     expect(() => mapReturn(ret({ total: "9.99" }), orig, shop, "production")).toThrow(/RECONCILE/);
   });
 });
@@ -71,5 +70,21 @@ describe("اسم المُصدِر في التوقيع", () => {
     const { parseCert, b64ToBytes } = await import("./der.ts");
     const { SANDBOX_SAMPLE_CERT_B64 } = await import("./sandbox-material.ts");
     expect(parseCert(b64ToBytes(SANDBOX_SAMPLE_CERT_B64)).issuerRfc2253).toBe("CN=PRZEINVOICESCA4-CA, DC=extgazt, DC=gov, DC=local");
+  });
+});
+
+describe("إشعارات B2B (ضريبية)", () => {
+  const b = { name: "شركة العميل", tax_number: "399999999800003", street: "شارع العليا", building: "1234", district: "العليا", city: "الرياض", postal_code: "12222" };
+  it("مرتجع لمشترٍ برقم ضريبي → إشعار دائن ضريبي 0100000/381 بعنوان المشتري", () => {
+    const m = mapReturn(ret({ issue_snapshot: { ...snap(), buyer: b } }), orig, shop, "production");
+    expect(m.input.kind).toBe("standard");
+    const x = buildInvoiceParts(full(m)); const xml = x.head + x.afterPih + x.afterQr;
+    expect(xml).toContain('<cbc:InvoiceTypeCode name="0100000">381');
+    expect(xml).toContain("<cbc:StreetName>شارع العليا</cbc:StreetName>");
+    expect(xml).toContain("<cbc:CompanyID>399999999800003</cbc:CompanyID>");
+  });
+  it("إشعار مدين لمشترٍ برقم ضريبي → 0100000/383", () => {
+    const m = mapDebit(deb({ issue_snapshot: { ...snap(), buyer: b } }), orig, shop, "production");
+    const x = buildInvoiceParts(full(m)); expect((x.head + x.afterPih + x.afterQr)).toContain('<cbc:InvoiceTypeCode name="0100000">383');
   });
 });

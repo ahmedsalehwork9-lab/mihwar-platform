@@ -180,6 +180,20 @@ export function periodIncome(entries: StmtEntry[], accounts: GLAccount[], from: 
   return buildIncome(accounts, cur, withPrev ? sumByAccount(entries, accById, pp.from, pp.to, false, branchId) : null);
 }
 
+/** دخل فرع بسطور القيود المسجّلة باسمه فقط. السطور بلا فرع لا تُنسب لأي فرع (حتى لا تتكرر في كل فرع). */
+export function branchOwnIncome(entries: StmtEntry[], accounts: GLAccount[], from: string, to: string, branchId: number): Income {
+  const own = entries.map((e) => ({ ...e, lines: (e.lines || []).filter((l) => l.branch_id != null && Number(l.branch_id) === branchId) }));
+  return periodIncome(own, accounts, from, to, null, false);
+}
+export type BranchLedgerRow = { id: number | null; revenue: number; gross: number; opex: number; net: number };
+/** مقارنة الفروع: لكل فرع ما سُجِّل باسمه، وصف «غير موزّع» = الإجمالي − مجموع الفروع. الصفوف الصفرية تُحذف. */
+export function branchLedgerRows(entries: StmtEntry[], accounts: GLAccount[], from: string, to: string, branchIds: number[], total: Pick<Income, "grossProfit" | "net"> & { revenue: { total: number }; opex: { total: number } }): BranchLedgerRow[] {
+  const rows: BranchLedgerRow[] = branchIds.map((id) => { const bi = branchOwnIncome(entries, accounts, from, to, id); return { id, revenue: bi.revenue.total, gross: bi.grossProfit, opex: bi.opex.total, net: bi.net }; });
+  const sum = (k: "revenue" | "gross" | "opex" | "net"): number => rows.reduce((x, b) => x + b[k], 0);
+  rows.push({ id: null, revenue: r2(total.revenue.total - sum("revenue")), gross: r2(total.grossProfit - sum("gross")), opex: r2(total.opex.total - sum("opex")), net: r2(total.net - sum("net")) });
+  return rows.filter((b) => Math.abs(b.revenue) + Math.abs(b.gross) + Math.abs(b.opex) + Math.abs(b.net) > 0.005);
+}
+
 export type Recon = { invoiceNet: number; glRevenue: number; diff: number; diffPct: number | null; level: "ok" | "warn" };
 /** مطابقة صافي المبيعات حسب الفواتير مع الإيراد حسب القيود المرحّلة. الفرق > 1% يُعلَّم للمراجعة. */
 export function reconcileRevenue(invoiceNet: number, glRevenue: number): Recon {

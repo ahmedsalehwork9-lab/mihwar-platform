@@ -94,7 +94,6 @@ export default function PurchasesPage() {
   useEffect(() => { let a = true; (async () => { const d = await waQrDataUrl(waNum); if (a) setQr(d); })(); return () => { a = false; }; }, [waNum]);
   useEffect(()=>{let live=true;(async()=>{const org=await DB.getOrgForBranch(ownedShopId??null);if(!live)return;setAccountingOrg(org);if(org){const [accounts,parties]=await Promise.all([DB.fetchAccounts(org.id),DB.fetchParties(org.id,"supplier")]);if(live){setGlAccounts(accounts);setGlParties(parties);}}else{setGlAccounts([]);setGlParties([]);}})();return()=>{live=false;};},[ownedShopId]);
   const refreshGlParties=useCallback(async()=>{if(accountingOrg)setGlParties(await DB.fetchParties(accountingOrg.id,"supplier"));},[accountingOrg]);
-  const matchedSupplier=glParties.find(x=>normName(x.name)===normName(supplier))||null;
 
   const [tab, setTab] = useState<"entry" | "report">("entry");
   useEffect(() => { try { if (sessionStorage.getItem("mihwar_open_tab") === "purchases") { setTab("report"); sessionStorage.removeItem("mihwar_open_tab"); } } catch (e) {} }, []);
@@ -111,6 +110,7 @@ export default function PurchasesPage() {
   // ── فاتورة جديدة ──
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [supplier, setSupplier] = useState("");
+  const matchedSupplier=glParties.find(x=>normName(x.name)===normName(supplier))||null;
   const [invoiceNo, setInvoiceNo] = useState("");
   const [payment, setPayment] = useState(PAY_OPTS[0]);
   const [taxable, setTaxable] = useState(true);

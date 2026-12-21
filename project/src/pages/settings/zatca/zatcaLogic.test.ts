@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressGaps, branchState, docSummary, friendlyError, otpValid, type UnitView } from "./zatcaLogic";
+import { addressGaps, branchState, docSummary, friendlyError, otpValid, sweepSummary, type UnitView } from "./zatcaLogic";
 
 const u = (o: Partial<UnitView>): UnitView => ({ id: 1, branch_id: 73, environment: "production", status: "active", icv_last: 0, activated_at: null, ...o });
 describe("zatcaLogic", () => {
@@ -19,6 +19,16 @@ describe("zatcaLogic", () => {
   });
   it("تلخيص المستندات", () => {
     expect(docSummary([{ branch_id: 1, status: "reported" }, { branch_id: 1, status: "cleared" }, { branch_id: 1, status: "error" }, { branch_id: 1, status: "signed" }, { branch_id: 1, status: "rejected" }])).toEqual({ total: 5, reported: 2, pending: 2, rejected: 1 });
+  });
+  it("ملخّص المُكنِّس", () => {
+    const base = { retried: { reported: 0, rejected: 0, error: 0 }, issued: [], skipped: [], failed: [], remaining: 0 };
+    expect(sweepSummary(base, true)).toEqual({ kind: "ok", text: "لا يوجد معلّق. كل شيء مُبلَّغ." });
+    const ok = sweepSummary({ ...base, retried: { reported: 2, rejected: 0, error: 0 }, issued: [{ status: "reported" }] }, false);
+    expect(ok.kind).toBe("ok"); expect(ok.text).toContain("3 reported");
+    expect(sweepSummary({ ...base, retried: { reported: 0, rejected: 1, error: 0 } }, false).kind).toBe("err");
+    const w = sweepSummary({ ...base, skipped: [{ reason: "x" }], remaining: 4 }, true);
+    expect(w.kind).toBe("warn"); expect(w.text).toContain("بقي 4");
+    expect(sweepSummary({ ...base, failed: [{ reason: "x" }] }, false).kind).toBe("err");
   });
   it("رسائل الخطأ", () => {
     expect(friendlyError("ZATCA_ONBOARD_COMPLIANCE_FAILED: HTTP 400 {\"code\":\"Invalid-OTP\"}", true)).toContain("OTP");

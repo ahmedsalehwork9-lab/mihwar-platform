@@ -42,6 +42,27 @@ export function docSummary(docs: DocView[]): { total: number; reported: number; 
   return { total: docs.length, reported, pending, rejected };
 }
 
+export type SweepView = {
+  retried: { reported: number; rejected: number; error: number };
+  issued: { status: string }[]; skipped: { reason: string }[]; failed: { reason: string }[]; remaining: number;
+};
+/** سطر ملخّص نتيجة «إرسال المعلّق الآن». */
+export function sweepSummary(r: SweepView, ar: boolean): { kind: "ok" | "warn" | "err"; text: string } {
+  const sent = r.retried.reported + r.issued.filter((d) => d.status === "reported" || d.status === "cleared").length;
+  const parts: string[] = [];
+  if (sent) parts.push(ar ? `أُبلغ ${sent}` : `${sent} reported`);
+  const rej = r.retried.rejected + r.issued.filter((d) => d.status === "rejected").length;
+  if (rej) parts.push(ar ? `رُفض ${rej} (يحتاج مراجعة)` : `${rej} rejected (needs review)`);
+  const err = r.retried.error + r.issued.filter((d) => d.status === "error" || d.status === "signed").length;
+  if (err) parts.push(ar ? `تعذّر ${err} (ستُعاد المحاولة)` : `${err} failed (will retry)`);
+  if (r.skipped.length) parts.push(ar ? `${r.skipped.length} غير مدعوم حاليًا (مثل ضريبة غير 15% أو عميل برقم ضريبي)` : `${r.skipped.length} unsupported for now (e.g. non-15% VAT or buyer with VAT number)`);
+  if (r.failed.length) parts.push(ar ? `${r.failed.length} فشل إصداره` : `${r.failed.length} could not be issued`);
+  if (r.remaining) parts.push(ar ? `بقي ${r.remaining} — اضغط مرة أخرى` : `${r.remaining} left — press again`);
+  if (!parts.length) return { kind: "ok", text: ar ? "لا يوجد معلّق. كل شيء مُبلَّغ." : "Nothing pending. Everything is reported." };
+  const bad = rej > 0 || r.failed.length > 0;
+  return { kind: bad ? "err" : err || r.skipped.length || r.remaining ? "warn" : "ok", text: parts.join(" · ") };
+}
+
 /** رسالة خطأ مفهومة من رد الدالة الخادمية. */
 export function friendlyError(msg: string, ar: boolean): string {
   const m = msg || "";

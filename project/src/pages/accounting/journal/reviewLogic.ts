@@ -103,3 +103,12 @@ export function nextRunDate(d: string, freq: string, n: number): string {
   else { const months = freq === "yearly" ? 12 * n : n; dt.setUTCDate(1); dt.setUTCMonth(dt.getUTCMonth() + months); const last = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate(); dt.setUTCDate(Math.min(day, last)); }
   return dt.toISOString().slice(0, 10);
 }
+
+/** فرع العرض للقيد: فرع الرأس إن وُجد، وإلا فرع الأسطر إن اتفقت («multi» إن اختلفت)، وإلا none. */
+export type EntryBranchView = { kind: "header" | "lines" | "multi" | "none"; id: number | null };
+export function entryBranchView(e: Pick<JEntry, "branch_id" | "lines">): EntryBranchView {
+  if (e.branch_id != null) return { kind: "header", id: e.branch_id };
+  const ids = new Set<number>(); for (const l of e.lines || []) if (l.branch_id != null) ids.add(Number(l.branch_id));
+  if (ids.size === 1) return { kind: "lines", id: [...ids][0] };
+  return ids.size > 1 ? { kind: "multi", id: null } : { kind: "none", id: null };
+}

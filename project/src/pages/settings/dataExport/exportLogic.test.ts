@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportFileName, flattenRow, safeText, sheetName, toAoa, toCell } from "./exportLogic";
+import { canExportData, exportFileName, flattenRow, safeText, sheetName, toAoa, toCell } from "./exportLogic";
 
 describe("exportLogic", () => {
   it("toCell stringifies objects and truncates long text", () => {
@@ -22,4 +22,11 @@ describe("exportLogic", () => {
     expect(exportFileName("مؤسسة سماء/السابعة", "2026-12-15")).toBe("مؤسسة_سماء_السابعة-backup-2026-12-15.xlsx");
     expect(exportFileName("///", "d")).toBe("export-backup-d.xlsx");
   });
+});
+
+describe("canExportData", () => {
+  it("مدير المنصة يصدّر دائمًا", () => expect(canExportData(true, null, "u1")).toBe(true));
+  it("مالك المنشأة يصدّر", () => expect(canExportData(false, "u1", "u1")).toBe(true));
+  it("غير المالك لا يصدّر ولو كان متعدد الفروع", () => expect(canExportData(false, "u2", "u1")).toBe(false));
+  it("بيانات ناقصة = رفض", () => { expect(canExportData(false, null, "u1")).toBe(false); expect(canExportData(false, "u1", undefined)).toBe(false); });
 });

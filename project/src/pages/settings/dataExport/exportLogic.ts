@@ -41,3 +41,7 @@ export function exportFileName(orgName: string, d: string): string {
   const base = orgName.replace(/[^\p{L}\p{N}_-]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "export";
   return `${base}-backup-${d}.xlsx`;
 }
+
+/** من يحق له التصدير: مدير المنصة، أو مالك المنشأة نفسها (ليس أي مستخدم متعدد الفروع). */
+export const canExportData = (isAdmin: boolean, ownerId: string | null | undefined, userId: string | null | undefined): boolean =>
+  isAdmin || (!!ownerId && !!userId && ownerId === userId);

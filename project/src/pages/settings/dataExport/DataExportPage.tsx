@@ -9,8 +9,9 @@ import DatePicker from "../../../components/ui/DatePicker";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
+import { supabase } from "../../lib/supabase";
 import { fetchAllRows, fetchLinesForEntries, fetchProductsForShops } from "./exportApi";
-import { DATASETS, exportFileName, flattenRow, sheetName, toAoa, type DatasetKey } from "./exportLogic";
+import { DATASETS, canExportData, exportFileName, flattenRow, sheetName, toAoa, type DatasetKey } from "./exportLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
 const INPUT = "rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
@@ -19,16 +20,25 @@ const iso = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).
 
 export default function DataExportPage(): JSX.Element {
   const { t } = useLang();
-  const auth = useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number }[]; isAdmin: boolean };
+  const auth = useAuth() as unknown as { ownedShopId: number | null; branches?: { id: number }[]; isAdmin: boolean; user?: { id?: string } | null };
   const now = new Date();
   const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
   const [from, setFrom] = useState(`${now.getFullYear()}-01-01`); const [to, setTo] = useState(iso(now));
   const [sel, setSel] = useState<Record<DatasetKey, boolean>>({ accounts: true, parties: true, entries: true, lines: true, sales: true, purchases: true, products: true });
   const [busy, setBusy] = useState(false); const [log, setLog] = useState<string[]>([]);
+  const [ownerId, setOwnerId] = useState<string | null | undefined>(undefined); // undefined = لم يُحمَّل بعد
 
   useEffect(() => { let on = true; void (async () => { const o = await DB.getOrgForBranch(auth.ownedShopId ?? auth.branches?.[0]?.id ?? null); if (on && o) setOrg(o); })(); return () => { on = false; }; }, [auth.ownedShopId, auth.branches]);
 
-  if (!auth.isAdmin) return (<div className="p-6"><div className={`${CARD} p-6 flex items-center gap-3 text-slate-200`} data-testid="dx-denied"><ShieldAlert className="text-amber-300" />{t("Data export is for administrators only.", "تصدير البيانات للمدير فقط.")}</div></div>);
+  // مالك المنشأة (مدير المجموعة) يصدّر بياناته: نقرأ مالك المنشأة بقراءة فقط وفق صلاحيات القاعدة
+  useEffect(() => {
+    if (!org || auth.isAdmin) return; let on = true;
+    void supabase.from("organizations").select("owner_id").eq("id", org.id).maybeSingle().then(({ data }) => { if (on) setOwnerId((data as { owner_id?: string | null } | null)?.owner_id ?? null); });
+    return () => { on = false; };
+  }, [org, auth.isAdmin]);
+
+  if (!auth.isAdmin && ownerId === undefined) return (<div className="p-6 text-sm text-slate-400" data-testid="dx-loading">{t("Loading…", "جارٍ التحميل…")}</div>);
+  if (!canExportData(auth.isAdmin, ownerId, auth.user?.id)) return (<div className="p-6"><div className={`${CARD} p-6 flex items-center gap-3 text-slate-200`} data-testid="dx-denied"><ShieldAlert className="text-amber-300" />{t("Data export is for the platform administrator or the company owner only.", "تصدير البيانات لمدير المنصة أو لمالك المنشأة فقط.")}</div></div>);
 
   const run = async (): Promise<void> => {
     if (!org || busy) return; setBusy(true); const notes: string[] = []; const wb = XLSX.utils.book_new();

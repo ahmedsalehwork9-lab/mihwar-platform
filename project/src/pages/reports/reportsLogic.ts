@@ -124,7 +124,7 @@ export function incomeTable(inc: Income, L: StmtLabels, name: (a: GLAccount) => 
 export type InvItem = { description?: string | null; qty?: number | null; line_total?: number | null };
 export type InvLite = {
   date: string; status?: string | null; branch_id: number | null; subtotal?: number | null; total?: number | null; tax_amount?: number | null;
-  payment_type?: string | null; customer_name?: string | null; supplier_name?: string | null; items?: InvItem[] | null;
+  payment_type?: string | null; customer_amount?: number | null; customer_name?: string | null; supplier_name?: string | null; items?: InvItem[] | null;
 };
 export const isLiveInvoice = (s: string | null | undefined): boolean => { const v = (s || "").toLowerCase(); return v !== "cancelled" && v !== "void" && v !== "draft"; };
 
@@ -151,7 +151,7 @@ export function aggregateAnalytics(sales: InvLite[], purchases: InvLite[], from:
     const tot = Number(s.total) || 0; salesNet += Number(s.subtotal) || 0; salesTotal += tot; salesVat += Number(s.tax_amount) || 0; tx++;
     const sl = slot(s.date); if (sl) sl.sales += tot; const b = bslot(s.branch_id ?? null); b.sales += tot; b.tx++;
     const pk = s.payment_type || "—"; pay.set(pk, (pay.get(pk) || 0) + tot);
-    if (s.customer_name) cust.set(s.customer_name, (cust.get(s.customer_name) || 0) + tot);
+    if (s.customer_name) cust.set(s.customer_name, (cust.get(s.customer_name) || 0) + (s.customer_amount ?? tot));
     for (const it of s.items || []) { const n = (it.description || "—").trim() || "—"; const p = prod.get(n) ?? { name: n, qty: 0, net: 0 }; p.qty += Number(it.qty) || 0; p.net += Number(it.line_total) || 0; prod.set(n, p); }
   }
   for (const p of purchases) {
@@ -270,4 +270,12 @@ export function dayExtremes(sales: InvLite[], from: string, to: string, today: s
   const isOpenMonth = from === `${ym}-01` && to >= today;
   const da = dailySalesAvg(sales, from, to, today);
   return { best: rows[0] ?? null, worst: rows.length > 1 ? rows[rows.length - 1] : null, forecast: isOpenMonth && da.days ? r2((da.net / da.days) * monthDays) : null, monthDays };
+}
+
+/** يضيف صف إجمالي (مجموع الأعمدة المحددة) في آخر الجدول؛ لا يضيف شيئًا لجدول بصف واحد أو أقل. */
+export function withTotalRow<T extends Record<string, unknown>>(rows: T[], label: string, keys: string[]): Record<string, unknown>[] {
+  if (rows.length < 2) return rows;
+  const tot: Record<string, unknown> = { name: label, __total: true };
+  for (const k of keys) tot[k] = Math.round(rows.reduce((a, r) => a + (Number(r[k]) || 0), 0) * 100) / 100;
+  return [...rows, tot];
 }

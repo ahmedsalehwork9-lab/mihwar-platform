@@ -7,7 +7,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import PwaUpdateBar from './pwa/PwaUpdateBar';
 import SlowLoadRescue from './pwa/SlowLoadRescue';
-import { OrgConfigProvider } from './context/OrgConfigContext';
+import { OrgConfigProvider, useOrgConfig } from './context/OrgConfigContext';
+import { zatcaAvailable } from './pages/lib/zatcaScope';
 import { NotificationProvider } from './context/NotificationContext';
 
 import LoginPage from './pages/LoginPage';
@@ -121,6 +122,7 @@ function ComingSoon({ title }: { title: string }) {
 // ── App content ─────────────────────────────────────────────────────────────
 function AppContent() {
   const { session, loading, isAdmin, readOnly } = useAuth();
+  const { cfg: orgCfg, loading: orgCfgLoading } = useOrgConfig();
 
   const OWNER_DEVICES_PATH = '/owner/devices';
   const [page, setPage] = useState<Page>(() => (window.location.pathname === OWNER_DEVICES_PATH ? 'owner-devices' : 'dashboard'));
@@ -182,7 +184,7 @@ function AppContent() {
           {page === 'profitability' && <ProfitabilityPage />}
           {page === 'cash-forecast' && <CashForecastPage />}
           {page === 'data-export' && <DataExportPage />}
-          {page === 'zatca' && <ZatcaPage />}
+          {page === 'zatca' && (zatcaAvailable(orgCfg.country, orgCfgLoading) || isAdmin ? <ZatcaPage /> : (orgCfgLoading ? null : <div className="p-6 text-sm text-slate-300" data-testid="zatca-sa-only">الفوترة الإلكترونية (الزكاة) متاحة للمؤسسات السعودية فقط. · E-invoicing (ZATCA) is available for Saudi organizations only.</div>))}
           {page === 'bank-reconciliation' && <BankReconPage />}
           {page === 'party-import' && <PartyImportPage />}
           {page === 'reorder' && <ReorderPage onNavigate={(p) => setPage(p as Page)} />}

@@ -44,3 +44,29 @@ export async function ensureZatcaQr(branchId: number | null | undefined, invoice
     return unit && unit.environment !== "sandbox" ? { state: "failed", error: e instanceof Error ? e.message : String(e) } : { state: "off" };
   }
 }
+
+/** ردّ المُكنِّس كما تعيده الدالة الخادمية. */
+export type SweepResult = {
+  retried: { reported: number; rejected: number; error: number };
+  issued: { table: string; id: number; status: string }[];
+  skipped: { table: string; id: number; reason: string }[];
+  failed: { table: string; id: number; reason: string }[];
+  remaining: number;
+};
+export type SweepCount = { dryRun: true; stuck: number; retryDue: number; toIssue: number };
+
+async function sweepCall<T>(unitId: number, extra: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke("zatca-issue", { body: { action: "sweep", unitId, ...extra } });
+  if (error) {
+    let text = error.message;
+    try { const j = await (error as unknown as { context?: Response }).context?.json(); if (j?.error) text = String(j.error); } catch { /* تجاهل */ }
+    throw new Error(text);
+  }
+  const d = data as (T & { error?: string }) | null;
+  if (!d || (d as { error?: string }).error) throw new Error((d as { error?: string } | null)?.error ?? "empty response");
+  return d;
+}
+/** عدّ فقط (بلا إصدار ولا إرسال): كم مستندًا ينتظر. */
+export const zatcaPendingCount = (unitId: number): Promise<SweepCount> => sweepCall<SweepCount>(unitId, { dryRun: true });
+/** يعيد إرسال المتعثّر ويصدر ما لم يُصدَر (دفعة محدودة). */
+export const zatcaSweep = (unitId: number): Promise<SweepResult> => sweepCall<SweepResult>(unitId, {});

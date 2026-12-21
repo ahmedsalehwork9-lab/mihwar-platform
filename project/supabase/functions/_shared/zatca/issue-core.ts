@@ -5,7 +5,7 @@ import { apiRequestBody, signInvoice, type EcdsaSigner, type SignedInvoice } fro
 
 export type UnitRow = {
   id: number; organization_id: number; branch_id: number; environment: "sandbox" | "simulation" | "production";
-  status: string; cert_b64: string | null; key_secret_id: string | null; api_secret_id: string | null; icv_last: number; pih_last: string;
+  status: string; cert_b64: string | null; key_secret_id: string | null; api_secret_id: string | null; icv_last: number; pih_last: string; activated_at?: string | null;
 };
 export type DocRow = { id: number; icv: number; uuid: string; invoice_hash: string; qr: string; xml: string; status: string };
 export type ReportOutcome = { http: number; body: unknown };

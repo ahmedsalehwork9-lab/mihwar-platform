@@ -3,12 +3,13 @@
 // مالك المنشأة يُدخل رمز OTP الذي ينشئه بنفسه من بوابة فاتورة؛ التوقيع والمفاتيح كلها في الخادم (Vault) ولا تصل هنا.
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CheckCircle2, FlaskConical, Loader2, ShieldCheck, AlertTriangle } from "lucide-react";
+import { CheckCircle2, FlaskConical, Loader2, ShieldCheck, AlertTriangle, Send } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { supabase } from "../../lib/supabase";
-import { GAP_LABEL, addressGaps, branchState, docSummary, friendlyError, otpValid, type DocView, type Env, type ShopAddr, type UnitView } from "./zatcaLogic";
+import { zatcaPendingCount, zatcaSweep, type SweepCount } from "../../lib/zatcaClient";
+import { GAP_LABEL, addressGaps, branchState, docSummary, friendlyError, otpValid, sweepSummary, type DocView, type Env, type ShopAddr, type UnitView } from "./zatcaLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100";
@@ -27,6 +28,9 @@ export default function ZatcaPage(): JSX.Element {
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [pend, setPend] = useState<SweepCount | null>(null);
+  const [sweeping, setSweeping] = useState(false);
+  const [sweepMsg, setSweepMsg] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
 
   const load = useCallback(async () => {
     if (branchId === "") return;
@@ -41,6 +45,20 @@ export default function ZatcaPage(): JSX.Element {
 
   const st = useMemo(() => branchState(units), [units]);
   const sum = useMemo(() => docSummary(docs), [docs]);
+  const liveUnitId = st.unit && st.unit.status === "active" ? st.unit.id : null;
+  const loadPending = useCallback(async () => {
+    if (liveUnitId == null) { setPend(null); return; }
+    try { setPend(await zatcaPendingCount(liveUnitId)); } catch { setPend(null); }
+  }, [liveUnitId]);
+  useEffect(() => { setSweepMsg(null); void loadPending(); }, [loadPending]);
+  const sweep = async (): Promise<void> => {
+    if (liveUnitId == null || sweeping) return;
+    setSweeping(true); setSweepMsg(null);
+    try { setSweepMsg(sweepSummary(await zatcaSweep(liveUnitId), ar)); await load(); await loadPending(); }
+    catch (e) { setSweepMsg({ kind: "err", text: friendlyError(e instanceof Error ? e.message : String(e), ar) }); }
+    setSweeping(false);
+  };
+  const pendingTotal = pend ? pend.stuck + pend.toIssue : 0;
   const gaps = useMemo(() => (env === "sandbox" ? [] : addressGaps(shop)), [env, shop]);
   const canGo = branchId !== "" && otpValid(otp) && gaps.length === 0 && !busy && st.state !== "active";
 
@@ -89,6 +107,18 @@ export default function ZatcaPage(): JSX.Element {
           </div>
         )}
       </div>
+
+      {liveUnitId != null && (
+        <div className={`${CARD} p-4 space-y-3`} data-testid="zatca-sweep">
+          <h2 className="text-sm font-black text-slate-100">{t("Pending documents", "المستندات المعلّقة")}</h2>
+          <p className="text-xs text-slate-400">{t("Documents signed but not yet reported (connection loss), and posted sales that were never issued (offline or credit sales that were not printed). Pressing the button sends them in batches; nothing from before activation is touched.", "مستندات موقّعة لم تُبلَّغ بعد (انقطاع اتصال)، ومبيعات مرحّلة لم تُصدَر قط (بيع غير متصل أو آجل لم يُطبع). الزر يرسلها على دفعات، ولا يمس ما سبق التفعيل.")}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm text-slate-200" data-testid="zatca-pending">{pend ? (pendingTotal === 0 ? t("Nothing pending", "لا يوجد معلّق") : t(`${pend.stuck} awaiting report · ${pend.toIssue} not issued`, `${pend.stuck} بانتظار الإبلاغ · ${pend.toIssue} لم يُصدَر`)) : t("Checking…", "جارٍ الفحص…")}</span>
+            <button className={BTN} disabled={sweeping || pendingTotal === 0} onClick={() => void sweep()} data-testid="zatca-sweep-go">{sweeping ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}{sweeping ? t("Sending…", "جارٍ الإرسال…") : t("Send pending now", "إرسال المعلّق الآن")}</button>
+          </div>
+          {sweepMsg && <div className={`rounded-xl border p-3 text-sm ${sweepMsg.kind === "ok" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200" : sweepMsg.kind === "warn" ? "border-amber-500/40 bg-amber-500/10 text-amber-200" : "border-rose-500/40 bg-rose-500/10 text-rose-200"}`} role="status" data-testid="zatca-sweep-msg">{sweepMsg.text}</div>}
+        </div>
+      )}
 
       {st.state !== "active" && (
         <div className={`${CARD} p-4 space-y-3`} data-testid="zatca-activate">

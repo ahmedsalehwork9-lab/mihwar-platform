@@ -42,6 +42,7 @@ import {
 
 import { supabase } from '../pages/lib/supabase';
 import NotificationBell from '../context/NotificationBell';
+import PrayerChip from './prayer/PrayerChip';
 import OfflineBadge from './OfflineBadge';
 import { countNew } from './landing/subscriptionApi';
 import { useAuth } from '../context/AuthContext';
@@ -1137,6 +1138,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
             {/* Notification Bell */}
             <OfflineBadge />
             <ConfirmHost />
+            <PrayerChip />
             {!isAdmin && <BranchSwitcher />}
             {!isAdmin && <NotificationBell onNavigate={(p) => setPage(p as Page)} />}
             <div className="hidden md:flex items-center gap-2 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-xl text-xs text-slate-300">

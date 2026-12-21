@@ -17,7 +17,7 @@ import { previousPeriod, changePct } from "../accounting/statements/statementsLo
 import type { Page } from "../../components/Layout";
 import { ymd } from "../alerts/alertsLogic";
 import { money, fmtInt, CARD, Loading, Warn, SectionCard, Kpi, LineDual, Donut, DataTable, PeriodBar, OutBtns, PageHead } from "./reportingKit";
-import { aggregateAnalytics, dailySalesAvg, dayExtremes, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
+import { aggregateAnalytics, branchLedgerRows, dailySalesAvg, dayExtremes, inventoryHealth, periodIncome, reconcileRevenue, rangeFor, type RangeKey } from "./reportsLogic";
 import { fetchJournalPurchaseScope, fetchJournalSaleScope, fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged, type Paged } from "./reportsApi";
 import CogsEntryDialog from "./cogsEntry/CogsEntryDialog";
 import { descendantsOf, journalSales, ledgerSalesReturns, revenueFamily } from "./journalSales";
@@ -87,8 +87,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
     const retCur = ledgerSalesReturns(data.ent.rows, data.accounts, fam, from, to, branchId), retPrev = ledgerSalesReturns(data.ent.rows, data.accounts, fam, pp.from, pp.to, branchId);
     const dExt = dayExtremes([...data.sales.rows, ...jCur], from, to, today);
     const jNoVat = jCur.filter((x) => (x.subtotal ?? 0) > 0 && Math.abs(x.tax_amount ?? 0) < 0.005);
-    const ledgerBranches = branchId == null && branchList.length > 1
-      ? branchList.map((b) => { const bi = periodIncome(data.ent.rows, data.accounts, from, to, b.id, false); return { id: b.id, revenue: bi.revenue.total, gross: bi.grossProfit, opex: bi.opex.total, net: bi.net }; }) : [];
+    const ledgerBranches = branchId == null && branchList.length > 1 ? branchLedgerRows(data.ent.rows, data.accounts, from, to, branchList.map((b) => b.id), inc) : [];
     return { jp, jRows: jCur, ledgerBranches, retCur, retPrev, dExt, jNoVat: jNoVat.length, jNoVatNet: Math.round(jNoVat.reduce((a, x) => a + (x.subtotal ?? 0), 0) * 100) / 100, dAvg, dPrev, jTotal, jCount: jCur.length, agg, prev, inc, recon: reconcileRevenue(agg.salesNet, inc.revenue.total), health: inventoryHealth(data.stock.rows, undefined, t("Uncategorized", "غير مصنّف")) };
   }, [data, from, to, branchId, branchList, t]);
 
@@ -210,9 +209,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
                     { k: "opex", label: t("Expenses", "المصروفات"), align: "l", fmt: (v) => money(v) },
                     { k: "net", label: t("Net", "الصافي"), align: "l", fmt: (v) => <span className={v >= 0 ? "text-emerald-400" : "text-red-400"}>{money(v)}</span> },
                   ]}
-                  rows={[...calc.ledgerBranches.map((b) => ({ name: branchName(b.id), revenue: b.revenue, gross: b.gross, opex: b.opex, net: b.net })),
-                    { name: t("Not allocated to a branch", "غير موزّع على فرع"), revenue: Math.round((I.revenue.total - calc.ledgerBranches.reduce((x, b) => x + b.revenue, 0)) * 100) / 100, gross: Math.round((I.grossProfit - calc.ledgerBranches.reduce((x, b) => x + b.gross, 0)) * 100) / 100, opex: Math.round((I.opex.total - calc.ledgerBranches.reduce((x, b) => x + b.opex, 0)) * 100) / 100, net: Math.round((I.net - calc.ledgerBranches.reduce((x, b) => x + b.net, 0)) * 100) / 100 }]
-                    .filter((r) => r.name !== t("Not allocated to a branch", "غير موزّع على فرع") || Math.abs(r.revenue) + Math.abs(r.opex) > 0.005)}
+                  rows={calc.ledgerBranches.map((b) => ({ name: b.id == null ? t("Not allocated to a branch", "غير موزّع على فرع") : branchName(b.id), revenue: b.revenue, gross: b.gross, opex: b.opex, net: b.net }))}
                 /></div>
               </SectionCard>}
               <SectionCard title={t("Branch performance", "أداء الفروع")} icon={Building2} pad={false}>

@@ -40,6 +40,7 @@ import { notify } from "../../components/Toaster";
 import { invoiceLabelLong } from "../branchSettings/docNumbers";
 import { browserStore, loadPrintPrefs } from "../branchSettings/printPrefs";
 import NewCenterDialog from "./NewCenterDialog";
+import AddPartyButton from "../../components/ui/AddPartyButton";
 import QuickRepDialog from "./reps/QuickRepDialog";
 import { fetchReps, type Rep } from "./reps/repsApi";
 import { repOptions } from "./reps/repsLogic";
@@ -677,7 +678,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
               </div>
             </div>
             <div className="md:col-span-2 relative">
-              <div className="flex items-center justify-between"><label className={labelCls}>{t("Customer", "العميل")} {isCredit ? "*" : ""} <span className={kbd}>F2</span></label><button type="button" onClick={() => setShowNewParty(true)} className="text-[11px] text-blue-400 hover:text-blue-300 font-bold mb-1" data-testid="new-customer">+ {t("New customer", "عميل جديد")}</button></div>
+              <div className="flex items-center justify-between"><label className={labelCls}>{t("Customer", "العميل")} {isCredit ? "*" : ""} <span className={kbd}>F2</span></label><span className="mb-1"><AddPartyButton kind="customer" onClick={() => setShowNewParty(true)} testId="new-customer" /></span></div>
               <div className="relative">
                 <User size={15} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" />
                 <input ref={custRef} className={`${inputCls} ps-9`} data-testid="cust-input" placeholder={t("Name, phone, tax no. or id…", "الاسم أو الجوال أو الرقم الضريبي أو الرقم…")}

@@ -123,7 +123,13 @@ export function validateInput(input: ZatcaInvoiceInput): string[] {
   if (input.kind === "standard") {
     const b = input.buyer;
     if (!b?.name) errs.push("standard invoice requires buyer.name");
-    if (b?.vat && !VAT_RE.test(b.vat)) errs.push("buyer.vat is invalid");
+    if (!VAT_RE.test(b?.vat ?? "")) errs.push("standard invoice requires a valid buyer.vat (15 digits starting and ending with 3)");
+    // العنوان الوطني كاملًا إلزامي للمشتري في الفاتورة الضريبية (قواعد BR-KSA)
+    if (!(b?.street ?? "").trim()) errs.push("standard invoice requires buyer.street");
+    if (!/^\d{4}$/.test(b?.building ?? "")) errs.push("standard invoice requires buyer.building (4 digits)");
+    if (!(b?.district ?? "").trim()) errs.push("standard invoice requires buyer.district");
+    if (!(b?.city ?? "").trim()) errs.push("standard invoice requires buyer.city");
+    if (!/^\d{5}$/.test(b?.postal ?? "")) errs.push("standard invoice requires buyer.postal (5 digits)");
   }
   return errs;
 }

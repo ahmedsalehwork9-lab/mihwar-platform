@@ -1,6 +1,7 @@
 // عميل الفوترة الإلكترونية (المرحلة 2): يطلب الإصدار من الدالة الخادمية ويجلب QR الموقّع للطباعة.
 // لا يوقّع ولا يحمل أي مفتاح. الأخطاء لا تُفشل البيع أبدًا: تُرجَع كحالة ليقرر المستدعي ما يُطبع.
 import { supabase } from "./supabase";
+import { PENDING_TEXT, pickQr, type DocLite } from "./zatcaQrLogic";
 
 export type ZatcaQrState =
   | { state: "off" }                                   // الفرع غير مفعّل (أو بيئة تجريبية): يُطبع QR المرحلة الأولى كما هو
@@ -32,12 +33,18 @@ export async function ensureZatcaQr(branchId: number | null | undefined, invoice
     const unit = await activeUnit(Number(branchId));
     if (!unit) return { state: "off" };
     const printable = unit.environment !== "sandbox"; // رمز التجربة يخص بائعًا تجريبيًا: لا يُطبع على فاتورة حقيقية
-    const { data: doc } = await supabase.from("zatca_documents").select("qr, status").eq("source_table", table).eq("source_id", invoiceId).maybeSingle();
-    if (doc) return printable ? { state: "ok", qr: String((doc as { qr: string }).qr), status: String((doc as { status: string }).status) } : { state: "off" };
+    const { data: doc } = await supabase.from("zatca_documents").select("qr, status, xml, response").eq("source_table", table).eq("source_id", invoiceId).maybeSingle();
+    if (doc) {
+      if (!printable) return { state: "off" };
+      const p = pickQr(doc as DocLite);
+      return p.kind === "ok" ? { state: "ok", qr: p.qr, status: p.status } : { state: "failed", error: PENDING_TEXT[p.reason].ar };
+    }
     const { data, error } = await withTimeout(supabase.functions.invoke("zatca-issue", { body: table === "gl_sales_invoices" ? { action: "issue", unitId: unit.id, invoiceId } : { action: "issue", unitId: unit.id, sourceTable: table, sourceId: invoiceId } }), 12_000);
     if (error) throw new Error(error.message);
-    const r = data as { qr?: string; status?: string; error?: string } | null;
+    const r = data as { qr?: string; status?: string; error?: string; standard?: boolean } | null;
     if (!r?.qr) throw new Error(r?.error ?? "empty response");
+    // ضريبية (B2B) لم تُعتمد بعد: لا يُطبع رمزها (الرمز المعاد هو رمز البائع، وليس رمز الهيئة)
+    if (printable && r.standard && r.status !== "cleared") return { state: "failed", error: PENDING_TEXT[r.status === "rejected" ? "rejected" : "not_cleared"].ar };
     return printable ? { state: "ok", qr: r.qr, status: r.status ?? "signed" } : { state: "off" };
   } catch (e) {
     const unit = await activeUnit(Number(branchId)).catch(() => null);

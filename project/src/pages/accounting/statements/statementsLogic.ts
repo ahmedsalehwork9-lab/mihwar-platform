@@ -12,7 +12,7 @@ const r2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
 const EPS = 0.005;
 
 export type StmtEntry = Pick<EntryWithLines, "id" | "date" | "status"> & {
-  entry_no?: number; entry_year?: number | null; entry_type?: string | null; description?: string | null;
+  entry_no?: number; entry_year?: number | null; entry_type?: string | null; description?: string | null; reversed_of?: number | null; reversed_by?: number | null;
   lines: { account_id: number; debit: number; credit: number; branch_id?: number | null; note?: string | null }[];
 };
 
@@ -245,7 +245,7 @@ export function filterTreeRows(rows: TreeRow[], tokens: string[], normalize: (s:
 }
 
 // ═══════════ حركة الحساب (التفاصيل من الذاكرة) ═══════════
-export type DrillRow = { accountId: number; date: string; entryNo: number | null; entryYear: number | null; type: string | null; description: string; note: string | null; debit: number; credit: number; running: number; status: string };
+export type DrillRow = { accountId: number; date: string; entryNo: number | null; entryYear: number | null; type: string | null; description: string; note: string | null; debit: number; credit: number; running: number; status: string; reversal?: boolean };
 export type DrillOpts = { from: string | null; to: string; includeDrafts: boolean; branchId: number | null; onlyCashEntries?: Set<number> | null };
 /**
  * حركات مجموعة حسابات. onlyCashEntries: عند تحديدها تُحصر الحركات في القيود التي تمس النقدية
@@ -253,6 +253,9 @@ export type DrillOpts = { from: string | null; to: string; includeDrafts: boolea
  */
 export function accountMovements(entries: StmtEntry[], ids: Set<number>, accById: Map<number, GLAccount>, o: DrillOpts): { rows: DrillRow[]; totalDebit: number; totalCredit: number; net: number } {
   const raw: { e: StmtEntry; debit: number; credit: number; type: AccType; i: number; accountId: number }[] = []; let i = 0;
+  // قيد مرتبط بالعكس (الأصل أو قيد العكس) يُعلَّم reversal فقط إذا كان نظيره داخل نفس الفترة، فيُخفى الزوج معًا دون أن يختل صافي الحركة
+  const inScope = new Set<number>(); for (const e of entries) if (entryCounts(e, o.includeDrafts) && !(o.from && e.date < o.from) && e.date <= o.to) inScope.add(e.id);
+  const isPair = (e: StmtEntry): boolean => (e.reversed_of != null && inScope.has(Number(e.reversed_of))) || (e.reversed_by != null && inScope.has(Number(e.reversed_by)));
   for (const e of entries) {
     if (!entryCounts(e, o.includeDrafts)) continue;
     if ((o.from && e.date < o.from) || e.date > o.to) continue;
@@ -269,7 +272,7 @@ export function accountMovements(entries: StmtEntry[], ids: Set<number>, accById
   const rows = raw.map((x) => {
     td += x.debit; tc += x.credit;
     run = r2(run + (o.onlyCashEntries ? x.credit - x.debit : signedOf(x.type, x.debit, x.credit)));
-    return { accountId: x.accountId, date: x.e.date, entryNo: x.e.entry_no ?? null, entryYear: x.e.entry_year ?? null, type: x.e.entry_type ?? null, description: x.e.description || "", note: null, debit: x.debit, credit: x.credit, running: run, status: x.e.status };
+    return { accountId: x.accountId, date: x.e.date, entryNo: x.e.entry_no ?? null, entryYear: x.e.entry_year ?? null, type: x.e.entry_type ?? null, description: x.e.description || "", note: null, debit: x.debit, credit: x.credit, running: run, status: x.e.status, reversal: isPair(x.e) };
   });
   return { rows, totalDebit: r2(td), totalCredit: r2(tc), net: run };
 }

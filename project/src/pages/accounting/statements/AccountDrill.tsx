@@ -25,22 +25,27 @@ export default function AccountDrill({ detail, head, data, accById, typeLabel, n
   const { t, lang, isRTL } = useLang();
   const [showDetail, setShowDetail] = useState(false);
   const [q, setQ] = useState("");
+  // القيود المعكوسة (الأصل + قيد العكس) مخفية افتراضيًا: صافيها صفر فلا يتغيّر المطابق للقائمة
+  const [showRev, setShowRev] = useState(false);
+  const revCount = useMemo(() => data.rows.filter((r) => r.reversal).length, [data.rows]);
+  const rowsV = useMemo(() => (showRev ? data.rows : data.rows.filter((r) => !r.reversal)), [data.rows, showRev]);
+  const totV = useMemo(() => ({ d: Math.round(rowsV.reduce((a, r) => a + r.debit, 0) * 100) / 100, c: Math.round(rowsV.reduce((a, r) => a + r.credit, 0) * 100) / 100 }), [rowsV]);
   const matches = Math.abs(data.net - data.expected) < 0.01;
   useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
   const th = "text-[10px] px-2 py-2.5 bg-slate-950 text-slate-400 whitespace-nowrap border-b border-slate-700 font-bold sticky top-0 z-10";
   const td = "px-2 py-2 text-xs border-b border-slate-800";
   const heads = useMemo(() => [t("Date", "التاريخ"), t("Entry", "القيد"), ...(data.multi ? [t("Account", "الحساب")] : []), t("Type", "النوع"), t("Description", "البيان"), t("Debit", "مدين"), t("Credit", "دائن"), data.cash ? t("Cash effect", "الأثر النقدي") : t("Balance", "الرصيد")], [t, data.multi, data.cash]);
   const numFrom = data.multi ? 5 : 4;
-  const shownRows = useMemo(() => (!q.trim() ? data.rows : data.rows.filter((r) => { const a = accById.get(r.accountId); return smartMatch(q, jvLabel(r.entryYear, r.entryNo ?? 0), r.description, r.date, typeLabel(r.type), a ? `${a.code} ${nameOf(a)}` : "", r.debit || "", r.credit || ""); })), [q, data.rows, accById, typeLabel, nameOf]);
+  const shownRows = useMemo(() => (!q.trim() ? rowsV : rowsV.filter((r) => { const a = accById.get(r.accountId); return smartMatch(q, jvLabel(r.entryYear, r.entryNo ?? 0), r.description, r.date, typeLabel(r.type), a ? `${a.code} ${nameOf(a)}` : "", r.debit || "", r.credit || ""); })), [q, rowsV, accById, typeLabel, nameOf]);
   const exportX = () => {
-    const ws = XLSX.utils.aoa_to_sheet([[data.code, data.title, data.periodTxt], [], heads, ...data.rows.map((r) => { const a = accById.get(r.accountId); return [r.date, jvLabel(r.entryYear, r.entryNo ?? 0), ...(data.multi ? [a ? `${a.code} ${nameOf(a)}` : ""] : []), typeLabel(r.type), r.description, r.debit || "", r.credit || "", r.running]; }), [], [t("Totals", "الإجماليات"), "", ...(data.multi ? [""] : []), "", "", data.totalDebit, data.totalCredit, data.net]]);
+    const ws = XLSX.utils.aoa_to_sheet([[data.code, data.title, data.periodTxt], [], heads, ...rowsV.map((r) => { const a = accById.get(r.accountId); return [r.date, jvLabel(r.entryYear, r.entryNo ?? 0), ...(data.multi ? [a ? `${a.code} ${nameOf(a)}` : ""] : []), typeLabel(r.type), r.description, r.debit || "", r.credit || "", r.running]; }), [], [t("Totals", "الإجماليات"), "", ...(data.multi ? [""] : []), "", "", totV.d, totV.c, data.net]]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Movements"); XLSX.writeFile(wb, `movements_${data.code || "group"}.xlsx`);
   };
   const printX = () => {
     const cols: ReportCol[] = [{ label: t("Date", "التاريخ"), mono: true }, { label: t("Entry", "القيد"), mono: true }, ...(data.multi ? [{ label: t("Account", "الحساب") }] : []), { label: t("Type", "النوع") }, { label: t("Description", "البيان") }, { label: t("Debit", "مدين"), mono: true, align: "end" }, { label: t("Credit", "دائن"), mono: true, align: "end" }, { label: t("Balance", "الرصيد"), mono: true, align: "end" }];
-    const rows = data.rows.map((r) => { const a = accById.get(r.accountId);
+    const rows = rowsV.map((r) => { const a = accById.get(r.accountId);
       return [r.date, jvLabel(r.entryYear, r.entryNo ?? 0), ...(data.multi ? [a ? `${a.code} ${nameOf(a)}` : ""] : []), typeLabel(r.type) + (r.status === "draft" ? ` (${t("draft", "مسودة")})` : ""), r.description || "", r.debit || "", r.credit || "", r.running]; });
-    const totals = [t("Totals", "الإجماليات"), ...Array(cols.length - 4).fill(""), data.totalDebit, data.totalCredit, ""];
+    const totals = [t("Totals", "الإجماليات"), ...Array(cols.length - 4).fill(""), totV.d, totV.c, ""];
     const ok = openPrint(buildReportHTML({ title: `${data.code ? data.code + " · " : ""}${data.title}`, subtitle: `${data.periodTxt} · ${t("Net movement", "صافي الحركة")} ${fmt(data.net)}`, orgName: head?.orgName || "", taxNumber: head?.taxNumber, logoUrl: head?.logoUrl, address: head?.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows, totals }));
     if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
@@ -52,17 +57,18 @@ export default function AccountDrill({ detail, head, data, accById, typeLabel, n
           <div className="min-w-0"><div className="text-sm font-bold text-white truncate" data-testid="drill-title"><span className="font-mono text-slate-400 me-2" dir="ltr">{data.code}</span>{data.title}</div>
             <div className="text-[10px] text-slate-500 font-mono" dir="ltr">{data.periodTxt}{data.cash ? ` · ${t("entries touching cash only", "القيود التي تمس النقدية فقط")}` : ""}</div></div>
           {detail && <button type="button" onClick={() => setShowDetail((v) => !v)} className={`${BTN} ms-auto ${showDetail ? "!bg-blue-600 !text-white" : ""}`} data-testid="drill-detail-toggle">{showDetail ? t("Entries", "القيود") : detail.label}</button>}
-          <button type="button" onClick={exportX} disabled={!data.rows.length || showDetail} className={`${BTN} ${detail ? "" : "ms-auto"}`} data-testid="drill-export"><Download size={13} /> Excel</button>
-          <button type="button" onClick={printX} disabled={!data.rows.length} className={BTN} data-testid="drill-print"><Printer size={13} /> {t("Print", "طباعة")}</button>
+          <button type="button" onClick={exportX} disabled={!rowsV.length || showDetail} className={`${BTN} ${detail ? "" : "ms-auto"}`} data-testid="drill-export"><Download size={13} /> Excel</button>
+          <button type="button" onClick={printX} disabled={!rowsV.length} className={BTN} data-testid="drill-print"><Printer size={13} /> {t("Print", "طباعة")}</button>
           <button type="button" onClick={onClose} aria-label={t("Close", "إغلاق")} data-testid="drill-close" className="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center"><X size={15} /></button>
         </div>
         <div className="px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs">
           <span className="text-slate-400">{t("Net movement", "صافي الحركة")} <span className="font-mono font-bold text-white" dir="ltr" data-testid="drill-net">{fmt(data.net)}</span></span>
           <span className="text-slate-400">{t("In statement", "في القائمة")} <span className="font-mono text-slate-200" dir="ltr">{fmt(data.expected)}</span></span>
           <span className={matches ? "text-emerald-400" : "text-amber-400"} data-testid="drill-match">{matches ? t("Matches the statement ✓", "يطابق القائمة ✓") : t("Differs from the statement", "لا يطابق القائمة")}</span>
-          <span className="text-slate-500 ms-auto" data-testid="drill-count">{q.trim() ? `${shownRows.length} / ${data.rows.length}` : data.rows.length} {t("movements", "حركة")}</span>
+          {revCount > 0 && <label className="flex items-center gap-1.5 text-slate-400 cursor-pointer" data-testid="drill-rev-toggle"><input type="checkbox" checked={showRev} onChange={(e) => setShowRev(e.target.checked)} />{t(`Show reversed entries (${revCount})`, `إظهار القيود المعكوسة (${revCount})`)}</label>}
+          <span className="text-slate-500 ms-auto" data-testid="drill-count">{q.trim() ? `${shownRows.length} / ${rowsV.length}` : rowsV.length} {t("movements", "حركة")}</span>
         </div>
-        {!(showDetail && detail) && data.rows.length > 0 && <div className="px-4 py-2 border-b border-slate-800"><div className="relative"><Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" aria-hidden="true" /><input value={q} onChange={(e) => setQ(e.target.value)} data-testid="drill-search" aria-label={t("Search movements", "بحث في الحركات")} placeholder={t("Search entry no., description, account or amount…", "ابحث برقم القيد أو البيان أو الحساب أو المبلغ…")} className="w-full bg-slate-950 border border-slate-700 rounded-xl text-white ps-9 pe-3 py-1.5 text-xs outline-none focus:border-blue-500" /></div></div>}
+        {!(showDetail && detail) && rowsV.length > 0 && <div className="px-4 py-2 border-b border-slate-800"><div className="relative"><Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" aria-hidden="true" /><input value={q} onChange={(e) => setQ(e.target.value)} data-testid="drill-search" aria-label={t("Search movements", "بحث في الحركات")} placeholder={t("Search entry no., description, account or amount…", "ابحث برقم القيد أو البيان أو الحساب أو المبلغ…")} className="w-full bg-slate-950 border border-slate-700 rounded-xl text-white ps-9 pe-3 py-1.5 text-xs outline-none focus:border-blue-500" /></div></div>}
         {showDetail && detail ? <div className="overflow-auto p-3" data-testid="drill-detail">{detail.node}</div> : <div className="overflow-auto">
           <table className="w-full border-collapse" style={{ minWidth: 640 }}>
             <thead><tr>{heads.map((h, i) => <th key={i} dir={i >= numFrom ? "ltr" : undefined} className={`${th} ${i >= numFrom ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
@@ -78,10 +84,10 @@ export default function AccountDrill({ detail, head, data, accById, typeLabel, n
                   <td className={`${td} text-end font-mono text-amber-400`} dir="ltr">{r.credit ? fmt(r.credit) : ""}</td>
                   <td className={`${td} text-end font-mono font-bold text-white`} dir="ltr">{fmt(r.running)}</td>
                 </tr>); })}
-              {shownRows.length === 0 && <tr><td colSpan={heads.length} className="p-8 text-center text-slate-500 text-sm" data-testid="drill-empty">{data.rows.length ? t("No movements match the search.", "لا توجد حركات مطابقة للبحث.") : t("No movements.", "لا توجد حركات.")}</td></tr>}
+              {shownRows.length === 0 && <tr><td colSpan={heads.length} className="p-8 text-center text-slate-500 text-sm" data-testid="drill-empty">{rowsV.length ? t("No movements match the search.", "لا توجد حركات مطابقة للبحث.") : t("No movements.", "لا توجد حركات.")}</td></tr>}
             </tbody>
-            {data.rows.length > 0 && <tfoot><tr className="bg-slate-950 font-bold"><td colSpan={heads.length - 3} className="px-2 py-2.5 text-xs text-slate-200 border-t border-slate-600 text-start">{t("Totals", "الإجماليات")}</td>
-              <td className="px-2 py-2.5 text-end font-mono text-xs text-emerald-400 border-t border-slate-600" dir="ltr">{fmt(data.totalDebit)}</td><td className="px-2 py-2.5 text-end font-mono text-xs text-amber-400 border-t border-slate-600" dir="ltr">{fmt(data.totalCredit)}</td><td className="px-2 py-2.5 text-end font-mono text-xs text-white border-t border-slate-600" dir="ltr">{fmt(data.net)}</td></tr></tfoot>}
+            {rowsV.length > 0 && <tfoot><tr className="bg-slate-950 font-bold"><td colSpan={heads.length - 3} className="px-2 py-2.5 text-xs text-slate-200 border-t border-slate-600 text-start">{t("Totals", "الإجماليات")}</td>
+              <td className="px-2 py-2.5 text-end font-mono text-xs text-emerald-400 border-t border-slate-600" dir="ltr">{fmt(totV.d)}</td><td className="px-2 py-2.5 text-end font-mono text-xs text-amber-400 border-t border-slate-600" dir="ltr">{fmt(totV.c)}</td><td className="px-2 py-2.5 text-end font-mono text-xs text-white border-t border-slate-600" dir="ltr">{fmt(data.net)}</td></tr></tfoot>}
           </table>
         </div>}
       </div>

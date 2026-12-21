@@ -49,9 +49,11 @@ export function patchOf(saved: BasicForm, f: BasicForm): Record<string, string |
 
 // ── المخازن ──
 export type Wh = { id: number; branch_id: number | null; name: string; code: string | null; is_default: boolean; is_active: boolean; inventory_account_id: number | null };
-export type WhErr = "name" | "default_inactive" | "last_active" | "dup_code";
-export function whValidate(all: Wh[], next: Wh): WhErr | null {
+export type WhErr = "name" | "default_inactive" | "last_active" | "dup_code" | "group_account";
+/** groupIds: هوّيات الحسابات الرئيسية المرفوضة كحساب مخزون (تُمرَّر فقط عند تغيير الحساب). */
+export function whValidate(all: Wh[], next: Wh, groupIds?: ReadonlySet<number>): WhErr | null {
   if (!next.name.trim()) return "name";
+  if (groupIds && next.inventory_account_id != null && groupIds.has(next.inventory_account_id)) return "group_account";
   if (next.is_default && !next.is_active) return "default_inactive";
   const others = all.filter((w) => w.id !== next.id);
   if (!next.is_active && !others.some((w) => w.is_active)) return "last_active";

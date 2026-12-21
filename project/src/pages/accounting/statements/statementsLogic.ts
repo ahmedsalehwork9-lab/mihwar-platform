@@ -60,8 +60,13 @@ export type Income = {
 /** تكلفة المبيعات: حسابات المصروفات التي يبدأ كودها بـ 51 (تكلفة المشتريات + مردوداتها). */
 export const isCogsAccount = (a: GLAccount): boolean => a.type === "expense" && a.code.startsWith("51");
 
+/** حسابات تُحتسب كأسطر: الفرعية دائمًا، والرئيسية متى كان عليها رصيد مباشر (قيد رُحّل عليها) كي لا يضيع في الإجماليات. */
+export function countsAsLine(a: GLAccount, v: number, p: number | null = null): boolean {
+  return !a.is_group || Math.abs(v) > EPS || (p != null && Math.abs(p) > EPS);
+}
+
 export function buildIncome(accounts: GLAccount[], cur: Map<number, number>, prev: Map<number, number> | null): Income {
-  const leaf = accounts.filter((a) => !a.is_group);
+  const leaf = accounts.filter((a) => countsAsLine(a, cur.get(a.id) || 0, prev ? prev.get(a.id) || 0 : null));
   const pick = (pred: (a: GLAccount) => boolean): IncomeSection => {
     const lines = leaf.filter(pred).map((a) => ({ account: a, value: r2(cur.get(a.id) || 0), prev: prev ? r2(prev.get(a.id) || 0) : null }))
       .filter((l) => Math.abs(l.value) > EPS || (l.prev != null && Math.abs(l.prev) > EPS))
@@ -93,7 +98,7 @@ export type Balance = {
 };
 
 export function buildBalance(accounts: GLAccount[], toDate: Map<number, number>): Balance {
-  const leaf = accounts.filter((a) => !a.is_group);
+  const leaf = accounts.filter((a) => countsAsLine(a, toDate.get(a.id) || 0));
   const lines = (pred: (a: GLAccount) => boolean): BalanceLine[] => leaf.filter(pred).map((a) => ({ account: a, value: r2(toDate.get(a.id) || 0) }))
     .filter((l) => Math.abs(l.value) > EPS).sort((x, y) => x.account.code.localeCompare(y.account.code, "en", { numeric: true }));
   const sum = (ls: BalanceLine[]): number => r2(ls.reduce((s, l) => s + l.value, 0));
@@ -205,7 +210,7 @@ export type TreeOpts = { pred: (a: GLAccount) => boolean; minDepth: number; leve
 export function buildTreeRows(accounts: GLAccount[], cur: (id: number) => number, prev: ((id: number) => number) | null, o: TreeOpts): { rows: TreeRow[]; total: number; prevTotal: number | null } {
   const by = new Map(accounts.map((a) => [a.id, a]));
   const depth = new Map<number, number>(); for (const a of accounts) depth.set(a.id, depthOf(a, by));
-  const leaves = accounts.filter((a) => !a.is_group && o.pred(a)).map((a) => ({ a, v: r2(cur(a.id)), p: prev ? r2(prev(a.id)) : null }))
+  const leaves = accounts.filter((a) => o.pred(a) && countsAsLine(a, cur(a.id), prev ? prev(a.id) : null)).map((a) => ({ a, v: r2(cur(a.id)), p: prev ? r2(prev(a.id)) : null }))
     .filter((l) => o.showZero || Math.abs(l.v) > EPS || (l.p != null && Math.abs(l.p) > EPS));
   const total = r2(leaves.reduce((s, l) => s + l.v, 0));
   const prevTotal = prev ? r2(leaves.reduce((s, l) => s + (l.p || 0), 0)) : null;

@@ -48,7 +48,7 @@ const TABS: { id: TabId; en: string; ar: string; icon: JSX.Element }[] = [
   { id: "devices", en: "My devices", ar: "أجهزتي", icon: <MonitorSmartphone size={15} /> },
 ];
 const FIELD_ERR = { name: ["Name is required", "الاسم مطلوب"], phone: ["Invalid phone number", "رقم هاتف غير صالح"], email: ["Invalid email", "بريد إلكتروني غير صالح"], url: ["Invalid link (must start with http/https)", "رابط غير صالح (يبدأ بـ http/https)"], margin: ["Margin must be 0–1000", "الهامش بين 0 و1000"], cr: ["Commercial registration: digits only (6–15)", "السجل التجاري: أرقام فقط (6–15)"] } as const;
-const WH_ERR: Record<WhErr, [string, string]> = { name: ["Name is required", "الاسم مطلوب"], default_inactive: ["The default warehouse must stay active", "المخزن الافتراضي يجب أن يبقى نشطًا"], last_active: ["At least one warehouse must stay active", "يجب أن يبقى مخزن واحد نشط على الأقل"], dup_code: ["Code already used by another warehouse", "الكود مستخدم في مخزن آخر"] };
+const WH_ERR: Record<WhErr, [string, string]> = { name: ["Name is required", "الاسم مطلوب"], default_inactive: ["The default warehouse must stay active", "المخزن الافتراضي يجب أن يبقى نشطًا"], last_active: ["At least one warehouse must stay active", "يجب أن يبقى مخزن واحد نشط على الأقل"], dup_code: ["Code already used by another warehouse", "الكود مستخدم في مخزن آخر"], group_account: ["Choose a detail (leaf) account, not a group account", "اختر حسابًا فرعيًا للمخزون وليس حسابًا رئيسيًا"] };
 
 export default function BranchSettingsPage() {
   const { t, lang, isRTL } = useLang(); const l2 = lang === "en" ? "en" : "ar";
@@ -121,7 +121,7 @@ export default function BranchSettingsPage() {
 
   const saveWh = async (w: Wh) => {
     if (!org) return; const d = whDraft[w.id]; if (!d) return;
-    const err = whValidate(myWhs.map((x) => (x.id === d.id ? d : x)), d); if (err) { setWhMsg((m) => ({ ...m, [w.id]: { ok: false, text: WH_ERR[err][l2 === "en" ? 0 : 1] } })); return; }
+    const err = whValidate(myWhs.map((x) => (x.id === d.id ? d : x)), d, d.inventory_account_id !== w.inventory_account_id ? groupIds : undefined); if (err) { setWhMsg((m) => ({ ...m, [w.id]: { ok: false, text: WH_ERR[err][l2 === "en" ? 0 : 1] } })); return; }
     setBusy(true); let r: API.Res = { ok: true };
     if (d.is_default && !w.is_default) r = await API.setDefaultWarehouse(org.id, w.id, defaultsToClear(myWhs, w.id));
     if (r.ok) r = await API.updateWarehouse(org.id, w.id, { name: d.name.trim(), code: (d.code ?? "").trim() || null, is_active: d.is_active, inventory_account_id: d.inventory_account_id });
@@ -134,6 +134,7 @@ export default function BranchSettingsPage() {
     setWhMsg((m) => ({ ...m, [w.id]: r.ok ? { ok: true, text: t("Linked to this branch.", "تم الربط بهذا الفرع.") } : { ok: false, text: r.error } })); if (r.ok) await reload();
   };
   const accOpts = (type: string) => accounts.filter((a) => !a.is_group && a.type === type);
+  const groupIds = useMemo(() => new Set(accounts.filter((a) => a.is_group).map((a) => a.id)), [accounts]);
   const invAccs = useMemo(() => accounts.filter((a) => !a.is_group && a.type === "asset"), [accounts]);
   const accName = (id: number | null | undefined) => { const a = accounts.find((x) => x.id === id); return a ? `${a.code} · ${a.name}` : "—"; };
   const mapOps = useMemo(() => (sh ? planMap(map, sh.id, sel) : []), [map, sh, sel]);

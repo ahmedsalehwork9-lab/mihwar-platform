@@ -214,7 +214,7 @@ export default function BusinessAnalyticsPage({ onNavigate, onSection }: Props) 
                 /></div>
               </SectionCard>}
               <SectionCard title={t("Branch performance", "أداء الفروع")} icon={Building2} pad={false}>
-                <DataTable onRow={() => go("sales-reconciliation")}
+                <DataTable
                   cols={[
                     { k: "name", label: t("Branch", "الفرع") },
                     { k: "tx", label: t("Invoices", "الفواتير"), align: "c", fmt: (v) => fmtInt(v) },

@@ -32,6 +32,7 @@ export const TAB_FAMILIES: TabFamily[] = [
     { page: "item-movement", labelEn: "Item Movement", labelAr: "حركة الصنف" },
     { page: "stock-adjustments", labelEn: "Stock Count", labelAr: "الجرد والتسويات" },
     { page: "reorder", labelEn: "Reorder", labelAr: "إعادة الطلب" },
+    { page: "item-quality", labelEn: "Data Quality", labelAr: "جودة الأصناف" },
     { page: "inventory-analytics", labelEn: "Inventory Reports", labelAr: "تقارير المخزون" },
   ] },
   { key: "parties", hub: "accounting:parties", tabs: [

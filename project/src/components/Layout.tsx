@@ -73,6 +73,7 @@ export type Page =
   | 'branch-transfer'
   | 'reorder'
   | 'item-quality'
+  | 'item-alternates'
   | 'bank-reconciliation'
   | 'sales-targets'
   | 'sales-reps'
@@ -138,6 +139,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
   'item-quality': { en: 'Item Data Quality', ar: 'جودة بيانات الأصناف' },
+  'item-alternates': { en: 'Item Alternatives', ar: 'بدائل الأصناف' },
   'bank-reconciliation': { en: 'Bank Reconciliation', ar: 'التسوية البنكية' },
   'discount-rules': { en: 'Discount Rules', ar: 'قواعد الخصم' },
   'receipt-allocation': { en: 'Link Receipts', ar: 'ربط السندات بالفواتير' },
@@ -337,6 +339,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Branch Transfer',     labelAr: 'تحويل بين الفروع', page: 'branch-transfer' },
     { labelEn: 'Reorder Suggestions', labelAr: 'اقتراحات إعادة الطلب', page: 'reorder' },
     { labelEn: 'Item Data Quality',   labelAr: 'جودة الأصناف',      page: 'item-quality' },
+    { labelEn: 'Item Alternatives',   labelAr: 'بدائل الأصناف',     page: 'item-alternates' },
     { labelEn: 'Inventory Reports',   labelAr: 'تقارير المخزون',   page: 'inventory-analytics' },
   ] },
   { type: 'item', id: 'orders',    icon: <ShoppingCart size={17} />,    labelEn: 'Orders',    labelAr: 'الطلبات' },
@@ -541,6 +544,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'branch-transfer': ['inventory', 'stock-adjustments'],
   'reorder': ['inventory', 'stock-adjustments'],
   'item-quality': ['inventory', 'stock-adjustments'],
+  'item-alternates': ['inventory', 'stock-adjustments'],
   'bank-reconciliation': ['accounting'],
   'sales-targets': ['sales-invoice', 'accounting'],
   'sales-reps': ['sales-invoice', 'accounting'],

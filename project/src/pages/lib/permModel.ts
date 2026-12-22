@@ -24,12 +24,17 @@ const BRANCH_TRANSFER_PAGE: PermPage = {
   id: "branch-transfer", ar: "التحويل بين الفروع", en: "Branch transfers", actions: ["create", "approve", "delete", "export"],
   labels: { create: { ar: "إرسال تحويل", en: "Send transfer" }, approve: { ar: "استلام تحويل", en: "Receive transfer" }, delete: { ar: "إلغاء تحويل", en: "Cancel transfer" }, export: { ar: "طباعة/تقرير", en: "Print/Report" } },
 };
+/** إعادة الطلب: الإضافة = إنشاء الطلب وإرساله لفرعه · الاعتماد = اعتماد الطلب وتحويله لمسودة أمر شراء. مسؤول الفرع = مستخدم مربوط بالفرع وله هذه الصلاحية (بلا جدول مسؤولين منفصل). */
+const REORDER_PAGE: PermPage = {
+  id: "reorder", ar: "إعادة الطلب", en: "Reorder", actions: ["create", "approve"],
+  labels: { create: { ar: "إنشاء طلب إعادة الطلب وإرساله", en: "Create & submit reorder request" }, approve: { ar: "اعتماد الطلب وتحويله لأمر شراء", en: "Approve request & create PO draft" } },
+};
 const P = (id: string, ar: string, en: string, actions: Action[] = ALL): PermPage => ({ id, ar, en, actions });
 
 export const PERM_GROUPS: PermGroup[] = [
   { id: "ops", ar: "العمليات", en: "Operations", pages: [
     P("dashboard", "الرئيسية", "Dashboard", []), P("search", "المتجر", "Store", ["create", "edit", "export"]),
-    P("inventory", "المخزون", "Inventory"), BRANCH_TRANSFER_PAGE, P("stock-adjustments", "الجرد والتسويات", "Stock adjustments", ["create", "edit", "approve", "export"]),
+    P("inventory", "المخزون", "Inventory"), BRANCH_TRANSFER_PAGE, P("stock-adjustments", "الجرد والتسويات", "Stock adjustments", ["create", "edit", "approve", "export"]), REORDER_PAGE,
     P("item-movement", "حركة الصنف", "Item movement", ["export"]), P("inventory-analytics", "تقارير المخزون", "Inventory reports", ["export"]),
     P("orders", "الطلبات", "Orders", ["create", "edit", "delete", "approve", "export"]) ] },
   { id: "sales", ar: "المبيعات", en: "Sales", pages: [

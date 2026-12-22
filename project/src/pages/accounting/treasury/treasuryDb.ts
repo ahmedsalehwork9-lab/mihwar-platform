@@ -66,7 +66,7 @@ export async function fetchNets(orgId: number, accountIds: number[], when: { lte
  */
 export function treasuryMovementNet(t: Treasury, nets: Map<string, number>, all?: Treasury[]): number {
   if (!t.account_id) return 0;
-  if (t.branch_id != null) {
+  if (t.branch_id != null && !(all && soleOnAccount(t, all))) {
     let s = nets.get(`${t.account_id}|${t.branch_id}`) || 0;
     // حركات بلا فرع (افتتاحي، قيود عامة…) تُنسب لهذه الخزنة إن كانت مالكتها (انظر ownsUnbranched)
     if (all && ownsUnbranched(t, all)) s += nets.get(`${t.account_id}|`) || 0;
@@ -85,11 +85,13 @@ export function unbranchedOwner(all: Treasury[], accountId: number): Treasury | 
   const c = all.filter((x) => x.account_id === accountId);
   return c.find((x) => x.branch_id == null) || c[0];
 }
+/** الخزنة الوحيدة على حسابها: ترى كل أسطر الحساب مهما كان فرع السطر، فيطابق رصيدها الأستاذ العام. */
+export const soleOnAccount = (t: Treasury, all: Treasury[]) => !!t.account_id && all.filter((x) => x.account_id === t.account_id).length === 1;
 export const ownsUnbranched = (t: Treasury, all: Treasury[]) => !!t.account_id && unbranchedOwner(all, t.account_id)?.id === t.id;
 
 /** هل يخص سطر (بفرع معيّن) هذه الخزنة؟ Does a ledger line (with its branch) belong to this treasury? */
 export function lineBelongsTo(t: Treasury, lineBranch: number | null, all: Treasury[]): boolean {
-  if (t.branch_id == null) return true;
+  if (t.branch_id == null || soleOnAccount(t, all)) return true;
   if (lineBranch === t.branch_id) return true;
   return lineBranch == null && ownsUnbranched(t, all);
 }

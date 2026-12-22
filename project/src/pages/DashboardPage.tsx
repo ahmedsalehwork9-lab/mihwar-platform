@@ -24,6 +24,8 @@ import { fetchDayRows, fetchOfficeAttention } from "./office/officeApi";
 import { daySummary, hasActivity, type DaySummary } from "./office/dailyLogic";
 import type { OfficeAttention } from "./office/collectionLogic";
 import { alertCount, alertHasErrors, alertKey, alertSub, isFresh, parseAlert, summarizeAlert, type IntegrityAlert } from "./accounting/integrity/integrityAlert";
+import { fetchAlertData } from "./settings/zatca/readinessApi";
+import { buildReadiness, parseZatcaAlert, summarizeZatcaAlert, zatcaAlertCount, zatcaAlertFresh, zatcaAlertKey, zatcaAlertSevere, zatcaAlertSub, type ZatcaAlert } from "./settings/zatca/readinessLogic";
 import { transferAlerts, type Alert as TrAlert } from "./alerts/alertsLogic";
 
 type Props = { onNavigate?: (p: Page) => void; onSection?: (s: string) => void };
@@ -58,6 +60,7 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
   const [tr, setTr] = useState<TrDash | null>(null);
   const [off, setOff] = useState<OfficeAttention | null>(null);
   const [integ, setInteg] = useState<IntegrityAlert | null>(null);
+  const [zat, setZat] = useState<ZatcaAlert | null>(null);
   const [day, setDay] = useState<DaySummary | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -100,6 +103,24 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setCounts(null); setSetup(null); }
     setLoading(false);
   }, [ownedShopId, can, branches]);
+
+  // تنبيه الفوترة الإلكترونية (إنتاج/محاكاة فقط): مستندات مرفوضة/بخطأ أو شهادة منتهية/قريبة الانتهاء. صامت عند الفشل.
+  useEffect(() => {
+    if (!org || !can("accounting")) { setZat(null); return; }
+    let dead = false; const key = zatcaAlertKey(org.id); const now = Date.now();
+    let cached: ZatcaAlert | null = null; try { cached = parseZatcaAlert(localStorage.getItem(key)); } catch { cached = null; }
+    if (cached) setZat(cached);
+    if (zatcaAlertFresh(cached, now)) return;
+    void (async () => {
+      try {
+        const r = await fetchAlertData(org.id); if (dead || r.error) return;
+        const names = (branches || []).map((b) => ({ id: Number(b.id), name: String((b as { name?: string }).name ?? b.id) }));
+        const a = summarizeZatcaAlert(buildReadiness(names, r.units, r.docs, new Date()), Date.now()); setZat(a);
+        try { localStorage.setItem(key, JSON.stringify(a)); } catch { /* التخزين غير متاح */ }
+      } catch { /* صامت */ }
+    })();
+    return () => { dead = true; };
+  }, [org, can, branches]);
 
   // تنبيه سلامة البيانات: من الذاكرة المؤقتة فورًا، ويُحدَّث بصمت في الخلفية إن مضت ساعة. أي فشل = لا بند.
   useEffect(() => {
@@ -177,12 +198,13 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
     if (can("orders")) list.push({ id: "orders", icon: Inbox, en: "Incoming orders awaiting your decision", ar: "طلبات واردة بانتظار قرارك", n: counts.orders ?? 0, go: { page: "orders" } });
     if (can("accounting")) list.push({ id: "drafts", icon: FileEdit, en: "Draft journal entries not yet posted", ar: "قيود مسودة لم تُرحَّل بعد", n: counts.drafts ?? 0, go: { page: "accounting", section: "journal" } });
     if (can("accounting") && integ && alertCount(integ) > 0) list.push({ id: "integrity", icon: ShieldAlert, en: "Data integrity findings", ar: "ملاحظات سلامة البيانات", n: alertCount(integ), go: { page: "accounting", section: "integrity" }, sub: alertSub(integ, isRTL), red: alertHasErrors(integ) });
+    if (can("accounting") && zat && zatcaAlertCount(zat) > 0) list.push({ id: "zatca", icon: ShieldAlert, en: "E-invoicing (ZATCA) needs attention", ar: "الفوترة الإلكترونية تحتاج انتباهًا", n: zatcaAlertCount(zat), go: { page: "zatca" }, sub: zatcaAlertSub(zat, isRTL), red: zatcaAlertSevere(zat) });
     if (off && (can("office") || can("accounting"))) {
       list.push({ id: "office-tasks", icon: Briefcase, en: "Office tasks overdue or due today", ar: "مهام مكتب متأخرة أو مستحقة اليوم", n: off.tasks, go: { page: "office" } });
       list.push({ id: "office-docs", icon: Briefcase, en: "Documents expired or expiring within 30 days", ar: "مستندات منتهية أو تنتهي خلال 30 يومًا", n: off.docs, go: { page: "office" } });
     }
     return list;
-  }, [counts, can, off, integ, isRTL]);
+  }, [counts, can, off, integ, zat, isRTL]);
   const attentionTotal = attention.reduce((s, a) => s + a.n, 0);
 
   const steps = useMemo(() => {

@@ -35,10 +35,28 @@ const mk = (c: Omit<Check, "count" | "amount" | "sample"> & { items: Issue[]; am
   count: c.items.length, amount: r2(c.amount ?? c.items.reduce((s, i) => s + Math.abs(i.amount || 0), 0)), sample: c.items.slice(0, SAMPLE_MAX),
 });
 
+/**
+ * القيود التي صُحّحت بقيد عكسي: القيد الأصلي (reversed_by) والقيد العكسي (reversed_of) كلاهما مرحّل وقرينه موجود.
+ * يصافر أحدهما الآخر، فتُستثنى من فحوص الجودة (يبقى فحص «عكس بلا مقابل» وأرقام القيود المكررة وأرصدة الخزن).
+ */
+export function correctedEntryIds(entries: IEntry[]): Set<number> {
+  const ent = new Map(entries.map((e) => [e.id, e])); const out = new Set<number>();
+  for (const e of entries) {
+    if (e.status !== "posted") continue;
+    const other = e.reversed_by != null ? ent.get(e.reversed_by) : e.reversed_of != null ? ent.get(e.reversed_of) : undefined;
+    if (other && other.status === "posted") { out.add(e.id); out.add(other.id); }
+  }
+  return out;
+}
+
 export function runChecks(d: IntegrityData): Check[] {
   const by = new Map(d.accounts.map((a) => [a.id, a]));
   const ent = new Map(d.entries.map((e) => [e.id, e]));
-  const posted = d.entries.filter((e) => e.status === "posted");
+  const corrected = correctedEntryIds(d.entries);
+  const postedAll = d.entries.filter((e) => e.status === "posted");
+  const postedAllIds = new Set(postedAll.map((e) => e.id));
+  const allLines = d.lines.filter((l) => postedAllIds.has(l.entry_id)); // الأرصدة (الخزن/الأستاذ) تشمل كل شيء
+  const posted = postedAll.filter((e) => !corrected.has(e.id));       // فحوص الجودة تستثني المصحَّح بعكس
   const postedIds = new Set(posted.map((e) => e.id));
   const lines = d.lines.filter((l) => postedIds.has(l.entry_id));
   const byEntry = new Map<number, ILine[]>();
@@ -69,7 +87,7 @@ export function runChecks(d: IntegrityData): Check[] {
 
   // 4) الخزن والبنوك: رصيد الخزينة مقابل الأستاذ
   const net = new Map<number, number>(); const netBy = new Map<string, number>();
-  for (const l of lines) { const v = num(l.debit) - num(l.credit); net.set(l.account_id, (net.get(l.account_id) || 0) + v); const k = `${l.account_id}|${l.branch_id ?? ""}`; netBy.set(k, (netBy.get(k) || 0) + v); }
+  for (const l of allLines) { const v = num(l.debit) - num(l.credit); net.set(l.account_id, (net.get(l.account_id) || 0) + v); const k = `${l.account_id}|${l.branch_id ?? ""}`; netBy.set(k, (netBy.get(k) || 0) + v); }
   const tDiff: Issue[] = []; const tInactive: Issue[] = [];
   for (const t of d.treasuries) {
     if (!t.account_id) continue;

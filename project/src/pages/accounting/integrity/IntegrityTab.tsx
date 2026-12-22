@@ -9,7 +9,7 @@ import type { GLAccount } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
 import { normalizeText } from "../chart/chartLogic";
 import { loadIntegrityData } from "./integrityApi";
-import { orderChecks, runChecks, summarize, type Check, type Sev } from "./integrityLogic";
+import { correctedEntryIds, orderChecks, runChecks, summarize, type Check, type Sev } from "./integrityLogic";
 
 const fmt = (n: number) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -28,6 +28,7 @@ export default function IntegrityTab({ org, accounts, branches }: Props) {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [at, setAt] = useState("");
+  const [excluded, setExcluded] = useState(0);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
 
@@ -35,7 +36,7 @@ export default function IntegrityTab({ org, accounts, branches }: Props) {
     setLoading(true); setErr("");
     const r = await loadIntegrityData(org.id, accounts, (branches || []).length, todayLocal());
     if (r.error || !r.data) { setErr(r.error || "error"); setLoading(false); return; }
-    setChecks(orderChecks(runChecks(r.data))); setAt(new Date().toLocaleTimeString("en-GB")); setLoading(false);
+    setChecks(orderChecks(runChecks(r.data))); setExcluded(correctedEntryIds(r.data.entries).size); setAt(new Date().toLocaleTimeString("en-GB")); setLoading(false);
   }, [org.id, accounts, branches]);
   useEffect(() => { void run(); }, [run]);
 
@@ -72,6 +73,7 @@ export default function IntegrityTab({ org, accounts, branches }: Props) {
           {tile(t("Passed", "سليمة"), sum.ok, "text-emerald-300", "integrity-ok")}
         </div>
 
+        {excluded > 0 && <p className="text-[11px] text-slate-400" data-testid="integrity-excluded">{t(`${excluded} entries corrected by a reversal entry are excluded from the quality checks (their balances still count).`, `استُثني ${excluded} قيدًا صُحِّح بقيد عكسي من فحوص الجودة (وتبقى أرصدتها محتسبة).`)}</p>}
         <div className="relative"><Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search checks, entries, accounts…", "ابحث في الفحوص أو القيود أو الحسابات…")} data-testid="integrity-search" aria-label={t("Search", "بحث")} className="w-full bg-slate-950 border border-slate-700 rounded-xl text-white ps-9 pe-3 py-2 text-sm outline-none focus:border-blue-500" /></div>
 

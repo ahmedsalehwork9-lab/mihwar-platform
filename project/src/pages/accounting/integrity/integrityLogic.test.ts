@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderChecks, runChecks, summarize, type IntegrityData, type IEntry, type ILine } from "./integrityLogic";
+import { correctedEntryIds, orderChecks, runChecks, summarize, type IntegrityData, type IEntry, type ILine } from "./integrityLogic";
 import type { GLAccount } from "../../lib/accountingDb";
 
 const A = (id: number, code: string, type: string, is_group = false, parent_id: number | null = null, is_active = true): GLAccount => ({ id, organization_id: 1, code, name: `n${code}`, parent_id, type, is_group, is_active } as unknown as GLAccount);
@@ -73,5 +73,28 @@ describe("integrity checks", () => {
   it("sample is capped", () => {
     const entries = Array.from({ length: 40 }, (_, i) => E(i + 1, i + 1)); const lines = entries.flatMap((e) => [L(e.id, 482, 5, 0), L(e.id, 30, 0, 4)]);
     const c = get(runChecks(base({ entries, lines })), "unbalanced"); expect(c.count).toBe(40); expect(c.sample.length).toBe(25);
+  });
+});
+
+describe("entries corrected by a reversal are excluded from quality checks", () => {
+  // قيد 1 مصحَّح بالعكسي 2: كلاهما به مشاكل (فرع/طرف/مجموعة) لكنهما يصافران بعضهما
+  const pair = (): IntegrityData => base({ branchCount: 3, entries: [E(1, 1, { reversed_by: 2 }), E(2, 2, { reversed_of: 1 }), E(3, 3)],
+    lines: [L(1, 6, 3, 0), L(1, 21, 0, 3), L(2, 6, 0, 3), L(2, 21, 3, 0), L(3, 482, 1, 0), L(3, 30, 0, 1, { branch_id: 73 })] });
+  it("correctedEntryIds needs both sides posted and present", () => {
+    expect([...correctedEntryIds(pair().entries)].sort()).toEqual([1, 2]);
+    expect(correctedEntryIds([E(1, 1, { reversed_by: 2 }), E(2, 2, { reversed_of: 1, status: "draft" })]).size).toBe(0);
+    expect(correctedEntryIds([E(1, 1, { reversed_by: 99 })]).size).toBe(0);
+  });
+  it("group-account and party/branch findings of the pair disappear, other entries still checked", () => {
+    const cs = runChecks(pair());
+    expect(get(cs, "group_direct").count).toBe(0); expect(get(cs, "party_missing").count).toBe(0); expect(get(cs, "no_branch").count).toBe(1); // القيد 3 فقط
+  });
+  it("unbalanced reversed pair is excluded, an orphan reversal is still reported", () => {
+    const d = base({ entries: [E(1, 1, { reversed_by: 2 }), E(2, 2, { reversed_of: 1 }), E(4, 4, { reversed_by: 77 })], lines: [L(1, 482, 5, 0), L(1, 30, 0, 4), L(2, 482, 0, 5), L(2, 30, 4, 0), L(4, 482, 2, 0), L(4, 30, 0, 1)] });
+    const cs = runChecks(d); expect(get(cs, "unbalanced").count).toBe(1); expect(get(cs, "unbalanced").sample[0].ref).toContain("0004"); expect(get(cs, "reversal_orphan").count).toBe(1);
+  });
+  it("ledger balances still include the pair (treasury check unchanged)", () => {
+    const d = base({ entries: [E(1, 1, { reversed_by: 2 }), E(2, 2, { reversed_of: 1 })], lines: [L(1, 10, 100, 0), L(1, 30, 0, 100), L(2, 10, 0, 100), L(2, 30, 100, 0)], treasuries: [{ id: 1, name: "T", branch_id: null, account_id: 10, opening_balance: 0, is_active: false }] });
+    expect(get(runChecks(d), "treasury_inactive").count).toBe(0); // الصافي صفر
   });
 });

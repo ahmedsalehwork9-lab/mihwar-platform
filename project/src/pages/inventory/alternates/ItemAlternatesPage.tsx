@@ -6,9 +6,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Link2, Loader2, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
-import * as DB from "../../lib/accountingDb";
 import { smartMatch } from "../../lib/smartSearch";
 import { fetchQualityItems } from "../quality/qualityApi";
+import { resolveOrgBranches } from "../quality/orgScope";
 import { addLink, fetchLinks, removeLink } from "./altApi";
 import { alternateCounts, alternatesOf, groupByCode, suggestFromCore, type AltLink, type CodeGroup } from "./altLogic";
 
@@ -19,8 +19,8 @@ const q3 = (n: number): string => (Math.round(n * 1000) / 1000).toLocaleString("
 
 export default function ItemAlternatesPage() {
   const { t, lang } = useLang(); const ar = lang !== "en";
-  const auth = useAuth() as unknown as { branches?: { id: number; name: string }[]; can: (p: string, a: "edit") => boolean; readOnly?: boolean };
-  const branches = useMemo(() => auth.branches ?? [], [auth.branches]);
+  const auth = useAuth() as unknown as { ownedShopId: number | null; can: (p: string, a: "edit") => boolean; readOnly?: boolean };
+  const [branches, setBranches] = useState<{ id: number; name: string }[]>([]);
   const canEdit = !auth.readOnly && auth.can("inventory", "edit");
   const [orgId, setOrgId] = useState(0); const [groups, setGroups] = useState<Map<string, CodeGroup>>(new Map()); const [links, setLinks] = useState<AltLink[]>([]);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -28,12 +28,14 @@ export default function ItemAlternatesPage() {
   const [aq, setAq] = useState(""); const [pick, setPick] = useState<string | null>(null); const [note, setNote] = useState(""); const [saving, setSaving] = useState(false); const [delId, setDelId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    if (!branches.length) return; setBusy(true); setErr("");
-    const org = await DB.getOrgForBranch(branches[0].id); const oid = org?.id ?? 0; setOrgId(oid);
-    const [it, lk] = await Promise.all([fetchQualityItems(branches.map((b) => b.id)), oid ? fetchLinks(oid) : Promise.resolve({ links: [] as AltLink[], error: "" })]);
+    setBusy(true); setErr("");
+    const sc = await resolveOrgBranches(auth.ownedShopId); const oid = sc.orgId; setOrgId(oid);
+    if (sc.error) { setBranches([]); setGroups(new Map()); setLinks([]); setErr(sc.error === "no_active_branch" || sc.error === "no_org" ? t("Pick an active branch of your company first.", "اختر أولًا فرعًا نشطًا من منشأتك.") : sc.error); setBusy(false); return; }
+    setBranches(sc.branches);
+    const [it, lk] = await Promise.all([fetchQualityItems(sc.branches.map((b) => b.id)), fetchLinks(oid)]);
     if (it.error) setErr(it.error); else if (lk.error) setErr(lk.error);
     setGroups(groupByCode(it.items.map((i) => ({ id: i.id, branchId: i.branchId, code: i.code, name: i.name, qty: i.qty })))); setLinks(lk.links); setBusy(false);
-  }, [branches]);
+  }, [auth.ownedShopId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
   const counts = useMemo(() => alternateCounts(links), [links]);

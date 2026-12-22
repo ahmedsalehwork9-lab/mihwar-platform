@@ -9,6 +9,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { smartMatch } from "../../lib/smartSearch";
+import { resolveOrgBranches, type OrgBranch } from "./orgScope";
 import { applyCategories, applySuggestedPrices, fetchQualityItems } from "./qualityApi";
 import { categoryEn, planCategories } from "./categorizeLogic";
 import { DEFAULT_TIERS, ISSUES, applicable, effectivePrice, issuesOf, planPrices, summarize, validTiers, type IssueKey, type QItem, type RoundMode, type Severity, type Tier } from "./qualityLogic";
@@ -27,8 +28,8 @@ const q3 = (n: number): string => (Math.round(n * 1000) / 1000).toLocaleString("
 
 export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: string) => void }) {
   const { t, lang } = useLang(); const ar = lang !== "en";
-  const auth = useAuth() as unknown as { branches?: { id: number; name: string }[]; can: (p: string, a: "edit") => boolean; readOnly?: boolean };
-  const branches = useMemo(() => auth.branches ?? [], [auth.branches]);
+  const auth = useAuth() as unknown as { ownedShopId: number | null; can: (p: string, a: "edit") => boolean; readOnly?: boolean };
+  const [branches, setBranches] = useState<OrgBranch[]>([]);
   const names = useMemo(() => new Map(branches.map((b) => [b.id, b.name])), [branches]);
   const canEdit = !auth.readOnly && auth.can("inventory", "edit");
   const [items, setItems] = useState<QItem[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
@@ -39,9 +40,12 @@ export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: strin
   const [confirm, setConfirm] = useState(false); const [applying, setApplying] = useState(false); const [res, setRes] = useState<{ done: number; skipped: number; failed: number } | null>(null);
 
   const load = useCallback(async () => {
-    if (!branches.length) return; setBusy(true); setErr(""); setConfirm(false);
-    const r = await fetchQualityItems(branches.map((b) => b.id)); if (r.error) setErr(r.error); setItems(r.items); setBusy(false);
-  }, [branches]);
+    setBusy(true); setErr(""); setConfirm(false);
+    const sc = await resolveOrgBranches(auth.ownedShopId);
+    if (sc.error) { setBranches([]); setItems([]); setErr(sc.error === "no_active_branch" || sc.error === "no_org" ? t("Pick an active branch of your company first.", "اختر أولًا فرعًا نشطًا من منشأتك.") : sc.error); setBusy(false); return; }
+    setBranches(sc.branches); setBranch((b) => (b != null && sc.branches.some((x) => x.id === b) ? b : null));
+    const r = await fetchQualityItems(sc.branches.map((b) => b.id)); if (r.error) setErr(r.error); setItems(r.items); setBusy(false);
+  }, [auth.ownedShopId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
   const scoped = useMemo(() => (branch == null ? items : items.filter((i) => i.branchId === branch)), [items, branch]);

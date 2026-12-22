@@ -4,12 +4,13 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
-import { AlertTriangle, CheckCircle2, Download, Loader2, RefreshCw, Search, Tags } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, FolderTree, Loader2, RefreshCw, Search, Tags } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { smartMatch } from "../../lib/smartSearch";
-import { applySuggestedPrices, fetchQualityItems } from "./qualityApi";
+import { applyCategories, applySuggestedPrices, fetchQualityItems } from "./qualityApi";
+import { categoryEn, planCategories } from "./categorizeLogic";
 import { ISSUES, applicable, effectivePrice, issuesOf, summarize, suggestPrices, type IssueKey, type QItem, type RoundMode, type Severity } from "./qualityLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
@@ -33,6 +34,7 @@ export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: strin
   const [items, setItems] = useState<QItem[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [branch, setBranch] = useState<number | null>(null); const [issue, setIssue] = useState<IssueKey | "all">("stocked_no_price"); const [q, setQ] = useState(""); const [limit, setLimit] = useState(SHOW);
   const [margin, setMargin] = useState("30"); const [mode, setMode] = useState<RoundMode>("0.5"); const [onlyStocked, setOnlyStocked] = useState(true);
+  const [catOff, setCatOff] = useState<Set<string>>(new Set()); const [catConfirm, setCatConfirm] = useState(false); const [catApplying, setCatApplying] = useState(false); const [catRes, setCatRes] = useState<{ done: number; skipped: number; failed: number } | null>(null); const [catShow, setCatShow] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false); const [applying, setApplying] = useState(false); const [res, setRes] = useState<{ done: number; skipped: number; failed: number } | null>(null);
 
   const load = useCallback(async () => {
@@ -55,6 +57,9 @@ export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: strin
   const skippedNoCost = sugg.filter((r) => r.skipped === "no_cost").length;
   const addValue = useMemo(() => toApply.reduce((s, r) => s + r.qty * (r.newPrice ?? 0), 0), [toApply]);
 
+  const catPlan = useMemo(() => planCategories(scoped), [scoped]);
+  const catRows = useMemo(() => catPlan.rows.filter((r) => !catOff.has(r.category)), [catPlan, catOff]);
+  const applyCats = async () => { setCatApplying(true); setCatRes(null); const r = await applyCategories(catRows); setCatRes(r); setCatApplying(false); setCatConfirm(false); await load(); };
   const apply = async () => {
     setApplying(true); setRes(null); const r = await applySuggestedPrices(toApply); setRes(r); setApplying(false); setConfirm(false); await load();
   };
@@ -121,6 +126,27 @@ export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: strin
                 <button type="button" className={BTN} disabled={applying} onClick={() => setConfirm(false)}>{t("Cancel", "إلغاء")}</button></>}
           </div>) : <p className="text-xs text-slate-400">{t("You do not have permission to edit item prices.", "لا تملك صلاحية تعديل أسعار الأصناف.")}</p>}
         {res && <p className={`text-xs flex items-center gap-1 ${res.failed ? "text-red-300" : "text-emerald-300"}`} data-testid="iq-result"><CheckCircle2 size={13} />{t(`Updated ${res.done}; already priced ${res.skipped}; failed ${res.failed}.`, `تم تحديث ${res.done}؛ مُسعَّر مسبقًا ${res.skipped}؛ فشل ${res.failed}.`)}</p>}
+      </div>
+
+      <div className={`${CARD} p-4 space-y-3`} data-testid="iq-categorize">
+        <h2 className="text-sm font-black text-slate-100 flex items-center gap-2"><FolderTree size={15} className="text-blue-400" />{t("Auto-categorize from item names", "تصنيف تلقائي من أسماء الأصناف")}</h2>
+        <p className="text-xs text-slate-400">{t("Only items with an empty category are touched. Ambiguous names are left for manual categorizing instead of guessing. Categories are saved in Arabic.", "يُصنَّف فقط ما تصنيفه فارغ. الأسماء الغامضة تُترك لتصنيفها يدويًا بدل التخمين. تُحفظ التصنيفات بالعربية.")}</p>
+        <p className="text-xs text-slate-300" data-testid="iq-cat-summary">{t(`${catPlan.rows.length} item(s) can be categorized · ${catPlan.unmatched} left unclassified · ${catPlan.alreadyCategorized} already have a category`, `${catPlan.rows.length} صنف يمكن تصنيفه · ${catPlan.unmatched} بلا تصنيف مقترح · ${catPlan.alreadyCategorized} مصنَّف مسبقًا`)}</p>
+        {catPlan.byCategory.length > 0 && <div className="flex flex-wrap gap-2">{catPlan.byCategory.map((c) => { const on = !catOff.has(c.category); return (
+          <label key={c.category} className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs cursor-pointer ${on ? "border-blue-500/50 bg-blue-500/10 text-slate-100" : "border-slate-700 bg-slate-900/70 text-slate-500"}`}>
+            <input type="checkbox" checked={on} onChange={() => { setCatOff((s) => { const n = new Set(s); if (on) n.add(c.category); else n.delete(c.category); return n; }); setCatConfirm(false); }} data-testid={`iq-cat-${c.category}`} />
+            <span className="font-bold">{ar ? c.category : categoryEn(c.category)}</span><span className="font-mono" dir="ltr">{c.n.toLocaleString("en-US")}</span>
+            <button type="button" className="underline text-[11px] text-slate-300" onClick={(e) => { e.preventDefault(); setCatShow(catShow === c.category ? null : c.category); }}>{t("view", "عرض")}</button>
+          </label>); })}</div>}
+        {catShow && (<div className="overflow-x-auto rounded-xl border border-slate-800 max-h-56"><table className="w-full text-xs min-w-[420px]"><tbody className="divide-y divide-slate-800">{catPlan.rows.filter((r) => r.category === catShow).slice(0, 40).map((r) => (<tr key={r.id}><td className="px-3 py-1.5 font-mono text-slate-300" dir="ltr">{r.code}</td><td className="px-3 py-1.5 text-slate-100">{r.name}</td><td className="px-3 py-1.5 text-slate-300">{names.get(r.branchId) ?? r.branchId}</td></tr>))}</tbody></table></div>)}
+        {canEdit ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {!catConfirm ? <button type="button" className={`${BTN} !bg-blue-600 hover:!bg-blue-500`} disabled={!catRows.length || catApplying} onClick={() => setCatConfirm(true)} data-testid="iq-cat-apply">{t(`Apply categories (${catRows.length})…`, `تطبيق التصنيفات (${catRows.length})…`)}</button>
+              : <><span className="text-xs text-amber-200 flex items-center gap-1"><AlertTriangle size={13} />{t(`Set the category on ${catRows.length} item(s)? Items categorized meanwhile are left untouched.`, `تعيين التصنيف لـ ${catRows.length} صنف؟ ما صُنِّف في الأثناء لا يُمسّ.`)}</span>
+                <button type="button" className={`${BTN} !bg-emerald-600 hover:!bg-emerald-500`} disabled={catApplying} onClick={() => void applyCats()} data-testid="iq-cat-confirm">{catApplying ? <Loader2 size={13} className="animate-spin" /> : null}{t("Confirm", "تأكيد")}</button>
+                <button type="button" className={BTN} disabled={catApplying} onClick={() => setCatConfirm(false)}>{t("Cancel", "إلغاء")}</button></>}
+          </div>) : <p className="text-xs text-slate-400">{t("You do not have permission to edit items.", "لا تملك صلاحية تعديل الأصناف.")}</p>}
+        {catRes && <p className={`text-xs flex items-center gap-1 ${catRes.failed ? "text-red-300" : "text-emerald-300"}`} data-testid="iq-cat-result"><CheckCircle2 size={13} />{t(`Updated ${catRes.done}; already categorized ${catRes.skipped}; failed ${catRes.failed}.`, `تم تحديث ${catRes.done}؛ مصنَّف مسبقًا ${catRes.skipped}؛ فشل ${catRes.failed}.`)}</p>}
       </div>
 
       <div className={`${CARD} p-3 space-y-3`}>

@@ -9,7 +9,7 @@ export type QItem = {
 export type IssueKey = "stocked_no_price" | "negative_qty" | "stocked_zero_cost" | "below_cost" | "no_price" | "no_category" | "no_barcode" | "no_reorder" | "no_brand" | "no_image";
 export type Severity = "high" | "medium" | "low";
 
-export const ISSUES: { key: IssueKey; sev: Severity; en: string; ar: string; hEn: string; hAr: string }[] = [
+export const ISSUES: { key: IssueKey; sev: Severity; en: string; ar: string; hEn: string; hAr: string; scored?: false }[] = [
   { key: "stocked_no_price", sev: "high", en: "In stock, no selling price", ar: "برصيد وبلا سعر بيع", hEn: "Has quantity but no selling price or margin", hAr: "لديه رصيد ولا سعر بيع ولا هامش" },
   { key: "negative_qty", sev: "high", en: "Negative quantity", ar: "رصيد سالب", hEn: "Quantity is below zero", hAr: "الكمية أقل من صفر" },
   { key: "stocked_zero_cost", sev: "high", en: "In stock, zero cost", ar: "برصيد وتكلفة صفر", hEn: "Has quantity but cost is zero", hAr: "لديه رصيد وتكلفته صفر" },
@@ -17,7 +17,7 @@ export const ISSUES: { key: IssueKey; sev: Severity; en: string; ar: string; hEn
   { key: "no_price", sev: "medium", en: "No selling price", ar: "بلا سعر بيع", hEn: "No selling price or margin (any quantity)", hAr: "بلا سعر بيع ولا هامش (أي رصيد)" },
   { key: "no_category", sev: "medium", en: "No category", ar: "بلا تصنيف", hEn: "Category is empty", hAr: "التصنيف فارغ" },
   { key: "no_reorder", sev: "medium", en: "No reorder level", ar: "بلا حد إعادة طلب", hEn: "No reorder level or minimum", hAr: "لا حد إعادة طلب ولا حد أدنى" },
-  { key: "no_barcode", sev: "low", en: "No barcode", ar: "بلا باركود", hEn: "Barcode is empty", hAr: "الباركود فارغ" },
+  { key: "no_barcode", sev: "low", scored: false, en: "Barcode not stored", ar: "باركود غير مخزَّن", hEn: "No stored barcode; the system generates a fallback from branch + code, so scanning still works (not counted in the score)", hAr: "لا باركود مخزَّن؛ يولّد النظام باركودًا احتياطيًا من الفرع والكود فيعمل المسح (لا يدخل في نسبة الاكتمال)" },
   { key: "no_brand", sev: "low", en: "No brand", ar: "بلا ماركة", hEn: "Brand is empty", hAr: "الماركة فارغة" },
   { key: "no_image", sev: "low", en: "No image", ar: "بلا صورة", hEn: "Image is empty", hAr: "الصورة فارغة" },
 ];
@@ -56,9 +56,10 @@ export type Summary = { total: number; counts: Record<IssueKey, number>; stocked
 export function summarize(items: QItem[]): Summary {
   const counts = Object.fromEntries(ISSUES.map((x) => [x.key, 0])) as Record<IssueKey, number>;
   let clean = 0, stockedValue = 0;
-  for (const it of items) { const is = issuesOf(it); if (!is.length) clean++; for (const k of is) counts[k]++; if (it.qty > 0 && it.cost > 0) stockedValue += it.qty * it.cost; }
-  const total = items.length; const fails = ISSUES.reduce((s, x) => s + counts[x.key], 0);
-  const score = total === 0 ? 100 : Math.round((1 - fails / (total * ISSUES.length)) * 1000) / 10;
+  for (const it of items) { const is = issuesOf(it); if (!is.filter((k) => ISSUES.find((x) => x.key === k)?.scored !== false).length) clean++; for (const k of is) counts[k]++; if (it.qty > 0 && it.cost > 0) stockedValue += it.qty * it.cost; }
+  const scoredIssues = ISSUES.filter((x) => x.scored !== false);
+  const total = items.length; const fails = scoredIssues.reduce((s, x) => s + counts[x.key], 0);
+  const score = total === 0 ? 100 : Math.round((1 - fails / (total * scoredIssues.length)) * 1000) / 10;
   return { total, counts, stockedValue: r2(stockedValue), clean, score };
 }
 

@@ -9,6 +9,7 @@ import { useLang } from "../../../context/LanguageContext";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { supabase } from "../../lib/supabase";
 import { zatcaPendingCount, zatcaSweep, type SweepCount } from "../../lib/zatcaClient";
+import ZatcaReadiness from "./ZatcaReadiness";
 import { GAP_LABEL, addressGaps, branchState, docSummary, friendlyError, otpValid, sweepSummary, type DocView, type Env, type ShopAddr, type UnitView } from "./zatcaLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
@@ -30,6 +31,7 @@ export default function ZatcaPage(): JSX.Element {
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [pend, setPend] = useState<SweepCount | null>(null);
   const [sweeping, setSweeping] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [sweepMsg, setSweepMsg] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -39,7 +41,7 @@ export default function ZatcaPage(): JSX.Element {
       supabase.from("zatca_documents").select("branch_id, status").eq("branch_id", branchId).limit(5000),
       supabase.from("shops").select("street_name, building_number, district, postal_code, city, commercial_registration").eq("id", branchId).maybeSingle(),
     ]);
-    setUnits((u.data ?? []) as UnitView[]); setDocs((d.data ?? []) as DocView[]); setShop((s.data ?? null) as ShopAddr | null);
+    setUnits((u.data ?? []) as UnitView[]); setDocs((d.data ?? []) as DocView[]); setShop((s.data ?? null) as ShopAddr | null); setReloadKey((k) => k + 1);
   }, [branchId]);
   useEffect(() => { void load(); }, [load]);
 
@@ -90,6 +92,8 @@ export default function ZatcaPage(): JSX.Element {
         <h1 className="text-xl font-black text-slate-100">{t("E-invoicing (ZATCA Phase 2)", "الفوترة الإلكترونية (هيئة الزكاة — المرحلة الثانية)")}</h1>
         <p className="text-xs text-slate-400">{t("Activate one issuing unit per branch. Signing keys stay on the server; you only enter the one-time code from your Fatoora portal.", "فعّل وحدة إصدار واحدة لكل فرع. مفاتيح التوقيع تبقى في الخادم، وأنت تُدخل فقط الرمز لمرة واحدة من بوابة فاتورة.")}</p>
       </div>
+
+      <ZatcaReadiness branches={branches} selected={branchId} onPick={(id) => { setBranchId(id); setMsg(null); }} reloadKey={reloadKey} />
 
       <div className={`${CARD} p-4 space-y-3`}>
         <label className="block text-xs font-bold text-slate-300">{t("Branch", "الفرع")}</label>

@@ -66,9 +66,10 @@ export function summarize(items: QItem[]): Summary {
 export const filterByIssue = (items: QItem[], key: IssueKey | "all"): QItem[] => (key === "all" ? items : items.filter((i) => issuesOf(i).includes(key)));
 
 export type RoundMode = "none" | "0.5" | "1";
-export type SuggestRow = { id: number; code: string; name: string; branchId: number; qty: number; cost: number; newPrice: number | null; skipped: "no_cost" | "has_price" | null };
+export type PriceMethod = "sibling" | "tiers" | "flat";
+export type SuggestRow = { id: number; code: string; name: string; branchId: number; qty: number; cost: number; newPrice: number | null; skipped: "no_cost" | "has_price" | "below_cost" | null; method?: PriceMethod; ratio?: number };
 
-const roundTo = (n: number, m: RoundMode): number => (m === "none" ? r2(n) : m === "1" ? Math.ceil(n - 1e-9) : Math.ceil(n * 2 - 1e-9) / 2);
+export const roundTo = (n: number, m: RoundMode): number => (m === "none" ? r2(n) : m === "1" ? Math.ceil(n - 1e-9) : Math.ceil(n * 2 - 1e-9) / 2);
 
 /** اقتراح سعر بيع (تكلفة × (1 + هامش)) للأصناف التي لا مصدر سعر لها. التقريب دائمًا لأعلى فلا ينزل السعر عن الهامش المطلوب. */
 export function suggestPrices(items: QItem[], marginPct: number, mode: RoundMode, onlyStocked = true): SuggestRow[] {
@@ -86,3 +87,58 @@ export function suggestPrices(items: QItem[], marginPct: number, mode: RoundMode
 
 /** الصفوف التي ستُطبَّق فعلًا */
 export const applicable = (rows: SuggestRow[]): SuggestRow[] => rows.filter((r) => r.skipped == null && r.newPrice != null && r.newPrice > 0);
+
+// ---------------------------------------------------------------
+// تسعير الكتالوج: (1) سعر الصنف نفسه (نفس الكود) في فرع آخر بنفس معامل السعر÷التكلفة، (2) هامش حسب شريحة التكلفة، (3) هامش ثابت.
+// ---------------------------------------------------------------
+export type Tier = { upTo: number | null; margin: number }; // upTo: التكلفة أقل من هذا الحد؛ null = ما فوق. margin بالنسبة المئوية فوق التكلفة.
+/** الوسيط الفعلي لتسعير فرع 72 عندك (السعر÷التكلفة: 2.50 / 2.25 / 1.88 / 1.58 / 1.46). تُعدَّل من الواجهة. */
+export const DEFAULT_TIERS: Tier[] = [{ upTo: 10, margin: 150 }, { upTo: 30, margin: 125 }, { upTo: 100, margin: 88 }, { upTo: 300, margin: 58 }, { upTo: null, margin: 46 }];
+
+export const validTiers = (t: Tier[]): boolean => t.length > 0 && t.every((x, i) => Number.isFinite(x.margin) && x.margin >= 0 && (i === t.length - 1 ? x.upTo === null : x.upTo !== null && x.upTo > 0 && (i === 0 || x.upTo > (t[i - 1].upTo as number))));
+export function tierMargin(cost: number, tiers: Tier[]): number | null {
+  if (!(cost > 0) || !validTiers(tiers)) return null;
+  for (const t of tiers) if (t.upTo === null || cost < t.upTo) return t.margin;
+  return null;
+}
+
+const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const codeKey = (c: string): string => c.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** معامل السعر÷التكلفة لنفس الكود في فروع أخرى (الوسيط إن تعددت). فقط للأصناف المسعَّرة بتكلفة موجبة وبمعامل ≥ 1. */
+export function siblingRatios(all: QItem[]): Map<string, { ratio: number; branches: Set<number> }> {
+  const by = new Map<string, { ratios: number[]; branches: Set<number> }>();
+  for (const i of all) {
+    const eff = effectivePrice(i); if (eff == null || !(i.cost > 0) || eff < i.cost) continue;
+    const k = codeKey(i.code); if (!k) continue; let g = by.get(k); if (!g) { g = { ratios: [], branches: new Set() }; by.set(k, g); }
+    g.ratios.push(eff / i.cost); g.branches.add(i.branchId);
+  }
+  const out = new Map<string, { ratio: number; branches: Set<number> }>();
+  for (const [k, g] of by) out.set(k, { ratio: median(g.ratios), branches: g.branches });
+  return out;
+}
+
+export type PlanOpts = { method: "tiers" | "flat"; flatMargin: number; tiers: Tier[]; useSibling: boolean; mode: RoundMode; onlyStocked: boolean };
+
+/** خطة التسعير. `all` = أصناف كل الفروع (مصدر النظائر)، `items` = ما سيُسعَّر (قد يكون فرعًا واحدًا). لا يُسعَّر ما له سعر/هامش، ولا ما سيصبح أقل من تكلفته. */
+export function planPrices(items: QItem[], all: QItem[], o: PlanOpts): SuggestRow[] {
+  const sib = o.useSibling ? siblingRatios(all) : new Map<string, { ratio: number; branches: Set<number> }>();
+  const rows: SuggestRow[] = [];
+  for (const i of items) {
+    if (o.onlyStocked && !(i.qty > 0)) continue;
+    const base = { id: i.id, code: i.code, name: i.name, branchId: i.branchId, qty: i.qty, cost: i.cost };
+    if (hasPriceSource(i)) { rows.push({ ...base, newPrice: null, skipped: "has_price" }); continue; }
+    if (!(i.cost > 0)) { rows.push({ ...base, newPrice: null, skipped: "no_cost" }); continue; }
+    let method: PriceMethod | null = null; let ratio = 0;
+    const s = o.useSibling ? sib.get(codeKey(i.code)) : undefined;
+    const other = s && [...s.branches].some((b) => b !== i.branchId);
+    if (s && other) { method = "sibling"; ratio = s.ratio; }
+    else if (o.method === "tiers") { const m = tierMargin(i.cost, o.tiers); if (m != null) { method = "tiers"; ratio = 1 + m / 100; } }
+    else if (o.flatMargin >= 0 && Number.isFinite(o.flatMargin)) { method = "flat"; ratio = 1 + o.flatMargin / 100; }
+    if (method == null) { rows.push({ ...base, newPrice: null, skipped: "no_cost" }); continue; }
+    const price = roundTo(i.cost * ratio, o.mode);
+    if (price < i.cost) { rows.push({ ...base, newPrice: null, skipped: "below_cost", method, ratio }); continue; }
+    rows.push({ ...base, newPrice: price, skipped: null, method, ratio: Math.round((price / i.cost) * 100) / 100 });
+  }
+  return rows;
+}

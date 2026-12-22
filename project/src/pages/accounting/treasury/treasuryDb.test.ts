@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("../../lib/supabase", () => ({ supabase: {} }));
 vi.mock("../../lib/accountingDb", () => ({}));
-import { treasuryBalance, treasuryMovementNet, lineBelongsTo, ownsUnbranched, type Treasury } from "./treasuryDb";
+import { treasuryBalance, treasuryMovementNet, lineBelongsTo, ownsUnbranched, soleOnAccount, type Treasury } from "./treasuryDb";
 
 const T = (o: Partial<Treasury>) => ({ id: 1, account_id: 62, branch_id: null, opening_balance: 0, is_active: true, kind: "cash", name: "x", ...o }) as unknown as Treasury;
 // الحالة الفعلية: فرع 92 = -31.35، بلا فرع = 51,000
@@ -29,6 +29,16 @@ describe("treasury balance with branch-less lines", () => {
   it("lineBelongsTo", () => {
     const t = T({ id: 4, branch_id: 92 });
     expect(lineBelongsTo(t, null, [t])).toBe(true);
-    expect(lineBelongsTo(t, 93, [t])).toBe(false);
+    expect(lineBelongsTo(t, 93, [t])).toBe(true); // الوحيدة على حسابها: ترى كل الأسطر
+    const u = T({ id: 5, branch_id: 93 });
+    expect(lineBelongsTo(t, 93, [t, u])).toBe(false); // حساب مشترك: الفرع يحدد
+    expect(lineBelongsTo(u, 93, [t, u])).toBe(true);
+  });
+  it("sole treasury on an account equals the ledger (bank Alinma case)", () => {
+    const bank = T({ id: 11, account_id: 808, branch_id: 77, opening_balance: 0 });
+    const n = new Map<string, number>([["808|", 24883.18], ["808|73", -24883.18]]);
+    expect(soleOnAccount(bank, [bank])).toBe(true);
+    expect(treasuryBalance(bank, n, [bank])).toBeCloseTo(0, 2);
+    expect(treasuryBalance(bank, n)).toBe(0); // بلا قائمة: السلوك القديم يظل فرع 77 فقط
   });
 });

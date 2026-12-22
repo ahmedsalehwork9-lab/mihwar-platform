@@ -9,7 +9,7 @@
 import { normalizeText } from "../lib/smartSearch";
 
 export type SubProduct = { id: number; code: string; name: string; brand: string; model: string; category: string; qty: number; price: number; attributes: Record<string, unknown> | null };
-export type SubReason = "code" | "oem" | "similar";
+export type SubReason = "manual" | "code" | "oem" | "similar";
 export type Substitute = { product: SubProduct; score: number; reason: SubReason; shared: string[] };
 
 export const normCode = (s: unknown): string => String(s ?? "").toLowerCase().replace(/[^0-9a-zء-ي]/g, "");
@@ -53,4 +53,4 @@ export function rankSubstitutes(base: SubProduct, candidates: SubProduct[], opts
   return candidates.filter((c) => !availableOnly || c.qty > 0).map((c) => scoreSubstitute(base, c)).filter((x): x is Substitute => x != null)
     .sort((a, b) => b.score - a.score || b.product.qty - a.product.qty || a.product.name.localeCompare(b.product.name)).slice(0, limit);
 }
-export const REASON_TXT: Record<SubReason, { en: string; ar: string }> = { code: { en: "Same part no.", ar: "نفس رقم القطعة" }, oem: { en: "Matching reference no.", ar: "رقم مرجعي مطابق" }, similar: { en: "Similar item", ar: "صنف مشابه" } };
+export const REASON_TXT: Record<SubReason, { en: string; ar: string }> = { manual: { en: "Confirmed alternative", ar: "بديل مؤكَّد" }, code: { en: "Same part no.", ar: "نفس رقم القطعة" }, oem: { en: "Matching reference no.", ar: "رقم مرجعي مطابق" }, similar: { en: "Similar item", ar: "صنف مشابه" } };

@@ -9,7 +9,7 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Briefcase, Store, RefreshCw, Receipt, ShoppingCart, BookOpen, ClipboardCheck, Search, CreditCard, History, BellRing, CheckCircle2, Circle, ArrowUpLeft, Inbox, FileEdit, Sparkles, AlertTriangle, Calculator, Package, Landmark, ListTree, Users, FileBarChart, ArrowLeftRight, Bell, Settings, LayoutGrid,
+  Briefcase, ShieldAlert, Store, RefreshCw, Receipt, ShoppingCart, BookOpen, ClipboardCheck, Search, CreditCard, History, BellRing, CheckCircle2, Circle, ArrowUpLeft, Inbox, FileEdit, Sparkles, AlertTriangle, Calculator, Package, Landmark, ListTree, Users, FileBarChart, ArrowLeftRight, Bell, Settings, LayoutGrid,
 } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import * as DB from "./lib/accountingDb";
@@ -23,6 +23,7 @@ import { fetchTransferEvents } from "./alerts/alertsApi";
 import { fetchDayRows, fetchOfficeAttention } from "./office/officeApi";
 import { daySummary, hasActivity, type DaySummary } from "./office/dailyLogic";
 import type { OfficeAttention } from "./office/collectionLogic";
+import { alertCount, alertHasErrors, alertKey, alertSub, isFresh, parseAlert, summarizeAlert, type IntegrityAlert } from "./accounting/integrity/integrityAlert";
 import { transferAlerts, type Alert as TrAlert } from "./alerts/alertsLogic";
 
 type Props = { onNavigate?: (p: Page) => void; onSection?: (s: string) => void };
@@ -56,6 +57,7 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [tr, setTr] = useState<TrDash | null>(null);
   const [off, setOff] = useState<OfficeAttention | null>(null);
+  const [integ, setInteg] = useState<IntegrityAlert | null>(null);
   const [day, setDay] = useState<DaySummary | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -98,6 +100,26 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setCounts(null); setSetup(null); }
     setLoading(false);
   }, [ownedShopId, can, branches]);
+
+  // تنبيه سلامة البيانات: من الذاكرة المؤقتة فورًا، ويُحدَّث بصمت في الخلفية إن مضت ساعة. أي فشل = لا بند.
+  useEffect(() => {
+    if (!org || !can("accounting")) { setInteg(null); return; }
+    let dead = false; const key = alertKey(org.id); const now = Date.now();
+    let cached: IntegrityAlert | null = null; try { cached = parseAlert(localStorage.getItem(key)); } catch { cached = null; }
+    if (cached) setInteg(cached);
+    if (isFresh(cached, now)) return;
+    void (async () => {
+      try {
+        const [{ loadIntegrityData }, { runChecks }] = await Promise.all([import("./accounting/integrity/integrityApi"), import("./accounting/integrity/integrityLogic")]);
+        const accs = await DB.fetchAccounts(org.id);
+        const r = await loadIntegrityData(org.id, accs, (branches || []).length, new Date().toISOString().slice(0, 10));
+        if (dead || !r.data) return;
+        const a = summarizeAlert(runChecks(r.data), Date.now()); setInteg(a);
+        try { localStorage.setItem(key, JSON.stringify(a)); } catch { /* التخزين غير متاح */ }
+      } catch { /* صامت */ }
+    })();
+    return () => { dead = true; };
+  }, [org, can, branches]);
   useEffect(() => { void load(); }, [load]);
 
   // العنوان الفرعي تحت الترحيب: كل الفروع → اسم المجموعة، وفرع محدّد من الفلتر → اسم ذلك الفرع، وإلا فرعك الحالي
@@ -151,15 +173,16 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
 
   const attention = useMemo(() => {
     if (!counts) return [];
-    const list: { id: string; icon: typeof Inbox; en: string; ar: string; n: number; go: Go }[] = [];
+    const list: { id: string; icon: typeof Inbox; en: string; ar: string; n: number; go: Go; sub?: string; red?: boolean }[] = [];
     if (can("orders")) list.push({ id: "orders", icon: Inbox, en: "Incoming orders awaiting your decision", ar: "طلبات واردة بانتظار قرارك", n: counts.orders ?? 0, go: { page: "orders" } });
     if (can("accounting")) list.push({ id: "drafts", icon: FileEdit, en: "Draft journal entries not yet posted", ar: "قيود مسودة لم تُرحَّل بعد", n: counts.drafts ?? 0, go: { page: "accounting", section: "journal" } });
+    if (can("accounting") && integ && alertCount(integ) > 0) list.push({ id: "integrity", icon: ShieldAlert, en: "Data integrity findings", ar: "ملاحظات سلامة البيانات", n: alertCount(integ), go: { page: "accounting", section: "integrity" }, sub: alertSub(integ, isRTL), red: alertHasErrors(integ) });
     if (off && (can("office") || can("accounting"))) {
       list.push({ id: "office-tasks", icon: Briefcase, en: "Office tasks overdue or due today", ar: "مهام مكتب متأخرة أو مستحقة اليوم", n: off.tasks, go: { page: "office" } });
       list.push({ id: "office-docs", icon: Briefcase, en: "Documents expired or expiring within 30 days", ar: "مستندات منتهية أو تنتهي خلال 30 يومًا", n: off.docs, go: { page: "office" } });
     }
     return list;
-  }, [counts, can, off]);
+  }, [counts, can, off, integ, isRTL]);
   const attentionTotal = attention.reduce((s, a) => s + a.n, 0);
 
   const steps = useMemo(() => {
@@ -251,8 +274,8 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
               : attentionTotal === 0 ? <div data-testid="attn-clear" className="flex items-center gap-2 text-sm text-emerald-400 py-4"><CheckCircle2 size={18} />{t("All clear — nothing is waiting on you.", "كل شيء على ما يرام — لا شيء ينتظرك.")}</div>
               : <ul className="space-y-2">{attention.map((a) => { const I = a.icon; return (
                   <li key={a.id}><button data-testid={`attn-${a.id}`} onClick={() => go(a.go)} disabled={a.n === 0} className="w-full flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3 text-start hover:border-blue-500/50 disabled:opacity-60 disabled:hover:border-slate-800">
-                    <I size={16} className="text-slate-400 shrink-0" /><span className="flex-1 text-sm text-slate-200">{t(a.en, a.ar)}</span>
-                    <bdi dir="ltr" data-testid={`attn-${a.id}-n`} className={`font-mono font-black text-sm ${a.n > 0 ? "text-amber-400" : "text-slate-500"}`}>{a.n}</bdi></button></li>); })}</ul>}
+                    <I size={16} className="text-slate-400 shrink-0" /><span className="flex-1 min-w-0"><span className="block text-sm text-slate-200">{t(a.en, a.ar)}</span>{a.sub && <span data-testid={`attn-${a.id}-sub`} className="block text-[11px] text-slate-400 truncate">{a.sub}</span>}</span>
+                    <bdi dir="ltr" data-testid={`attn-${a.id}-n`} className={`font-mono font-black text-sm ${a.n > 0 ? (a.red ? "text-red-400" : "text-amber-400") : "text-slate-500"}`}>{a.n}</bdi></button></li>); })}</ul>}
           </section>
 
           {/* التحويلات بين الفروع */}

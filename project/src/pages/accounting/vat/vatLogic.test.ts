@@ -75,3 +75,48 @@ describe("presetRange", () => {
     expect(presetRange("lastQuarter", "2026-12-22")).toEqual({ from: "2026-07-01", to: "2026-09-30" });
   });
 });
+
+import { splitCorrected } from "./vatLogic";
+describe("splitCorrected (entry + reversal pairs)", () => {
+  const sale = [L(1, 1, 115, 0), L(1, 30, 0, 100), L(1, 20, 0, 15)];
+  const mirror = [L(2, 1, 0, 115), L(2, 30, 100, 0), L(2, 20, 15, 0)];
+  const pair = [E(1, { reversed_by: 2 }), E(2, { entry_type: "general", reversed_of: 1 })];
+  it("a mirrored pair in the period is dropped from the return and the flags", () => {
+    const rows = cls(pair, [...sale, ...mirror]); expect(rows).toHaveLength(2);
+    const s = splitCorrected(rows, pair); expect(s.kept).toEqual([]); expect(s.excluded).toHaveLength(2); expect(s.pairs).toBe(1);
+    expect(buildReturn(s.kept, EMPTY_MANUAL, 0).b1).toEqual({ amount: 0, adj: 0, vat: 0 });
+  });
+  it("a reversal that is not an exact mirror keeps both legs", () => {
+    const off = [L(2, 1, 0, 100), L(2, 30, 100, 0), L(2, 20, 0, 0)]; const rows = cls(pair, [...sale, ...off]);
+    expect(splitCorrected(rows, pair).kept.length).toBe(rows.length);
+  });
+  it("partner outside the loaded period keeps the entry (a real adjustment of that period)", () => {
+    const only = [E(2, { entry_type: "general", reversed_of: 1 })]; const rows = cls(only, mirror);
+    const s = splitCorrected(rows, only); expect(s.kept).toHaveLength(1); expect(s.pairs).toBe(0);
+  });
+  it("totals are unchanged by the exclusion (pairs net to zero)", () => {
+    const extra = [E(3), ...pair]; const ls = [...sale, ...mirror, L(3, 1, 230, 0), L(3, 30, 0, 200), L(3, 20, 0, 30)];
+    const rows = cls(extra, ls); const a = buildReturn(rows, EMPTY_MANUAL, 0); const b = buildReturn(splitCorrected(rows, extra).kept, EMPTY_MANUAL, 0);
+    expect(b.netThisPeriod).toBe(a.netThisPeriod); expect(b.b1.amount + b.b1.adj).toBe(a.b1.amount + a.b1.adj); expect(b.b1.amount).toBe(200); expect(a.b1.amount).toBe(300);
+  });
+});
+describe("wrong VAT account detection", () => {
+  it("sales return whose VAT was debited to input VAT", () => {
+    const [r] = cls([E(10, { entry_type: "general" })], [L(10, 31, 100, 0), L(10, 8, 15, 0), L(10, 2, 0, 115)]); expect(r.flags).toContain("wrong_acct"); expect(r.vatOnly).toBe(true);
+  });
+  it("purchase return whose VAT was credited to output VAT", () => {
+    const [r] = cls([E(11, { entry_type: "purchases" })], [L(11, 60, 23, 0), L(11, 41, 0, 20), L(11, 20, 0, 3)]); expect(r.flags).toContain("wrong_acct");
+  });
+  it("purchase with VAT debited to output VAT", () => {
+    const [r] = cls([E(12, { entry_type: "purchases" })], [L(12, 40, 200, 0), L(12, 20, 30, 0), L(12, 60, 0, 230)]); expect(r.flags).toContain("wrong_acct");
+  });
+  it("normal sale with COGS (expense debit, inventory credit) is NOT flagged", () => {
+    const [r] = cls([E(13)], [L(13, 1, 115, 0), L(13, 30, 0, 100), L(13, 20, 0, 15), L(13, 40, 60, 0), L(13, 41, 0, 60)]); expect(r.flags).not.toContain("wrong_acct");
+  });
+  it("correct sales return and purchase are not flagged; refs reach buildReturn", () => {
+    const rows = cls([E(14, { entry_type: "general" }), E(15), E(16, { entry_type: "purchases" })], [L(14, 31, 40, 0), L(14, 20, 6, 0), L(14, 2, 0, 46), L(15, 1, 115, 0), L(15, 30, 0, 100), L(15, 20, 0, 15), L(16, 60, 100, 0), L(16, 8, 5, 0), L(16, 50, 0, 105)]);
+    expect(rows.every((x) => !x.flags.includes("wrong_acct"))).toBe(true);
+    const bad = cls([E(10, { entry_type: "general" })], [L(10, 31, 100, 0), L(10, 8, 15, 0), L(10, 2, 0, 115)]);
+    expect(buildReturn(bad, EMPTY_MANUAL, 0).wrongAcctRefs).toEqual(["JV-2026-0010"]);
+  });
+});

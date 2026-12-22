@@ -28,6 +28,8 @@ const humanize = (m: string, ar: boolean): string => {
     [/reason is required/i, "سبب العكس مطلوب", "A reversal reason is required"],
     [/period is closed/i, "الفترة المحاسبية مغلقة لهذا التاريخ", "The accounting period is closed for this date"],
     [/approval is required/i, "الاعتماد مطلوب قبل الترحيل", "Approval is required before posting"],
+    [/no approval permission/i, "ليست لديك صلاحية الاعتماد", "You do not have approval permission"],
+    [/attachment is required/i, "يلزم إرفاق مستند قبل الاعتماد (القيد فوق حد المرفقات)", "A document must be attached before approval (entry is over the attachment limit)"],
     [/creator cannot approve/i, "لا يمكن لمنشئ القيد اعتماده", "The creator cannot approve their own entry"],
     [/posted entries cannot be returned/i, "لا يمكن إعادة قيد مُرحّل إلى مسودة؛ صحّحه بقيد عكسي", "A posted entry cannot be returned to draft; correct it with a reversal"],
     [/not pending or approved/i, "القيد ليس بانتظار الاعتماد ولا معتمدًا", "The entry is neither pending nor approved"],
@@ -90,9 +92,10 @@ export async function fetchAudit(orgId: number, entryId: number | null, limit = 
   const { data } = await q; return (data as AuditRow[]) || [];
 }
 // ── الإعدادات ──
-export type JSettings = { organization_id: number; require_approval: boolean; lock_through: string | null; attachment_required_over: number | null; high_amount_threshold: number | null };
+export type JSettings = { organization_id: number; require_approval: boolean; lock_through: string | null; attachment_required_over: number | null; high_amount_threshold: number | null; approval_over?: number | null };
 export async function getSettings(orgId: number): Promise<JSettings | null> { const { data } = await supabase.from("gl_journal_settings").select("*").eq("organization_id", orgId).maybeSingle(); return (data as JSettings) || null; }
-export async function saveSettings(s: JSettings): Promise<Res> { const { error } = await supabase.from("gl_journal_settings").upsert({ ...s, updated_at: new Date().toISOString() }); return { ok: !error, error: error?.message }; }
+/** lock_through لا يُكتب من هنا أبدًا (الإقفال عبر gl_period_set_lock فقط)؛ approval_over يُكتب فقط إن وُجد العمود أو حُدِّدت قيمة. */
+export async function saveSettings(s: JSettings): Promise<Res> { const { lock_through: _lock, approval_over, ...rest } = s; void _lock; const payload: Record<string, unknown> = { ...rest, updated_at: new Date().toISOString() }; if ("approval_over" in s || approval_over != null) payload.approval_over = approval_over ?? null; const { error } = await supabase.from("gl_journal_settings").upsert(payload); return { ok: !error, error: error?.message }; }
 // ── القوالب ──
 export type TplLine = { account_id: number; side: "debit" | "credit"; amount?: number | null; note?: string | null };
 export type Template = { id?: number; organization_id: number; name: string; name_en?: string | null; entry_type: string; description?: string | null; lines: TplLine[]; keep_amounts: boolean; is_active: boolean };

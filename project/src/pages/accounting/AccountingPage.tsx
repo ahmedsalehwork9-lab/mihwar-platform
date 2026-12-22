@@ -16,7 +16,7 @@ import {
   Building2,
   Wallet, Landmark, ArrowDownCircle, Users, Printer,
   TrendingDown, TrendingUp, BarChart3, ShoppingCart,
-  LayoutDashboard, RotateCcw, ShieldCheck,
+  LayoutDashboard, RotateCcw, ShieldCheck, CalendarCheck,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../lib/supabase";
@@ -27,6 +27,7 @@ import LedgerTab from "./ledger/LedgerTab";
 import PartiesTab from "./parties/PartiesTab";
 import StatementsTab from "./statements/StatementsTab";
 import IntegrityTab from "./integrity/IntegrityTab";
+import PeriodTab from "./period/PeriodTab";
 import SalesItemsReport from "./salesItems/SalesItemsReport";
 import AssetsTab from "./assets/AssetsTab";
 import PrepaidTab from "./prepaid/PrepaidTab";
@@ -72,7 +73,7 @@ const BTN_SUCCESS = "inline-flex items-center justify-center gap-1.5 px-5 py-2.5
 const BTN_GHOST_EM = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-xs transition-colors disabled:opacity-50 hover:bg-emerald-500/20";
 const BTN_GHOST_BL = "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-300 font-bold text-xs transition-colors disabled:opacity-50 hover:bg-blue-500/20";
 
-type Tab = "dashboard" | "chart" | "opening" | "journal" | "sales" | "sales-returns" | "sales-items" | "pos-ledger" | "ledger" | "trial" | "statements" | "assets" | "prepaid" | "treasury" | "parties" | "integrity";
+type Tab = "dashboard" | "chart" | "opening" | "journal" | "sales" | "sales-returns" | "sales-items" | "pos-ledger" | "ledger" | "trial" | "statements" | "assets" | "prepaid" | "treasury" | "parties" | "integrity" | "period";
 const TYPE_OPTS: AccType[] = ["asset", "liability", "equity", "revenue", "expense"];
 const TABS: { k: Tab; label: string; icon: any }[] = [
   { k: "dashboard", label: "لوحة التحكم", icon: LayoutDashboard },
@@ -89,11 +90,12 @@ const TABS: { k: Tab; label: string; icon: any }[] = [
   { k: "trial", label: "ميزان المراجعة", icon: Scale },
   { k: "statements", label: "القوائم المالية", icon: BarChart3 },
   { k: "integrity", label: "سلامة البيانات", icon: ShieldCheck },
+  { k: "period", label: "إقفال الفترات", icon: CalendarCheck },
   { k: "assets", label: "الأصول", icon: Building2 },
   { k: "prepaid", label: "المصروفات المقدمة", icon: Building2 },
 ];
 
-const TAB_EN: Record<Tab, string> = { dashboard: "Dashboard", chart: "Chart of Accounts", opening: "Opening Balances", journal: "Journal Entries", sales: "Sales", "sales-returns": "Sales Returns", "pos-ledger": "POS Ledger", "sales-items": "Sales by Items", treasury: "Treasury & Banks", parties: "Customers & Suppliers", ledger: "Account Statement", trial: "Trial Balance", statements: "Financial Statements", assets: "Assets", prepaid: "Prepaid Expenses", integrity: "Data Integrity" };
+const TAB_EN: Record<Tab, string> = { dashboard: "Dashboard", chart: "Chart of Accounts", opening: "Opening Balances", journal: "Journal Entries", sales: "Sales", "sales-returns": "Sales Returns", "pos-ledger": "POS Ledger", "sales-items": "Sales by Items", treasury: "Treasury & Banks", parties: "Customers & Suppliers", ledger: "Account Statement", trial: "Trial Balance", statements: "Financial Statements", assets: "Assets", prepaid: "Prepaid Expenses", integrity: "Data Integrity", period: "Period Closing" };
 
 function SectionHead({ icon: Icon, title, extra }: { icon: any; title: string; extra?: any }) {
   return (
@@ -408,6 +410,7 @@ export default function AccountingPage({ section, onSection, onNavigate }: { sec
       {tab === "sales-items" && org && <SalesItemsReport org={org} branches={branches || []} head={{ taxNumber: shopInfo?.tax_number, logoUrl: shopInfo?.logo_url, address: shopInfo?.address }} />}
       {tab === "statements" && <StatementsTab org={org} accounts={accounts} branches={branches} shop={shopInfo} />}
       {tab === "integrity" && org && <IntegrityTab org={org} accounts={accounts} branches={branches || []} />}
+      {tab === "period" && org && <PeriodTab org={org} accounts={accounts} branches={branches || []} canEdit={!!isAdminFlag} />}
       {tab === "prepaid" && <PrepaidTab org={org} accounts={accounts} postable={postable} branches={branches} />}
       {tab === "assets" && <AssetsTab org={org} accounts={accounts} postable={postable} branches={branches} shop={shopInfo} />}
       {tab === "parties" && <PartiesTab org={org} accounts={accounts} onAccountsChanged={reloadAccounts} postable={postable} accById={accById} branches={branches} shop={shopInfo} printStatement={printStatement} />}

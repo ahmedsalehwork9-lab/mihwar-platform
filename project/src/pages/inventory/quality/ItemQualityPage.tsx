@@ -11,7 +11,7 @@ import SearchSelect from "../../../components/ui/SearchSelect";
 import { smartMatch } from "../../lib/smartSearch";
 import { applyCategories, applySuggestedPrices, fetchQualityItems } from "./qualityApi";
 import { categoryEn, planCategories } from "./categorizeLogic";
-import { ISSUES, applicable, effectivePrice, issuesOf, summarize, suggestPrices, type IssueKey, type QItem, type RoundMode, type Severity } from "./qualityLogic";
+import { DEFAULT_TIERS, ISSUES, applicable, effectivePrice, issuesOf, planPrices, summarize, validTiers, type IssueKey, type QItem, type RoundMode, type Severity, type Tier } from "./qualityLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
 const INPUT = "rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
@@ -34,6 +34,7 @@ export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: strin
   const [items, setItems] = useState<QItem[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [branch, setBranch] = useState<number | null>(null); const [issue, setIssue] = useState<IssueKey | "all">("stocked_no_price"); const [q, setQ] = useState(""); const [limit, setLimit] = useState(SHOW);
   const [margin, setMargin] = useState("30"); const [mode, setMode] = useState<RoundMode>("0.5"); const [onlyStocked, setOnlyStocked] = useState(true);
+  const [method, setMethod] = useState<"tiers" | "flat">("tiers"); const [useSibling, setUseSibling] = useState(true); const [tierTxt, setTierTxt] = useState<string[]>(DEFAULT_TIERS.map((x) => String(x.margin)));
   const [catOff, setCatOff] = useState<Set<string>>(new Set()); const [catConfirm, setCatConfirm] = useState(false); const [catApplying, setCatApplying] = useState(false); const [catRes, setCatRes] = useState<{ done: number; skipped: number; failed: number } | null>(null); const [catShow, setCatShow] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false); const [applying, setApplying] = useState(false); const [res, setRes] = useState<{ done: number; skipped: number; failed: number } | null>(null);
 
@@ -52,9 +53,13 @@ export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: strin
   useEffect(() => { setLimit(SHOW); }, [issue, q, branch]);
 
   const m = Number(margin.replace(/[,\s]/g, ""));
-  const sugg = useMemo(() => suggestPrices(scoped, m, mode, onlyStocked), [scoped, m, mode, onlyStocked]);
+  const tiers: Tier[] = useMemo(() => DEFAULT_TIERS.map((x, i) => ({ upTo: x.upTo, margin: Number(String(tierTxt[i] ?? "").replace(/[,\s]/g, "")) })), [tierTxt]);
+  const tiersOk = validTiers(tiers) && tierTxt.every((x) => x.trim() !== "");
+  const planReady = method === "flat" ? m >= 0 : tiersOk;
+  const sugg = useMemo(() => (planReady ? planPrices(scoped, items, { method, flatMargin: m, tiers, useSibling, mode, onlyStocked }) : []), [planReady, scoped, items, method, m, tiers, useSibling, mode, onlyStocked]);
   const toApply = useMemo(() => applicable(sugg), [sugg]);
-  const skippedNoCost = sugg.filter((r) => r.skipped === "no_cost").length;
+  const skippedNoCost = sugg.filter((r) => r.skipped === "no_cost").length; const skippedBelow = sugg.filter((r) => r.skipped === "below_cost").length;
+  const nSibling = toApply.filter((r) => r.method === "sibling").length; const nTiers = toApply.filter((r) => r.method === "tiers").length; const nFlat = toApply.filter((r) => r.method === "flat").length;
   const addValue = useMemo(() => toApply.reduce((s, r) => s + r.qty * (r.newPrice ?? 0), 0), [toApply]);
 
   const catPlan = useMemo(() => planCategories(scoped), [scoped]);
@@ -102,21 +107,31 @@ export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: strin
 
       <div className={`${CARD} p-4 space-y-3`} data-testid="iq-pricing">
         <h2 className="text-sm font-black text-slate-100 flex items-center gap-2"><Tags size={15} className="text-blue-400" />{t("Bulk pricing for unpriced items", "تسعير جماعي للأصناف بلا سعر بيع")}</h2>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-xs text-slate-300">{t("Margin over cost %", "هامش فوق التكلفة %")}<input className={`${INPUT} block w-24 mt-1 text-end font-mono`} dir="ltr" inputMode="decimal" value={margin} onChange={(e) => { setMargin(e.target.value); setConfirm(false); }} data-testid="iq-margin" /></label>
+        <p className="text-xs text-slate-400">{t("Items that already have a price or margin are never touched, and nothing is priced below its cost. Default tiers come from your branch 72 pricing (median selling price ÷ cost by cost band).", "لا يُمسّ صنف له سعر أو هامش، ولا يُسعَّر صنف دون تكلفته. الشرائح الافتراضية من تسعيرك الفعلي في فرع 72 (وسيط السعر÷التكلفة لكل شريحة).")}</p>
+        <div className="flex flex-wrap items-end gap-4">
+          <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={useSibling} onChange={(e) => { setUseSibling(e.target.checked); setConfirm(false); }} data-testid="iq-sibling" />{t("First use the same item's price ratio in another branch", "أولًا: نسبة سعر نفس الصنف في فرع آخر")}</label>
+          <label className="text-xs text-slate-300">{t("Otherwise", "وإلا")}
+            <select className={`${INPUT} block mt-1`} value={method} onChange={(e) => { setMethod(e.target.value as "tiers" | "flat"); setConfirm(false); }} data-testid="iq-method"><option value="tiers">{t("Margin by cost band", "هامش حسب شريحة التكلفة")}</option><option value="flat">{t("One flat margin", "هامش ثابت واحد")}</option></select></label>
           <label className="text-xs text-slate-300">{t("Round up to", "التقريب لأعلى إلى")}
             <select className={`${INPUT} block mt-1`} value={mode} onChange={(e) => { setMode(e.target.value as RoundMode); setConfirm(false); }} data-testid="iq-round"><option value="none">{t("Exact (0.01)", "دقيق (0.01)")}</option><option value="0.5">0.5</option><option value="1">1</option></select></label>
-          <label className="flex items-center gap-2 text-xs text-slate-300 pb-2"><input type="checkbox" checked={onlyStocked} onChange={(e) => { setOnlyStocked(e.target.checked); setConfirm(false); }} data-testid="iq-only-stocked" />{t("Only items with stock", "الأصناف ذات الرصيد فقط")}</label>
+          <label className="flex items-center gap-2 text-xs text-slate-300 pb-2"><input type="checkbox" checked={onlyStocked} onChange={(e) => { setOnlyStocked(e.target.checked); setConfirm(false); }} data-testid="iq-only-stocked" />{t("Only items with stock (untick to price the whole catalog)", "الأصناف ذات الرصيد فقط (ألغِ التحديد لتسعير الكتالوج كله)")}</label>
         </div>
-        {!(m >= 0) && <p className="text-xs text-red-300">{t("Enter a valid margin (0 or more).", "أدخل هامشًا صحيحًا (صفر أو أكثر).")}</p>}
+        {method === "flat"
+          ? <label className="text-xs text-slate-300 block">{t("Margin over cost %", "هامش فوق التكلفة %")}<input className={`${INPUT} block w-24 mt-1 text-end font-mono`} dir="ltr" inputMode="decimal" value={margin} onChange={(e) => { setMargin(e.target.value); setConfirm(false); }} data-testid="iq-margin" /></label>
+          : <div className="flex flex-wrap gap-3" data-testid="iq-tiers">{DEFAULT_TIERS.map((tr, i) => (
+              <label key={i} className="text-xs text-slate-300">{tr.upTo === null ? t(`≥ ${DEFAULT_TIERS[i - 1].upTo}`, `${DEFAULT_TIERS[i - 1].upTo} فأكثر`) : t(`Cost < ${tr.upTo}`, `التكلفة < ${tr.upTo}`)} (%)
+                <input className={`${INPUT} block w-20 mt-1 text-end font-mono`} dir="ltr" inputMode="decimal" value={tierTxt[i] ?? ""} onChange={(e) => { setTierTxt((a) => a.map((x, j) => (j === i ? e.target.value : x))); setConfirm(false); }} data-testid={`iq-tier-${i}`} /></label>))}</div>}
+        {!planReady && <p className="text-xs text-red-300" data-testid="iq-plan-invalid">{t("Enter valid margins (0 or more).", "أدخل هوامش صحيحة (صفر أو أكثر).")}</p>}
         <p className="text-xs text-slate-300" data-testid="iq-preview">
           {t(`${toApply.length} item(s) will get a selling price`, `${toApply.length} صنف سيحصل على سعر بيع`)}
+          {toApply.length > 0 && <span className="text-slate-400"> ({nSibling > 0 ? t(`${nSibling} from another branch`, `${nSibling} من فرع آخر`) : ""}{nSibling > 0 && (nTiers + nFlat) > 0 ? " · " : ""}{nTiers > 0 ? t(`${nTiers} by cost band`, `${nTiers} بالشريحة`) : ""}{nFlat > 0 ? t(`${nFlat} flat`, `${nFlat} بهامش ثابت`) : ""})</span>}
           {skippedNoCost > 0 && <span className="text-amber-300"> · {t(`${skippedNoCost} skipped: no cost`, `${skippedNoCost} مستثنى: بلا تكلفة`)}</span>}
+          {skippedBelow > 0 && <span className="text-amber-300"> · {t(`${skippedBelow} skipped: would be below cost`, `${skippedBelow} مستثنى: سيصبح أقل من التكلفة`)}</span>}
           {toApply.length > 0 && <span> · {t("Stock value at the new prices", "قيمة المخزون بالأسعار الجديدة")}: <span className="font-mono" dir="ltr">{money(addValue)}</span></span>}
         </p>
         {toApply.length > 0 && (
-          <div className="overflow-x-auto rounded-xl border border-slate-800 max-h-56"><table className="w-full text-xs min-w-[520px]"><thead className="sticky top-0 bg-slate-800 text-slate-300"><tr><th className="px-3 py-1.5 text-start">{t("Item", "الصنف")}</th><th className="px-3 py-1.5 text-start">{t("Branch", "الفرع")}</th><th className="px-3 py-1.5 text-end">{t("Cost", "التكلفة")}</th><th className="px-3 py-1.5 text-end">{t("New price", "السعر الجديد")}</th></tr></thead>
-            <tbody className="divide-y divide-slate-800">{toApply.slice(0, 50).map((r) => (<tr key={r.id}><td className="px-3 py-1.5 text-slate-100"><span className="font-mono" dir="ltr">{r.code}</span> {r.name}</td><td className="px-3 py-1.5 text-slate-300">{names.get(r.branchId) ?? r.branchId}</td><td className="px-3 py-1.5 text-end font-mono text-slate-200" dir="ltr">{money(r.cost)}</td><td className="px-3 py-1.5 text-end font-mono text-emerald-300" dir="ltr">{money(r.newPrice ?? 0)}</td></tr>))}</tbody></table>
+          <div className="overflow-x-auto rounded-xl border border-slate-800 max-h-56"><table className="w-full text-xs min-w-[600px]"><thead className="sticky top-0 bg-slate-800 text-slate-300"><tr><th className="px-3 py-1.5 text-start">{t("Item", "الصنف")}</th><th className="px-3 py-1.5 text-start">{t("Branch", "الفرع")}</th><th className="px-3 py-1.5 text-start">{t("Method", "الطريقة")}</th><th className="px-3 py-1.5 text-end">{t("Cost", "التكلفة")}</th><th className="px-3 py-1.5 text-end">{t("New price", "السعر الجديد")}</th><th className="px-3 py-1.5 text-end">×</th></tr></thead>
+            <tbody className="divide-y divide-slate-800">{toApply.slice(0, 50).map((r) => (<tr key={r.id}><td className="px-3 py-1.5 text-slate-100"><span className="font-mono" dir="ltr">{r.code}</span> {r.name}</td><td className="px-3 py-1.5 text-slate-300">{names.get(r.branchId) ?? r.branchId}</td><td className="px-3 py-1.5 text-slate-300">{r.method === "sibling" ? t("Other branch", "فرع آخر") : r.method === "tiers" ? t("Cost band", "شريحة") : t("Flat", "ثابت")}</td><td className="px-3 py-1.5 text-end font-mono text-slate-200" dir="ltr">{money(r.cost)}</td><td className="px-3 py-1.5 text-end font-mono text-emerald-300" dir="ltr">{money(r.newPrice ?? 0)}</td><td className="px-3 py-1.5 text-end font-mono text-slate-400" dir="ltr">{r.ratio?.toFixed(2)}</td></tr>))}</tbody></table>
             {toApply.length > 50 && <p className="px-3 py-1.5 text-[11px] text-slate-400">{t(`Showing 50 of ${toApply.length}`, `عرض 50 من ${toApply.length}`)}</p>}</div>)}
         {canEdit ? (
           <div className="flex flex-wrap items-center gap-2">

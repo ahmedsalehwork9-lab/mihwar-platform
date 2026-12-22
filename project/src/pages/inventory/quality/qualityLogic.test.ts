@@ -58,3 +58,53 @@ describe("suggestPrices", () => {
   it("applicable keeps only priced rows", () => { expect(applicable(suggestPrices(items, 30, "none")).map((x) => x.id)).toEqual([1, 6]); });
   it("margin 0 gives cost price", () => expect(suggestPrices([mk({ selling: null, cost: 7 })], 0, "none")[0].newPrice).toBe(7));
 });
+
+import { DEFAULT_TIERS, planPrices, siblingRatios, tierMargin, validTiers, type PlanOpts } from "./qualityLogic";
+describe("tiers", () => {
+  it("default tiers are valid and pick the right band", () => {
+    expect(validTiers(DEFAULT_TIERS)).toBe(true);
+    expect(tierMargin(5, DEFAULT_TIERS)).toBe(150); expect(tierMargin(10, DEFAULT_TIERS)).toBe(125); expect(tierMargin(29.99, DEFAULT_TIERS)).toBe(125); expect(tierMargin(99, DEFAULT_TIERS)).toBe(88);
+    expect(tierMargin(100, DEFAULT_TIERS)).toBe(58); expect(tierMargin(299, DEFAULT_TIERS)).toBe(58); expect(tierMargin(300, DEFAULT_TIERS)).toBe(46); expect(tierMargin(5000, DEFAULT_TIERS)).toBe(46);
+    expect(tierMargin(0, DEFAULT_TIERS)).toBeNull(); expect(tierMargin(-1, DEFAULT_TIERS)).toBeNull();
+  });
+  it("rejects malformed tier tables", () => {
+    expect(validTiers([])).toBe(false); expect(validTiers([{ upTo: 10, margin: 5 }])).toBe(false); expect(validTiers([{ upTo: 10, margin: 5 }, { upTo: 5, margin: 5 }, { upTo: null, margin: 1 }])).toBe(false);
+    expect(validTiers([{ upTo: 10, margin: -1 }, { upTo: null, margin: 1 }])).toBe(false); expect(validTiers([{ upTo: 10, margin: NaN }, { upTo: null, margin: 1 }])).toBe(false);
+    expect(tierMargin(5, [{ upTo: null, margin: 20 }])).toBe(20);
+  });
+});
+describe("planPrices", () => {
+  const o: PlanOpts = { method: "tiers", flatMargin: 30, tiers: DEFAULT_TIERS, useSibling: true, mode: "none", onlyStocked: false };
+  const twin72 = mk({ id: 10, branchId: 72, code: "T-1", cost: 50, selling: 100 });          // ratio 2.0
+  const un73 = mk({ id: 11, branchId: 73, code: " t-1 ", cost: 80, selling: null, qty: 0 });   // → 160
+  const lone = mk({ id: 12, branchId: 73, code: "Z-9", cost: 50, selling: null, qty: 0 });     // tiers 88% → 94
+  const noCost = mk({ id: 13, branchId: 73, code: "N", cost: 0, selling: null, qty: 0 });
+  const all = [twin72, un73, lone, noCost];
+  it("sibling first, then tiers; skips no-cost and priced", () => {
+    const r = planPrices([twin72, un73, lone, noCost], all, o);
+    expect(r.find((x) => x.id === 10)?.skipped).toBe("has_price");
+    expect(r.find((x) => x.id === 11)).toMatchObject({ method: "sibling", newPrice: 160, ratio: 2, skipped: null });
+    expect(r.find((x) => x.id === 12)).toMatchObject({ method: "tiers", newPrice: 94, skipped: null });
+    expect(r.find((x) => x.id === 13)?.skipped).toBe("no_cost");
+  });
+  it("useSibling=false uses tiers or flat only", () => {
+    expect(planPrices([un73], all, { ...o, useSibling: false }).find((x) => x.id === 11)?.newPrice).toBe(150.4);
+    expect(planPrices([un73], all, { ...o, useSibling: false, method: "flat", flatMargin: 30 })[0]).toMatchObject({ method: "flat", newPrice: 104 });
+  });
+  it("a sibling in the SAME branch does not count (only other branches)", () => {
+    const same = mk({ id: 20, branchId: 73, code: "S-1", cost: 10, selling: 30 }); const target = mk({ id: 21, branchId: 73, code: "s-1", cost: 10, selling: null, qty: 0 });
+    expect(planPrices([target], [same, target], o)[0].method).toBe("tiers");
+  });
+  it("below-cost sibling ratios are ignored and never produce below-cost prices", () => {
+    const bad = mk({ id: 30, branchId: 72, code: "B-1", cost: 10, selling: 4 }); const t = mk({ id: 31, branchId: 73, code: "B-1", cost: 10, selling: null, qty: 0 });
+    expect(siblingRatios([bad]).size).toBe(0); expect(planPrices([t], [bad, t], o)[0].method).toBe("tiers");
+    expect(planPrices([t], [t], { ...o, method: "flat", flatMargin: 0, useSibling: false })[0]).toMatchObject({ newPrice: 10, skipped: null });
+  });
+  it("sibling median across several branches, rounding up, onlyStocked", () => {
+    const a = mk({ id: 40, branchId: 72, code: "M", cost: 10, selling: 20 }), b = mk({ id: 41, branchId: 77, code: "M", cost: 10, selling: 30 }), c = mk({ id: 42, branchId: 80, code: "M", cost: 10, selling: 40 });
+    const t = mk({ id: 43, branchId: 73, code: "M", cost: 7, selling: null, qty: 0 });
+    expect(planPrices([t], [a, b, c, t], { ...o, mode: "1" })[0].newPrice).toBe(21); // 7*3 = 21
+    expect(planPrices([t], [a, b, c, t], { ...o, onlyStocked: true })).toEqual([]);
+  });
+  it("applicable excludes below_cost", () => { expect(applicable(planPrices([mk({ id: 50, selling: null, cost: 10, qty: 1 })], [], o)).length).toBe(1); });
+});

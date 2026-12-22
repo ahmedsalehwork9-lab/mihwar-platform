@@ -13,6 +13,7 @@ import { buildPOLines } from "./purchaseOrderLogic";
 import * as DB from "../../lib/accountingDb";
 import { smartMatch } from "../../lib/smartSearch";
 import { fetchSalesAgg, fetchStockRows } from "./reorderApi";
+import { resolveOrgBranches, type OrgBranch } from "../quality/orgScope";
 import { DEFAULT_PARAMS, computeSuggestions, type Params, type Result, type Suggestion, type Urgency } from "./reorderLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
@@ -29,8 +30,8 @@ const q3 = (n: number): string => (Math.round(n * 1000) / 1000).toLocaleString("
 export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) => void }) {
   const { t, lang } = useLang();
   const l2 = lang === "en" ? "en" : "ar";
-  const auth = useAuth() as unknown as { branches?: { id: number; name: string }[]; ownedShopId: number | null };
-  const branches = useMemo(() => auth.branches ?? [], [auth.branches]);
+  const auth = useAuth() as unknown as { ownedShopId: number | null };
+  const [branches, setBranches] = useState<OrgBranch[]>([]); // فروع المنشأة النشطة الفعّالة فقط (مدير المنصة يرى كل المتاجر في my_branches)
   const names = useMemo(() => new Map(branches.map((b) => [b.id, b.name])), [branches]);
   const [params, setParams] = useState<Params>(DEFAULT_PARAMS);
   const [res, setRes] = useState<Result | null>(null);
@@ -41,20 +42,20 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
   const [suppliers, setSuppliers] = useState<{ id: number; name: string; phone: string | null }[]>([]);
 
   const load = useCallback(async () => {
-    if (!branches.length) return; setBusy(true); setMsg(null);
-    const ids = branches.map((b) => b.id);
+    setBusy(true); setMsg(null);
+    const sc = await resolveOrgBranches(auth.ownedShopId);
+    if (sc.error) { setBranches([]); setRes(null); setMsg(sc.error === "no_active_branch" || sc.error === "no_org" ? t("Pick an active branch of your company first.", "اختر أولًا فرعًا نشطًا من منشأتك.") : sc.error); setBusy(false); return; }
+    setBranches(sc.branches); const ids = sc.branches.map((b) => b.id); if (!ids.length) { setRes(null); setBusy(false); return; }
     const st = await fetchStockRows(ids); if (st.error) setMsg(st.error);
     const codeOf = new Map(st.rows.map((r) => [r.productId, r.code] as const));
-    const { supabase } = await import("../../lib/supabase");
-    const { data: sh } = await supabase.from("shops").select("organization_id").eq("id", ids[0]).maybeSingle();
-    const orgId = Number((sh as { organization_id?: number } | null)?.organization_id ?? 0); setOrgId(orgId); setSel(new Set()); void DB.getOrgForBranch(ids[0]).then((o) => setOrgName(o?.name ?? "")).catch(() => setOrgName(""));
+    const orgId = sc.orgId; setOrgId(orgId); setSel(new Set()); void DB.getOrgForBranch(auth.ownedShopId).then((o) => setOrgName(o?.name ?? "")).catch(() => setOrgName(""));
     if (orgId) void DB.fetchParties(orgId, "supplier").then((ps) => setSuppliers(ps.filter((p) => p.is_active !== false).map((p) => ({ id: p.id, name: p.name, phone: p.phone })))).catch(() => setSuppliers([]));
     const since = ymd(new Date(Date.now() - params.days * 86400000));
     const sa = orgId ? await fetchSalesAgg(orgId, since, codeOf) : { agg: new Map(), error: null };
     if (sa.error) setMsg(sa.error);
     setRes(computeSuggestions(st.rows, sa.agg, ymd(new Date()), params)); setBusy(false);
-  }, [branches, params]);
-  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [branches.length]);
+  }, [auth.ownedShopId, params]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [auth.ownedShopId]);
 
   const shown = useMemo(() => (res?.suggestions ?? []).filter((s) => (branch == null || s.branchId === branch) && (urg === "all" || s.urgency === urg)
     && (act === "all" || (act === "buy" ? s.buyQty > 0 : s.transfers.length > 0)) && smartMatch(q, s.code, s.name, names.get(s.branchId) ?? "")), [res, branch, urg, act, q, names]);

@@ -4,14 +4,15 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
-import { AlertTriangle, CheckCircle2, Download, FolderTree, Loader2, RefreshCw, Search, Tags } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, FolderTree, Loader2, RefreshCw, Repeat, Search, Tags } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { smartMatch } from "../../lib/smartSearch";
 import { resolveOrgBranches, type OrgBranch } from "./orgScope";
-import { applyCategories, applySuggestedPrices, fetchQualityItems } from "./qualityApi";
+import { applyReorderDefaults, applyCategories, applySuggestedPrices, fetchQualityItems } from "./qualityApi";
 import { categoryEn, planCategories } from "./categorizeLogic";
+import { categoryCounts, planDefaults, type DefaultsTable } from "./reorderDefaultsLogic";
 import { DEFAULT_TIERS, ISSUES, applicable, effectivePrice, issuesOf, planPrices, summarize, validTiers, type IssueKey, type QItem, type RoundMode, type Severity, type Tier } from "./qualityLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
@@ -36,6 +37,7 @@ export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: strin
   const [branch, setBranch] = useState<number | null>(null); const [issue, setIssue] = useState<IssueKey | "all">("stocked_no_price"); const [q, setQ] = useState(""); const [limit, setLimit] = useState(SHOW);
   const [margin, setMargin] = useState("30"); const [mode, setMode] = useState<RoundMode>("0.5"); const [onlyStocked, setOnlyStocked] = useState(true);
   const [method, setMethod] = useState<"tiers" | "flat">("tiers"); const [useSibling, setUseSibling] = useState(true); const [tierTxt, setTierTxt] = useState<string[]>(DEFAULT_TIERS.map((x) => String(x.margin)));
+  const [rdTable, setRdTable] = useState<DefaultsTable>({}); const [rdConfirm, setRdConfirm] = useState(false); const [rdApplying, setRdApplying] = useState(false); const [rdRes, setRdRes] = useState<{ done: number; skipped: number; failed: number } | null>(null);
   const [catOff, setCatOff] = useState<Set<string>>(new Set()); const [catConfirm, setCatConfirm] = useState(false); const [catApplying, setCatApplying] = useState(false); const [catRes, setCatRes] = useState<{ done: number; skipped: number; failed: number } | null>(null); const [catShow, setCatShow] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false); const [applying, setApplying] = useState(false); const [res, setRes] = useState<{ done: number; skipped: number; failed: number } | null>(null);
 
@@ -66,6 +68,10 @@ export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: strin
   const nSibling = toApply.filter((r) => r.method === "sibling").length; const nTiers = toApply.filter((r) => r.method === "tiers").length; const nFlat = toApply.filter((r) => r.method === "flat").length;
   const addValue = useMemo(() => toApply.reduce((s, r) => s + r.qty * (r.newPrice ?? 0), 0), [toApply]);
 
+  const rdCats = useMemo(() => categoryCounts(scoped), [scoped]);
+  const rdPlan = useMemo(() => planDefaults(scoped, rdTable), [scoped, rdTable]);
+  const setRd = (cat: string, k: "min" | "reorder", v: string) => { setRdTable((t0) => ({ ...t0, [cat]: { min: t0[cat]?.min ?? "", reorder: t0[cat]?.reorder ?? "", [k]: v } })); setRdConfirm(false); };
+  const applyRd = async () => { setRdApplying(true); setRdRes(null); const r = await applyReorderDefaults(rdPlan.rows); setRdRes(r); setRdApplying(false); setRdConfirm(false); await load(); };
   const catPlan = useMemo(() => planCategories(scoped), [scoped]);
   const catRows = useMemo(() => catPlan.rows.filter((r) => !catOff.has(r.category)), [catPlan, catOff]);
   const applyCats = async () => { setCatApplying(true); setCatRes(null); const r = await applyCategories(catRows); setCatRes(r); setCatApplying(false); setCatConfirm(false); await load(); };
@@ -166,6 +172,26 @@ export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: strin
                 <button type="button" className={BTN} disabled={catApplying} onClick={() => setCatConfirm(false)}>{t("Cancel", "إلغاء")}</button></>}
           </div>) : <p className="text-xs text-slate-400">{t("You do not have permission to edit items.", "لا تملك صلاحية تعديل الأصناف.")}</p>}
         {catRes && <p className={`text-xs flex items-center gap-1 ${catRes.failed ? "text-red-300" : "text-emerald-300"}`} data-testid="iq-cat-result"><CheckCircle2 size={13} />{t(`Updated ${catRes.done}; already categorized ${catRes.skipped}; failed ${catRes.failed}.`, `تم تحديث ${catRes.done}؛ مصنَّف مسبقًا ${catRes.skipped}؛ فشل ${catRes.failed}.`)}</p>}
+      </div>
+
+      <div className={`${CARD} p-4 space-y-3`} data-testid="iq-reorder-defaults">
+        <h2 className="text-sm font-black text-slate-100 flex items-center gap-2"><Repeat size={15} className="text-blue-400" />{t("Reorder limits by category", "حدود إعادة الطلب حسب التصنيف")}</h2>
+        <p className="text-xs text-slate-400">{t("Enter minimum and reorder quantities per category. Only categorized items with no limits are set; items that already have a limit are never touched. Empty rows are skipped.", "أدخل الحد الأدنى وحد إعادة الطلب لكل تصنيف. يُضبط فقط الأصناف المصنَّفة التي لا حد لها، ولا يُمسّ صنف له حد. الصفوف الفارغة تُتجاهل.")}</p>
+        {rdCats.length === 0 ? <p className="text-xs text-slate-400" data-testid="iq-rd-empty">{t("No categorized items yet — categorize items first.", "لا أصناف مصنَّفة بعد — صنِّف الأصناف أولًا.")}</p> : (
+          <div className="overflow-x-auto rounded-xl border border-slate-800 max-h-72"><table className="w-full text-xs min-w-[460px]"><thead className="sticky top-0 bg-slate-800 text-slate-300"><tr><th className="px-3 py-1.5 text-start">{t("Category", "التصنيف")}</th><th className="px-3 py-1.5 text-end">{t("Items without limits", "أصناف بلا حد")}</th><th className="px-3 py-1.5 text-end">{t("Minimum", "الحد الأدنى")}</th><th className="px-3 py-1.5 text-end">{t("Reorder level", "حد إعادة الطلب")}</th></tr></thead>
+            <tbody className="divide-y divide-slate-800">{rdCats.map((c) => (<tr key={c.category} data-testid="iq-rd-row"><td className="px-3 py-1.5 text-slate-100">{c.category}</td><td className="px-3 py-1.5 text-end font-mono text-slate-300" dir="ltr">{c.missing}/{c.total}</td>
+              <td className="px-3 py-1.5 text-end"><input className={`${INPUT} w-20 text-end font-mono`} dir="ltr" inputMode="decimal" disabled={c.missing === 0} value={rdTable[c.category]?.min ?? ""} onChange={(e) => setRd(c.category, "min", e.target.value)} aria-label={`min-${c.category}`} data-testid={`iq-rd-min-${c.category}`} /></td>
+              <td className="px-3 py-1.5 text-end"><input className={`${INPUT} w-20 text-end font-mono`} dir="ltr" inputMode="decimal" disabled={c.missing === 0} value={rdTable[c.category]?.reorder ?? ""} onChange={(e) => setRd(c.category, "reorder", e.target.value)} aria-label={`reorder-${c.category}`} data-testid={`iq-rd-reorder-${c.category}`} /></td></tr>))}</tbody></table></div>)}
+        {rdPlan.invalidCategories.length > 0 && <p className="text-xs text-amber-300" data-testid="iq-rd-invalid">{t("Incomplete or invalid (reorder must be ≥ minimum): ", "ناقص أو غير صالح (حد الطلب يجب ≥ الحد الأدنى): ")}{rdPlan.invalidCategories.join("، ")}</p>}
+        <p className="text-xs text-slate-300" data-testid="iq-rd-preview">{t(`${rdPlan.rows.length} item(s) will get limits`, `${rdPlan.rows.length} صنف سيُضبط له حد`)}</p>
+        {canEdit ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {!rdConfirm ? <button type="button" className={`${BTN} !bg-blue-600 hover:!bg-blue-500`} disabled={!rdPlan.rows.length || rdApplying} onClick={() => setRdConfirm(true)} data-testid="iq-rd-apply">{t("Apply limits…", "تطبيق الحدود…")}</button>
+              : <><span className="text-xs text-amber-200 flex items-center gap-1"><AlertTriangle size={13} />{t(`Set limits on ${rdPlan.rows.length} item(s)? Items that got a limit meanwhile are left untouched.`, `ضبط الحدود لـ ${rdPlan.rows.length} صنف؟ ما ضُبط له حد في الأثناء لا يُمسّ.`)}</span>
+                <button type="button" className={`${BTN} !bg-emerald-600 hover:!bg-emerald-500`} disabled={rdApplying} onClick={() => void applyRd()} data-testid="iq-rd-confirm">{rdApplying ? <Loader2 size={13} className="animate-spin" /> : null}{t("Confirm", "تأكيد")}</button>
+                <button type="button" className={BTN} disabled={rdApplying} onClick={() => setRdConfirm(false)}>{t("Cancel", "إلغاء")}</button></>}
+          </div>) : <p className="text-xs text-slate-400">{t("You do not have permission to edit items.", "لا تملك صلاحية تعديل الأصناف.")}</p>}
+        {rdRes && <p className={`text-xs flex items-center gap-1 ${rdRes.failed ? "text-red-300" : "text-emerald-300"}`} data-testid="iq-rd-result"><CheckCircle2 size={13} />{t(`Updated ${rdRes.done}; already had limits ${rdRes.skipped}; failed ${rdRes.failed}.`, `تم تحديث ${rdRes.done}؛ لها حد مسبقًا ${rdRes.skipped}؛ فشل ${rdRes.failed}.`)}</p>}
       </div>
 
       <div className={`${CARD} p-3 space-y-3`}>

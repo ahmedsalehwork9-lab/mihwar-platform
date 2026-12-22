@@ -3,6 +3,7 @@
 // =============================================================
 import { supabase } from "../../lib/supabase";
 import type { CatRow } from "./categorizeLogic";
+import type { DefaultRow } from "./reorderDefaultsLogic";
 import type { QItem, SuggestRow } from "./qualityLogic";
 
 const PAGE = 1000;
@@ -48,6 +49,20 @@ export async function applyCategories(rows: CatRow[]): Promise<{ done: number; s
   for (let i = 0; i < rows.length; i += 8) {
     const rs = await Promise.all(rows.slice(i, i + 8).map(async (r) => {
       const { data, error } = await supabase.from("products").update({ category: r.category }).eq("id", r.id).or("category.is.null,category.eq.").select("id");
+      if (error) return "failed" as const;
+      return (data?.length ?? 0) > 0 ? ("done" as const) : ("skipped" as const);
+    }));
+    for (const x of rs) { if (x === "done") done++; else if (x === "skipped") skipped++; else failed++; }
+  }
+  return { done, skipped, failed };
+}
+
+/** يضبط min_quantity و reorder_level فقط، وفقط إن كان الاثنان ما زالا فارغين (شرط في الاستعلام نفسه). */
+export async function applyReorderDefaults(rows: DefaultRow[]): Promise<{ done: number; skipped: number; failed: number }> {
+  let done = 0, skipped = 0, failed = 0;
+  for (let i = 0; i < rows.length; i += 8) {
+    const rs = await Promise.all(rows.slice(i, i + 8).map(async (r) => {
+      const { data, error } = await supabase.from("products").update({ min_quantity: r.min, reorder_level: r.reorder }).eq("id", r.id).is("min_quantity", null).is("reorder_level", null).select("id");
       if (error) return "failed" as const;
       return (data?.length ?? 0) > 0 ? ("done" as const) : ("skipped" as const);
     }));

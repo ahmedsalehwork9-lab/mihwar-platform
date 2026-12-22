@@ -9,7 +9,7 @@ export type EntryInfo = { id: number; entry_no: number; entry_year: number | nul
 
 export const ACTION_LABEL: Record<string, [string, string]> = {
   create: ["Created", "إنشاء"], update: ["Edited", "تعديل"], request_approval: ["Sent for approval", "إرسال للاعتماد"], approve: ["Approved", "اعتماد"], post: ["Posted", "ترحيل"],
-  reverse: ["Reversed", "عكس"], delete_draft: ["Draft deleted", "حذف مسودة"], return_to_draft: ["Returned to draft", "إعادة لمسودة"], period_close: ["Period closed", "إقفال فترة"], period_reopen: ["Period reopened", "إعادة فتح فترة"],
+  reverse: ["Reversed", "عكس"], delete_draft: ["Draft deleted", "حذف مسودة"], return_to_draft: ["Returned to draft", "إعادة لمسودة"], period_close: ["Period closed", "إقفال فترة"], period_reopen: ["Period reopened", "إعادة فتح فترة"], vat_manual_save: ["VAT return boxes saved", "حفظ خانات الإقرار الضريبي"],
 };
 export const actionLabel = (a: string, ar: boolean): string => { const l = ACTION_LABEL[a]; return l ? (ar ? l[1] : l[0]) : a; };
 export type Tone = "good" | "warn" | "bad" | "info";

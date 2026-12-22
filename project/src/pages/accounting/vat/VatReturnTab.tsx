@@ -1,7 +1,7 @@
 // =============================================================
 // src/pages/accounting/vat/VatReturnTab.tsx
 // إقرار ضريبة القيمة المضافة (نموذج الهيئة) من القيود المرحّلة، مع إدخال يدوي للبنود غير المميَّزة في القيد،
-// تنبيهات المطابقة، تفاصيل القيود مع بحث ذكي، وتصدير Excel. قراءة فقط — لا يكتب في القاعدة.
+// تنبيهات المطابقة، تفاصيل القيود مع بحث ذكي، وتصدير Excel. الخانات اليدوية تُحفظ على الخادم (مُدقَّقة وتُقفل مع إقفال الفترة).
 // ثنائي اللغة RTL/LTR ويعمل في الوضعين الفاتح والداكن.
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -13,14 +13,18 @@ import { smartMatch } from "../../lib/smartSearch";
 import type { GLAccount } from "../../lib/accountingDb";
 import { fetchLock } from "../period/periodApi";
 import { loadVatPeriod, resolveVatAccounts } from "./vatApi";
+import { fetchManualRow, saveManualRow } from "./vatManualApi";
+import { manualEqual, periodLocked, shouldMigrate, toManual } from "./vatManualLogic";
 import { buildReturn, classifyEntries, EMPTY_MANUAL, presetRange, r2, splitCorrected, type EntryVat, type Manual, type Row3 } from "./vatLogic";
 
 const fmt = (n: number) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const toNum = (s: string): number => { const n = Number(String(s).replace(/[,\s٬]/g, "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))); return Number.isFinite(n) ? n : 0; };
 const mKey = (org: number, from: string, to: string) => `vatreturn:${org}:${from}:${to}`;
-const loadManual = (k: string): Manual => { try { const v = localStorage.getItem(k); return v ? { ...EMPTY_MANUAL, ...(JSON.parse(v) as Partial<Manual>) } : EMPTY_MANUAL; } catch { return EMPTY_MANUAL; } };
-const saveManual = (k: string, m: Manual): void => { try { localStorage.setItem(k, JSON.stringify(m)); } catch { /* تخزين المتصفح غير متاح */ } };
+// القيم القديمة المحفوظة في المتصفح: تُقرأ مرة واحدة للنقل إلى الخادم ثم تُحذف.
+const loadLegacy = (k: string): Manual => { try { const v = localStorage.getItem(k); return v ? toManual(JSON.parse(v)) : EMPTY_MANUAL; } catch { return EMPTY_MANUAL; } };
+const clearLegacy = (k: string): void => { try { localStorage.removeItem(k); } catch { /* غير متاح */ } };
+const riyadh = (iso: string): string => { try { return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso)).replace(",", ""); } catch { return iso; } };
 
 type Props = { org: { id: number; name: string }; accounts: GLAccount[]; onOpenPeriod?: () => void };
 type Filter = "all" | "issues" | "novat" | "orphan" | "wrong";
@@ -34,6 +38,7 @@ export default function VatReturnTab({ org, accounts, onOpenPeriod }: Props) {
   const [prior, setPrior] = useState(0);
   const [lock, setLock] = useState<string | null>(null);
   const [manual, setManual] = useState<Manual>(EMPTY_MANUAL);
+  const [savedAt, setSavedAt] = useState<string | null>(null); const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null); const [saving, setSaving] = useState(false);
   const [corrected, setCorrected] = useState({ pairs: 0, entries: 0 }); const [ledgerEnd, setLedgerEnd] = useState(0);
   const [loading, setLoading] = useState(false); const [err, setErr] = useState("");
   const [q, setQ] = useState(""); const [filter, setFilter] = useState<Filter>("all");
@@ -42,14 +47,33 @@ export default function VatReturnTab({ org, accounts, onOpenPeriod }: Props) {
   const load = useCallback(async () => {
     setLoading(true); setErr("");
     const vat = await resolveVatAccounts(org.id, accounts);
-    const [d, lk] = await Promise.all([loadVatPeriod(org.id, range.from, range.to, vat), fetchLock(org.id)]);
+    const [d, lk, mr] = await Promise.all([loadVatPeriod(org.id, range.from, range.to, vat), fetchLock(org.id), fetchManualRow(org.id, range.from, range.to)]);
     if (d.error) { setErr(d.error); setLoading(false); return; }
+    if (mr.error) { setErr(mr.error); setLoading(false); return; }
     const sp = splitCorrected(classifyEntries(d.entries, d.lines, accounts, vat), d.entries);
-    setEntries(sp.kept); setCorrected({ pairs: sp.pairs, entries: sp.excluded.length }); setLedgerEnd(r2(d.prior + d.periodNet)); setPrior(d.prior); setLock(lk); setManual(loadManual(key)); setLoading(false);
-  }, [org.id, accounts, range.from, range.to, key]);
+    setEntries(sp.kept); setCorrected({ pairs: sp.pairs, entries: sp.excluded.length }); setLedgerEnd(r2(d.prior + d.periodNet)); setPrior(d.prior); setLock(lk); setSaveMsg(null);
+    if (mr.row) { setManual(mr.row.data); setSavedAt(mr.row.updated_at); clearLegacy(key); }
+    else {
+      const legacy = loadLegacy(key); setSavedAt(null);
+      if (shouldMigrate(false, legacy, periodLocked(range.from, lk))) {
+        const s = await saveManualRow(org.id, range.from, range.to, legacy, "نقل من المتصفح / migrated from browser");
+        if (s.data) { setManual(s.data); setSavedAt(new Date().toISOString()); clearLegacy(key); setSaveMsg({ ok: true, text: t("Values saved in this browser were moved to the server.", "نُقلت القيم المحفوظة في هذا المتصفح إلى الخادم.") }); } else { setManual(legacy); setSaveMsg({ ok: false, text: s.error ?? "" }); }
+      } else setManual(legacy);
+    }
+    setLoading(false);
+  }, [org.id, accounts, range.from, range.to, key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
 
-  const setM = (k: keyof Manual, v: string) => setManual((cur) => { const n = { ...cur, [k]: toNum(v) }; saveManual(key, n); return n; });
+  const locked = periodLocked(range.from, lock);
+  const setM = (k: keyof Manual, v: string) => {
+    const next = { ...manual, [k]: toNum(v) }; if (manualEqual(next, manual) || locked) return;
+    setManual(next); setSaving(true); setSaveMsg(null);
+    void saveManualRow(org.id, range.from, range.to, next).then((s) => {
+      setSaving(false);
+      if (s.data) { setManual(s.data); setSavedAt(new Date().toISOString()); setSaveMsg({ ok: true, text: t("Saved", "تم الحفظ") }); }
+      else { setManual(manual); setSaveMsg({ ok: false, text: s.error ?? t("Save failed", "تعذّر الحفظ") }); }
+    });
+  };
   const ret = useMemo(() => buildReturn(entries, manual, prior), [entries, manual, prior]);
 
   const sales: Rows[] = [
@@ -94,7 +118,7 @@ export default function VatReturnTab({ org, accounts, onOpenPeriod }: Props) {
   };
 
   const num = (n: number) => <span className={`font-mono ${n < 0 ? "text-red-300" : "text-slate-100"}`} dir="ltr">{fmt(n)}</span>;
-  const inp = (k: keyof Manual | undefined, testid: string) => k ? <input inputMode="decimal" defaultValue={manual[k] ? String(manual[k]) : ""} key={`${key}-${k}-${loading}`} onBlur={(e) => setM(k, e.target.value)} data-testid={testid} aria-label={testid}
+  const inp = (k: keyof Manual | undefined, testid: string) => k ? <input inputMode="decimal" defaultValue={manual[k] ? String(manual[k]) : ""} key={`${key}-${k}-${loading}`} disabled={locked || saving} onBlur={(e) => setM(k, e.target.value)} data-testid={testid} aria-label={testid}
     className="w-28 bg-slate-950 border border-slate-700 rounded-lg text-white text-end px-2 py-1 font-mono text-xs outline-none focus:border-blue-500" dir="ltr" /> : null;
   const section = (title: string, rs: Rows[], tid: string) => (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto" data-testid={tid}>
@@ -125,6 +149,12 @@ export default function VatReturnTab({ org, accounts, onOpenPeriod }: Props) {
         <div className="flex flex-wrap gap-2">{([["month", "This month", "هذا الشهر"], ["lastMonth", "Last month", "الشهر الماضي"], ["quarter", "This quarter", "هذا الربع"], ["lastQuarter", "Last quarter", "الربع الماضي"]] as const).map(([k, en, ar]) => (
           <button key={k} type="button" onClick={() => setRange(presetRange(k, today))} data-testid={`vat-preset-${k}`} className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold">{t(en, ar)}</button>))}</div>
       </div>
+
+      {(savedAt || saveMsg || locked) && (
+        <p className={`text-[11px] rounded-xl px-3 py-2 border ${saveMsg && !saveMsg.ok ? "text-red-200 bg-red-500/10 border-red-500/30" : "text-slate-300 bg-slate-900 border-slate-800"}`} data-testid="vat-manual-status">
+          {saving ? t("Saving…", "جارٍ الحفظ…") : saveMsg ? saveMsg.text : ""}{savedAt && !saving ? ` ${saveMsg ? "· " : ""}${t("Manual boxes last saved", "آخر حفظ للخانات اليدوية")}: ${riyadh(savedAt)}` : ""}
+          {locked ? ` ${t("· Period is closed — manual boxes are read-only.", "· الفترة مغلقة — الخانات اليدوية للقراءة فقط.")}` : ""}
+        </p>)}
 
       {err && <p className="text-sm text-red-300" data-testid="vat-err">{t("Could not load data", "تعذّر تحميل البيانات")}: {err}</p>}
 

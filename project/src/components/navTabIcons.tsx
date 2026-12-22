@@ -1,5 +1,5 @@
 // أيقونات تبويبات الصفحات المدمجة (navTabs). مفتاح غير موجود = أيقونة افتراضية.
-import { BarChart3, Boxes, Briefcase, CalendarDays, ClipboardCheck, FileBarChart, FileText, Gauge, Gift, Landmark, LayoutDashboard, LineChart, Package, Percent, Receipt, RefreshCw, Repeat, Ship, Target, Undo2, Upload, UserCheck, Users, Wallet, Workflow } from 'lucide-react';
+import { BarChart3, Boxes, Briefcase, CalendarDays, ClipboardCheck, FileBarChart, FileText, Gauge, Gift, Landmark, LayoutDashboard, LineChart, Package, Percent, Receipt, RefreshCw, Repeat, Ship, ShieldCheck, Target, Undo2, Upload, UserCheck, Users, Wallet, Workflow } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 type Ico = LucideIcon;
@@ -7,7 +7,7 @@ const MAP: Record<string, Ico> = {
   'reports-center': LayoutDashboard, 'manager-dashboard': Gauge, 'business-analytics': LineChart, profitability: BarChart3, 'cash-forecast': LineChart, 'monthly-financial': CalendarDays, 'report-builder': FileBarChart, reports: Briefcase,
   'bank-reconciliation': Landmark, 'sales-reconciliation': RefreshCw,
   'purchase-invoices': Receipt, 'purchase-returns': Undo2, 'landed-cost': Ship,
-  inventory: Package, 'item-movement': Workflow, 'stock-adjustments': ClipboardCheck, reorder: Repeat, 'inventory-analytics': BarChart3,
+  inventory: Package, 'item-movement': Workflow, 'stock-adjustments': ClipboardCheck, reorder: Repeat, 'item-quality': ShieldCheck, 'inventory-analytics': BarChart3,
   'accounting:parties': Users, 'party-import': Upload,
   'accounting:assets': Boxes, 'accounting:prepaid': Wallet, 'fixed-expenses': FileText,
   'sales-reps': UserCheck, 'sales-targets': Target, 'discount-rules': Percent, loyalty: Gift,

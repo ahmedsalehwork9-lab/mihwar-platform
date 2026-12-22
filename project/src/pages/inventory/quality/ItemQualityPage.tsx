@@ -1,0 +1,144 @@
+// =============================================================
+// src/pages/inventory/quality/ItemQualityPage.tsx — لوحة جودة بيانات الأصناف + تسعير جماعي للأصناف ذات الرصيد بلا سعر بيع.
+// فروع المستخدم الفعلية فقط. التطبيق يكتب selling_price فقط وبعد معاينة وتأكيد صريح. عربي/إنجليزي، بحث ذكي، فاتح/داكن.
+// =============================================================
+import { useCallback, useEffect, useMemo, useState } from "react";
+import * as XLSX from "xlsx";
+import { AlertTriangle, CheckCircle2, Download, Loader2, RefreshCw, Search, Tags } from "lucide-react";
+import { useAuth } from "../../../context/AuthContext";
+import { useLang } from "../../../context/LanguageContext";
+import SearchSelect from "../../../components/ui/SearchSelect";
+import { smartMatch } from "../../lib/smartSearch";
+import { applySuggestedPrices, fetchQualityItems } from "./qualityApi";
+import { ISSUES, applicable, effectivePrice, issuesOf, summarize, suggestPrices, type IssueKey, type QItem, type RoundMode, type Severity } from "./qualityLogic";
+
+const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
+const INPUT = "rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
+const BTN = "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold bg-slate-800 text-slate-100 hover:bg-slate-700 disabled:opacity-40";
+const SEV: Record<Severity, { en: string; ar: string; tone: string }> = {
+  high: { en: "Needs action", ar: "يحتاج إجراء", tone: "border-red-500/40 bg-red-500/10 text-red-200" },
+  medium: { en: "Should fix", ar: "يُستحسن إصلاحه", tone: "border-amber-500/40 bg-amber-500/10 text-amber-200" },
+  low: { en: "Nice to have", ar: "تحسين", tone: "border-slate-600 bg-slate-800/60 text-slate-300" },
+};
+const SHOW = 200;
+const money = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const q3 = (n: number): string => (Math.round(n * 1000) / 1000).toLocaleString("en-US", { maximumFractionDigits: 3 });
+
+export default function ItemQualityPage({ onNavigate }: { onNavigate?: (p: string) => void }) {
+  const { t, lang } = useLang(); const ar = lang !== "en";
+  const auth = useAuth() as unknown as { branches?: { id: number; name: string }[]; can: (p: string, a: "edit") => boolean; readOnly?: boolean };
+  const branches = useMemo(() => auth.branches ?? [], [auth.branches]);
+  const names = useMemo(() => new Map(branches.map((b) => [b.id, b.name])), [branches]);
+  const canEdit = !auth.readOnly && auth.can("inventory", "edit");
+  const [items, setItems] = useState<QItem[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [branch, setBranch] = useState<number | null>(null); const [issue, setIssue] = useState<IssueKey | "all">("stocked_no_price"); const [q, setQ] = useState(""); const [limit, setLimit] = useState(SHOW);
+  const [margin, setMargin] = useState("30"); const [mode, setMode] = useState<RoundMode>("0.5"); const [onlyStocked, setOnlyStocked] = useState(true);
+  const [confirm, setConfirm] = useState(false); const [applying, setApplying] = useState(false); const [res, setRes] = useState<{ done: number; skipped: number; failed: number } | null>(null);
+
+  const load = useCallback(async () => {
+    if (!branches.length) return; setBusy(true); setErr(""); setConfirm(false);
+    const r = await fetchQualityItems(branches.map((b) => b.id)); if (r.error) setErr(r.error); setItems(r.items); setBusy(false);
+  }, [branches]);
+  useEffect(() => { void load(); }, [load]);
+
+  const scoped = useMemo(() => (branch == null ? items : items.filter((i) => i.branchId === branch)), [items, branch]);
+  const sum = useMemo(() => summarize(scoped), [scoped]);
+  const rows = useMemo(() => {
+    const base = scoped.filter((i) => issue === "all" || issuesOf(i).includes(issue));
+    return q.trim() ? base.filter((i) => smartMatch(q, i.code, i.name, i.brand, i.category, i.barcode)) : base;
+  }, [scoped, issue, q]);
+  useEffect(() => { setLimit(SHOW); }, [issue, q, branch]);
+
+  const m = Number(margin.replace(/[,\s]/g, ""));
+  const sugg = useMemo(() => suggestPrices(scoped, m, mode, onlyStocked), [scoped, m, mode, onlyStocked]);
+  const toApply = useMemo(() => applicable(sugg), [sugg]);
+  const skippedNoCost = sugg.filter((r) => r.skipped === "no_cost").length;
+  const addValue = useMemo(() => toApply.reduce((s, r) => s + r.qty * (r.newPrice ?? 0), 0), [toApply]);
+
+  const apply = async () => {
+    setApplying(true); setRes(null); const r = await applySuggestedPrices(toApply); setRes(r); setApplying(false); setConfirm(false); await load();
+  };
+  const exportXlsx = () => {
+    const head = [t("Code", "الكود"), t("Item", "الصنف"), t("Branch", "الفرع"), t("Qty", "الكمية"), t("Cost", "التكلفة"), t("Selling price", "سعر البيع"), t("Issues", "المشاكل")];
+    const body = rows.map((i) => [i.code, i.name, names.get(i.branchId) ?? i.branchId, i.qty, i.cost, effectivePrice(i) ?? "", issuesOf(i).map((k) => { const d = ISSUES.find((x) => x.key === k); return d ? (ar ? d.ar : d.en) : k; }).join(" | ")]);
+    const ws = XLSX.utils.aoa_to_sheet([head, ...body]); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Item quality"); XLSX.writeFile(wb, `item-quality-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const groups: Severity[] = ["high", "medium", "low"];
+  return (
+    <div className="space-y-4 p-4" dir={ar ? "rtl" : "ltr"} data-testid="item-quality">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex-1 min-w-[220px]"><h1 className="text-lg font-black text-slate-100">{t("Item data quality", "جودة بيانات الأصناف")}</h1><p className="text-xs text-slate-400">{t("Your active branches only. Nothing changes until you confirm a price update.", "فروعك الفعلية فقط. لا يتغير شيء قبل تأكيدك لتحديث الأسعار.")}</p></div>
+        <div className="w-48"><SearchSelect<number> value={branch ?? ""} onChange={(v) => setBranch(v === "" ? null : Number(v))} options={branches.map((b) => ({ value: b.id, label: b.name }))} emptyLabel={t("All branches", "كل الفروع")} className={`${INPUT} flex items-center`} /></div>
+        <button type="button" className={BTN} onClick={() => void load()} disabled={busy} data-testid="iq-reload">{busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{t("Refresh", "تحديث")}</button>
+        <button type="button" className={BTN} onClick={exportXlsx} disabled={!rows.length} data-testid="iq-export"><Download size={13} />Excel</button>
+        {onNavigate && <button type="button" className={BTN} onClick={() => onNavigate("inventory")}>{t("Open items", "فتح الأصناف")}</button>}
+      </div>
+      {err && <p className="text-sm text-red-300" data-testid="iq-err">{t("Could not load data", "تعذّر تحميل البيانات")}: {err}</p>}
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="iq-kpis">
+        {[[t("Items", "الأصناف"), String(sum.total), "text-slate-100"], [t("Data completeness", "اكتمال البيانات"), `${sum.score}%`, sum.score >= 90 ? "text-emerald-300" : sum.score >= 60 ? "text-amber-300" : "text-red-300"], [t("Fully clean items", "أصناف بلا أي مشكلة"), String(sum.clean), "text-slate-100"], [t("Stock value (cost)", "قيمة المخزون بالتكلفة"), money(sum.stockedValue), "text-slate-100"]].map(([l, v, c]) => (
+          <div key={l} className={`${CARD} p-3`}><div className="text-[11px] text-slate-400">{l}</div><div className={`text-xl font-black font-mono ${c}`} dir="ltr">{v}</div></div>))}
+      </div>
+
+      <div className="space-y-2">
+        {groups.map((g) => (
+          <div key={g} className={`rounded-2xl border p-3 ${SEV[g].tone}`}>
+            <div className="text-xs font-bold mb-2">{t(SEV[g].en, SEV[g].ar)}</div>
+            <div className="flex flex-wrap gap-2">
+              {ISSUES.filter((x) => x.sev === g).map((x) => (
+                <button key={x.key} type="button" title={t(x.hEn, x.hAr)} onClick={() => setIssue(issue === x.key ? "all" : x.key)} data-testid={`iq-card-${x.key}`} data-count={sum.counts[x.key]}
+                  className={`rounded-xl border px-3 py-2 text-start text-xs min-w-[150px] ${issue === x.key ? "border-blue-400 bg-blue-500/20 text-white" : "border-slate-700 bg-slate-900/70 text-slate-100 hover:bg-slate-800"}`}>
+                  <div className="font-bold">{t(x.en, x.ar)}</div><div className="font-mono text-base" dir="ltr">{sum.counts[x.key].toLocaleString("en-US")}</div>
+                </button>))}
+            </div>
+          </div>))}
+      </div>
+
+      <div className={`${CARD} p-4 space-y-3`} data-testid="iq-pricing">
+        <h2 className="text-sm font-black text-slate-100 flex items-center gap-2"><Tags size={15} className="text-blue-400" />{t("Bulk pricing for unpriced items", "تسعير جماعي للأصناف بلا سعر بيع")}</h2>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-xs text-slate-300">{t("Margin over cost %", "هامش فوق التكلفة %")}<input className={`${INPUT} block w-24 mt-1 text-end font-mono`} dir="ltr" inputMode="decimal" value={margin} onChange={(e) => { setMargin(e.target.value); setConfirm(false); }} data-testid="iq-margin" /></label>
+          <label className="text-xs text-slate-300">{t("Round up to", "التقريب لأعلى إلى")}
+            <select className={`${INPUT} block mt-1`} value={mode} onChange={(e) => { setMode(e.target.value as RoundMode); setConfirm(false); }} data-testid="iq-round"><option value="none">{t("Exact (0.01)", "دقيق (0.01)")}</option><option value="0.5">0.5</option><option value="1">1</option></select></label>
+          <label className="flex items-center gap-2 text-xs text-slate-300 pb-2"><input type="checkbox" checked={onlyStocked} onChange={(e) => { setOnlyStocked(e.target.checked); setConfirm(false); }} data-testid="iq-only-stocked" />{t("Only items with stock", "الأصناف ذات الرصيد فقط")}</label>
+        </div>
+        {!(m >= 0) && <p className="text-xs text-red-300">{t("Enter a valid margin (0 or more).", "أدخل هامشًا صحيحًا (صفر أو أكثر).")}</p>}
+        <p className="text-xs text-slate-300" data-testid="iq-preview">
+          {t(`${toApply.length} item(s) will get a selling price`, `${toApply.length} صنف سيحصل على سعر بيع`)}
+          {skippedNoCost > 0 && <span className="text-amber-300"> · {t(`${skippedNoCost} skipped: no cost`, `${skippedNoCost} مستثنى: بلا تكلفة`)}</span>}
+          {toApply.length > 0 && <span> · {t("Stock value at the new prices", "قيمة المخزون بالأسعار الجديدة")}: <span className="font-mono" dir="ltr">{money(addValue)}</span></span>}
+        </p>
+        {toApply.length > 0 && (
+          <div className="overflow-x-auto rounded-xl border border-slate-800 max-h-56"><table className="w-full text-xs min-w-[520px]"><thead className="sticky top-0 bg-slate-800 text-slate-300"><tr><th className="px-3 py-1.5 text-start">{t("Item", "الصنف")}</th><th className="px-3 py-1.5 text-start">{t("Branch", "الفرع")}</th><th className="px-3 py-1.5 text-end">{t("Cost", "التكلفة")}</th><th className="px-3 py-1.5 text-end">{t("New price", "السعر الجديد")}</th></tr></thead>
+            <tbody className="divide-y divide-slate-800">{toApply.slice(0, 50).map((r) => (<tr key={r.id}><td className="px-3 py-1.5 text-slate-100"><span className="font-mono" dir="ltr">{r.code}</span> {r.name}</td><td className="px-3 py-1.5 text-slate-300">{names.get(r.branchId) ?? r.branchId}</td><td className="px-3 py-1.5 text-end font-mono text-slate-200" dir="ltr">{money(r.cost)}</td><td className="px-3 py-1.5 text-end font-mono text-emerald-300" dir="ltr">{money(r.newPrice ?? 0)}</td></tr>))}</tbody></table>
+            {toApply.length > 50 && <p className="px-3 py-1.5 text-[11px] text-slate-400">{t(`Showing 50 of ${toApply.length}`, `عرض 50 من ${toApply.length}`)}</p>}</div>)}
+        {canEdit ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {!confirm ? <button type="button" className={`${BTN} !bg-blue-600 hover:!bg-blue-500`} disabled={!toApply.length || applying} onClick={() => setConfirm(true)} data-testid="iq-apply">{t("Apply prices…", "تطبيق الأسعار…")}</button>
+              : <><span className="text-xs text-amber-200 flex items-center gap-1"><AlertTriangle size={13} />{t(`Set selling price on ${toApply.length} item(s)? Items that got a price meanwhile are left untouched.`, `تعيين سعر بيع لـ ${toApply.length} صنف؟ الأصناف التي سُعِّرت في الأثناء لا تُمسّ.`)}</span>
+                <button type="button" className={`${BTN} !bg-emerald-600 hover:!bg-emerald-500`} disabled={applying} onClick={() => void apply()} data-testid="iq-confirm">{applying ? <Loader2 size={13} className="animate-spin" /> : null}{t("Confirm", "تأكيد")}</button>
+                <button type="button" className={BTN} disabled={applying} onClick={() => setConfirm(false)}>{t("Cancel", "إلغاء")}</button></>}
+          </div>) : <p className="text-xs text-slate-400">{t("You do not have permission to edit item prices.", "لا تملك صلاحية تعديل أسعار الأصناف.")}</p>}
+        {res && <p className={`text-xs flex items-center gap-1 ${res.failed ? "text-red-300" : "text-emerald-300"}`} data-testid="iq-result"><CheckCircle2 size={13} />{t(`Updated ${res.done}; already priced ${res.skipped}; failed ${res.failed}.`, `تم تحديث ${res.done}؛ مُسعَّر مسبقًا ${res.skipped}؛ فشل ${res.failed}.`)}</p>}
+      </div>
+
+      <div className={`${CARD} p-3 space-y-3`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[200px]"><Search size={14} className="absolute top-2.5 start-3 text-slate-500" /><input className={`${INPUT} w-full ps-8`} placeholder={t("Smart search: code, name, brand, barcode…", "بحث ذكي: كود، اسم، ماركة، باركود…")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="iq-search" /></div>
+          <span className="text-xs text-slate-400" data-testid="iq-count">{rows.length.toLocaleString("en-US")} {t("item(s)", "صنف")}</span>
+          {issue !== "all" && <button type="button" className={BTN} onClick={() => setIssue("all")}>{t("Show all", "عرض الكل")}</button>}
+        </div>
+        <div className="overflow-x-auto rounded-xl border border-slate-800"><table className="w-full text-xs min-w-[720px]"><thead><tr className="bg-slate-800/50 text-slate-300"><th className="px-3 py-2 text-start">{t("Code", "الكود")}</th><th className="px-3 py-2 text-start">{t("Item", "الصنف")}</th><th className="px-3 py-2 text-start">{t("Branch", "الفرع")}</th><th className="px-3 py-2 text-end">{t("Qty", "الكمية")}</th><th className="px-3 py-2 text-end">{t("Cost", "التكلفة")}</th><th className="px-3 py-2 text-end">{t("Price", "السعر")}</th><th className="px-3 py-2 text-start">{t("Issues", "المشاكل")}</th></tr></thead>
+          <tbody className="divide-y divide-slate-800">
+            {rows.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-400" data-testid="iq-empty">{busy ? t("Loading…", "جارٍ التحميل…") : t("No items for this filter.", "لا أصناف لهذا الفلتر.")}</td></tr>}
+            {rows.slice(0, limit).map((i) => { const eff = effectivePrice(i); return (
+              <tr key={i.id} data-testid="iq-row"><td className="px-3 py-2 font-mono text-slate-200" dir="ltr">{i.code}</td><td className="px-3 py-2 text-slate-100">{i.name}</td><td className="px-3 py-2 text-slate-300">{names.get(i.branchId) ?? i.branchId}</td>
+                <td className={`px-3 py-2 text-end font-mono ${i.qty < 0 ? "text-red-300" : "text-slate-200"}`} dir="ltr">{q3(i.qty)}</td><td className="px-3 py-2 text-end font-mono text-slate-200" dir="ltr">{money(i.cost)}</td><td className="px-3 py-2 text-end font-mono text-slate-200" dir="ltr">{eff == null ? "—" : money(eff)}</td>
+                <td className="px-3 py-2"><div className="flex flex-wrap gap-1">{issuesOf(i).map((k) => { const d = ISSUES.find((x) => x.key === k); return d ? <span key={k} className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${SEV[d.sev].tone}`}>{t(d.en, d.ar)}</span> : null; })}</div></td></tr>); })}
+          </tbody></table></div>
+        {rows.length > limit && <button type="button" className={BTN} onClick={() => setLimit((l) => l + SHOW)} data-testid="iq-more">{t(`Show more (${rows.length - limit} left)`, `عرض المزيد (${rows.length - limit} متبقٍ)`)}</button>}
+      </div>
+    </div>
+  );
+}

@@ -36,6 +36,9 @@ describe("summarize / filter", () => {
     expect(s.stockedValue).toBe(100); expect(s.score).toBeGreaterThan(0); expect(s.score).toBeLessThan(100);
     expect(summarize([]).score).toBe(100); expect(summarize([base]).score).toBe(100);
   });
+  it("missing stored barcode alone does not hurt the score or cleanliness", () => {
+    const s = summarize([mk({ barcode: "" })]); expect(s.score).toBe(100); expect(s.clean).toBe(1); expect(s.counts.no_barcode).toBe(1);
+  });
   it("filterByIssue", () => { expect(filterByIssue(items, "all")).toHaveLength(3); expect(filterByIssue(items, "stocked_no_price").map((x) => x.id)).toEqual([2]); });
 });
 describe("suggestPrices", () => {

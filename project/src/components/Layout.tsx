@@ -354,6 +354,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Statements',     labelAr: 'القوائم المالية',   section: 'statements' },
     { labelEn: 'Data Integrity', labelAr: 'سلامة البيانات',   section: 'integrity' },
     { labelEn: 'Period Closing', labelAr: 'إقفال الفترات',    section: 'period' },
+    { labelEn: 'Audit Log',      labelAr: 'سجل التدقيق',     section: 'audit' },
     { labelEn: 'VAT Return',     labelAr: 'إقرار الضريبة',    section: 'vat' },
     { labelEn: 'Assets',         labelAr: 'الأصول',           section: 'assets' },
     { labelEn: 'Prepaid Expenses', labelAr: 'المصروفات المقدمة', section: 'prepaid' },

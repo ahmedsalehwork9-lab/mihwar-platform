@@ -8,16 +8,17 @@ import { stateOf, type JEntry } from "./reviewLogic";
 export type BulkAction = "post" | "approve" | "request" | "draft";
 
 /** هل يصلح القيد لهذا الإجراء؟ (نفس شروط أزرار الصف والدرج) */
-export function canBulk(e: JEntry, action: BulkAction, needApproval: boolean): boolean {
-  const st = stateOf(e);
+export type NeedApproval = boolean | ((e: JEntry) => boolean);
+export function canBulk(e: JEntry, action: BulkAction, need: NeedApproval): boolean {
+  const st = stateOf(e); const needApproval = typeof need === "function" ? need(e) : need;
   if (action === "post") return needApproval ? st === "approved" : st === "draft" || st === "approved";
-  if (action === "approve") return needApproval && st === "pending";
+  if (action === "approve") return st === "pending" && (typeof need === "function" || needApproval);
   if (action === "draft") return st === "pending" || st === "approved";   // غير المُرحّل فقط؛ المُرحّل يُصحَّح بقيد عكسي
   return needApproval && st === "draft";
 }
 
 export type BulkPlan = { eligible: number[]; skipped: number[] };
-export function planBulk(entries: JEntry[], selected: ReadonlySet<number>, action: BulkAction, needApproval: boolean): BulkPlan {
+export function planBulk(entries: JEntry[], selected: ReadonlySet<number>, action: BulkAction, needApproval: NeedApproval): BulkPlan {
   const eligible: number[] = [], skipped: number[] = [];
   for (const e of entries) { if (!selected.has(e.id)) continue; (canBulk(e, action, needApproval) ? eligible : skipped).push(e.id); }
   return { eligible, skipped };

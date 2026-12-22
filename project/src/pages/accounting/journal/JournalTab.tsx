@@ -23,6 +23,7 @@ import { amountDupMatches, dateWindow, supplierCharges, type AmtCand } from "../
 import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
 import { fillMissingBranch, linesMissingBranch } from "../ledger/branchGate";
 import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAfterEdit, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
+import { approvalNeeded, attachmentNeeded } from "../approvals/approvalsLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, entryBranchView, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
 import { evalAmount, fmtCents, isAmountExpr, normalizeDigits, toCents } from "./money";
 import * as API from "./journalApi";
@@ -132,7 +133,9 @@ export default function JournalTab(P: Props) {
   const formState = blocking.some((x) => x.code === "need_lines" || x.code === "no_account" || x.code === "bad_amount" || x.code === "parent_account" || x.code === "both_sides") ? "incomplete" : !balanced ? "unbalanced" : (!desc.trim() ? "balanced" : "ready");
   const FS: Record<string, { l: string; c: string }> = { incomplete: { l: T("Incomplete", "قيد غير مكتمل"), c: "bg-slate-700/60 text-slate-200" }, unbalanced: { l: T("Unbalanced", "قيد غير متوازن"), c: "bg-amber-500/15 text-amber-400" }, balanced: { l: T("Balanced", "قيد متوازن"), c: "bg-emerald-500/15 text-emerald-400" }, ready: { l: T("Ready for review", "قيد جاهز للمراجعة"), c: "bg-blue-500/15 text-blue-400" } };
   const canPost = !saving && balanced && blocking.length === 0 && !!desc.trim();
-  const needApproval = !!settings?.require_approval && caps.applied;
+  // الاعتماد حسب الحد: النموذج يتبع مجموع القيد الجاري، وقوائم القيود تتبع مجموع كل قيد (الخادم هو المرجع).
+  const needApproval = caps.applied && approvalNeeded(settings, Math.round(sumD * 100), false);
+  const needsFor = useCallback((e: JEntry): boolean => caps.applied && approvalNeeded(settings, sumCents(e).d, isReversal(e)), [caps.applied, settings]);
   // ── ضريبة السطر (مولِّد عند الإدخال فقط؛ الأسطر الناتجة عادية ولا يُعاد حسابها لاحقًا) ──
   const { cfg: orgCfg } = (useOrgConfig() as { cfg?: { default_tax_rate?: number } } | undefined) ?? {};
   const defaultRate = Number(orgCfg?.default_tax_rate) > 0 ? Number(orgCfg?.default_tax_rate) : 15;
@@ -242,7 +245,7 @@ export default function JournalTab(P: Props) {
   const toggleSel = (id: number) => setBsel((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const pageAllSel = pg.slice.length > 0 && pg.slice.every((e) => bsel.has(e.id));
   const togglePage = () => setBsel((p) => { const n = new Set(p); if (pageAllSel) pg.slice.forEach((e) => n.delete(e.id)); else pg.slice.forEach((e) => n.add(e.id)); return n; });
-  const plans = useMemo(() => ({ post: planBulk(sorted, bsel, "post", needApproval), approve: planBulk(sorted, bsel, "approve", needApproval), request: planBulk(sorted, bsel, "request", needApproval), draft: planBulk(sorted, bsel, "draft", needApproval) }), [sorted, bsel, needApproval]);
+  const plans = useMemo(() => ({ post: planBulk(sorted, bsel, "post", needsFor), approve: planBulk(sorted, bsel, "approve", needsFor), request: planBulk(sorted, bsel, "request", needsFor), draft: planBulk(sorted, bsel, "draft", needsFor) }), [sorted, bsel, needsFor]);
   const bulkRun = async (action: BulkAction, reason = ""): Promise<void> => {
     const ids = plans[action].eligible; if (!ids.length || bulkProg) return;
     const label = action === "post" ? T("Post", "ترحيل") : action === "approve" ? T("Approve", "اعتماد") : action === "draft" ? T("Return to draft", "إعادة لمسودة") : T("Send for approval", "إرسال للاعتماد");
@@ -359,6 +362,7 @@ export default function JournalTab(P: Props) {
     // تنبيه إرفاق الإيصال: سداد دفعة لمورد أو تحصيل دفعة من عميل بلا أي مرفق
     const rk = shouldRemindReceipt(lines, accById as unknown as Map<number, RcAccount>, pendingFiles.length + existingAtts.length + lines.reduce((n, l) => n + (l.files?.length || 0) + (l.atts?.length || 0), 0));
     if (rk && !await confirmAsync({ tone: "warn", title: T("Attach the receipt?", "إرفاق الإيصال؟"), message: rk === "supplier_payment" ? T("This entry pays a supplier but has no attachment. Attach the transfer/payment receipt before saving.", "هذا القيد سداد دفعة لمورد وليس فيه أي مرفق. أرفق إيصال التحويل/السداد قبل الحفظ.") : T("This entry collects a payment from a customer but has no attachment. Attach the receipt before saving.", "هذا القيد تحصيل دفعة من عميل وليس فيه أي مرفق. أرفق إيصال التحصيل قبل الحفظ."), confirmLabel: T("Save without receipt", "حفظ بدون إيصال"), cancelLabel: T("Go back and attach", "رجوع وإرفاق") })) return;
+    if (status === "posted" && attachmentNeeded(settings, Math.round(sumD * 100), false) && pendingFiles.length + existingAtts.length + lines.reduce((n, l) => n + (l.files?.length || 0) + (l.atts?.length || 0), 0) === 0) { setFormErr(T(`Entries of ${settings?.attachment_required_over} or more need an attachment before posting.`, `القيود بمبلغ ${settings?.attachment_required_over} فأكثر تحتاج مرفقًا قبل الترحيل.`)); return; }
     setSaving(true); const r = await API.saveEntry(caps, org.id, editingId, buildHeader(status), glLines(saveLines), status, ar);
     if (!r.ok) { setSaving(false); setFormErr(T("Could not save the entry: ", "تعذّر حفظ القيد: ") + (r.error || "")); return; }
     const id = r.data!; if (opt?.sendApproval) { const a = await API.requestApproval(id, ar); if (!a.ok) setFormErr(a.error || ""); }
@@ -648,7 +652,7 @@ export default function JournalTab(P: Props) {
                             <button onClick={() => setDrawer(e)} title={T("View details", "عرض التفاصيل")} aria-label={T("View details", "عرض التفاصيل")} className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Eye size={13} /></button>
                             <button onClick={() => printSaved(e)} title={T("Print", "طباعة")} aria-label={T("Print", "طباعة")} data-testid="row-print" className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Printer size={13} /></button>
                             <button onClick={() => startCopy(e)} title={T("Copy entry", "نسخ القيد")} aria-label={T("Copy entry", "نسخ القيد")} data-testid="row-copy" className="w-7 h-7 rounded-lg bg-slate-700/40 text-slate-300 flex items-center justify-center hover:bg-slate-700"><Copy size={13} /></button>
-                            {(st === "draft" || st === "approved") && <button onClick={() => post(e.id)} disabled={busy || (needApproval && st !== "approved")} title={T("Post", "ترحيل")} aria-label={T("Post", "ترحيل")} data-testid="row-post" className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20 disabled:opacity-30"><Send size={13} /></button>}
+                            {(st === "draft" || st === "approved") && <button onClick={() => post(e.id)} disabled={busy || (needsFor(e) && st !== "approved")} title={T("Post", "ترحيل")} aria-label={T("Post", "ترحيل")} data-testid="row-post" className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center hover:bg-emerald-500/20 disabled:opacity-30"><Send size={13} /></button>}
                             {st !== "posted" && st !== "reversed" && <><button onClick={() => startEdit(e)} title={T("Edit", "تعديل")} aria-label={T("Edit", "تعديل")} data-testid="row-edit" className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center hover:bg-blue-500/20"><Pencil size={13} /></button><button onClick={() => del(e.id)} title={T("Delete", "حذف")} aria-label={T("Delete", "حذف")} data-testid="row-delete" className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center hover:bg-red-500/20"><Trash2 size={13} /></button></>}
                             {st === "posted" && !isReversal(e) && <button onClick={() => askReverse(e)} disabled={busy} title={T("Reversal entry (correction)", "قيد عكسي (تصحيح)")} aria-label={T("Reverse", "عكس")} data-testid="row-reverse" className="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center hover:bg-purple-500/20 disabled:opacity-50"><RotateCcw size={13} /></button>}
                           </div></td>
@@ -665,12 +669,12 @@ export default function JournalTab(P: Props) {
       </div>
 
       {drawer && (() => { const e = (entries as unknown as JEntry[]).find((x) => x.id === drawer.id) || drawer; const st = stateOf(e); return (
-        <JournalDrawer entry={e} tr={T} dir={dir} caps={caps} orgId={org.id} lang={lang} jv={jvOf(e)} typeLabel={typeLabel(e.entry_type || "general")} branchName={branchName} userName={userName} accInfo={accInfo} requireApproval={needApproval} busy={busy}
+        <JournalDrawer entry={e} tr={T} dir={dir} caps={caps} orgId={org.id} lang={lang} jv={jvOf(e)} typeLabel={typeLabel(e.entry_type || "general")} branchName={branchName} userName={userName} accInfo={accInfo} requireApproval={needsFor(e)} busy={busy}
           jvOf={(id) => { const x = (entries as unknown as JEntry[]).find((y) => y.id === id); return x ? jvOf(x) : `#${id}`; }}
           onClose={() => setDrawer(null)} onPrint={() => printSaved(e)} onCopy={() => startCopy(e)}
-          onPost={(st === "draft" && !needApproval) || st === "approved" ? () => post(e.id) : undefined}
+          onPost={(st === "draft" && !needsFor(e)) || st === "approved" ? () => post(e.id) : undefined}
           onEdit={st === "draft" || st === "pending" || st === "approved" ? () => startEdit(e) : undefined} onDelete={st === "draft" || st === "pending" || st === "approved" ? () => del(e.id) : undefined}
-          onRequestApproval={caps.applied && needApproval && st === "draft" ? () => { void run(() => API.requestApproval(e.id, ar), T("Sent for approval", "أُرسل للاعتماد")); } : undefined}
+          onRequestApproval={caps.applied && needsFor(e) && st === "draft" ? () => { void run(() => API.requestApproval(e.id, ar), T("Sent for approval", "أُرسل للاعتماد")); } : undefined}
           onApprove={caps.applied && st === "pending" ? () => { void run(() => API.approveEntry(e.id, ar), T("Entry approved", "تم اعتماد القيد")); } : undefined}
           onReverse={st === "posted" && !isReversal(e) ? () => askReverse(e) : undefined} />); })()}
       {shiftOpen && <ShiftEntryDialog orgId={org.id} shift={shiftOpen.row} jv={shiftOpen.jv} shopName={org.name} branchName={shiftOpen.row.branch_id != null ? branchName(shiftOpen.row.branch_id) : ""} t={T} dir={dir} onClose={() => setShiftOpen(null)} />}

@@ -7,11 +7,11 @@
 // =============================================================
 import type { GLAccount } from "../../lib/accountingDb";
 
-export type VEntry = { id: number; entry_no: number; entry_year: number | null; date: string; entry_type: string; branch_id: number | null };
+export type VEntry = { id: number; entry_no: number; entry_year: number | null; date: string; entry_type: string; branch_id: number | null; reversed_of?: number | null; reversed_by?: number | null };
 export type VLine = { entry_id: number; account_id: number; debit: number; credit: number; branch_id: number | null };
 export type VatAccounts = { out: Set<number>; inp: Set<number> };
 
-export type Flag = "rate" | "vat_no_base" | "no_vat_sale";
+export type Flag = "rate" | "vat_no_base" | "no_vat_sale" | "wrong_acct";
 export type EntryVat = {
   id: number; ref: string; date: string; type: string; branch_id: number | null;
   salesBase: number; salesAdj: number; outVat: number;
@@ -60,6 +60,9 @@ export function classifyEntries(entries: VEntry[], lines: VLine[], accounts: GLA
     if (!hasOut && hasRev) { row.noVatSales = r2(rc - rd); row.flags.push("no_vat_sale"); }
     // ضريبة بلا أساس في هذا الجانب: تسوية سداد/قيد ضريبة يدوي → خارج الإقرار
     const outOrphan = hasOut && !salesBaseExists && Math.abs(outVat) > 0.004; const inOrphan = hasIn && !purchBaseExists && Math.abs(inVat) > 0.004;
+    // ضريبة رُحِّلت على حساب الجانب المقابل: مرتجع مبيعات على ضريبة المدخلات، أو مشتريات/مرتجع مشتريات على ضريبة المخرجات (بلا إيراد في القيد)
+    const purchLine = pd > 0 || pc > 0;
+    if ((hasIn && !hasOut && hasRev && Math.abs(inVat) > 0.004) || (hasOut && !hasIn && !hasRev && purchLine && Math.abs(outVat) > 0.004)) row.flags.push("wrong_acct");
     if (outOrphan || inOrphan) { row.vatOnly = true; row.vatOnlyAmount = r2((outOrphan ? outVat : 0) - (inOrphan ? inVat : 0)); row.flags.push("vat_no_base"); }
     if (salesBaseExists) { const b = row.salesBase + row.salesAdj; if (Math.abs(b) > 0.004 && Math.abs(row.outVat / b - RATE) > RATE_TOL) row.flags.push("rate"); else if (Math.abs(b) <= 0.004 && Math.abs(row.outVat) > 0.004 && !row.flags.includes("rate")) row.flags.push("rate"); }
     if (purchBaseExists) { const b = row.purchBase + row.purchAdj; if (Math.abs(b) > 0.004 && Math.abs(row.inVat / b - RATE) > RATE_TOL && !row.flags.includes("rate")) row.flags.push("rate"); }
@@ -82,18 +85,19 @@ export type VatReturn = {
   totalOutput: number; totalInput: number; corrections: number; netThisPeriod: number; priorBalance: number; netDue: number;
   noVatSales: number; allocatedNoVat: number; unallocated: number;
   excludedVat: number; excludedCount: number;
-  flagged: number;
+  flagged: number; wrongAcctRefs: string[];
 };
 const row = (amount = 0, adj = 0, vat = 0): Row3 => ({ amount: r2(amount), adj: r2(adj), vat: r2(vat) });
 const sumRows = (...rs: Row3[]): Row3 => row(rs.reduce((s, x) => s + x.amount, 0), rs.reduce((s, x) => s + x.adj, 0), rs.reduce((s, x) => s + x.vat, 0));
 
 /** priorBalance: صافي ضريبة (مخرجات − مدخلات) في الأستاذ قبل الفترة؛ موجب = مستحق غير مسدّد، سالب = رصيد دائن مُرحَّل. */
 export function buildReturn(rows: EntryVat[], m: Manual, priorBalance: number): VatReturn {
-  let sBase = 0, sAdj = 0, sVat = 0, pBase = 0, pAdj = 0, pVat = 0, noVat = 0, exVat = 0, exN = 0, flagged = 0;
+  let sBase = 0, sAdj = 0, sVat = 0, pBase = 0, pAdj = 0, pVat = 0, noVat = 0, exVat = 0, exN = 0, flagged = 0; const wrong: string[] = [];
   for (const r of rows) {
     sBase += r.salesBase; sAdj += r.salesAdj; sVat += r.outVat; pBase += r.purchBase; pAdj += r.purchAdj; pVat += r.inVat; noVat += r.noVatSales;
     if (r.vatOnly) { exVat += r.vatOnlyAmount; exN++; }
     if (r.flags.includes("rate")) flagged++;
+    if (r.flags.includes("wrong_acct")) wrong.push(r.ref);
   }
   const b1 = row(sBase, sAdj, sVat);
   const b2 = row(m.b2Amount, 0, m.b2Vat), b3 = row(m.b3Amount), b4 = row(m.b4Amount), b5 = row(m.b5Amount);
@@ -106,7 +110,25 @@ export function buildReturn(rows: EntryVat[], m: Manual, priorBalance: number): 
   const netThisPeriod = r2(totalOutput - totalInput + m.corrections);
   const allocated = r2(m.b2Amount + m.b3Amount + m.b4Amount + m.b5Amount);
   return { b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, totalOutput, totalInput, corrections: r2(m.corrections), netThisPeriod, priorBalance: r2(priorBalance), netDue: r2(netThisPeriod + priorBalance),
-    noVatSales: r2(noVat), allocatedNoVat: allocated, unallocated: r2(noVat - allocated), excludedVat: r2(exVat), excludedCount: exN, flagged };
+    noVatSales: r2(noVat), allocatedNoVat: allocated, unallocated: r2(noVat - allocated), excludedVat: r2(exVat), excludedCount: exN, flagged, wrongAcctRefs: wrong };
+}
+
+/**
+ * أزواج القيد الأصلي + قيد العكس المرحّلان داخل الفترة نفسها: إن صافر أحدهما الآخر في كل مكوّنات الإقرار يُستبعدان معًا
+ * (لا هما توريد ولا مردودات). أي فرق ولو قرشًا، أو قرين خارج الفترة، يُبقيهما كما هما فيظهر أثرهما الحقيقي.
+ */
+export function splitCorrected(rows: EntryVat[], entries: VEntry[]): { kept: EntryVat[]; excluded: EntryVat[]; pairs: number } {
+  const byId = new Map(entries.map((e) => [e.id, e])); const rowBy = new Map(rows.map((r) => [r.id, r]));
+  const parts = (r?: EntryVat): number[] => (r ? [r.salesBase + r.salesAdj, r.outVat, r.purchBase + r.purchAdj, r.inVat, r.noVatSales, r.vatOnlyAmount] : [0, 0, 0, 0, 0, 0]);
+  const drop = new Set<number>(); let pairs = 0;
+  for (const e of entries) {
+    if (e.reversed_by == null) continue;
+    const rev = byId.get(e.reversed_by); if (!rev) continue;
+    const a = rowBy.get(e.id), b = rowBy.get(rev.id); if (!a && !b) continue;
+    const pa = parts(a), pb = parts(b);
+    if (pa.every((v, i) => Math.abs(v + pb[i]) < 0.005)) { if (a) drop.add(a.id); if (b) drop.add(b.id); pairs++; }
+  }
+  return { kept: rows.filter((r) => !drop.has(r.id)), excluded: rows.filter((r) => drop.has(r.id)), pairs };
 }
 
 /** نطاقات سريعة للفترة: الشهر الحالي/الماضي والربع الحالي/الماضي. */

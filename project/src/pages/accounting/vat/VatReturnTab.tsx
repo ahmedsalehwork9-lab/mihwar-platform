@@ -13,7 +13,7 @@ import { smartMatch } from "../../lib/smartSearch";
 import type { GLAccount } from "../../lib/accountingDb";
 import { fetchLock } from "../period/periodApi";
 import { loadVatPeriod, resolveVatAccounts } from "./vatApi";
-import { buildReturn, classifyEntries, EMPTY_MANUAL, presetRange, type EntryVat, type Manual, type Row3 } from "./vatLogic";
+import { buildReturn, classifyEntries, EMPTY_MANUAL, presetRange, r2, splitCorrected, type EntryVat, type Manual, type Row3 } from "./vatLogic";
 
 const fmt = (n: number) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -23,7 +23,7 @@ const loadManual = (k: string): Manual => { try { const v = localStorage.getItem
 const saveManual = (k: string, m: Manual): void => { try { localStorage.setItem(k, JSON.stringify(m)); } catch { /* تخزين المتصفح غير متاح */ } };
 
 type Props = { org: { id: number; name: string }; accounts: GLAccount[]; onOpenPeriod?: () => void };
-type Filter = "all" | "issues" | "novat" | "orphan";
+type Filter = "all" | "issues" | "novat" | "orphan" | "wrong";
 type Rows = { key: string; no: string; ar: string; en: string; r: Row3; manual?: { amount?: keyof Manual; vat?: keyof Manual }; bold?: boolean };
 
 export default function VatReturnTab({ org, accounts, onOpenPeriod }: Props) {
@@ -34,6 +34,7 @@ export default function VatReturnTab({ org, accounts, onOpenPeriod }: Props) {
   const [prior, setPrior] = useState(0);
   const [lock, setLock] = useState<string | null>(null);
   const [manual, setManual] = useState<Manual>(EMPTY_MANUAL);
+  const [corrected, setCorrected] = useState({ pairs: 0, entries: 0 }); const [ledgerEnd, setLedgerEnd] = useState(0);
   const [loading, setLoading] = useState(false); const [err, setErr] = useState("");
   const [q, setQ] = useState(""); const [filter, setFilter] = useState<Filter>("all");
   const key = mKey(org.id, range.from, range.to);
@@ -43,7 +44,8 @@ export default function VatReturnTab({ org, accounts, onOpenPeriod }: Props) {
     const vat = await resolveVatAccounts(org.id, accounts);
     const [d, lk] = await Promise.all([loadVatPeriod(org.id, range.from, range.to, vat), fetchLock(org.id)]);
     if (d.error) { setErr(d.error); setLoading(false); return; }
-    setEntries(classifyEntries(d.entries, d.lines, accounts, vat)); setPrior(d.prior); setLock(lk); setManual(loadManual(key)); setLoading(false);
+    const sp = splitCorrected(classifyEntries(d.entries, d.lines, accounts, vat), d.entries);
+    setEntries(sp.kept); setCorrected({ pairs: sp.pairs, entries: sp.excluded.length }); setLedgerEnd(r2(d.prior + d.periodNet)); setPrior(d.prior); setLock(lk); setManual(loadManual(key)); setLoading(false);
   }, [org.id, accounts, range.from, range.to, key]);
   useEffect(() => { void load(); }, [load]);
 
@@ -71,6 +73,7 @@ export default function VatReturnTab({ org, accounts, onOpenPeriod }: Props) {
     if (filter === "issues" && !e.flags.includes("rate")) return false;
     if (filter === "novat" && !e.flags.includes("no_vat_sale")) return false;
     if (filter === "orphan" && !e.vatOnly) return false;
+    if (filter === "wrong" && !e.flags.includes("wrong_acct")) return false;
     return smartMatch(q, e.ref, e.date, e.type);
   }), [entries, filter, q]);
 
@@ -128,7 +131,10 @@ export default function VatReturnTab({ org, accounts, onOpenPeriod }: Props) {
       <div className="space-y-2">
         {ret.unallocated !== 0 && warn("vat-warn-unalloc", t(`${fmt(ret.noVatSales)} of sales carry no VAT in the entries; ${fmt(ret.unallocated)} is still unclassified. Enter it under zero-rated, exports, exempt or citizens (boxes 2–5).`, `مبيعات بلا ضريبة في القيود بمبلغ ${fmt(ret.noVatSales)}، وغير المصنَّف منها ${fmt(ret.unallocated)}. صنّفه في البنود 2–5 (مواطنون/صفرية/صادرات/معفاة).`))}
         {ret.excludedCount > 0 && warn("vat-warn-excluded", t(`${ret.excludedCount} entries touch the VAT accounts without a taxable base (e.g. VAT payments); net effect ${fmt(ret.excludedVat)} is excluded from the return.`, `${ret.excludedCount} قيد يمس حسابات الضريبة بلا أساس خاضع (مثل سداد الضريبة)؛ أثره الصافي ${fmt(ret.excludedVat)} مستبعد من الإقرار.`))}
+        {ret.wrongAcctRefs.length > 0 && warn("vat-warn-wrong", t(`${ret.wrongAcctRefs.length} entries post VAT to the opposite VAT account (e.g. a sales return debited to input VAT): ${ret.wrongAcctRefs.slice(0, 6).join(", ")}${ret.wrongAcctRefs.length > 6 ? "…" : ""}. They are left out of the return lines; correct them with a reversal and a new entry.`, `${ret.wrongAcctRefs.length} قيد رُحِّلت ضريبته على حساب الجانب المقابل (مثل مرتجع مبيعات على ضريبة المدخلات): ${ret.wrongAcctRefs.slice(0, 6).join("، ")}${ret.wrongAcctRefs.length > 6 ? "…" : ""}. هي خارج بنود الإقرار؛ صحّحها بقيد عكسي وقيد جديد.`))}
         {ret.flagged > 0 && warn("vat-warn-rate", t(`${ret.flagged} entries have a VAT rate other than 15% — review them below.`, `${ret.flagged} قيد نسبة ضريبته تخالف 15% — راجعها في التفاصيل أدناه.`))}
+        {!loading && corrected.entries > 0 && <p className="flex items-start gap-2 text-xs text-slate-300 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2" data-testid="vat-corrected-note">{t(`${corrected.entries} entries (${corrected.pairs} entry/reversal pairs) were left out because each pair nets to zero — they are neither supplies nor returns.`, `استُبعد ${corrected.entries} قيدًا (${corrected.pairs} زوج قيد/عكس) لأن كل زوج يصافر نفسه — فهي ليست توريدات ولا مردودات.`)}</p>}
+        {!loading && <p className={`text-xs rounded-xl px-3 py-2 border ${Math.abs(r2(ledgerEnd - ret.netDue)) < 0.005 ? "text-emerald-200 bg-emerald-500/10 border-emerald-500/30" : "text-slate-200 bg-slate-900 border-slate-700"}`} data-testid="vat-reconcile">{t(`Ledger VAT balance at period end: ${fmt(ledgerEnd)} · return net due: ${fmt(ret.netDue)} · difference: ${fmt(r2(ledgerEnd - ret.netDue))}${Math.abs(r2(ledgerEnd - ret.netDue)) < 0.005 ? " ✓" : " (excluded entries and manual items)"}`, `رصيد ضريبة الأستاذ بنهاية الفترة: ${fmt(ledgerEnd)} · صافي الإقرار: ${fmt(ret.netDue)} · الفرق: ${fmt(r2(ledgerEnd - ret.netDue))}${Math.abs(r2(ledgerEnd - ret.netDue)) < 0.005 ? " ✓" : " (قيود مستبعدة وبنود يدوية)"}`)}</p>}
         {!loading && (!lock || lock < range.to) && <p className="flex items-center gap-2 text-xs text-slate-300 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2" data-testid="vat-lock-hint"><Lock size={14} className="text-slate-400" />{t("This period is not closed. Close it after filing so the figures cannot change.", "هذه الفترة غير مقفلة. أقفلها بعد تقديم الإقرار حتى لا تتغيّر الأرقام.")}{onOpenPeriod && <button type="button" onClick={onOpenPeriod} className="ms-auto text-blue-300 hover:underline font-bold">{t("Period closing", "إقفال الفترات")}</button>}</p>}
       </div>
 
@@ -149,7 +155,7 @@ export default function VatReturnTab({ org, accounts, onOpenPeriod }: Props) {
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-bold text-sm text-white flex-1 min-w-[160px]">{t("Entries behind the return", "القيود المكوّنة للإقرار")} <span className="text-slate-400 font-mono text-xs" dir="ltr">({shown.length})</span></h3>
-          {([["all", "All", "الكل"], ["issues", "Rate issues", "نسبة مخالفة"], ["novat", "Sales without VAT", "مبيعات بلا ضريبة"], ["orphan", "VAT without base", "ضريبة بلا أساس"]] as const).map(([k, en, ar]) => (
+          {([["all", "All", "الكل"], ["issues", "Rate issues", "نسبة مخالفة"], ["novat", "Sales without VAT", "مبيعات بلا ضريبة"], ["orphan", "VAT without base", "ضريبة بلا أساس"], ["wrong", "Wrong VAT account", "حساب ضريبة خاطئ"]] as const).map(([k, en, ar]) => (
             <button key={k} type="button" onClick={() => setFilter(k)} data-testid={`vat-filter-${k}`} aria-pressed={filter === k} className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${filter === k ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800"}`}>{t(en, ar)}</button>))}
         </div>
         <div className="relative"><Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" />

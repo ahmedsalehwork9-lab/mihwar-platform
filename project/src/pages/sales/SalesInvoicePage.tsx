@@ -252,7 +252,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   // الحساب التجميعي لا يظهر، والصندوق/البنك غير التجميعي يظهر — القيمة = رقم الحساب في الدليل.
   const payMode: "credit" | "cash" | "partial" | "card" = saleType === "credit" ? "credit" : saleType === "partial_credit" ? "partial" : payMethod === "pos" ? "card" : "cash";
   const branchTreasuries = useMemo(() => treasuries.filter((x) => x.branch_id == null || x.branch_id === branchId), [treasuries, branchId]);
-  const cashBank = useMemo(() => cashBankOptions(accounts, branchTreasuries), [accounts, branchTreasuries]);
+  const cashBank = useMemo(() => cashBankOptions(accounts, branchTreasuries, "all", { branchOnly: branchId != null }), [accounts, branchTreasuries, branchId]);
   const payOptions = useMemo(() => {
     if (branchId == null) return payMode === "card" ? cashBank.filter((o) => o.kind === "bank") : cashBank;
     const cash = limitToChannel(cashBank, "cash", channelAssigned(accMap, branchId, "sales_cash"));

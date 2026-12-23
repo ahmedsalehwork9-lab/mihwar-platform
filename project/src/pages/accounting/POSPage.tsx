@@ -128,7 +128,7 @@ export default function POSPage() {
       setLoading(true);
       const apply = (b: PosInit) => {
         setOrg(b.org); setProducts(b.prods); setAccounts(b.accs); setTreasuries(b.treas); setParties(b.pps); setShop(b.sh); setChanMap(b.cm);
-        const cb0 = cashBankOptions(b.accs, b.treas.filter((tr) => tr.branch_id == null || tr.branch_id === Number(ownedShopId)));
+        const cb0 = cashBankOptions(b.accs, b.treas.filter((tr) => tr.branch_id == null || tr.branch_id === Number(ownedShopId)), "all", { branchOnly: !!ownedShopId });
         const cb = [...limitToChannel(cb0, "cash", channelAssigned(b.cm, Number(ownedShopId), "pos_cash")), ...limitToChannel(cb0, "bank", channelAssigned(b.cm, Number(ownedShopId), "pos_bank"))];
         const rev = b.accs.find((a) => a.type === "revenue" && !a.is_group);
         const vat = b.accs.find((a) => a.type === "liability" && !a.is_group && /ضريبة|مخرجات|vat|tax/i.test(a.name));
@@ -312,7 +312,7 @@ export default function POSPage() {
   const creditDays = Number(custParty?.credit_days ?? 0);
   const dueDate = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + creditDays); return d.toISOString().slice(0, 10); }, [creditDays]);
   // الحساب التجميعي لا يظهر؛ الصندوق/البنك غير التجميعي يظهر — كل القيم أرقام حسابات في الدليل.
-  const cashBank = useMemo(() => cashBankOptions(accounts, treasuries.filter((x) => x.branch_id == null || x.branch_id === Number(ownedShopId))), [accounts, treasuries, ownedShopId]);
+  const cashBank = useMemo(() => cashBankOptions(accounts, treasuries.filter((x) => x.branch_id == null || x.branch_id === Number(ownedShopId)), "all", { branchOnly: !!ownedShopId }), [accounts, treasuries, ownedShopId]);
   const cashOptions = useMemo(() => limitToChannel(cashBank, "cash", channelAssigned(chanMap, Number(ownedShopId), "pos_cash")), [cashBank, chanMap, ownedShopId]);
   const cardOptions = useMemo(() => limitToChannel(cashBank, "bank", channelAssigned(chanMap, Number(ownedShopId), "pos_bank")), [cashBank, chanMap, ownedShopId]);
   const treasAccOf = (id: number | ""): number | null => (id === "" ? null : Number(id));

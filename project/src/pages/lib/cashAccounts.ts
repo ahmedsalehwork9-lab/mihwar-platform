@@ -16,7 +16,11 @@ const CASH_RE = /صندوق|خزنة|خزينة|نقد|cash/i;
 
 export const isBankLike = (name: string): boolean => BANK_RE.test(name);
 
-export function cashBankOptions(accounts: GLAccount[], treasuries: GLTreasury[], want: "all" | "bank" = "all"): CashOption[] {
+/**
+ * branchOnly: قائمة فرع محدد. تُحجب حسابات الصندوق/البنك غير المرتبطة بخزنة (تلك التي تظهر من الدليل فقط، ومنها خزن الفروع الأخرى
+ * حين لا تظهر خزنتها للمستخدم) متى كان للفرع خزنة/بنك مرتبط واحد على الأقل. فرع بلا أي خزنة مرتبطة يبقى كما هو (لا تُفرَّغ قائمته).
+ */
+export function cashBankOptions(accounts: GLAccount[], treasuries: GLTreasury[], want: "all" | "bank" = "all", opts: { branchOnly?: boolean } = {}): CashOption[] {
   const byId = new Map(accounts.map((a) => [a.id, a] as const));
   const out = new Map<number, CashOption>();
   // 1) الخزن المربوطة بحساب غير تجميعي ونشط
@@ -38,5 +42,6 @@ export function cashBankOptions(accounts: GLAccount[], treasuries: GLTreasury[],
   const all = Array.from(out.values());
   const rank = (o: CashOption) => (o.kind === "cash" ? 0 : 1);
   const sorted = all.sort((x, y) => rank(x) - rank(y));
-  return want === "bank" ? sorted.filter((o) => o.kind === "bank") : sorted;
+  const scoped = opts.branchOnly && sorted.some((o) => o.backed) ? sorted.filter((o) => o.backed) : sorted;
+  return want === "bank" ? scoped.filter((o) => o.kind === "bank") : scoped;
 }

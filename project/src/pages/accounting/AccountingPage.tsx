@@ -772,7 +772,7 @@ function SalesTab({ org, postable, branches, branchName, parties, shop, onNaviga
   useEffect(() => { DB.fetchTreasuries(org.id).then(setTreasuryRows); }, [org.id]);
   const targetBranchId = branch ? Number(branch) : (fBranch ? Number(fBranch) : (branches?.length === 1 ? Number(branches[0].id) : null));
   // الحساب التجميعي لا يظهر؛ الصندوق/البنك غير التجميعي يظهر (مربوطًا بخزنة أو لا).
-  const treasuryAccounts = (() => { const ids = new Set(cashBankOptions(postable, treasuryRows.filter((t) => t.branch_id == null || targetBranchId == null || t.branch_id === targetBranchId)).map((o) => o.id)); return postable.filter((a: GLAccount) => ids.has(a.id)); })();
+  const treasuryAccounts = (() => { const ids = new Set(cashBankOptions(postable, treasuryRows.filter((t) => t.branch_id == null || targetBranchId == null || t.branch_id === targetBranchId), "all", { branchOnly: targetBranchId != null }).map((o) => o.id)); return postable.filter((a: GLAccount) => ids.has(a.id)); })();
 
   // لا نختار حسابات الإيراد أو ضريبة المخرجات تلقائيًا؛ يلزم اعتماد الحساب الصحيح لكل فرع.
 
@@ -930,7 +930,7 @@ export function PosReturnsDialog({ org, branchId, accounts, parties, branchName,
     setLoading(false);
   }, [org.id, branchId]);
   useEffect(() => { void load(); }, [load]);
-  const treasuryAccounts = (() => { const ids = new Set(cashBankOptions(postable, treasuries.filter((x) => x.branch_id == null || x.branch_id === branchId)).map((o) => o.id)); return postable.filter((a: GLAccount) => ids.has(a.id)); })();
+  const treasuryAccounts = (() => { const ids = new Set(cashBankOptions(postable, treasuries.filter((x) => x.branch_id == null || x.branch_id === branchId), "all", { branchOnly: branchId != null }).map((o) => o.id)); return postable.filter((a: GLAccount) => ids.has(a.id)); })();
   // نموذج المرتجع نفسه نافذة كاملة الشاشة بزر «إلغاء» خاص به؛ نعرض فقط حالة التحميل قبله
   if (loading) return <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70" role="dialog" data-testid="pos-returns-dialog" dir={den ? "ltr" : "rtl"}><div className={`${CARD} px-8 py-6 text-sm text-slate-200`}>{den ? "Loading invoices…" : "جارٍ تحميل الفواتير…"}</div></div>;
   return <div data-testid="pos-returns-dialog"><SalesReturnsPanel org={org} invoices={invoices} parties={parties} postable={postable} treasuryAccounts={treasuryAccounts} branchName={branchName} shop={shop} channel="pos"

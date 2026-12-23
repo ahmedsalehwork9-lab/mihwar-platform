@@ -1,6 +1,6 @@
 import { ConfirmHost } from './ConfirmDialog';
 import { prefetchRemotePrefs } from '../pages/branchSettings/printPrefsApi';
-import { useEffect, useState, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useState, useMemo, useRef } from 'react';
 import { BrandLogo } from './brand/BrandLogo';
 import { useTheme } from '../context/ThemeContext';
 import {
@@ -314,33 +314,33 @@ type OpEntry =
 const OPERATIONS: OpEntry[] = [
   { type: 'item', id: 'dashboard', icon: <LayoutDashboard size={17} />, labelEn: 'Dashboard', labelAr: 'الرئيسية' },
   { type: 'group', key: 'sales', icon: <TrendingUp size={17} />, labelEn: 'Sales', labelAr: 'المبيعات', homePage: 'sales-invoice', children: [
-    { labelEn: 'Sales',                labelAr: 'المبيعات',       page: 'sales-invoice' },
+    { labelEn: 'Sales',                labelAr: 'المبيعات',       page: 'sales-invoice', navEn: 'Sales Invoices', navAr: 'فواتير المبيعات' },
     { labelEn: 'POS',                  labelAr: 'نقاط البيع',     page: 'pos' },
     { labelEn: 'Quotation',            labelAr: 'عرض سعر',        page: 'quotation' },
     { labelEn: 'Delivery Notes',       labelAr: 'مذكرات التسليم', page: 'delivery-notes' },
     { labelEn: 'Sales Returns',        labelAr: 'مرتجعات المبيعات', section: 'sales-returns', perm: 'sales-returns' },
-    { labelEn: 'Sales by Items', labelAr: 'المبيعات بالأصناف', section: 'sales-items', perm: 'sales-items' },
-    { labelEn: 'POS Ledger',           labelAr: 'دفتر نقاط البيع', section: 'pos-ledger', perm: 'pos-ledger' },
+    { labelEn: 'Debit Notes', labelAr: 'إشعارات المدين', page: 'debit-note' },
     { labelEn: 'Installments', labelAr: 'الأقساط', page: 'installments' },
+    { labelEn: 'Link Receipts', labelAr: 'ربط السندات بالفواتير', page: 'receipt-allocation' },
     { labelEn: 'Service-center customers', labelAr: 'عملاء مراكز الصيانة', page: 'end-customers' },
     { labelEn: 'Salespeople', labelAr: 'المناديب', page: 'sales-reps' },
     { labelEn: 'Targets & Commissions', labelAr: 'الأهداف والعمولات', page: 'sales-targets' },
     { labelEn: 'Discount Rules', labelAr: 'قواعد الخصم', page: 'discount-rules' },
-    { labelEn: 'Link Receipts', labelAr: 'ربط السندات بالفواتير', page: 'receipt-allocation' },
-    { labelEn: 'Debit Notes', labelAr: 'إشعارات المدين', page: 'debit-note' },
     { labelEn: 'Loyalty Points', labelAr: 'نقاط الولاء', page: 'loyalty' },
+    { labelEn: 'Sales by Items', labelAr: 'المبيعات بالأصناف', section: 'sales-items', perm: 'sales-items' },
+    { labelEn: 'POS Ledger',           labelAr: 'دفتر نقاط البيع', section: 'pos-ledger', perm: 'pos-ledger' },
   ] },
   { type: 'group', key: 'purchases', icon: <ShoppingBag size={17} />, labelEn: 'Purchases', labelAr: 'المشتريات', homePage: 'purchase-invoices', children: [
+    { labelEn: 'Purchase Orders',         labelAr: 'أوامر الشراء',    page: 'purchase-orders' },
     { labelEn: 'Purchase Invoices',       labelAr: 'فواتير المشتريات', page: 'purchase-invoices' },
     { labelEn: 'Purchase Returns',        labelAr: 'مرتجعات المشتريات', page: 'purchase-returns' },
     { labelEn: 'Landed Cost',             labelAr: 'تكلفة الاستيراد',  page: 'landed-cost' },
     { labelEn: 'Supplier Payments',       labelAr: 'سداد الموردين',     page: 'supplier-payments' },
     { labelEn: 'Marketplace',             labelAr: 'سوق التوريد',      page: 'purchases' },
-    { labelEn: 'Purchase Orders',         labelAr: 'أوامر الشراء',    page: 'purchase-orders' },
     { labelEn: 'Purchase Reconciliation', labelAr: 'تسوية المشتريات', page: 'purchase-reconciliation', placeholder: true },
   ] },
   { type: 'group', key: 'inventory', icon: <Package size={17} />, labelEn: 'Inventory', labelAr: 'المخزون', homePage: 'inventory', children: [
-    { labelEn: 'Inventory',           labelAr: 'المخزون',          page: 'inventory' },
+    { labelEn: 'Inventory',           labelAr: 'المخزون',          page: 'inventory', navEn: 'Items', navAr: 'الأصناف' },
     { labelEn: 'Item Movement',       labelAr: 'حركة الصنف',       page: 'item-movement' },
     { labelEn: 'Stock Count',         labelAr: 'الجرد والتسويات',  page: 'stock-adjustments' },
     { labelEn: 'Branch Transfer',     labelAr: 'تحويل بين الفروع', page: 'branch-transfer' },
@@ -349,13 +349,11 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Item Alternatives',   labelAr: 'بدائل الأصناف',     page: 'item-alternates' },
     { labelEn: 'Inventory Reports',   labelAr: 'تقارير المخزون',   page: 'inventory-analytics' },
   ] },
-  { type: 'item', id: 'orders',    icon: <ShoppingCart size={17} />,    labelEn: 'Orders',    labelAr: 'الطلبات' },
   { type: 'item', id: 'search',    icon: <Search size={17} />,          labelEn: 'Store',     labelAr: 'المتجر' },
+  { type: 'item', id: 'orders',    icon: <ShoppingCart size={17} />,    labelEn: 'Orders',    labelAr: 'الطلبات' },
   { type: 'group', key: 'accounting', icon: <Calculator size={17} />, labelEn: 'Accounting', labelAr: 'الحسابات', homePage: 'accounting', homeSection: 'dashboard', children: [
     { labelEn: 'Dashboard',      labelAr: 'لوحة التحكم',      section: 'dashboard' },
     { labelEn: 'Journal',        labelAr: 'القيود اليومية',   section: 'journal' },
-    { labelEn: 'Chart',          labelAr: 'دليل الحسابات',    section: 'chart', navEn: 'Setup', navAr: 'الإعداد المحاسبي' },
-    { labelEn: 'Opening Balances', labelAr: 'الأرصدة الافتتاحية', section: 'opening' },
     { labelEn: 'Parties',        labelAr: 'العملاء والموردين', section: 'parties' },
     { labelEn: 'Import Parties', labelAr: 'استيراد العملاء والموردين', page: 'party-import' },
     { labelEn: 'Treasury',       labelAr: 'الخزن والبنوك',    section: 'treasury' },
@@ -364,15 +362,18 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Ledger',         labelAr: 'كشف حساب',         section: 'ledger', navEn: 'Accounting Reports', navAr: 'التقارير المحاسبية' },
     { labelEn: 'Trial Balance',  labelAr: 'ميزان المراجعة',   section: 'trial' },
     { labelEn: 'Statements',     labelAr: 'القوائم المالية',   section: 'statements' },
-    { labelEn: 'Data Integrity', labelAr: 'سلامة البيانات',   section: 'integrity', navEn: 'Control & Closing', navAr: 'الرقابة والإقفال' },
-    { labelEn: 'Period Closing', labelAr: 'إقفال الفترات',    section: 'period' },
-    { labelEn: 'Approvals',      labelAr: 'الاعتمادات',      section: 'approvals' },
-    { labelEn: 'Audit Log',      labelAr: 'سجل التدقيق',     section: 'audit' },
     { labelEn: 'VAT Return',     labelAr: 'إقرار الضريبة',    section: 'vat' },
     { labelEn: 'Assets',         labelAr: 'الأصول',           section: 'assets', navEn: 'Assets & Expenses', navAr: 'الأصول والمصروفات' },
     { labelEn: 'Prepaid Expenses', labelAr: 'المصروفات المقدمة', section: 'prepaid' },
     { labelEn: 'Fixed Expenses', labelAr: 'المصروفات الثابتة', page: 'fixed-expenses' },
+    { labelEn: 'Data Integrity', labelAr: 'سلامة البيانات',   section: 'integrity', navEn: 'Control & Closing', navAr: 'الرقابة والإقفال' },
+    { labelEn: 'Period Closing', labelAr: 'إقفال الفترات',    section: 'period' },
+    { labelEn: 'Approvals',      labelAr: 'الاعتمادات',      section: 'approvals' },
+    { labelEn: 'Audit Log',      labelAr: 'سجل التدقيق',     section: 'audit' },
+    { labelEn: 'Chart',          labelAr: 'دليل الحسابات',    section: 'chart', navEn: 'Setup', navAr: 'الإعداد المحاسبي' },
+    { labelEn: 'Opening Balances', labelAr: 'الأرصدة الافتتاحية', section: 'opening' },
   ] },
+  { type: 'item', id: 'zatca', icon: <QrCode size={17} />, labelEn: 'E-invoicing (ZATCA)', labelAr: 'الفوترة الإلكترونية (الزكاة)' },
   { type: 'group', key: 'reports', icon: <FileBarChart size={17} />, labelEn: 'Reports', labelAr: 'التقارير', homePage: 'reports-center', children: [
     { labelEn: 'Reports Center',   labelAr: 'مركز التقارير',  page: 'reports-center' },
     { labelEn: 'Business Analytics', labelAr: 'تحليلات الأعمال', page: 'business-analytics' },
@@ -386,11 +387,35 @@ const OPERATIONS: OpEntry[] = [
   ] },
   { type: 'item', id: 'office', icon: <Briefcase size={17} />, labelEn: 'Office Center', labelAr: 'مركز المكتب' },
   { type: 'item', id: 'data-export', icon: <Download size={17} />, labelEn: 'Data Export', labelAr: 'تصدير البيانات' },
-  { type: 'item', id: 'zatca', icon: <QrCode size={17} />, labelEn: 'E-invoicing (ZATCA)', labelAr: 'الفوترة الإلكترونية (الزكاة)' },
   { type: 'item', id: 'alerts',        icon: <Bell size={17} />,   labelEn: 'Alerts',        labelAr: 'التنبيهات' },
   { type: 'item', id: 'shop-settings', icon: <QrCode size={17} />, labelEn: 'Company & Branch Settings', labelAr: 'إعدادات الشركة والفروع' },
   { type: 'item', id: 'branch-requests', icon: <Inbox size={17} />, labelEn: 'Branch & Employee Requests', labelAr: 'طلبات الفروع والموظفين' },
 ];
+
+/**
+ * مقاطع القائمة الجانبية: كل إدخال يتبع مقطعًا، ويظهر عنوان المقطع قبل أول إدخال ظاهر منه فقط
+ * (فلا يبقى عنوان يتيم إن لم تُمنح صلاحية أي صفحة فيه). مقطع التشغيل يقع تحت عنوان «العمليات» الأصلي بلا عنوان إضافي.
+ */
+export type NavSec = 'ops' | 'market' | 'finance' | 'admin';
+export const NAV_SEC_TITLE: Record<NavSec, { en: string; ar: string } | null> = {
+  ops: null,
+  market: { en: 'Marketplace', ar: 'السوق' },
+  finance: { en: 'Finance', ar: 'المالية' },
+  admin: { en: 'Administration', ar: 'الإدارة' },
+};
+export const NAV_SEC_OF: Record<string, NavSec> = {
+  dashboard: 'ops', sales: 'ops', purchases: 'ops', inventory: 'ops',
+  search: 'market', orders: 'market',
+  accounting: 'finance', zatca: 'finance', reports: 'finance',
+  office: 'admin', 'data-export': 'admin', alerts: 'admin', 'shop-settings': 'admin', 'branch-requests': 'admin',
+};
+/** معرّفات إدخالات القائمة بترتيبها (للاختبار). */
+export const operationsNavOrder = (): string[] => OPERATIONS.map((e) => (e.type === 'group' ? e.key : e.id));
+/** أطفال كل مجموعة بترتيبهم (للاختبار). */
+export const operationsChildKeys = (key: string): string[] => {
+  const g = OPERATIONS.find((e) => e.type === 'group' && e.key === key);
+  return g && g.type === 'group' ? g.children.map((c) => c.section ?? c.page ?? '') : [];
+};
 
 // صفحات «قريبًا» — مسموح بها للجميع دون صلاحية خاصة (حتى لا يعيد التوجيه طردها)
 const PLACEHOLDER_PAGES: Page[] = ['sales', 'purchase-reconciliation'];
@@ -786,7 +811,10 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
             <div>
               <SectionLabel label={t('Operations', 'العمليات')} />
               <div className="space-y-0.5 px-1">
-                {OPERATIONS.map((entry) => {
+                {(() => {
+                  let lastSec: NavSec | null = null;
+                  return OPERATIONS.map((entry) => {
+                  const node = (() => {
                   // عنصر مفرد
                   if (entry.type === 'item') {
                     if (!hasPerm(permissions, entry.id)) return null;
@@ -859,7 +887,18 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
                       )}
                     </div>
                   );
-                })}
+                  })();
+                  const sec = NAV_SEC_OF[entry.type === 'group' ? entry.key : entry.id];
+                  const title = node && sec && sec !== lastSec ? NAV_SEC_TITLE[sec] : null;
+                  if (node && sec) lastSec = sec;
+                  return (
+                    <Fragment key={entry.type === 'group' ? entry.key : entry.id}>
+                      {title && <SectionLabel label={t(title.en, title.ar)} />}
+                      {node}
+                    </Fragment>
+                  );
+                  });
+                })()}
               </div>
             </div>
           )}

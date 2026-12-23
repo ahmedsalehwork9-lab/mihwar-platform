@@ -20,3 +20,15 @@ export async function setLock(orgId: number, through: string | null, reason: str
   const { error } = await supabase.rpc("gl_period_set_lock", { p_org: orgId, p_through: through, p_reason: reason });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+// ---- إقفال الفترة لكل فرع (sql/branch_period_lock.sql) ----
+export async function fetchBranchLocks(orgId: number): Promise<Map<number, string>> {
+  const { data, error } = await supabase.from("gl_branch_period_locks").select("branch_id, lock_through").eq("organization_id", orgId);
+  const m = new Map<number, string>(); if (error) return m;
+  for (const r of ((data as { branch_id: number; lock_through: string }[]) || [])) m.set(Number(r.branch_id), r.lock_through);
+  return m;
+}
+export async function setBranchLock(orgId: number, branchId: number, through: string | null, reason: string): Promise<{ ok: boolean; error?: string }> {
+  const { error } = await supabase.rpc("gl_branch_period_set_lock", { p_org: orgId, p_branch: branchId, p_through: through, p_reason: reason });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}

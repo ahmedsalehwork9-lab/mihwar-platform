@@ -11,9 +11,10 @@ import type { GLAccount } from "../../lib/accountingDb";
 import { loadIntegrityData } from "../integrity/integrityApi";
 import { buildMonths, closeBlocker, friendlyPeriodError, monthEnd, prevMonthEnd, type MonthRow } from "./periodLogic";
 import { fetchLock, fetchPeriodAudit, setLock, type PeriodAudit } from "./periodApi";
+import BranchLocks from "./BranchLocks";
 
 const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-type Props = { org: { id: number; name: string }; accounts: GLAccount[]; branches: { id: number }[] | undefined; canEdit: boolean };
+type Props = { org: { id: number; name: string }; accounts: GLAccount[]; branches: { id: number; name?: string | null }[] | undefined; canEdit: boolean };
 type Act = { kind: "close" | "reopen"; row: MonthRow };
 
 export default function PeriodTab({ org, accounts, branches, canEdit }: Props) {
@@ -94,6 +95,8 @@ export default function PeriodTab({ org, accounts, branches, canEdit }: Props) {
               </tr>))}
           </tbody></table>
       </div>
+
+      {(branches || []).length > 1 && <BranchLocks orgId={org.id} branches={branches || []} canEdit={canEdit} today={today} orgLock={lock} />}
 
       {audit.length > 0 && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto" data-testid="period-audit">

@@ -61,7 +61,7 @@ import { smartMatch } from "../pages/lib/smartSearch";
 import { startZatcaAutoSweep } from "../pages/lib/zatcaAutoSweep";
 import ReturnChip from "./ReturnChip";
 import { useNavHistory } from "./useNavHistory";
-import { familyOf, hubActive, hubTarget, hubVisible, isHiddenTab, navKey, visibleTabs } from "./navTabs";
+import { familyOf, hubActive, hubTarget, hubVisible, isFolded, isHiddenTab, navKey, toggleFold, visibleTabs } from "./navTabs";
 import { tabIcon } from "./navTabIcons";
 
 // ══════════════════════════════════════════════════════════════════════
@@ -663,6 +663,8 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
     return () => { off = true; };
   }, [ownedShopId]);
   const { theme } = useTheme();
+  // طيّ مجموعة القائمة: الضغط على المجموعة وهي مفتوحة يطويها؛ يُسجَّل موضع الصفحة وقت الطيّ فيُلغى الطيّ تلقائيًا عند أي تنقّل.
+  const [foldedAt, setFoldedAt] = useState<Record<string, string>>({});
   const [sidebarOpen, setSidebarOpen]     = useState(false);
   const [showMore,    setShowMore]         = useState(false);
   const [cmdOpen,     setCmdOpen]          = useState(false);
@@ -843,11 +845,17 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
                   // إدخال المحور في القائمة نشط عند الوقوف على أي تبويب من عائلته
                   const navActive = (c: OpChild) => (familyOf(keyOf(c)) ? hubActive(keyOf(c), navKey(page, accSection)) : childActive(c));
                   const groupActive = entry.children.some(childActive);
+                  const curKey = navKey(page, accSection);
+                  const folded = isFolded(foldedAt, entry.key, curKey);
                   const childVisible = (c: OpChild) => {
                     if (familyOf(keyOf(c))) return hubVisible(keyOf(c), canKey);
                     return c.section ? (c.perm ? (!permissions || permissions.includes(c.perm)) : accOk) : (c.placeholder ? true : hasPerm(permissions, c.page!));
                   };
                   const onParent = () => {
+                    if (groupActive) { // الضغط على مجموعة مفتوحة يطويها ويبقى المستخدم في صفحته؛ والضغط ثانية يفتحها
+                      setFoldedAt((m) => toggleFold(m, entry.key, curKey));
+                      return;
+                    }
                     if (entry.homeSection) { setAccSection?.(entry.homeSection); setPage('accounting'); }
                     else if (entry.homePage) {
                       // صفحة المجموعة الرئيسية؛ وإن لم تكن للمستخدم صلاحيتها نفتح أول صفحة مسموحة في المجموعة.
@@ -865,7 +873,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
                         label={t(entry.labelEn, entry.labelAr)}
                         onClick={onParent}
                       />
-                      {groupActive && (
+                      {groupActive && !folded && (
                         <div className="mr-4 pr-2 border-r-2 border-slate-700/50 space-y-0.5">
                           {entry.children.filter((c) => childVisible(c) && !isHiddenTab(keyOf(c))).map((c, i) => {
                             const active = navActive(c);

@@ -60,3 +60,23 @@ describe("navTabs", () => {
     for (const k of old) { const f = familyOf(k); expect(f === null ? true : f.tabs.some((t) => t.page === k)).toBe(true); }
   });
 });
+
+import { isFolded, toggleFold } from "./navTabs";
+describe("طيّ مجموعات القائمة", () => {
+  it("الضغط يطوي ثم يفتح", () => {
+    const a = toggleFold({}, "sales", "sales-invoice");
+    expect(isFolded(a, "sales", "sales-invoice")).toBe(true);
+    const b = toggleFold(a, "sales", "sales-invoice");
+    expect(isFolded(b, "sales", "sales-invoice")).toBe(false);
+  });
+  it("أي تنقّل يلغي الطيّ تلقائيًا", () => {
+    const a = toggleFold({}, "sales", "sales-invoice");
+    expect(isFolded(a, "sales", "pos")).toBe(false);
+  });
+  it("طيّ مجموعة لا يؤثر في غيرها ولا يغيّر الخريطة الأصلية", () => {
+    const base = Object.freeze({ accounting: "accounting:journal" });
+    const a = toggleFold(base, "sales", "pos");
+    expect(isFolded(a, "accounting", "accounting:journal")).toBe(true);
+    expect(base).toEqual({ accounting: "accounting:journal" });
+  });
+});

@@ -101,3 +101,15 @@ export function hubTarget(page: string, can: (page: string) => boolean): string 
 export function hubActive(hubPage: string, current: string): boolean {
   const f = familyOf(hubPage); return f ? f.tabs.some((t) => t.page === current) : hubPage === current;
 }
+
+/** طيّ مجموعات القائمة الجانبية: يُخزَّن موضع الصفحة وقت الطيّ، فيزول الطيّ تلقائيًا عند أي تنقّل. */
+export type FoldMap = Record<string, string>;
+export function isFolded(m: FoldMap, group: string, cur: string): boolean {
+  return m[group] === cur;
+}
+/** الضغط على مجموعة مفتوحة يطويها، وعلى مطويّة يفتحها (دون تغيير الصفحة). */
+export function toggleFold(m: FoldMap, group: string, cur: string): FoldMap {
+  const n: FoldMap = { ...m };
+  if (n[group] === cur) delete n[group]; else n[group] = cur;
+  return n;
+}

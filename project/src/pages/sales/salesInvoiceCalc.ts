@@ -146,6 +146,19 @@ export function priceFromMargin(cost: number, marginPct: number, discountPct: nu
   return price > 0 ? r2(price) : null;
 }
 
+/**
+ * سعر الوحدة (قبل الخصم) الذي يعطي ربحًا للسطر بمبلغ معيّن فوق التكلفة، قبل الضريبة وبعد الخصم:
+ * مبيعات السطر = تكلفة×كمية + ربح. null إذا تعذّر (كمية ≤ 0، تكلفة ≤ 0، خصم ≥ 100).
+ */
+export function priceFromProfit(cost: number, qty: number, profit: number, discountPct: number, taxRate: number, taxInclusive: boolean): number | null {
+  const c = Number(cost), q = Number(qty), p = Number(profit), d = clampPct(discountPct), rate = Number(taxRate) || 0;
+  if (!Number.isFinite(c) || c <= 0 || !Number.isFinite(q) || q <= 0 || !Number.isFinite(p) || d >= 100) return null;
+  const netUnit = (c * q + p) / q;
+  const listUnit = netUnit / (1 - d / 100);
+  const price = taxInclusive ? listUnit * (1 + rate / 100) : listUnit;
+  return price > 0 ? r2(price) : null;
+}
+
 /** تطبيق هامش موحّد على كل الأسطر ذات التكلفة المعروفة؛ الباقي كما هو. */
 export function applyMarginToLines(lines: InvoiceLine[], marginPct: number, taxRate: number, taxInclusive: boolean): InvoiceLine[] {
   return lines.map((l) => {

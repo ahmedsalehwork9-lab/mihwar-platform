@@ -2,6 +2,7 @@
 // LineInsightsDrawer.tsx — درج جانبي فوق فاتورة المبيعات (لا يغادر الصفحة ولا يمس الفاتورة): حركة الصنف، أسعار سابقة، الفروع الأخرى، البدائل، التكلفة والهامش.
 // قراءة فقط. الإجراءان الوحيدان على الفاتورة: «استخدم هذا السعر» و«إضافة بديل» عبر دوال تمرّرها الصفحة.
 // =============================================================
+import { useBackClose } from "../../../components/navGuards";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
@@ -173,6 +174,7 @@ function CostPane({ line, margin }: Pick<Props, "line" | "margin">) {
 }
 
 export default function LineInsightsDrawer(P: Props) {
+  useBackClose(P.onClose);
   const { t, lang } = useLang(); const l2 = lang === "en" ? "en" : "ar";
   const { onClose } = P;
   useEffect(() => { const k = (e: KeyboardEvent): void => { if (e.key === "Escape") onClose(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [onClose]);

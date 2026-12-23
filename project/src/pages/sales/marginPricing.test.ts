@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("../lib/supabase", () => ({ supabase: {} }));
-import { applyMarginToLines, computeInvoice, computeMargin, priceFromMargin } from "./salesInvoiceCalc";
+import { applyMarginToLines, computeInvoice, computeMargin, priceFromMargin, priceFromProfit } from "./salesInvoiceCalc";
 import type { InvoiceLine } from "./salesInvoiceCalc";
 import { DEFAULT_COLS, parseCols, visibleColCount } from "./costColumns";
 
@@ -41,5 +41,21 @@ describe("costColumns", () => {
   it("يقرأ المحفوظ ويكمل الناقص", () => {
     expect(parseCols('{"cost":false,"profit":true}')).toEqual({ cost: false, profit: true, margin: true });
     expect(visibleColCount({ cost: true, profit: false, margin: true })).toBe(2);
+  });
+});
+
+describe("priceFromProfit", () => {
+  it("ربح 1 ريال على تكلفة 60 وكمية 1 → 61 قبل الضريبة", () => expect(priceFromProfit(60, 1, 1, 0, 15, false)).toBe(61));
+  it("الكمية: ربح السطر كله (تكلفة 60 × 2 + 10 → 65 للوحدة)", () => expect(priceFromProfit(60, 2, 10, 0, 15, false)).toBe(65));
+  it("الأسعار شاملة الضريبة: 61 × 1.15", () => expect(priceFromProfit(60, 1, 1, 0, 15, true)).toBe(70.15));
+  it("الخصم يرفع سعر القائمة", () => expect(priceFromProfit(60, 1, 20, 20, 15, false)).toBe(100));
+  it("ربح صفر = سعر التكلفة، وسالب مسموح", () => { expect(priceFromProfit(60, 1, 0, 0, 15, false)).toBe(60); expect(priceFromProfit(60, 1, -5, 0, 15, false)).toBe(55); });
+  it("غير ممكن → null", () => { expect(priceFromProfit(0, 1, 1, 0, 15, false)).toBeNull(); expect(priceFromProfit(60, 0, 1, 0, 15, false)).toBeNull(); expect(priceFromProfit(60, 1, NaN, 0, 15, false)).toBeNull(); expect(priceFromProfit(60, 1, 1, 100, 15, false)).toBeNull(); });
+  it("الرجوع: السعر المحسوب يعطي نفس الربح في computeMargin", () => {
+    for (const [pr, d, inc] of [[1, 0, false], [12.5, 10, false], [3, 5, true]] as const) {
+      const p = priceFromProfit(60, 2, pr, d, 15, inc)!;
+      const t = computeInvoice([line({ unitPrice: p, discountPct: d })], 15, inc);
+      expect(Math.abs(computeMargin(t, 15, inc).lines[0].profit - pr)).toBeLessThan(0.1);
+    }
   });
 });

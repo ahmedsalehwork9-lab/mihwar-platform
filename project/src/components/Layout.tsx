@@ -101,6 +101,7 @@ export type Page =
   | 'sales-reconciliation'
   | 'end-customers'
   | 'quotation'
+  | 'delivery-notes'
   | 'purchases'
   | 'purchase-invoices'
   | 'purchase-orders'
@@ -167,6 +168,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'sales-reconciliation': { en: 'Sales Reconciliation', ar: 'تسوية المبيعات' },
   'end-customers': { en: 'Service-center customers', ar: 'عملاء مراكز الصيانة' },
   'quotation':       { en: 'Quotation',        ar: 'عرض سعر'         },
+  'delivery-notes':  { en: 'Delivery Notes',   ar: 'مذكرات التسليم'  },
   purchases: { en: 'Purchases', ar: 'المشتريات' },
   'purchase-invoices': { en: 'Purchase Invoices', ar: 'فواتير المشتريات' },
   'purchase-orders': { en: 'Purchase Orders',  ar: 'أوامر الشراء'    },
@@ -315,6 +317,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Sales',                labelAr: 'المبيعات',       page: 'sales-invoice' },
     { labelEn: 'POS',                  labelAr: 'نقاط البيع',     page: 'pos' },
     { labelEn: 'Quotation',            labelAr: 'عرض سعر',        page: 'quotation' },
+    { labelEn: 'Delivery Notes',       labelAr: 'مذكرات التسليم', page: 'delivery-notes' },
     { labelEn: 'Sales Returns',        labelAr: 'مرتجعات المبيعات', section: 'sales-returns', perm: 'sales-returns' },
     { labelEn: 'Sales by Items', labelAr: 'المبيعات بالأصناف', section: 'sales-items', perm: 'sales-items' },
     { labelEn: 'POS Ledger',           labelAr: 'دفتر نقاط البيع', section: 'pos-ledger', perm: 'pos-ledger' },

@@ -301,7 +301,7 @@ const navSections: NavSection[] = [
 // ══════════════════════════════════════════════════════════════════════
 // OPERATIONS NAV (مجموعات قابلة للتوسّع لغير الأدمن)
 // ══════════════════════════════════════════════════════════════════════
-type OpChild = { labelEn: string; labelAr: string; page?: Page; section?: string; placeholder?: boolean; /** معرّف صلاحية مستقل لقسم داخل الحسابات (يظهر في نافذة الصلاحيات) */ perm?: string };
+type OpChild = { labelEn: string; labelAr: string; page?: Page; section?: string; placeholder?: boolean; /** معرّف صلاحية مستقل لقسم داخل الحسابات (يظهر في نافذة الصلاحيات) */ perm?: string; /** اسم مختلف في القائمة الجانبية فقط (للمحاور التي تجمع عدة صفحات)؛ البحث يبقى بالاسم الأصلي */ navEn?: string; navAr?: string };
 type OpEntry =
   | { type: 'item'; id: Page; icon: React.ReactNode; labelEn: string; labelAr: string }
   | { type: 'group'; key: string; icon: React.ReactNode; labelEn: string; labelAr: string; homePage?: Page; homeSection?: string; children: OpChild[] };
@@ -328,6 +328,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Purchase Invoices',       labelAr: 'فواتير المشتريات', page: 'purchase-invoices' },
     { labelEn: 'Purchase Returns',        labelAr: 'مرتجعات المشتريات', page: 'purchase-returns' },
     { labelEn: 'Landed Cost',             labelAr: 'تكلفة الاستيراد',  page: 'landed-cost' },
+    { labelEn: 'Supplier Payments',       labelAr: 'سداد الموردين',     page: 'supplier-payments' },
     { labelEn: 'Marketplace',             labelAr: 'سوق التوريد',      page: 'purchases' },
     { labelEn: 'Purchase Orders',         labelAr: 'أوامر الشراء',    page: 'purchase-orders' },
     { labelEn: 'Purchase Reconciliation', labelAr: 'تسوية المشتريات', page: 'purchase-reconciliation', placeholder: true },
@@ -347,23 +348,22 @@ const OPERATIONS: OpEntry[] = [
   { type: 'group', key: 'accounting', icon: <Calculator size={17} />, labelEn: 'Accounting', labelAr: 'الحسابات', homePage: 'accounting', homeSection: 'dashboard', children: [
     { labelEn: 'Dashboard',      labelAr: 'لوحة التحكم',      section: 'dashboard' },
     { labelEn: 'Journal',        labelAr: 'القيود اليومية',   section: 'journal' },
-    { labelEn: 'Chart',          labelAr: 'دليل الحسابات',    section: 'chart' },
+    { labelEn: 'Chart',          labelAr: 'دليل الحسابات',    section: 'chart', navEn: 'Setup', navAr: 'الإعداد المحاسبي' },
     { labelEn: 'Opening Balances', labelAr: 'الأرصدة الافتتاحية', section: 'opening' },
     { labelEn: 'Parties',        labelAr: 'العملاء والموردين', section: 'parties' },
     { labelEn: 'Import Parties', labelAr: 'استيراد العملاء والموردين', page: 'party-import' },
     { labelEn: 'Treasury',       labelAr: 'الخزن والبنوك',    section: 'treasury' },
     { labelEn: 'Bank Reconciliation', labelAr: 'التسوية البنكية', page: 'bank-reconciliation' },
-    { labelEn: 'Supplier Payments',       labelAr: 'سداد الموردين',     page: 'supplier-payments' },
     { labelEn: 'Sales Reconciliation', labelAr: 'تسوية المبيعات', page: 'sales-reconciliation' },
-    { labelEn: 'Ledger',         labelAr: 'كشف حساب',         section: 'ledger' },
+    { labelEn: 'Ledger',         labelAr: 'كشف حساب',         section: 'ledger', navEn: 'Accounting Reports', navAr: 'التقارير المحاسبية' },
     { labelEn: 'Trial Balance',  labelAr: 'ميزان المراجعة',   section: 'trial' },
     { labelEn: 'Statements',     labelAr: 'القوائم المالية',   section: 'statements' },
-    { labelEn: 'Data Integrity', labelAr: 'سلامة البيانات',   section: 'integrity' },
+    { labelEn: 'Data Integrity', labelAr: 'سلامة البيانات',   section: 'integrity', navEn: 'Control & Closing', navAr: 'الرقابة والإقفال' },
     { labelEn: 'Period Closing', labelAr: 'إقفال الفترات',    section: 'period' },
     { labelEn: 'Approvals',      labelAr: 'الاعتمادات',      section: 'approvals' },
     { labelEn: 'Audit Log',      labelAr: 'سجل التدقيق',     section: 'audit' },
     { labelEn: 'VAT Return',     labelAr: 'إقرار الضريبة',    section: 'vat' },
-    { labelEn: 'Assets',         labelAr: 'الأصول',           section: 'assets' },
+    { labelEn: 'Assets',         labelAr: 'الأصول',           section: 'assets', navEn: 'Assets & Expenses', navAr: 'الأصول والمصروفات' },
     { labelEn: 'Prepaid Expenses', labelAr: 'المصروفات المقدمة', section: 'prepaid' },
     { labelEn: 'Fixed Expenses', labelAr: 'المصروفات الثابتة', page: 'fixed-expenses' },
   ] },
@@ -843,7 +843,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
                                 className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${active ? 'bg-blue-500/15 text-blue-300' : 'text-slate-500 hover:text-slate-200 hover:bg-slate-800/50'}`}
                               >
                                 <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${active ? 'bg-blue-400' : 'bg-slate-600'}`} />
-                                <span className="flex-1 text-right">{t(c.labelEn, c.labelAr)}</span>
+                                <span className="flex-1 text-right">{t(c.navEn ?? c.labelEn, c.navAr ?? c.labelAr)}</span>
                                 {c.placeholder && <span className="text-[8px] px-1.5 py-0.5 rounded-full bg-slate-700/50 text-slate-400 flex-shrink-0">{lang === 'ar' ? 'قريبًا' : 'Soon'}</span>}
                               </button>
                             );

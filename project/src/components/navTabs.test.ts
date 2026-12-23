@@ -38,4 +38,25 @@ describe("navTabs", () => {
     expect(isHiddenTab("landed-cost")).toBe(true); expect(isHiddenTab("reorder")).toBe(true); expect(isHiddenTab("branch-transfer")).toBe(false);
     expect(hubActive("accounting:assets", "fixed-expenses")).toBe(true);
   });
+  it("مجموعات الحسابات الجديدة: كل صفحة في عائلة واحدة والمحور ظاهر وغيره مخفي", () => {
+    const hubs = ["accounting:chart", "accounting:treasury", "accounting:ledger", "accounting:integrity", "accounting:parties", "accounting:assets", "purchase-invoices"];
+    for (const h of hubs) { expect(isHiddenTab(h)).toBe(false); expect(familyOf(h)).not.toBeNull(); }
+    for (const t of ["accounting:opening", "bank-reconciliation", "sales-reconciliation", "accounting:trial", "accounting:statements", "accounting:period", "accounting:approvals", "accounting:audit", "supplier-payments"]) expect(isHiddenTab(t)).toBe(true);
+    expect(isHiddenTab("accounting:vat")).toBe(false); expect(familyOf("accounting:vat")).toBeNull();
+    expect(familyOf("accounting:dashboard")).toBeNull(); expect(familyOf("accounting:journal")).toBeNull();
+  });
+  it("الخزن والبنوك تضم التسويتين، وسداد الموردين ضمن المشتريات", () => {
+    expect(familyOf("sales-reconciliation")!.hub).toBe("accounting:treasury");
+    expect(familyOf("bank-reconciliation")!.tabs.map((t) => t.page)).toEqual(["accounting:treasury", "bank-reconciliation", "sales-reconciliation"]);
+    expect(familyOf("supplier-payments")!.hub).toBe("purchase-invoices");
+    expect(hubActive("purchase-invoices", "supplier-payments")).toBe(true);
+  });
+  it("صلاحية سداد الموردين وحدها تُظهر محور المشتريات وتوجّه إليها", () => {
+    const can = (p: string) => p === "supplier-payments";
+    expect(hubVisible("purchase-invoices", can)).toBe(true); expect(hubTarget("purchase-invoices", can)).toBe("supplier-payments");
+  });
+  it("كل صفحات الحسابات القديمة ما زالت قابلة للوصول (لا صفحة فُقدت)", () => {
+    const old = ["dashboard", "journal", "chart", "opening", "parties", "treasury", "ledger", "trial", "statements", "integrity", "period", "approvals", "audit", "vat", "assets", "prepaid"].map((x) => "accounting:" + x);
+    for (const k of old) { const f = familyOf(k); expect(f === null ? true : f.tabs.some((t) => t.page === k)).toBe(true); }
+  });
 });

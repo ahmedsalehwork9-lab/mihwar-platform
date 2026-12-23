@@ -6,7 +6,7 @@
 // =============================================================
 import type { GLSalesReturn } from "../lib/accountingDb";
 import type { PrintOrg } from "./salesInvoiceApi";
-import { browserStore, loadPrintPrefs, makeT } from "../branchSettings/printPrefs";
+import { browserStore, loadPrintPrefs, makeT, saudiDocPrefs } from "../branchSettings/printPrefs";
 import { invoiceLabelLong, returnLabelFor } from "../branchSettings/docNumbers";
 import { orgForPrint } from "./issueSnapshot";
 import { qrAllowed, qrSvg, zatcaQrHTML } from "../print/zatca";
@@ -30,7 +30,7 @@ export function buildSalesReturnHTML(r: GLSalesReturn, liveOrg: PrintOrg, curren
   // البائع/المشتري من لقطة الإصدار المخزَّنة، والعربية إلزامية لمنشأة السعودية، والـQR بوقت الإصدار المخزَّن
   const org = orgForPrint(liveOrg, r.issue_snapshot);
   const lang: "ar" | "en" = (org.country ?? "").toUpperCase() === "SA" ? "ar" : langReq;
-  const pp = loadPrintPrefs(browserStore(), r.branch_id ?? null);
+  const pp = saudiDocPrefs(loadPrintPrefs(browserStore(), r.branch_id ?? null), org.country, langReq);
   const T = makeT(pp, lang);
   const items = Array.isArray(r.items) ? r.items : [];
   const sub = Number(r.subtotal) || 0, tax = Number(r.tax_amount) || 0, total = Number(r.total) || 0;

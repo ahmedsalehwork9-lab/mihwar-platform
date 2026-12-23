@@ -3,7 +3,7 @@
 // =============================================================
 import type { PrintOrg } from "../salesInvoiceApi";
 import { orgForPrint } from "../issueSnapshot";
-import { browserStore, loadPrintPrefs, makeT } from "../../branchSettings/printPrefs";
+import { browserStore, loadPrintPrefs, makeT, saudiDocPrefs } from "../../branchSettings/printPrefs";
 import { invoiceLabelLong } from "../../branchSettings/docNumbers";
 import { buildQuotationFormHTML, inferInclusive, type FormMeta } from "../../print/quotationForm";
 import { qrAllowed, qrSvg, zatcaQrHTML } from "../../print/zatca";
@@ -21,7 +21,7 @@ export function debitIssueStamp(n: Pick<DebitNote, "issued_at" | "created_at" | 
 export function buildDebitNoteHTML(n: DebitNote, liveOrg: PrintOrg, currency: string, langReq: "ar" | "en", z?: ZatcaPrint): string {
   const org = orgForPrint(liveOrg, n.issue_snapshot);
   const lang: "ar" | "en" = (org.country ?? "").toUpperCase() === "SA" ? "ar" : langReq;
-  const pp = loadPrintPrefs(browserStore(), n.branch_id ?? null); const T = makeT(pp, lang);
+  const pp = saudiDocPrefs(loadPrintPrefs(browserStore(), n.branch_id ?? null), org.country, langReq); const T = makeT(pp, lang);
   const b = n.issue_snapshot?.buyer; const sub = Number(n.subtotal) || 0, tax = Number(n.tax_amount) || 0, total = Number(n.total) || 0;
   const rate = sub > 0 ? Math.round((tax / sub) * 10000) / 100 : 0;
   const items = (Array.isArray(n.items) ? n.items : []).map((it) => ({ description: it.description || "—", qty: Number(it.qty) || 0, unit_price: Number(it.unit_price) || 0, line_total: Number(it.line_total) || 0 }));

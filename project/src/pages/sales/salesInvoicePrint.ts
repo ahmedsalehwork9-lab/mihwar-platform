@@ -4,7 +4,7 @@
 // =============================================================
 import type { GLSalesInvoice } from "../lib/accountingDb";
 import type { PrintOrg } from "./salesInvoiceApi";
-import { browserStore, loadPrintPrefs, makeT } from "../branchSettings/printPrefs";
+import { browserStore, loadPrintPrefs, makeT, saudiDocPrefs } from "../branchSettings/printPrefs";
 import { invoiceLabel } from "../branchSettings/docNumbers";
 import { buildQuotationFormHTML, inferInclusive, type FormMeta } from "../print/quotationForm";
 import { effectiveRate } from "../print/vat";
@@ -29,7 +29,7 @@ export function buildInvoiceHTML(inv: GLSalesInvoice, liveOrg: PrintOrg, exLive:
   const ex: PrintExtra = { ...exLive, customerTax: buyer.tax, customerAddress: buyer.address };
   // الفاتورة الضريبية في السعودية بالعربية إلزامًا: لا تُطبع بالإنجليزية وحدها (منشآت الدول الأخرى تتبع اللغة المطلوبة)
   const lang: "ar" | "en" = (org.country ?? "").toUpperCase() === "SA" ? "ar" : langReq;
-  const pp = loadPrintPrefs(browserStore(), inv.branch_id ?? null);
+  const pp = saudiDocPrefs(loadPrintPrefs(browserStore(), inv.branch_id ?? null), org.country, langReq);
   const T = makeT(pp, lang);
   const items = ((inv.items as unknown) as Item[]) || [];
   const paid = Number(inv.paid_amount) || 0;

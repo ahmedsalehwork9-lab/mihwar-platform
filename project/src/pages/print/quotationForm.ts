@@ -73,10 +73,10 @@ export function buildQuotationFormHTML(d: QFormData, org: PrintOrg, ui: "ar" | "
   const logo = pp.showLogo ? safeUrl(org.logo_url) : null;
   const ln = (label: string, v: string | null | undefined): string => (v ? `<div style="font-size:10.5pt">${esc(label)}: <span dir="ltr">${esc(v)}</span></div>` : "");
   const header = `<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:6px" data-print-header>
-    <div>${logo ? `<img src="${esc(logo)}" alt="" style="height:70px;max-width:190px;object-fit:contain">` : ""}</div>
-    <div style="text-align:${ar ? "left" : "right"}"><div style="font-size:15pt;font-weight:800">${esc(org.name ?? "")}</div>
+    <div data-print-company style="text-align:${ar ? "right" : "left"}"><div style="font-size:15pt;font-weight:800">${esc(org.name ?? "")}</div>
       ${ln(T("C.R.", "السجل التجاري"), org.commercial_registration)}${ln(T("VAT No", "الرقم الضريبي"), org.tax_number)}${ln(T("Phone", "رقم التواصل"), org.phone)}${ln(T("Email", "البريد الإلكتروني"), org.email)}
-      ${org.address ? `<div style="font-size:10.5pt">${esc(org.address)}</div>` : ""}</div></div>`;
+      ${org.address ? `<div style="font-size:10.5pt">${esc(org.address)}</div>` : ""}</div>
+    <div data-print-logo>${logo ? `<img src="${esc(logo)}" alt="" style="height:70px;max-width:190px;object-fit:contain">` : ""}</div></div>`;
   const cells: [string, string | null | undefined][] = [
     [T(m.numberEn, m.numberAr), d.number], [T("Date", "التاريخ"), d.date], [T("Branch", "الفرع"), d.branchLabel],
     [T("Type", "نوع المستند"), d.typeLabel ?? T(m.typeEn, m.typeAr)], [T("Valid until", "صالح حتى"), d.validUntil], [T("Delivery time", "مدة التسليم"), d.deliveryTime], [T("Ref No", "المرجع"), d.refNo],

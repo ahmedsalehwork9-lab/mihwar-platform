@@ -40,4 +40,13 @@ describe("quotationForm", () => {
     expect(html).not.toContain("<b>x</b>");
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
   });
+
+  it("الترويسة: بيانات الشركة أولًا ثم الشعار (عربي: بيانات يمين/شعار يسار، إنجليزي: العكس)", () => {
+    const o = { ...org, logo_url: "https://example.com/l.png" } as PrintOrg;
+    for (const ui of ["ar", "en"] as const) {
+      const html = buildQuotationFormHTML(data(), o, ui, { ...DEFAULT_PREFS, showLogo: true } as never);
+      expect(html.indexOf("data-print-company")).toBeGreaterThan(-1);
+      expect(html.indexOf("data-print-company")).toBeLessThan(html.indexOf("data-print-logo"));
+    }
+  });
 });

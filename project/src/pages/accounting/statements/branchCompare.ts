@@ -27,9 +27,12 @@ function finish(b: ReturnType<typeof blank>): Figures {
 
 export function buildBranchComparison(
   entries: StmtEntry[], accById: Map<number, GLAccount>, from: string, to: string, includeDrafts: boolean, branchIds: number[], skipTypes: readonly string[] = ["closing"],
+  /** فروع مختارة للعرض (null = الكل). فروع القائمة غير المختارة تُستبعد كليًا (لا تُحسب «غير موزّع»)؛ والإجمالي = مجموع المختار. */
+  include: number[] | null = null,
 ): Comparison {
-  const ids = new Set(branchIds);
-  const acc = new Map<string, ReturnType<typeof blank>>(); const key = (b: number | null): string => (b != null && ids.has(b) ? String(b) : "u");
+  const ids = new Set(branchIds); const shown = include == null ? ids : new Set(include.filter((x) => ids.has(x)));
+  branchIds = branchIds.filter((x) => shown.has(x));
+  const acc = new Map<string, ReturnType<typeof blank>>(); const key = (b: number | null): string => (b != null && shown.has(b) ? String(b) : "u");
   for (const id of branchIds) acc.set(String(id), blank()); acc.set("u", blank());
   for (const e of entries) {
     if (!entryCounts(e, includeDrafts)) continue;
@@ -38,7 +41,9 @@ export function buildBranchComparison(
     for (const l of e.lines || []) {
       const a = accById.get(l.account_id); if (!a) continue;
       if (a.type !== "revenue" && a.type !== "expense") continue;
-      const v = signedOf(a.type, l.debit, l.credit); const bucket = acc.get(key(l.branch_id == null ? null : Number(l.branch_id)))!;
+      const lb = l.branch_id == null ? null : Number(l.branch_id);
+      if (lb != null && ids.has(lb) && !shown.has(lb)) continue;   // فرع معروف لكنه غير مختار للعرض
+      const v = signedOf(a.type, l.debit, l.credit); const bucket = acc.get(key(lb))!;
       if (a.type === "revenue") { if (isSalesReturnAccount(a)) bucket.returns = r2(bucket.returns - v); else bucket.sales = r2(bucket.sales + v); }
       else if (isCogsAccount(a)) bucket.cogs = r2(bucket.cogs + v);
       else bucket.opex = r2(bucket.opex + v);

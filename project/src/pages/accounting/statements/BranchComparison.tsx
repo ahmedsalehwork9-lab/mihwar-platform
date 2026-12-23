@@ -4,6 +4,7 @@
 // Branch-by-branch income statement view (read-only).
 // =============================================================
 import { useMemo, useState } from "react";
+import { Filter } from "lucide-react";
 import * as XLSX from "xlsx";
 import { Download, Printer } from "lucide-react";
 import { buildReportHTML, openPrint } from "../shared/printReport";
@@ -20,15 +21,32 @@ type Props = {
   filtered: boolean; orgName: string; dir: "rtl" | "ltr"; lang: "ar" | "en"; t: (en: string, ar: string) => string;
 };
 const fmt = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const SEL_KEY = "mihwar.branchCompare.sel.v1";
+const loadSel = (): number[] | null => { try { const j = JSON.parse(localStorage.getItem(SEL_KEY) || "null"); return Array.isArray(j) ? j.filter((x) => typeof x === "number") : null; } catch { return null; } };
+const saveSel = (v: number[] | null): void => { try { if (v) localStorage.setItem(SEL_KEY, JSON.stringify(v)); else localStorage.removeItem(SEL_KEY); } catch { /* تجاهل */ } };
 const BTN = "inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-bold text-xs transition-colors";
 
 export default function BranchComparison({ entries, accounts, branches, from, to, drafts, filtered, orgName, dir, lang, t }: Props) {
   const accById = useMemo(() => new Map(accounts.map((a) => [a.id, a] as const)), [accounts]);
-  const cmp = useMemo(() => buildBranchComparison(entries, accById, from, to, drafts, branches.map((b) => b.id)), [entries, accById, from, to, drafts, branches]);
+  const [sel, setSel] = useState<number[] | null>(() => loadSel());   // null = كل الفروع
+  const [hideEmpty, setHideEmpty] = useState(true);
+  const [pick, setPick] = useState(false);
+  const allIds = useMemo(() => branches.map((b) => b.id), [branches]);
+  const full = useMemo(() => buildBranchComparison(entries, accById, from, to, drafts, allIds, ["closing"], sel), [entries, accById, from, to, drafts, allIds, sel]);
+  // فروع بلا أي رقم تُخفى (اختياري) لتبقى الأعمدة المفيدة فقط
+  const cmp = useMemo(() => {
+    if (!hideEmpty) return full;
+    const hasNum = (k: string): boolean => Object.values(full.figures[k]).some((v) => typeof v === "number" && Math.abs(v) > 0.005);
+    return { ...full, cols: full.cols.filter((c) => c.unallocated || hasNum(c.key)) };
+  }, [full, hideEmpty]);
+  const setSelection = (next: number[] | null): void => { setSel(next); saveSel(next); };
+  const isOn = (id: number): boolean => sel == null || sel.includes(id);
+  const toggle = (id: number): void => { const cur = sel ?? allIds; const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; setSelection(next.length === allIds.length ? null : next); };
   const audit = useMemo(() => auditBranches(entries, accById, from, to, drafts, new Map(branches.map((b) => [b.id, b.name] as const))), [entries, accById, from, to, drafts, branches]);
   const [showAudit, setShowAudit] = useState(false);
   const kindLabel: Record<FindingKind, string> = { account_branch: t("Branch account used by another branch", "حساب فرع استُخدم لفرع آخر / بلا فرع"), line_entry_branch: t("Line branch differs from entry branch", "فرع السطر يخالف فرع القيد"), unbranched: t("Entry without a branch", "قيد بلا فرع") };
-  const heads = [...cmp.cols.map((c) => (c.unallocated ? t("Unallocated", "غير موزّع") : branches.find((b) => b.id === c.branchId)?.name ?? String(c.branchId))), t("Total", "الإجمالي")];
+  const partial = sel != null;
+  const heads = [...cmp.cols.map((c) => (c.unallocated ? t("Unallocated", "غير موزّع") : branches.find((b) => b.id === c.branchId)?.name ?? String(c.branchId))), partial ? t("Selected total", "إجمالي المحدد") : t("Total", "الإجمالي")];
   const get = (k: string, id: keyof Figures): number | null => (k === "total" ? cmp.total[id] : cmp.figures[k][id]);
   const cell = (v: number | null, pct: boolean): string => (v == null ? "—" : pct ? `${v.toFixed(1)}%` : fmt(v));
   const keys = [...cmp.cols.map((c) => c.key), "total"];
@@ -46,17 +64,30 @@ export default function BranchComparison({ entries, accounts, branches, from, to
       <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center gap-2">
         <span className="text-sm font-bold text-white">{t("Branch comparison — income statement", "مقارنة الفروع — قائمة الدخل")}</span>
         <span className="text-[11px] text-slate-500">{from} → {to}</span>
+        <div className="relative">
+          <button type="button" onClick={() => setPick((v) => !v)} className={BTN} aria-expanded={pick} data-testid="bc-pick"><Filter size={14} /> {t("Branches", "الفروع")} ({sel == null ? allIds.length : sel.filter((x) => allIds.includes(x)).length}/{allIds.length})</button>
+          {pick && (
+            <div className="absolute z-20 mt-1 min-w-[240px] max-h-72 overflow-auto rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-xl" style={{ insetInlineStart: 0 }} data-testid="bc-pick-panel">
+              <div className="flex gap-3 pb-2 mb-1 border-b border-slate-800">
+                <button type="button" onClick={() => setSelection(null)} className="text-[11px] font-bold text-sky-300 hover:underline" data-testid="bc-pick-all">{t("All", "الكل")}</button>
+                <button type="button" onClick={() => setSelection([])} className="text-[11px] font-bold text-slate-400 hover:underline" data-testid="bc-pick-none">{t("None", "لا شيء")}</button>
+              </div>
+              {branches.map((b) => (<label key={b.id} className="flex items-center gap-2 px-1.5 py-1 rounded-lg hover:bg-slate-800 cursor-pointer text-xs text-slate-200"><input type="checkbox" checked={isOn(b.id)} onChange={() => toggle(b.id)} data-testid={`bc-pick-${b.id}`} /><span className="truncate">{b.name}</span></label>))}
+              <label className="flex items-center gap-2 px-1.5 py-1 mt-1 border-t border-slate-800 cursor-pointer text-xs text-slate-300"><input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} data-testid="bc-hide-empty" />{t("Hide branches with no figures", "إخفاء الفروع التي بلا أرقام")}</label>
+            </div>
+          )}
+        </div>
         <div className="ms-auto flex gap-2"><button type="button" onClick={exportExcel} className={BTN} data-testid="bc-export"><Download size={14} /> Excel</button><button type="button" onClick={printIt} className={BTN} data-testid="bc-print"><Printer size={14} /> {t("Print", "طباعة")}</button></div>
       </div>
       {filtered && <div className="px-4 py-2 text-[12px] text-amber-400 bg-amber-500/5 border-b border-slate-800" data-testid="bc-filtered">{t("A single branch is selected, so only it has figures. Choose “All branches” to compare.", "تم اختيار فرع واحد فلن تظهر أرقام غيره. اختر «كل الفروع» للمقارنة.")}</div>}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead><tr className="bg-slate-950"><th className="px-3 py-2 text-[10px] text-slate-400 text-start">{t("Item", "البند")}</th>{heads.map((h, i) => <th key={i} className="px-3 py-2 text-[10px] text-slate-400 text-end whitespace-nowrap">{h}</th>)}</tr></thead>
+          <thead><tr className="bg-slate-950"><th className="px-3 py-2 text-[10px] text-slate-400 text-start">{t("Item", "البند")}</th>{heads.map((h, i) => <th key={i} className="px-3 py-2 text-[11px] font-bold text-slate-300 text-center align-bottom min-w-[110px]" data-testid="bc-head">{h}</th>)}</tr></thead>
           <tbody>
             {rows.map(({ r, vals }) => (
               <tr key={r.id} className={`border-b border-slate-800/60 ${r.kind === "sub" ? "bg-slate-950/60 font-bold" : ""}`} data-testid={`bc-row-${r.id}`}>
                 <td className={`px-3 py-2 text-xs text-start ${r.kind === "pct" ? "text-slate-400" : "text-slate-200"}`}>{label(r)}</td>
-                {vals.map((v, i) => <td key={i} dir="ltr" className={`px-3 py-2 text-xs font-mono text-end ${v != null && v < 0 ? "text-red-300" : r.kind === "pct" ? "text-slate-400" : "text-slate-200"} ${i === vals.length - 1 ? "font-bold" : ""}`}>{cell(v, r.kind === "pct")}</td>)}
+                {vals.map((v, i) => <td key={i} dir="ltr" className={`px-3 py-2 text-xs font-mono text-center ${v != null && v < 0 ? "text-red-300" : r.kind === "pct" ? "text-slate-400" : "text-slate-200"} ${i === vals.length - 1 ? "font-bold" : ""}`}>{cell(v, r.kind === "pct")}</td>)}
               </tr>
             ))}
           </tbody>

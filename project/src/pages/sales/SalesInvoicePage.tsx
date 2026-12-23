@@ -8,7 +8,7 @@
 //   F8 مسودة · F9 معاينة · F10 / Ctrl+Enter ترحيل · Esc إغلاق · ↑↓←→ تنقل بين الكمية والسعر والخصم · Enter التالي (Shift+Enter السابق).
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Trash2, Printer, Save, X, Check, ScanLine, FileText, History, RotateCcw, Wallet, AlertTriangle, User, ChevronDown, Keyboard, TrendingUp } from "lucide-react";
+import { Search, Trash2, Printer, Save, X, Check, ScanLine, FileText, History, RotateCcw, Wallet, AlertTriangle, User, ChevronDown, Keyboard, TrendingUp, Activity, Tag, Building2, Link2, Calculator } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
 import { useLang } from "../../context/LanguageContext";
@@ -23,6 +23,9 @@ import type { InvoiceLine, PayMethod, SaleType } from "./salesInvoiceCalc";
 import { buildInvoiceHTML, printHTML } from "./salesInvoicePrint";
 import OtherBranchStockHint from "./OtherBranchStockHint";
 import SubstituteHint from "./SubstituteHint";
+import LineMenu, { type MenuOption } from "./lineInsights/LineMenu";
+import LineInsightsDrawer from "./lineInsights/LineInsightsDrawer";
+import { TAB_LABEL, availableTabs, type InsightTab } from "./lineInsights/insightsLogic";
 
 import { curAr, curEn } from "../lib/orgConfig";
 import { smartMatch } from "../lib/smartSearch";
@@ -71,7 +74,7 @@ const cardCls = "bg-slate-900 border border-slate-800 rounded-2xl";
 const kbd = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300";
 
 export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
-  const { ownedShopId, branches, user, branchFilter } = (useAuth() as unknown as { ownedShopId: number | null; branches: { id: number; name: string }[]; user: { email?: string | null } | null; branchFilter?: number | null }) ?? { ownedShopId: null, branches: [], user: null, branchFilter: null };
+  const { ownedShopId, branches, user, branchFilter, isAdmin, permissions } = (useAuth() as unknown as { isAdmin?: boolean; permissions?: string[] | null; ownedShopId: number | null; branches: { id: number; name: string }[]; user: { email?: string | null } | null; branchFilter?: number | null }) ?? { ownedShopId: null, branches: [], user: null, branchFilter: null };
   const { cfg } = useOrgConfig();
   const { t, lang, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
@@ -111,6 +114,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const [lines, setLines] = useState<InvoiceLine[]>([]);
   const [draftId, setDraftId] = useState<number | null>(null);
   const [showMargin, setShowMargin] = useState(false);
+  const [insight, setInsight] = useState<{ key: string; tab: InsightTab } | null>(null);
   const [showKeys, setShowKeys] = useState(false);
   const idemKey = useRef<string>(API.newIdempotencyKey());
   const postingRef = useRef(false);
@@ -353,6 +357,17 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
 
   const patchLine = (key: string, patch: Partial<InvoiceLine>): void => setLines((cur) => cur.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const removeLine = (key: string): void => setLines((cur) => cur.filter((l) => l.key !== key));
+  // ── درج تفاصيل الصنف (قراءة فقط؛ لا يغادر الفاتورة) ──
+  const canMovement = !!isAdmin || !permissions || permissions.includes("item-movement");
+  const insightTabs = useMemo(() => availableTabs({ movement: canMovement, cost: showMargin }), [canMovement, showMargin]);
+  const menuOptions = useMemo((): MenuOption[] => insightTabs.map((x) => ({ tab: x, label: t(TAB_LABEL[x].en, TAB_LABEL[x].ar), icon: x === "movement" ? <Activity size={14} /> : x === "prices" ? <Tag size={14} /> : x === "branches" ? <Building2 size={14} /> : x === "alternatives" ? <Link2 size={14} /> : <Calculator size={14} /> })), [insightTabs, t]);
+  const closeInsight = useCallback(() => setInsight(null), []);
+  const addByCode = async (code: string): Promise<boolean> => {
+    if (branchId == null || warehouseId === "") return false;
+    const p = await API.findProductExact(branchId, code, warehouseId, Boolean(wh?.is_default));
+    if (!p || p.quantity <= 0) return false;
+    addProduct(p); return true;
+  };
 
   // تنقل الشبكة: Enter يتقدّم (كمية → سعر → خصم → بحث)، الأسهم تتحرك بين الصفوف والأعمدة
   const COLS = ["qty", "price", "disc"] as const;
@@ -816,7 +831,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                     <th className="p-2 w-24">{t("Qty", "الكمية")}</th><th className="p-2 w-28">{t("Unit price", "سعر الوحدة")}</th><th className="p-2 w-24">{t("Disc. %", "الخصم %")}</th>
                     <th className="p-2 w-24">{t("VAT", "الضريبة")}</th><th className="p-2 w-28">{t("Total", "الإجمالي")}</th>
                     {showMargin && <th className="p-2 w-32 text-sky-300">{t("Profit / margin", "الربح / الهامش")}</th>}
-                    <th className="p-2 w-10" />
+                    <th className="p-2 w-20" />
                   </tr>
                 </thead>
                 <tbody>
@@ -834,7 +849,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                         <td className="p-2 text-center" dir="ltr">{fmt(l.vat)}</td>
                         <td className="p-2 text-center font-bold" dir="ltr" data-testid="line-total">{fmt(l.total)}</td>
                         {showMargin && <td className={`p-2 text-center text-xs ${m.profit < 0 ? "text-red-400" : "text-sky-300"}`} dir="ltr" data-testid="line-margin">{fmt(m.profit)} · {m.pct == null ? "—" : `${m.pct}%`}<div className="text-slate-500">{t("cost", "تكلفة")} {fmt(m.cost)}</div></td>}
-                        <td className="p-2 text-center"><button className="text-red-400 hover:text-red-300" onClick={() => removeLine(l.key)} aria-label={t("Remove", "حذف")} data-testid="remove-line"><Trash2 size={16} /></button></td>
+                        <td className="p-2 text-center whitespace-nowrap"><LineMenu options={menuOptions} onPick={(tab) => setInsight({ key: l.key, tab })} /><button className="text-red-400 hover:text-red-300 p-1.5" onClick={() => removeLine(l.key)} aria-label={t("Remove", "حذف")} data-testid="remove-line"><Trash2 size={16} /></button></td>
                       </tr>
                     );
                   })}
@@ -842,6 +857,12 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                 </tbody>
               </table>
             </div>
+            {insight && org && (() => {
+              const idx = totals.lines.findIndex((x) => x.key === insight.key); const l = totals.lines[idx]; if (!l) return null;
+              const tab = insightTabs.includes(insight.tab) ? insight.tab : insightTabs[0]; if (!tab) return null;
+              return <LineInsightsDrawer tab={tab} tabs={insightTabs} onTab={(x) => setInsight({ key: insight.key, tab: x })} onClose={closeInsight} line={l} margin={margin.lines[idx] ?? null} orgId={org.id} branchId={branchId}
+                partyId={partyId === "" ? null : partyId} partyName={(id) => (id == null ? "" : parties.find((p) => p.id === id)?.name ?? `#${id}`)} onUsePrice={(price) => patchLine(l.key, { unitPrice: price })} onAddByCode={addByCode} />;
+            })()}
           </div>
 
           {/* هامش الربح (F4) */}

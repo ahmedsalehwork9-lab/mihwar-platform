@@ -2876,7 +2876,7 @@ export async function fetchProductPurchases(orgId: number, productId: number): P
   const { data, error } = await supabase.from("gl_purchase_invoices")
     .select("id, invoice_no, invoice_year, date, supplier_name, items")
     .eq("organization_id", orgId)
-    .contains("items", [{ product_id: productId }])
+    .contains("items", JSON.stringify([{ product_id: productId }]))
     .order("date", { ascending: false }).limit(50);
   if (error) { console.error("fetchProductPurchases", error); return []; }
   const out: ProductPurchaseLink[] = [];

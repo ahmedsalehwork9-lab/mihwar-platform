@@ -15,7 +15,7 @@ export async function fetchPriceHistory(orgId: number, productId: number, code: 
   const list = [...ids].slice(0, 8); // الحد: معرّفات الكود نفسه عبر الفروع (عادةً أقل من ذلك بكثير)
   // استعلام لكل معرّف بالاحتواء القياسي (cs) بدل or() لتفادي مشاكل ترميز JSON داخل المرشّح
   const results = await Promise.all(list.map((id) => supabase.from("gl_sales_invoices").select("id, invoice_no, invoice_year, date, party_id, branch_id, items")
-    .eq("organization_id", orgId).eq("status", "posted").contains("items", [{ product_id: id }]).order("date", { ascending: false }).order("id", { ascending: false }).limit(100)));
+    .eq("organization_id", orgId).eq("status", "posted").contains("items", JSON.stringify([{ product_id: id }])).order("date", { ascending: false }).order("id", { ascending: false }).limit(100)));
   const bad = results.find((r) => r.error); if (bad?.error) return { points: [], error: bad.error.message };
   const byId = new Map<number, InvoiceRow>();
   for (const r of results) for (const row of (r.data as InvoiceRow[]) || []) byId.set(row.id, row);

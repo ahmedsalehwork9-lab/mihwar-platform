@@ -55,7 +55,7 @@ export async function fetchItemDocuments(orgId: number, productId: number): Prom
   const errs: string[] = [];
   const parts = await Promise.all(DOC_QS.map(async (q) => {
     let b = supabase.from(q.table).select(`id, ${q.noCol}, ${q.yearCol}, date, ${q.partyCol}, status, items`).eq("organization_id", orgId);
-    if (q.byProduct) b = b.contains("items", [{ product_id: productId }]);
+    if (q.byProduct) b = b.contains("items", JSON.stringify([{ product_id: productId }]));
     const { data, error } = await b.order("date", { ascending: false }).limit(2000);
     if (error) { console.error("fetchItemDocuments", q.table, error); errs.push(`${q.table}: ${error.message}`); return [] as RawDoc[]; }
     return ((data as unknown as Record<string, unknown>[]) || []).map((r): RawDoc => ({

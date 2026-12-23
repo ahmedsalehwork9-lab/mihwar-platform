@@ -6,7 +6,7 @@ import * as XLSX from "xlsx";
 import { Ban, ChevronDown, ChevronUp, Download, Plus, Wallet } from "lucide-react";
 import DatePicker from "../../../components/ui/DatePicker";
 import SearchSelect from "../../../components/ui/SearchSelect";
-import { confirmAsync } from "../../../components/ConfirmDialog";
+import { confirmAsync, promptAsync } from "../../../components/ConfirmDialog";
 import { notify } from "../../../components/Toaster";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
@@ -59,7 +59,7 @@ export default function InstallmentsPage() {
   };
   const payOldest = async (planId: number) => {
     if (!org) return; const list = rows.filter((r) => r.planId === planId); const left = list.reduce((a, r) => a + remaining(r), 0); if (left <= 0) return;
-    const v = window.prompt(t(`Amount to apply to the oldest installments (max ${m2(left)}):`, `المبلغ المراد توزيعه على الأقدم (الحد ${m2(left)}):`), ""); if (v == null) return;
+    const v = await promptAsync({ title: t("Pay oldest installments", "سداد الأقدم فالأقدم"), message: t(`Amount to apply to the oldest installments (max ${m2(left)}):`, `المبلغ المراد توزيعه على الأقدم (الحد ${m2(left)}):`), placeholder: "0.00", initial: "", confirmLabel: t("Apply", "توزيع") }); if (v == null) return;
     const n = Number(v); if (!Number.isFinite(n) || n <= 0 || n > left + 0.004) { notify(t("Invalid amount.", "مبلغ غير صالح.")); return; }
     setBusy(true); for (const a of allocate(list, n).allocations) { const r = await API.recordPayment(org.id, a.id, a.amount, today, ""); if (!r.ok) { notify(errText(r.error) || ""); break; } } setBusy(false); await load();
   };

@@ -611,7 +611,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     if (!lines.length) return true;
     savedDraftId.current = null;
     const ok = await saveDraftClick();
-    if (!ok) return window.confirm(t("The draft could not be saved. Leave and lose the invoice lines?", "تعذّر حفظ المسودة. هل تغادر وتفقد أسطر الفاتورة؟"));
+    if (!ok) return confirmAsync({ tone: "danger", icon: "warn", title: t("The draft could not be saved", "تعذّر حفظ المسودة"), message: t("Leave and lose the invoice lines?", "هل تغادر وتفقد أسطر الفاتورة؟"), confirmLabel: t("Leave", "مغادرة"), cancelLabel: t("Stay", "البقاء") });
     setReturn({ page: "sales-invoice", labelEn: "Back to the sales invoice", labelAr: "رجوع إلى فاتورة المبيعات", draftId: savedDraftId.current });
     return true;
   });

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Keyboard, Plus, Printer, RotateCcw, Scale, Search, TrendingUp, Wallet, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Download, GitCompare, Keyboard, Plus, Printer, RotateCcw, Scale, Search, TrendingUp, Wallet, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
 import type { GLAccount } from "../../lib/accountingDb";
 import { useLang } from "../../../context/LanguageContext";
@@ -21,6 +21,7 @@ import {
   accountMovements, activityOf, buildBalance, buildCashFlow, buildIncome, buildIndirectFlow, buildTreeRows, cashEntryIds, changePct, detectCashAccounts, filterTreeRows,
   isCogsAccount, maxDepth, previousPeriod, sumByAccount, topShares, type CashActivity, type StmtEntry, type TreeRow,
 } from "./statementsLogic";
+import BranchComparison from "./BranchComparison";
 import DatePicker from '../../../components/ui/DatePicker';
 import { buildReportHTML, openPrint, type ReportCol } from "../shared/printReport";
 import { notify } from '../../../components/Toaster';
@@ -39,7 +40,7 @@ const pctTxt = (n: number | null): string => (n == null ? "—" : `${n > 0 ? "+"
 
 type Branch = { id: number; name: string };
 type Props = { org: { id: number; name: string }; accounts: GLAccount[]; branches: Branch[] | undefined; shop: { shop_name?: string; logo_url?: string; tax_number?: string; address?: string } | null | undefined };
-type View = "income" | "balance" | "cash";
+type View = "income" | "balance" | "cash" | "branches";
 type Method = "direct" | "indirect";
 type Prefs = { drafts: boolean; compare: boolean; method: Method };
 
@@ -347,13 +348,13 @@ export default function StatementsTab({ org, accounts, branches, shop }: Props) 
       <div className={`${CARD} p-3 mb-3`}>
         <div className="flex flex-wrap items-end gap-3">
           <div className="inline-flex gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1" role="tablist">
-            {tabBtn("income", <TrendingUp size={14} />, t("Income statement", "قائمة الدخل"))}{tabBtn("balance", <Scale size={14} />, t("Balance sheet", "الميزانية"))}{tabBtn("cash", <Wallet size={14} />, t("Cash flow", "التدفقات النقدية"))}
+            {tabBtn("income", <TrendingUp size={14} />, t("Income statement", "قائمة الدخل"))}{tabBtn("balance", <Scale size={14} />, t("Balance sheet", "الميزانية"))}{tabBtn("cash", <Wallet size={14} />, t("Cash flow", "التدفقات النقدية"))}{multiBranch && tabBtn("branches", <GitCompare size={14} />, t("Branch comparison", "مقارنة الفروع"))}
           </div>
           {view !== "balance" && <div><label className={LABEL}>{t("From", "من")}</label><DatePicker value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} className={DATE} data-testid="date-from" /></div>}
           <div><label className={LABEL}>{view === "balance" ? t("As of", "كما في تاريخ") : t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => e.target.value && setTo(e.target.value)} className={DATE} data-testid="date-to" /></div>
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="branch" emptyLabel={t("All branches", "كل الفروع")} options={branches!.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
-          <button type="button" onClick={exportExcel} disabled={!valid} className={BTN_SOFT} data-testid="export"><Download size={14} /> Excel</button>
-          <button type="button" onClick={printIt} disabled={!valid} className={BTN_GHOST_EM} data-testid="print"><Printer size={14} /> {t("Print", "طباعة")}</button>
+          <button type="button" onClick={exportExcel} disabled={!valid || view === "branches"} className={BTN_SOFT} data-testid="export"><Download size={14} /> Excel</button>
+          <button type="button" onClick={printIt} disabled={!valid || view === "branches"} className={BTN_GHOST_EM} data-testid="print"><Printer size={14} /> {t("Print", "طباعة")}</button>
           <button type="button" onClick={() => setShowKeys((v) => !v)} className={`${BTN_SOFT} ms-auto`} data-testid="keys-toggle"><Keyboard size={14} /> {t("Shortcuts", "الاختصارات")}</button>
         </div>
         {view !== "balance" && (
@@ -384,7 +385,8 @@ export default function StatementsTab({ org, accounts, branches, shop }: Props) 
 
       {!valid && <div className={`${CARD} p-6 text-center text-amber-400 text-sm`} data-testid="range-error">{t("The start date is after the end date.", "تاريخ البداية بعد تاريخ النهاية.")}</div>}
 
-      {valid && (
+      {valid && view === "branches" && <BranchComparison entries={entries} accounts={accounts} branches={branches ?? []} from={from} to={to} drafts={drafts} filtered={fBranch !== ""} orgName={orgName} dir={dir} lang={lang === "en" ? "en" : "ar"} t={t} />}
+      {valid && view !== "branches" && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3" data-testid="kpis">
             {view === "income" && <>

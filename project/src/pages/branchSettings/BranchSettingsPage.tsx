@@ -32,6 +32,7 @@ import { checkLogoFile, fileToLogoDataUrl, isDataImage } from "./logoUpload";
 import SearchSelect from "../../components/ui/SearchSelect";
 import { confirmAsync } from '../../components/ConfirmDialog';
 import GroupDataCard from "./GroupDataCard";
+import CreditLimitsCard from "./CreditLimitsCard";
 const PublicShopSettings = lazy(() => import("../ShopSettingsPage"));
 const CompanySettings = lazy(() => import("../CompanySettingsPage"));
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -210,7 +211,7 @@ export default function BranchSettingsPage() {
             </div>
             {msg && <div className={`rounded-xl border text-sm p-3 flex justify-between gap-2 ${msg.ok ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200" : "border-red-500/40 bg-red-500/10 text-red-200"}`} data-testid="bs-msg"><span>{msg.text}</span><button type="button" onClick={() => setMsg(null)} aria-label={t("Close", "إغلاق")}><X size={14} /></button></div>}
 
-            {tab === "basic" && form && <div data-testid="bs-panel-basic-wrap">{org && <GroupDataCard orgId={org.id} readOnly={readOnly} onApplyBranch={(p) => setForm((f) => (f ? { ...f, ...p } : f))} />}<div className={`${CARD} p-4`} data-testid="bs-panel-basic"><h3 className="font-bold mb-3">{t("Branch data", "بيانات الفرع")}</h3>
+            {tab === "basic" && form && <div data-testid="bs-panel-basic-wrap">{org && <GroupDataCard orgId={org.id} readOnly={readOnly} onApplyBranch={(p) => setForm((f) => (f ? { ...f, ...p } : f))} />}{org && !branchLocked && <CreditLimitsCard orgId={org.id} branchIds={shops.filter((x) => x.shop_type !== "warehouse").map((x) => x.id)} canEdit={!readOnly} lang={l2} t={t} />}<div className={`${CARD} p-4`} data-testid="bs-panel-basic"><h3 className="font-bold mb-3">{t("Branch data", "بيانات الفرع")}</h3>
               <div className="grid gap-3 md:grid-cols-2">{field("shop_name", t("Branch name", "اسم الفرع") + " *")}{field("activity_type", t("Activity", "النشاط"))}{field("phone", t("Phone", "الهاتف"), { ltr: true })}{field("whatsapp", t("WhatsApp", "واتساب"), { ltr: true })}
                 {field("city", t("City", "المدينة"))}{field("email", t("Email", "البريد الإلكتروني"), { ltr: true })}{field("commercial_registration", t("Commercial registration", "السجل التجاري"), { ltr: true })}{field("website", t("Website", "الموقع الإلكتروني"), { ltr: true, ph: "https://" })}
                 <div className="md:col-span-2">{field("address", t("Address", "العنوان"))}</div>{field("google_maps_url", t("Google Maps link", "رابط خرائط جوجل"), { ltr: true, ph: "https://" })}</div>

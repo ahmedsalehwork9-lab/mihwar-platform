@@ -8,6 +8,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
 import { useLang } from "../../context/LanguageContext";
 import * as DB from "../lib/accountingDb";
+import { creditCheck, creditMessage, fetchMyCreditLimit, friendlyCreditError } from "../lib/creditLimit";
 import { supabase } from "../lib/supabase";
 import { ensureZatcaQr, type ZatcaQrState } from "../lib/zatcaClient";
 import { cashBankOptions } from "../lib/cashAccounts";
@@ -378,6 +379,7 @@ export default function POSPage() {
         tenders.push({ method: "card", account_id: treasAccOf(cardTreas) as number, amount: grand });
       } else {
         if (!custAccResolved) { setPostErr(t("Select a customer linked to a receivable account for credit sale.", "اختر عميلًا مرتبطًا بحساب ذمة للبيع الآجل.")); return; }
+        { const cc = creditCheck(grand, await fetchMyCreditLimit(org.id)); if (!cc.ok) { setPostErr(creditMessage(cc, isRTL)); return; } }   // سقف الآجل لموظف الفرع
         tenders.push({ method: "credit", account_id: custAccResolved, party_id: custId === "" ? null : Number(custId), amount: grand });
       }
       const payload: PosRpcPayload = {
@@ -399,7 +401,7 @@ export default function POSPage() {
           return;
         }
         if ((error as { code?: string }).code === "PGRST202") { rpcMissing.current = true; setSaving(false); void checkout(); return; }
-        if (!isNetworkError(error.message)) { setSaving(false); setPostErr(t("Could not issue the invoice: ", "تعذّر إصدار الفاتورة: ") + error.message); return; }
+        if (!isNetworkError(error.message)) { setSaving(false); setPostErr(friendlyCreditError(error.message, isRTL) ?? (t("Could not issue the invoice: ", "تعذّر إصدار الفاتورة: ") + error.message)); return; }
         // انقطع الاتصال أثناء الإرسال: نفس المفتاح يُحفظ في الطابور فلا تتكرر الفاتورة
       }
       try {

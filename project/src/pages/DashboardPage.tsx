@@ -21,6 +21,7 @@ import { readRecent, greetingKey } from "./home/recentPages";
 import InspirationBar from "../components/InspirationBar";
 import { fetchTransferEvents } from "./alerts/alertsApi";
 import { fetchDayRows, fetchOfficeAttention } from "./office/officeApi";
+import { fetchPendingCount } from "./inventory/reorder/requestsApi";
 import { daySummary, hasActivity, type DaySummary } from "./office/dailyLogic";
 import type { OfficeAttention } from "./office/collectionLogic";
 import { alertCount, alertHasErrors, alertKey, alertSub, isFresh, parseAlert, summarizeAlert, type IntegrityAlert } from "./accounting/integrity/integrityAlert";
@@ -30,7 +31,7 @@ import { transferAlerts, type Alert as TrAlert } from "./alerts/alertsLogic";
 
 type Props = { onNavigate?: (p: Page) => void; onSection?: (s: string) => void };
 type Org = { id: number; name: string } | null;
-type Go = { page: Page; section?: string };
+type Go = { page: Page; section?: string; /** مفتاح/قيمة تُحفظ في sessionStorage قبل الانتقال (لفتح تبويب معيّن) */ store?: [string, string] };
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 
 const PAGE_LABEL: Partial<Record<Page, [string, string]>> = {
@@ -51,7 +52,7 @@ type TrDash = { incoming: TrAlert[]; short: TrAlert[]; ok: TrAlert[] };
 type Setup = { accounts: number; products: number; invoices: number; entries: number };
 
 export default function DashboardPage({ onNavigate, onSection }: Props) {
-  const { user, ownedShopId, isAdmin, permissions, branchFilter, branches, readOnly } = (useAuth() as unknown as { readOnly: boolean; user: { email?: string; user_metadata?: { full_name?: string } } | null; ownedShopId: number | null; isAdmin: boolean; permissions: string[] | null; branchFilter: number | null; branches: { id: number; name: string }[] }) ?? ({} as never);
+  const { user, ownedShopId, isAdmin, permissions, branchFilter, branches, readOnly, can: authCan } = (useAuth() as unknown as { can?: (page: string, action: "approve") => boolean; readOnly: boolean; user: { email?: string; user_metadata?: { full_name?: string } } | null; ownedShopId: number | null; isAdmin: boolean; permissions: string[] | null; branchFilter: number | null; branches: { id: number; name: string }[] }) ?? ({} as never);
   const { t, lang, isRTL } = useLang();
   const [shopName, setShopName] = useState<string>("");
   const [org, setOrg] = useState<Org | undefined>(undefined);
@@ -61,13 +62,14 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
   const [off, setOff] = useState<OfficeAttention | null>(null);
   const [integ, setInteg] = useState<IntegrityAlert | null>(null);
   const [zat, setZat] = useState<ZatcaAlert | null>(null);
+  const [rrPending, setRrPending] = useState<number>(0);
   const [day, setDay] = useState<DaySummary | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
 
   const can = useCallback((id: string) => !isEntryBlocked(id, readOnly, !!isAdmin) && (!!isAdmin || !permissions || permissions.includes(id)), [isAdmin, permissions, readOnly]);
-  const go = useCallback((g: Go) => { if (g.section) onSection?.(g.section); onNavigate?.(g.page); }, [onNavigate, onSection]);
+  const go = useCallback((g: Go) => { if (g.store) { try { sessionStorage.setItem(g.store[0], g.store[1]); } catch { /* ignore */ } } if (g.section) onSection?.(g.section); onNavigate?.(g.page); }, [onNavigate, onSection]);
 
   const load = useCallback(async () => {
     setLoading(true); setErr(null); setRecent(readRecent());
@@ -121,6 +123,14 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
     })();
     return () => { dead = true; };
   }, [org, can, branches]);
+
+  // طلبات إعادة الطلب بانتظار الاعتماد (لمن يملك صلاحية الاعتماد فقط). أي فشل (مثل جدول غير منشأ) = لا بند.
+  useEffect(() => {
+    if (!org || !authCan?.("reorder", "approve")) { setRrPending(0); return; }
+    let dead = false;
+    void fetchPendingCount(org.id).then((n) => { if (!dead) setRrPending(n ?? 0); }).catch(() => { if (!dead) setRrPending(0); });
+    return () => { dead = true; };
+  }, [org, authCan]);
 
   // تنبيه سلامة البيانات: من الذاكرة المؤقتة فورًا، ويُحدَّث بصمت في الخلفية إن مضت ساعة. أي فشل = لا بند.
   useEffect(() => {
@@ -199,12 +209,13 @@ export default function DashboardPage({ onNavigate, onSection }: Props) {
     if (can("accounting")) list.push({ id: "drafts", icon: FileEdit, en: "Draft journal entries not yet posted", ar: "قيود مسودة لم تُرحَّل بعد", n: counts.drafts ?? 0, go: { page: "accounting", section: "journal" } });
     if (can("accounting") && integ && alertCount(integ) > 0) list.push({ id: "integrity", icon: ShieldAlert, en: "Data integrity findings", ar: "ملاحظات سلامة البيانات", n: alertCount(integ), go: { page: "accounting", section: "integrity" }, sub: alertSub(integ, isRTL), red: alertHasErrors(integ) });
     if (can("accounting") && zat && zatcaAlertCount(zat) > 0) list.push({ id: "zatca", icon: ShieldAlert, en: "E-invoicing (ZATCA) needs attention", ar: "الفوترة الإلكترونية تحتاج انتباهًا", n: zatcaAlertCount(zat), go: { page: "zatca" }, sub: zatcaAlertSub(zat, isRTL), red: zatcaAlertSevere(zat) });
+    if (rrPending > 0) list.push({ id: "reorder-requests", icon: Inbox, en: "Reorder requests awaiting approval", ar: "طلبات إعادة الطلب بانتظار اعتمادك", n: rrPending, go: { page: "reorder", store: ["mihwar_reorder_tab", "requests"] } });
     if (off && (can("office") || can("accounting"))) {
       list.push({ id: "office-tasks", icon: Briefcase, en: "Office tasks overdue or due today", ar: "مهام مكتب متأخرة أو مستحقة اليوم", n: off.tasks, go: { page: "office" } });
       list.push({ id: "office-docs", icon: Briefcase, en: "Documents expired or expiring within 30 days", ar: "مستندات منتهية أو تنتهي خلال 30 يومًا", n: off.docs, go: { page: "office" } });
     }
     return list;
-  }, [counts, can, off, integ, zat, isRTL]);
+  }, [counts, can, off, integ, zat, isRTL, rrPending]);
   const attentionTotal = attention.reduce((s, a) => s + a.n, 0);
 
   const steps = useMemo(() => {

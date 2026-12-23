@@ -10,10 +10,11 @@ export type EntryInfo = { id: number; entry_no: number; entry_year: number | nul
 export const ACTION_LABEL: Record<string, [string, string]> = {
   create: ["Created", "إنشاء"], update: ["Edited", "تعديل"], request_approval: ["Sent for approval", "إرسال للاعتماد"], approve: ["Approved", "اعتماد"], post: ["Posted", "ترحيل"],
   reverse: ["Reversed", "عكس"], delete_draft: ["Draft deleted", "حذف مسودة"], return_to_draft: ["Returned to draft", "إعادة لمسودة"], period_close: ["Period closed", "إقفال فترة"], period_reopen: ["Period reopened", "إعادة فتح فترة"], vat_manual_save: ["VAT return boxes saved", "حفظ خانات الإقرار الضريبي"],
+  reorder_create: ["Reorder request sent", "إرسال طلب إعادة طلب"], reorder_approve: ["Reorder request approved", "اعتماد طلب إعادة طلب"], reorder_reject: ["Reorder request rejected", "رفض طلب إعادة طلب"], reorder_cancel: ["Reorder request cancelled", "إلغاء طلب إعادة طلب"],
 };
 export const actionLabel = (a: string, ar: boolean): string => { const l = ACTION_LABEL[a]; return l ? (ar ? l[1] : l[0]) : a; };
 export type Tone = "good" | "warn" | "bad" | "info";
-export const actionTone = (a: string): Tone => (a === "reverse" || a === "delete_draft" || a === "period_reopen" ? "bad" : a === "update" || a === "return_to_draft" ? "warn" : a === "post" || a === "approve" || a === "period_close" ? "good" : "info");
+export const actionTone = (a: string): Tone => (a === "reverse" || a === "delete_draft" || a === "period_reopen" || a === "reorder_reject" ? "bad" : a === "update" || a === "return_to_draft" ? "warn" : a === "post" || a === "approve" || a === "reorder_approve" || a === "period_close" ? "good" : "info");
 
 export const jvRef = (e: Pick<EntryInfo, "entry_no" | "entry_year"> | undefined): string => (e ? `JV-${e.entry_year ?? ""}-${String(e.entry_no).padStart(4, "0")}` : "");
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

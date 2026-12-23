@@ -51,3 +51,39 @@ describe("قائمة الدخل المقارنة بين الفروع", () => {
     expect(n.figures["u"].sales).toBe(100); expect(n.total.sales).toBe(400);
   });
 });
+
+describe("اختيار فروع معينة للعرض", () => {
+  const ids = [73, 72, 80];
+  it("المختار فقط يظهر، والإجمالي = مجموع المختار، والفرع غير المختار لا يصير «غير موزّع»", () => {
+    const c = buildBranchComparison(entries, by, "2026-12-01", "2026-12-31", false, ids, ["closing"], [72]);
+    expect(c.cols.map((x) => x.key)).toEqual(["72", "u"]);   // 72 + القيد بلا فرع
+    expect(c.total.sales).toBe(300);                          // دلة (100) مستبعد وليس موزَّعًا
+    expect(c.figures["u"].sales).toBe(0); expect(c.figures["u"].opex).toBe(10);
+  });
+  it("اختيار فرعين، وconst include=null يعني الكل", () => {
+    expect(buildBranchComparison(entries, by, "2026-12-01", "2026-12-31", false, ids, ["closing"], [73, 72]).total.sales).toBe(400);
+    expect(buildBranchComparison(entries, by, "2026-12-01", "2026-12-31", false, ids, ["closing"], null).total.sales).toBe(400);
+  });
+  it("اختيار فارغ: لا فروع، يبقى غير الموزّع فقط", () => {
+    const c = buildBranchComparison(entries, by, "2026-12-01", "2026-12-31", false, ids, ["closing"], []);
+    expect(c.cols.every((x) => x.unallocated)).toBe(true); expect(c.total.sales).toBe(0);
+  });
+});
+
+describe("اختيار فروع معينة للعرض", () => {
+  const ids = [73, 72, 80];
+  it("المختار فقط يظهر، والإجمالي = مجموع المختار، والفرع غير المختار لا يصير «غير موزّع»", () => {
+    const c = buildBranchComparison(entries, by, "2026-12-01", "2026-12-31", false, ids, ["closing"], [72]);
+    expect(c.cols.map((x) => x.key)).toEqual(["72", "u"]);
+    expect(c.total.sales).toBe(300);
+    expect(c.figures["u"].sales).toBe(0); expect(c.figures["u"].opex).toBe(10);
+  });
+  it("اختيار فرعين، و null يعني الكل", () => {
+    expect(buildBranchComparison(entries, by, "2026-12-01", "2026-12-31", false, ids, ["closing"], [73, 72]).total.sales).toBe(400);
+    expect(buildBranchComparison(entries, by, "2026-12-01", "2026-12-31", false, ids, ["closing"], null).total.sales).toBe(400);
+  });
+  it("اختيار فارغ: لا فروع، يبقى غير الموزّع فقط", () => {
+    const c = buildBranchComparison(entries, by, "2026-12-01", "2026-12-31", false, ids, ["closing"], []);
+    expect(c.cols.every((x) => x.unallocated)).toBe(true); expect(c.total.sales).toBe(0);
+  });
+});

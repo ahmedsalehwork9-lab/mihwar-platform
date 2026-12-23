@@ -4,6 +4,14 @@ import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../context/LanguageContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
 import OtherBranchStockHint from "../sales/OtherBranchStockHint";
+import CostMarginMenu from "../sales/costMargin/CostMarginMenu";
+import { useCostAccess, useCostCols } from "../sales/costMargin/useCostAccess";
+import { priceFromMargin, priceFromProfit, r2 as round2 } from "../sales/salesInvoiceCalc";
+import type { InvoiceLine, MarginLine } from "../sales/salesInvoiceCalc";
+import LineMenu from "../sales/lineInsights/LineMenu";
+import LineInsightsDrawer from "../sales/lineInsights/LineInsightsDrawer";
+import { availableTabs, type InsightTab } from "../sales/lineInsights/insightsLogic";
+import { buildMenuOptions } from "../sales/lineInsights/menuOptions";
 import SubstituteHint from "../sales/SubstituteHint";
 import { fetchPrintOrg, searchProducts, findProductExact, sellPrice, filterCustomers, receivableAccountOf, customerBalance } from "../sales/salesInvoiceApi";
 import type { SaleProduct } from "../sales/salesInvoiceApi";
@@ -39,7 +47,7 @@ const blankItem = (): DraftItem => ({ key: newKey(), code: "", description: "", 
 const STATUS_ORDER: QStatus[] = ["draft", "sent", "accepted", "rejected", "expired", "converted"];
 
 export default function QuotationPage() {
-  const { ownedShopId, branches, user, readOnly } = (useAuth() as any) ?? {};
+  const { ownedShopId, branches, user, readOnly, isAdmin, permissions } = (useAuth() as any) ?? {};
   const roHide = readOnly ? ({ display: "none" } as const) : undefined;
   const { lang, t, isRTL } = useLang();
   const [org, setOrg] = useState<{id:number;name:string}|null>(null);
@@ -69,6 +77,10 @@ export default function QuotationPage() {
   const [items,setItems] = useState<DraftItem[]>([blankItem()]);
   const [saving,setSaving] = useState(false);
   const [showMargin,setShowMargin] = useState(false);
+  const [cols,setCols] = useCostCols();
+  const {canCost,canSetMargin} = useCostAccess();
+  const [insight,setInsight] = useState<{key:string;tab:InsightTab}|null>(null);
+  const [mDraft,setMDraft] = useState<{key:string;f:"m"|"p";v:string}|null>(null);
   const [showKeys,setShowKeys] = useState(false);
   const [convertRow,setConvertRow] = useState<GLQuotation|null>(null);
   const [payType,setPayType] = useState<DB.SalesPayType>("cash");
@@ -153,6 +165,16 @@ export default function QuotationPage() {
   },[raw,taxRate,discount,discMode]);
   const costTotal=useMemo(()=>items.reduce((s,i)=>s+(i.cost!=null?i.cost*(Number(i.qty)||0):0),0),[items]);
   const marginAmt=totals.subtotal-costTotal;
+  const marginOn=showMargin&&canCost;
+  const canMovement=!!isAdmin||!permissions||permissions.includes("item-movement");
+  const insightTabs=useMemo(()=>availableTabs({movement:canMovement,cost:marginOn}),[canMovement,marginOn]);
+  const menuOptions=useMemo(()=>buildMenuOptions(insightTabs,t),[insightTabs,t]);
+  const taxRateNum=Number(taxRate)||0;
+  // أسطر العرض بصيغة الفاتورة (لدرج الصنف) وهامش كل سطر قبل الخصم العام: مبيعات = كمية × سعر (÷ 1+ض إن كان شاملًا)
+  const qLines=useMemo((): InvoiceLine[]=>items.map(i=>({key:i.key,productId:i.productId??0,code:i.code||null,name:i.description,barcode:null,unit:i.unit??null,stock:i.stock??0,cost:i.cost??0,qty:Number(i.qty)||0,unitPrice:Number(i.unit_price)||0,discountPct:0})),[items]);
+  const qMargins=useMemo((): MarginLine[]=>qLines.map(l=>{const gross=round2(l.qty*l.unitPrice);const sales=taxInclusive?round2(gross/(1+taxRateNum/100)):gross;const cost=round2(l.cost*l.qty);const profit=round2(sales-cost);return {key:l.key,cost,sales,profit,pct:sales>0?round2((profit/sales)*100):null};}),[qLines,taxRateNum,taxInclusive]);
+  const applyBulkMargin=(pct:number)=>setItems(old=>old.map(i=>{if(i.cost==null||!(i.cost>0))return i;const np=priceFromMargin(i.cost,pct,0,taxRateNum,taxInclusive);return np==null?i:{...i,unit_price:String(np)};}));
+  const addByCode=async(code:string):Promise<boolean>=>{if(branchId==null)return false;const p=await findProductExact(Number(branchId),code,null,false);if(!p||p.quantity<=0)return false;addProduct(p);return true;};
   const setItem=(key:string,p:Partial<DraftItem>)=>setItems(old=>old.map(v=>v.key===key?{...v,...p}:v));
   const removeItem=(key:string)=>setItems(old=>{const n=old.filter(v=>v.key!==key);return n.length?n:[blankItem()];});
   const reset=()=>{setDate(today());setValidUntil("");setBranch(branches?.length===1?String(branches[0].id):"");setPartyId("");setCustomerName("");setCustQ("");setTaxRate(defTax);setTaxInclusive(false);setDiscount("0");setDiscMode("amt");setNotes("");setItems([blankItem()]);setProdQ("");setProdRes([]);setRefNo("");setDeliveryTime("");setCustPhone("");setCustAddress("");setCustRep("");setSalesmanId("");};
@@ -339,7 +361,7 @@ export default function QuotationPage() {
       if(convertRow||partyEditorOpen)return;
       if(e.key==="F1"){e.preventDefault();searchRef.current?.focus();}
       else if(e.key==="F2"){e.preventDefault();custRef.current?.focus();}
-      else if(e.key==="F4"){e.preventDefault();setShowMargin(v=>!v);}
+      else if(e.key==="F4"){e.preventDefault();if(canCost)setShowMargin(v=>!v);}
       else if(e.key==="F9"){e.preventDefault();previewRef.current();}
       else if(e.key==="F10"||(e.key==="Enter"&&(e.ctrlKey||e.metaKey))){e.preventDefault();void saveRef.current();}
     };
@@ -452,7 +474,7 @@ export default function QuotationPage() {
 
     {showForm&&<section className="w-full rounded-2xl border border-slate-800 bg-slate-900 p-4 lg:p-6" data-testid="q-form">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4"><div><h2 className="text-xl font-black">{t("Create quotation", "إنشاء عرض سعر")}</h2><p className="mt-1 text-xs text-slate-400">{t("Search items by name, code or barcode; the draft is kept automatically on this device.", "ابحث عن الصنف بالاسم أو الكود أو الباركود؛ تُحفظ المسودة تلقائيًا على هذا الجهاز.")}</p></div>
-        <div className="flex gap-2"><button type="button" className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>setShowKeys(v=>!v)}><Keyboard size={14}/> {t("Shortcuts","الاختصارات")}</button><button type="button" className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>{if(!isBlank&&!window.confirm(t("Discard this quotation?","تجاهل هذا العرض؟")))return;clearDraft();reset();setShowForm(false);}}><X size={14}/> {t("Back","رجوع")}</button></div></div>
+        <div className="flex flex-wrap gap-2"><button type="button" className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>setShowKeys(v=>!v)}><Keyboard size={14}/> {t("Shortcuts","الاختصارات")}</button><button type="button" className={`${btn} bg-slate-800 text-slate-300`} onClick={()=>{if(!isBlank&&!window.confirm(t("Discard this quotation?","تجاهل هذا العرض؟")))return;clearDraft();reset();setShowForm(false);}}><X size={14}/> {t("Back","رجوع")}</button></div></div>
       {showKeys&&<div className="mb-4 flex flex-wrap gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3 text-[11px] text-slate-300"><span><kbd className={kbd}>F1</kbd> {t("Item search","بحث صنف")}</span><span><kbd className={kbd}>F2</kbd> {t("Customer","العميل")}</span><span><kbd className={kbd}>F4</kbd> {t("Margin","هامش الربح")}</span><span><kbd className={kbd}>F9</kbd> {t("Preview","معاينة")}</span><span><kbd className={kbd}>F10</kbd>/<kbd className={kbd}>Ctrl+Enter</kbd> {t("Save","حفظ")}</span><span><kbd className={kbd}>↑↓</kbd> {t("Move rows","تنقل بين الصفوف")}</span><span><kbd className={kbd}>Enter</kbd> {t("Next field","الحقل التالي")}</span></div>}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
         <label className="text-xs text-slate-400">{t("Date", "التاريخ")}<DatePicker className={`${input} mt-1`} value={date} onChange={e=>setDate(e.target.value)}/></label>
@@ -490,17 +512,23 @@ export default function QuotationPage() {
         </div>}
       </div>
 
-      <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[700px] text-xs"><thead className="text-slate-400"><tr><th className="p-2 text-center w-8">#</th><th className="p-2 text-right">{t("Item / description", "الصنف / البيان")}</th><th className="p-2 w-28">{t("Qty", "الكمية")}</th><th className="p-2 w-32">{t("Unit price", "سعر الوحدة")}</th>{showMargin&&<th className="p-2 w-24">{t("Cost","التكلفة")}</th>}<th className="p-2 w-28">{t("Total", "الإجمالي")}</th><th className="w-8"/></tr></thead><tbody>
+      <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[700px] text-xs"><thead className="text-slate-400"><tr><th className="p-2 text-center w-8">#</th><th className="p-2 text-right">{t("Item / description", "الصنف / البيان")}</th><th className="p-2 w-28">{t("Qty", "الكمية")}</th><th className="p-2 w-32">{t("Unit price", "سعر الوحدة")}</th>{marginOn&&cols.cost&&<th className="p-2 w-24 text-sky-300">{t("Cost","التكلفة")}</th>}{marginOn&&cols.profit&&<th className="p-2 w-24 text-sky-300">{t("Profit","الربح")}</th>}{marginOn&&cols.margin&&<th className="p-2 w-24 text-sky-300">{t("Margin %","الهامش %")}</th>}<th className="p-2 w-28">{t("Total", "الإجمالي")}</th><th className="w-16"/></tr></thead><tbody>
         {items.map((it,idx)=><tr key={it.key} className="border-t border-slate-800">
           <td className="p-2 text-center text-slate-500">{idx+1}</td>
           <td className="p-2"><input className={input} value={it.description} onChange={e=>setItem(it.key,{description:e.target.value})} placeholder={t("Item name or free description","اسم الصنف أو وصف حر")}/>{it.stock!=null&&Number(it.qty)>it.stock&&<><div className="mt-1 text-[10px] text-amber-300">{t("Quantity exceeds current stock","الكمية أكبر من المخزون الحالي")} ({it.stock})</div>{org&&it.code&&<div className="mt-0.5"><OtherBranchStockHint orgId={org.id} branchId={branchId==null?null:Number(branchId)} code={it.code}/></div>}{it.code&&it.stock<=0&&<div className="mt-0.5"><SubstituteHint branchId={branchId==null?null:Number(branchId)} code={it.code}/></div>}</>}</td>
           <td className="p-2"><input data-cell="qty" data-row={it.key} className={`${input} text-center`} type="number" min="0" step="any" value={it.qty} onChange={e=>setItem(it.key,{qty:e.target.value})} onKeyDown={e=>onCellKey(e,idx,"qty")}/></td>
           <td className="p-2"><input data-cell="price" data-row={it.key} className={`${input} text-center`} type="number" min="0" step="any" value={it.unit_price} onChange={e=>setItem(it.key,{unit_price:e.target.value})} onKeyDown={e=>onCellKey(e,idx,"price")}/></td>
-          {showMargin&&<td className="p-2 text-center tabular-nums text-slate-400">{it.cost!=null?money(it.cost):"—"}</td>}
+          {marginOn&&cols.cost&&<td className="p-2 text-center tabular-nums text-slate-300">{it.cost!=null?money(it.cost):"—"}</td>}
+          {marginOn&&cols.profit&&(()=>{const m=qMargins[idx];if(it.cost==null||!(it.cost>0))return <td className="p-2 text-center text-slate-500">—</td>;
+            return <td className="p-2 text-center" dir="ltr">{canSetMargin?<input type="number" step="0.01" dir="ltr" title={t("Type the profit amount; the unit price becomes cost + profit (before VAT)","اكتب مبلغ الربح فيصبح سعر الوحدة = التكلفة + الربح (قبل الضريبة)")} className={`${input} text-center ${m.profit<0?"!text-red-400":""}`} value={mDraft?.key===it.key&&mDraft.f==="p"?mDraft.v:m.profit} onFocus={()=>setMDraft({key:it.key,f:"p",v:String(m.profit)})} onBlur={()=>setMDraft(null)} onChange={e=>{const v=e.target.value;setMDraft({key:it.key,f:"p",v});if(v===""||v==="-")return;const np=priceFromProfit(it.cost as number,Number(it.qty)||0,Number(v),0,taxRateNum,taxInclusive);if(np!=null)setItem(it.key,{unit_price:String(np)});}}/>:<span className={`text-xs font-semibold ${m.profit<0?"text-red-400":"text-sky-300"}`}>{money(m.profit)}</span>}</td>;})()}
+          {marginOn&&cols.margin&&(()=>{const m=qMargins[idx];if(it.cost==null||!(it.cost>0))return <td className="p-2 text-center text-slate-500">—</td>;return <td className="p-2 text-center" dir="ltr">{canSetMargin?<input type="number" step="0.1" max={99.9} dir="ltr" title={t("Type a margin % to set the unit price","اكتب نسبة هامش لتحديد سعر الوحدة")} className={`${input} text-center ${m.pct!=null&&m.pct<0?"!text-red-400":""}`} value={mDraft?.key===it.key&&mDraft.f==="m"?mDraft.v:(m.pct??"")} onFocus={()=>setMDraft({key:it.key,f:"m",v:m.pct==null?"":String(m.pct)})} onBlur={()=>setMDraft(null)} onChange={e=>{const v=e.target.value;setMDraft({key:it.key,f:"m",v});if(v===""||v==="-")return;const np=priceFromMargin(it.cost as number,Number(v),0,taxRateNum,taxInclusive);if(np!=null)setItem(it.key,{unit_price:String(np)});}}/>:<span className={`text-xs ${m.pct!=null&&m.pct<0?"text-red-400":"text-sky-300"}`}>{m.pct==null?"—":`${m.pct}%`}</span>}</td>;})()}
           <td className="p-2 text-center font-bold tabular-nums">{money((Number(it.qty)||0)*(Number(it.unit_price)||0))}</td>
-          <td className="p-2"><button type="button" aria-label={t("Remove line","حذف السطر")} className="text-red-400" onClick={()=>removeItem(it.key)}><X size={15}/></button></td></tr>)}
+          <td className="p-2 whitespace-nowrap">{it.productId!=null&&menuOptions.length>0&&<LineMenu options={menuOptions} onPick={tab=>setInsight({key:it.key,tab})}/>}<button type="button" aria-label={t("Remove line","حذف السطر")} className="p-1.5 text-red-400" onClick={()=>removeItem(it.key)}><X size={15}/></button></td></tr>)}
       </tbody></table></div>
-      <div className="mt-2 flex flex-wrap gap-2"><button type="button" className={`${btn} bg-slate-800 text-blue-300`} onClick={()=>setItems(o=>[...o,blankItem()])}><Plus size={14}/> {t("Add free line","إضافة بند حر")}</button><button type="button" className={`${btn} ${showMargin?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>setShowMargin(v=>!v)}><TrendingUp size={14}/> {t("Margin (F4)","هامش الربح (F4)")}</button></div>
+      {insight&&org&&(()=>{const idx=qLines.findIndex(x=>x.key===insight.key);const l=qLines[idx];if(!l)return null;const tab=insightTabs.includes(insight.tab)?insight.tab:insightTabs[0];if(!tab)return null;
+        return <LineInsightsDrawer tab={tab} tabs={insightTabs} onTab={x=>setInsight({key:insight.key,tab:x})} onClose={()=>setInsight(null)} line={l} margin={qMargins[idx]??null} orgId={org.id} branchId={branchId==null?null:Number(branchId)}
+          partyId={partyId?Number(partyId):null} partyName={id=>(id==null?"":parties.find(p=>p.id===id)?.name??`#${id}`)} onUsePrice={price=>setItem(insight.key,{unit_price:String(price)})} onAddByCode={addByCode}/>;})()}
+      <div className="mt-2 flex flex-wrap items-center gap-2"><button type="button" className={`${btn} bg-slate-800 text-blue-300`} onClick={()=>setItems(o=>[...o,blankItem()])}><Plus size={14}/> {t("Add free line","إضافة بند حر")}</button>{canCost&&<CostMarginMenu marginOn={marginOn} showMargin={showMargin} setShowMargin={setShowMargin} cols={cols} setCols={setCols} canSetMargin={canSetMargin} hasLines={items.some(i=>i.cost!=null)} onBulk={applyBulkMargin}/>}{canCost&&<button type="button" className={`${btn} ${marginOn?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>setShowMargin(v=>!v)}><TrendingUp size={14}/> {t("Margin (F4)","هامش الربح (F4)")}</button>}</div>
 
       <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-4">
         <label className="text-xs text-slate-400">{t("Tax rate %", "نسبة الضريبة %")}<input className={`${input} mt-1`} type="number" min="0" value={taxRate} onChange={e=>setTaxRate(e.target.value)}/></label>
@@ -510,7 +538,7 @@ export default function QuotationPage() {
       </div>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
         <div className="text-sm leading-7"><div>{t("Before tax:", "قبل الضريبة:")} <b className="tabular-nums">{money(totals.subtotal)}</b>{totals.discount>0&&<span className="text-slate-400"> ({t("after discount","بعد الخصم")} {money(totals.discount)})</span>}</div><div>{t("Tax:", "الضريبة:")} <b className="tabular-nums">{money(totals.tax)}</b></div><div className="text-lg text-emerald-400">{t("Total:", "الإجمالي:")} <b className="tabular-nums">{money(totals.total)} {curAr()}</b></div>
-          {showMargin&&<div className="text-xs text-slate-400">{t("Estimated margin:","هامش الربح التقديري:")} <b className={marginAmt>=0?"text-emerald-300":"text-red-300"}>{money(marginAmt)}{totals.subtotal>0?` (${Math.round(marginAmt/totals.subtotal*100)}%)`:""}</b> <span className="opacity-70">{t("(lines linked to items only)","(للأسطر المرتبطة بأصناف فقط)")}</span></div>}</div>
+          {marginOn&&<div className="text-xs text-slate-400">{t("Estimated margin:","هامش الربح التقديري:")} <b className={marginAmt>=0?"text-emerald-300":"text-red-300"}>{money(marginAmt)}{totals.subtotal>0?` (${Math.round(marginAmt/totals.subtotal*100)}%)`:""}</b> <span className="opacity-70">{t("(lines linked to items only)","(للأسطر المرتبطة بأصناف فقط)")}</span></div>}</div>
         <div className="flex gap-2"><button type="button" className={`${btn} bg-slate-800 text-slate-200`} onClick={preview}><Eye size={14}/> {t("Preview (F9)","معاينة (F9)")}</button><button type="button" data-testid="q-save" disabled={saving} className={`${btn} bg-blue-600 text-white disabled:opacity-50`} onClick={()=>void save()}><Save size={14}/> {saving?t("Saving…","جارٍ الحفظ…"):t("Save quotation (F10)","حفظ العرض (F10)")}</button></div></div>
       <p className="mt-3 text-[11px] text-amber-300">{t("Saving the quotation does not create a journal entry or deduct stock.", "حفظ العرض لا ينشئ قيدًا محاسبيًا ولا يخصم المخزون.")}</p>
     </section>}

@@ -13,7 +13,7 @@ export default function ReturnChip({ page, accSection, onBack }: Props) {
   const [info, setInfo] = useState<ReturnInfo | null>(() => getReturn());
   useEffect(() => {
     const cur = getReturn();
-    if (cur && cur.page === page) { clearReturn(); setInfo(null); } else setInfo(cur);
+    if (cur && cur.page === page) { if (cur.draftId) setResume(cur.draftId); clearReturn(); setInfo(null); } else setInfo(cur);
   }, [page, accSection]);
   if (!shouldShowReturn(info, page) || !info) return null;
   const Icon = isRTL ? ArrowRight : ArrowLeft;

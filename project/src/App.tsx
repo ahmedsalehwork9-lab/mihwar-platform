@@ -133,8 +133,8 @@ function AppContent() {
   // الرابط /owner/devices يطابق الصفحة (المتصفح يبقى SPA بلا تغيير لبقية الصفحات)
   useEffect(() => {
     const here = window.location.pathname;
-    if (page === 'owner-devices' && here !== OWNER_DEVICES_PATH) window.history.replaceState(null, '', OWNER_DEVICES_PATH);
-    else if (page !== 'owner-devices' && here === OWNER_DEVICES_PATH) window.history.replaceState(null, '', '/');
+    if (page === 'owner-devices' && here !== OWNER_DEVICES_PATH) window.history.replaceState(window.history.state, '', OWNER_DEVICES_PATH);
+    else if (page !== 'owner-devices' && here === OWNER_DEVICES_PATH) window.history.replaceState(window.history.state, '', '/');
   }, [page]);
   const [accSection, setAccSection] = useState<string>('dashboard'); // القسم النشط داخل الحسابات (يتحكم به الشريط الجانبي)
   useEffect(() => { pushRecent(page); }, [page]); // آخر الصفحات للرئيسية

@@ -3,6 +3,7 @@
 // يحمّل ما تحتاجه نافذة سند القبض الموجودة في «الخزن والبنوك» (الحسابات، الأطراف، الخزن، الأرصدة) ويفتحها فوق الفاتورة بالعميل معبَّأً.
 // لا منطق محاسبي جديد: الحفظ كله عبر DB.createVoucher نفسها.
 // =============================================================
+import { useBackClose } from "../../../components/navGuards";
 import { useEffect, useMemo, useState } from "react";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
@@ -19,6 +20,7 @@ type Props = { orgId: number; orgName: string; shopId: number | null; branches: 
 
 export default function QuickReceiptDialog({ orgId, orgName, shopId, branches, partyId, onClose, onSaved }: Props) {
   const { t } = useLang(); const T = useTr();
+  useBackClose(onClose);
   const [data, setData] = useState<Loaded | null>(null); const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;

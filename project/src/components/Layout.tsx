@@ -38,6 +38,7 @@ import {
   Inbox,
   Briefcase,
   Download,
+  ArrowLeft, ArrowRight,
 } from 'lucide-react';
 
 import { supabase } from '../pages/lib/supabase';
@@ -59,6 +60,7 @@ import { registerNavPages, type NavPageInput } from '../pages/lib/permModel';
 import { smartMatch } from "../pages/lib/smartSearch";
 import { startZatcaAutoSweep } from "../pages/lib/zatcaAutoSweep";
 import ReturnChip from "./ReturnChip";
+import { useNavHistory } from "./useNavHistory";
 import { familyOf, hubActive, hubTarget, hubVisible, isHiddenTab, navKey, visibleTabs } from "./navTabs";
 import { tabIcon } from "./navTabIcons";
 
@@ -599,6 +601,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
     if (k.startsWith('accounting:')) { setAccSection?.(k.slice(11)); setPage('accounting'); } else { setPage(k as Page); }
   };
   const { lang, setLang, t, isRTL }       = useLang();
+  const nav = useNavHistory(page, accSection, (e) => { if (e.section) setAccSection?.(e.section); setPage(e.page as Page); });
   // عدد طلبات الاشتراك الجديدة (للأدمن فقط) — يظهر كشارة بجانب البند
   const [newSubReqs, setNewSubReqs] = useState(0);
   useEffect(() => {
@@ -1139,10 +1142,18 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
             <Menu size={22} />
           </button>
 
-          {/* عنوان الصفحة الحالية — عربي أو إنجليزي بحسب اللغة المختارة */}
-          <h1 className="text-white font-bold text-lg">
-            {currentPageTitle}
-          </h1>
+          {/* عنوان الصفحة الحالية — عربي أو إنجليزي بحسب اللغة المختارة، ويسبقه زر الرجوع العام */}
+          <div className="flex items-center gap-2 min-w-0">
+            {nav.canBack && (
+              <button type="button" onClick={nav.back} data-testid="global-back" title={t('Back (Alt+←)', 'رجوع إلى الصفحة السابقة')} aria-label={t('Back to the previous page', 'رجوع إلى الصفحة السابقة')}
+                className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 active:scale-95 transition">
+                {isRTL ? <ArrowRight size={15} /> : <ArrowLeft size={15} />}<span className="hidden sm:inline">{t('Back', 'رجوع')}</span>
+              </button>
+            )}
+            <h1 className="text-white font-bold text-lg truncate">
+              {currentPageTitle}
+            </h1>
+          </div>
 
           <div className="flex items-center gap-3">
             {/* بحث عام (Ctrl/⌘ + K) */}

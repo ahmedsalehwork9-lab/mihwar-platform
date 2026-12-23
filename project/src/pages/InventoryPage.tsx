@@ -1749,15 +1749,16 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   // direction, fonts, repeating table headers and page numbering, so no
   // PDF library (and none of its Arabic-glyph problems) is involved.
   const handleExportPDF = useCallback(() => {
+    const ar = isRTL; const dirv = ar ? 'rtl' : 'ltr'; const T = (en: string, a: string): string => (ar ? a : en);
     const visibilityLabelAr = (scope: VisibilityScope): string =>
-      scope === 'public' ? 'السوق العام'
-      : scope === 'group' ? 'داخل المجموعة'
-      : scope === 'specific' ? 'فروع محددة'
-      : 'داخل الفرع';
+      scope === 'public' ? T('Public market', 'السوق العام')
+      : scope === 'group' ? T('Within the group', 'داخل المجموعة')
+      : scope === 'specific' ? T('Specific branches', 'فروع محددة')
+      : T('Within the branch', 'داخل الفرع');
 
     const now      = new Date();
-    const dateStr  = now.toLocaleDateString('ar-SA', { year: 'numeric', month: 'long', day: 'numeric' });
-    const timeStr  = now.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+    const dateStr  = now.toLocaleDateString(ar ? 'ar-SA' : 'en-GB', { year: 'numeric', month: 'long', day: 'numeric' });
+    const timeStr  = now.toLocaleTimeString(ar ? 'ar-SA' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
     const isoDate  = now.toISOString().slice(0, 10);
 
     const filteredValue = filtered.reduce((sum, p) => sum + p.quantity * p.price, 0);
@@ -1784,14 +1785,14 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     }).join('');
 
     const html = `<!DOCTYPE html>
-<html dir="rtl" lang="ar">
+<html dir="${dirv}" lang="${ar ? 'ar' : 'en'}">
 <head>
 <meta charset="UTF-8">
-<title>تقرير المخزون — ${escapeHTML(isoDate)}</title>
+<title>${T('Inventory report', 'تقرير المخزون')} — ${escapeHTML(isoDate)}</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
-    direction: rtl;
+    direction: ${dirv};
     font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, Arial, sans-serif;
     background: #ffffff;
     color: #0f172a;
@@ -1816,7 +1817,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   }
   .brand-name { font-size: 17px; font-weight: 900; color: #0f172a; }
   .brand-sub  { font-size: 9px;  color: #64748b; letter-spacing: 2px; }
-  .doc-title  { text-align: left; }
+  .doc-title  { text-align: ${ar ? 'left' : 'right'}; }
   .doc-title h1 { font-size: 16px; font-weight: 900; color: #059669; }
   .doc-title .meta { font-size: 10px; color: #64748b; margin-top: 3px; }
 
@@ -1846,7 +1847,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     font-size: 9.5px;
     font-weight: 800;
     padding: 7px 6px;
-    text-align: right;
+    text-align: start;
     border: 1px solid #0f172a;
   }
   th.c { text-align: center; }
@@ -1854,13 +1855,13 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     padding: 5.5px 6px;
     border: 1px solid #e2e8f0;
     font-size: 10px;
-    text-align: right;
+    text-align: start;
     vertical-align: middle;
     word-wrap: break-word;
   }
   td.c    { text-align: center; }
   td.num  { font-variant-numeric: tabular-nums; direction: ltr; }
-  td.mono { font-family: 'Courier New', monospace; font-size: 9px; direction: ltr; text-align: right; }
+  td.mono { font-family: 'Courier New', monospace; font-size: 9px; direction: ltr; text-align: ${ar ? 'right' : 'left'}; }
   td.name { font-weight: 700; }
   td.scope{ font-size: 9px; color: #475569; }
   td.ok   { color: #059669; font-weight: 800; }
@@ -1909,28 +1910,28 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
 </head>
 <body>
   <div class="print-bar no-print">
-    <span>معاينة تقرير المخزون — اختر «حفظ كـ PDF» من نافذة الطباعة</span>
-    <button onclick="window.print()">🖨️ طباعة / حفظ PDF</button>
+    <span>${T('Inventory report preview — choose “Save as PDF” in the print dialog', 'معاينة تقرير المخزون — اختر «حفظ كـ PDF» من نافذة الطباعة')}</span>
+    <button onclick="window.print()">🖨️ ${T('Print / Save PDF', 'طباعة / حفظ PDF')}</button>
   </div>
 
   <div class="doc-header">
     <div class="brand">
-      <div class="brand-mark">م</div>
+      <div class="brand-mark">${T('M', 'م')}</div>
       <div>
-        <div class="brand-name">محور</div>
+        <div class="brand-name">${T('Mihwar', 'محور')}</div>
         <div class="brand-sub">MIHWAR PLATFORM</div>
       </div>
     </div>
     <div class="doc-title">
-      <h1>تقرير المخزون المحلي</h1>
+      <h1>${T('Local inventory report', 'تقرير المخزون المحلي')}</h1>
       <div class="meta">${escapeHTML(dateStr)} — ${escapeHTML(timeStr)}</div>
     </div>
   </div>
 
   <div class="kpis">
-    <div class="kpi"><div class="lbl">عدد الأصناف في التقرير</div><div class="val">${filtered.length.toLocaleString('en-US')}</div></div>
-    <div class="kpi"><div class="lbl">إجمالي الكمية</div><div class="val">${filteredQty.toLocaleString('en-US')}</div></div>
-    <div class="kpi"><div class="lbl">إجمالي القيمة (سعر التكلفة)</div><div class="val green">${fmtMoney(filteredValue)} ${curAr()}</div></div>
+    <div class="kpi"><div class="lbl">${T('Items in report', 'عدد الأصناف في التقرير')}</div><div class="val">${filtered.length.toLocaleString('en-US')}</div></div>
+    <div class="kpi"><div class="lbl">${T('Total quantity', 'إجمالي الكمية')}</div><div class="val">${filteredQty.toLocaleString('en-US')}</div></div>
+    <div class="kpi"><div class="lbl">${T('Total value (cost price)', 'إجمالي القيمة (سعر التكلفة)')}</div><div class="val green">${fmtMoney(filteredValue)} ${curAr()}</div></div>
   </div>
 
   <table>
@@ -1942,22 +1943,22 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     <thead>
       <tr>
         <th class="c">#</th>
-        <th>كود المنتج</th>
-        <th>اسم المنتج</th>
-        <th>الصنف</th>
-        <th>التفاصيل</th>
-        <th class="c">الكمية</th>
-        <th class="c">السعر (${curAr()})</th>
-        <th class="c">سعر البيع (${curAr()})</th>
-        <th class="c">نطاق الظهور</th>
+        <th>${T('Product code', 'كود المنتج')}</th>
+        <th>${T('Product name', 'اسم المنتج')}</th>
+        <th>${T('Brand', 'الصنف')}</th>
+        <th>${T('Details', 'التفاصيل')}</th>
+        <th class="c">${T('Qty', 'الكمية')}</th>
+        <th class="c">${T('Price', 'السعر')} (${curAr()})</th>
+        <th class="c">${T('Selling price', 'سعر البيع')} (${curAr()})</th>
+        <th class="c">${T('Visibility', 'نطاق الظهور')}</th>
       </tr>
     </thead>
     <tbody>${rowsHTML}</tbody>
   </table>
 
   <div class="doc-footer">
-    <span>منصة محور — MIHWAR B2B Marketplace</span>
-    <span>تم إنشاء هذا التقرير آلياً من صفحة المخزون المحلي</span>
+    <span>${T('Mihwar platform', 'منصة محور')} — MIHWAR B2B Marketplace</span>
+    <span>${T('Generated automatically from the local inventory page', 'تم إنشاء هذا التقرير آلياً من صفحة المخزون المحلي')}</span>
   </div>
 </body>
 </html>`;
@@ -1974,7 +1975,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
     win.document.write(html);
     win.document.close();
     win.focus();
-  }, [filtered, t]);
+  }, [filtered, t, isRTL]);
 
 
   const toggleSelectAll = useCallback(() => {
@@ -3215,25 +3216,26 @@ function CategoryBars({ data, t }: { data: { name: string; value: number }[]; t:
 }
 
 // ─── Print helper (shared) ───────────────────────────────────────────────────
-function printDoc(title: string, bodyHtml: string) {
+function printDoc(title: string, bodyHtml: string, ar: boolean) {
+  const T = (en: string, a: string): string => (ar ? a : en);
   const win = window.open('', '_blank');
-  if (!win) { notify('من فضلك اسمح بالنوافذ المنبثقة للطباعة.'); return; }
+  if (!win) { notify(T('Please allow pop-ups to print.', 'من فضلك اسمح بالنوافذ المنبثقة للطباعة.')); return; }
   const now = new Date();
-  const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${title}</title>
+  const html = `<!doctype html><html dir="${ar ? 'rtl' : 'ltr'}" lang="${ar ? 'ar' : 'en'}"><head><meta charset="utf-8"><title>${title}</title>
   <style>
     *{box-sizing:border-box} body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;margin:0;padding:20px;color:#0f172a;background:#fff}
     .print-bar{position:sticky;top:0;background:#0f172a;color:#fff;padding:10px 16px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;border-radius:8px}
     .print-bar button{background:#059669;color:#fff;border:none;padding:8px 22px;border-radius:7px;font:inherit;font-weight:800;cursor:pointer}
     h1{font-size:18px;margin:0 0 4px} .sub{color:#64748b;font-size:12px;margin-bottom:14px}
-    table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px} th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:right} th{background:#f1f5f9}
+    table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px} th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:start} th{background:#f1f5f9}
     td.num{text-align:left;font-variant-numeric:tabular-nums} .pos{color:#059669;font-weight:700}.neg{color:#dc2626;font-weight:700}
     .kv{display:flex;gap:18px;flex-wrap:wrap;margin:8px 0 12px} .kv div{font-size:12px;color:#64748b} .kv b{color:#0f172a}
     h3{font-size:13px;margin:16px 0 4px;color:#0f172a}
     @media print{.no-print{display:none!important}}
   </style></head><body>
-  <div class="print-bar no-print"><span>معاينة — اختر «حفظ كـ PDF» من نافذة الطباعة</span><button onclick="window.print()">🖨️ طباعة / حفظ PDF</button></div>
+  <div class="print-bar no-print"><span>${T('Preview — choose “Save as PDF” in the print dialog', 'معاينة — اختر «حفظ كـ PDF» من نافذة الطباعة')}</span><button onclick="window.print()">🖨️ ${T('Print / Save PDF', 'طباعة / حفظ PDF')}</button></div>
   ${bodyHtml}
-  <div style="margin-top:16px;color:#94a3b8;font-size:10px">طُبع: ${now.toLocaleString('ar-SA')}</div>
+  <div style="margin-top:16px;color:#94a3b8;font-size:10px">${T('Printed', 'طُبع')}: ${now.toLocaleString(ar ? 'ar-SA' : 'en-GB')}</div>
   </body></html>`;
   win.document.write(html); win.document.close();
 }
@@ -3282,11 +3284,11 @@ function MovesReportModal({ orgId, branchId, products, t, isRTL, onClose }: {
           <div className="flex items-center gap-2">
             <button
               onClick={() => {
-                const body = `<h1>تقرير حركة المخزون</h1><div class="sub">عدد الحركات: ${rows.length}</div>
-                  <table><thead><tr><th>التاريخ</th><th>الصنف</th><th>النوع</th><th>الكمية</th><th>التكلفة</th></tr></thead><tbody>
+                const body = `<h1>${t('Stock Movement Report', 'تقرير حركة المخزون')}</h1><div class="sub">${t('Movements', 'عدد الحركات')}: ${rows.length}</div>
+                  <table><thead><tr><th>${t('Date', 'التاريخ')}</th><th>${t('Item', 'الصنف')}</th><th>${t('Type', 'النوع')}</th><th>${t('Qty', 'الكمية')}</th><th>${t('Cost', 'التكلفة')}</th></tr></thead><tbody>
                   ${rows.map(m => `<tr><td>${(m.created_at || '').slice(0, 10)}</td><td>${nameOf(m.product_id)}</td><td>${label(m.move_type)}</td><td class="num ${m.qty >= 0 ? 'pos' : 'neg'}">${m.qty >= 0 ? '+' : ''}${m.qty}</td><td class="num">${m.unit_cost != null ? pmoney(m.unit_cost) : '—'}</td></tr>`).join('')}
                   </tbody></table>`;
-                printDoc('تقرير حركة المخزون', body);
+                printDoc(t('Stock Movement Report', 'تقرير حركة المخزون'), body, isRTL);
               }}
               disabled={rows.length === 0}
               className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 hover:text-emerald-300 disabled:opacity-40 px-2 py-1"
@@ -3378,11 +3380,11 @@ function ProductDetailDrawer({ p, orgId, defMargin, t, isRTL, onClose, onEdit }:
           <div className="flex items-center gap-2">
             <button
               onClick={() => {
-                const head = `<h1>بطاقة الصنف — ${p.product_name}</h1><div class="sub">${p.product_code || ''}${p.barcode ? ' · ' + p.barcode : ''}</div>
-                  <div class="kv"><div>المجموعة: <b>${[p.brand, p.model, p.category].filter(Boolean).join(' · ') || '—'}</b></div><div>التكلفة: <b>${money(p.price)}</b></div><div>سعر البيع: <b>${money(sell)}</b></div><div>الرصيد: <b>${p.quantity}</b></div><div>قيمة المخزون: <b>${money(p.quantity * p.price)}</b></div></div>`;
-                const movesT = `<h3>حركات المخزون</h3><table><thead><tr><th>التاريخ</th><th>النوع</th><th>الكمية</th><th>التكلفة</th></tr></thead><tbody>${moves.length ? moves.map(m => `<tr><td>${(m.created_at || '').slice(0, 10)}</td><td>${moveLabel(m.move_type)}</td><td class="num ${m.qty >= 0 ? 'pos' : 'neg'}">${m.qty >= 0 ? '+' : ''}${m.qty}</td><td class="num">${m.unit_cost != null ? money(m.unit_cost) : '—'}</td></tr>`).join('') : '<tr><td colspan="4">لا توجد حركات</td></tr>'}</tbody></table>`;
-                const purT = purchases.length ? `<h3>المشتريات المرتبطة</h3><table><thead><tr><th>التاريخ</th><th>المورد</th><th>الفاتورة</th><th>الكمية</th><th>التكلفة</th></tr></thead><tbody>${purchases.map(pu => `<tr><td>${pu.date}</td><td>${pu.supplier_name || '—'}</td><td>${pu.invoice_no}/${pu.invoice_year}</td><td class="num pos">+${pu.qty}</td><td class="num">${money(pu.unit_cost)}</td></tr>`).join('')}</tbody></table>` : '';
-                printDoc(`بطاقة الصنف — ${p.product_name}`, head + movesT + purT);
+                const head = `<h1>${t('Product Details', 'بطاقة الصنف')} — ${p.product_name}</h1><div class="sub">${p.product_code || ''}${p.barcode ? ' · ' + p.barcode : ''}</div>
+                  <div class="kv"><div>${t('Group', 'المجموعة')}: <b>${[p.brand, p.model, p.category].filter(Boolean).join(' · ') || '—'}</b></div><div>${t('Cost', 'التكلفة')}: <b>${money(p.price)}</b></div><div>${t('Selling price', 'سعر البيع')}: <b>${money(sell)}</b></div><div>${t('Balance', 'الرصيد')}: <b>${p.quantity}</b></div><div>${t('Stock value', 'قيمة المخزون')}: <b>${money(p.quantity * p.price)}</b></div></div>`;
+                const movesT = `<h3>${t('Stock movements', 'حركات المخزون')}</h3><table><thead><tr><th>${t('Date', 'التاريخ')}</th><th>${t('Type', 'النوع')}</th><th>${t('Qty', 'الكمية')}</th><th>${t('Cost', 'التكلفة')}</th></tr></thead><tbody>${moves.length ? moves.map(m => `<tr><td>${(m.created_at || '').slice(0, 10)}</td><td>${moveLabel(m.move_type)}</td><td class="num ${m.qty >= 0 ? 'pos' : 'neg'}">${m.qty >= 0 ? '+' : ''}${m.qty}</td><td class="num">${m.unit_cost != null ? money(m.unit_cost) : '—'}</td></tr>`).join('') : `<tr><td colspan="4">${t('No movements', 'لا توجد حركات')}</td></tr>`}</tbody></table>`;
+                const purT = purchases.length ? `<h3>${t('Linked purchases', 'المشتريات المرتبطة')}</h3><table><thead><tr><th>${t('Date', 'التاريخ')}</th><th>${t('Supplier', 'المورد')}</th><th>${t('Invoice', 'الفاتورة')}</th><th>${t('Qty', 'الكمية')}</th><th>${t('Cost', 'التكلفة')}</th></tr></thead><tbody>${purchases.map(pu => `<tr><td>${pu.date}</td><td>${pu.supplier_name || '—'}</td><td>${pu.invoice_no}/${pu.invoice_year}</td><td class="num pos">+${pu.qty}</td><td class="num">${money(pu.unit_cost)}</td></tr>`).join('')}</tbody></table>` : '';
+                printDoc(`${t('Product Details', 'بطاقة الصنف')} — ${p.product_name}`, head + movesT + purT, isRTL);
               }}
               className="flex items-center gap-1.5 text-xs font-bold text-sky-400 hover:text-sky-300 px-2 py-1"
             ><Printer size={14} /> {t('Print', 'طباعة')}</button>

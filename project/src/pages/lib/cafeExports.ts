@@ -15,9 +15,14 @@ import { logoBox, contactFooter, waQrDataUrl, SUPPORT_WA } from "./reportChrome"
 
 import { curAr, curEn } from "./orgConfig";
 import { legacyDocumentHTML, printInWindow } from "../print/printCore";
+import { isArNow } from "../../context/LanguageContext";
+import { localizeFile, localizeHtml, localizeText } from "./cafeI18n";
 import { notify } from '../../components/Toaster';
 export type ExportMode = "pdf" | "excel";
 export type ExportResult = { ok: boolean; rows: number; msg?: string };
+
+/** رسالة للمستخدم بلغة الواجهة الحالية. */
+const L = (s: string): string => localizeText(s, isArNow());
 
 const VAT_RATE = 15;
 const VAT_DIV = 1.15;
@@ -54,12 +59,13 @@ async function fetchOrders(branchId: number | null): Promise<any[]> {
 }
 
 // ── فتح نافذة طباعة (PDF) أو تنزيل Excel ──
-function emit(mode: ExportMode, title: string, filename: string, html: string) {
+function emit(mode: ExportMode, title0: string, filename0: string, html0: string) {
+  const ar = isArNow(); const title = localizeText(title0, ar); const filename = localizeFile(filename0, ar); const html = localizeHtml(html0, ar);
   if (mode === "pdf") {
-    if (!printInWindow(legacyDocumentHTML({ title, dir: "rtl", lang: "ar", body: html, landscape: true }))) { notify("فضلًا اسمح بالنوافذ المنبثقة (pop-ups) لتصدير الـ PDF."); }
+    if (!printInWindow(legacyDocumentHTML({ title, dir: ar ? "rtl" : "ltr", lang: ar ? "ar" : "en", body: html, landscape: true }))) { notify(L("فضلًا اسمح بالنوافذ المنبثقة (pop-ups) لتصدير الـ PDF.")); }
   } else {
-    if (!exportHtmlTablesXlsx(filename + ".xlsx", html, { rtl: true, meta: [title], sheetNames: [title] })) {
-      notify("لا توجد جداول للتصدير في هذا التقرير.");
+    if (!exportHtmlTablesXlsx(filename + ".xlsx", html, { rtl: ar, meta: [title], sheetNames: [title] })) {
+      notify(L("لا توجد جداول للتصدير في هذا التقرير."));
     }
   }
 }
@@ -109,7 +115,7 @@ function buildSalesHTML(rows: SalesEntry[], ctx: { branch: string; logoUrl: stri
 export async function exportSalesReport(branchId: number | null, from: string, to: string, mode: ExportMode): Promise<ExportResult> {
   const allRows = (await fetchSalesWithMigration(branchId)) as SalesEntry[];
   const rows = allRows.filter((e) => e.date >= from && e.date <= to).sort((a, b) => a.date.localeCompare(b.date));
-  if (!rows.length) return { ok: false, rows: 0, msg: "لا توجد تسويات محفوظة ضمن هذه الفترة." };
+  if (!rows.length) return { ok: false, rows: 0, msg: L("لا توجد تسويات محفوظة ضمن هذه الفترة.") };
   const { branch, logoUrl } = await shopInfo(branchId);
   const qr = await waQrDataUrl(SUPPORT_WA);
   emit(mode, `تقرير تسوية — ${branch}`, `تسوية_${branch || "فرع"}_${from}_${to}`, buildSalesHTML(rows, { branch, logoUrl, qr, from, to }));
@@ -161,7 +167,7 @@ function buildPurchasesHTML(all: Purchase[], ctx: { branch: string; logoUrl: str
 export async function exportPurchasesReport(branchId: number | null, from: string, to: string, mode: ExportMode): Promise<ExportResult> {
   const allRows = (await fetchPurchasesWithMigration(branchId)) as Purchase[];
   const rows = allRows.filter((e) => e.date >= from && e.date <= to).sort((a, b) => a.date.localeCompare(b.date));
-  if (!rows.length) return { ok: false, rows: 0, msg: "لا توجد فواتير شراء ضمن هذه الفترة." };
+  if (!rows.length) return { ok: false, rows: 0, msg: L("لا توجد فواتير شراء ضمن هذه الفترة.") };
   const { branch, logoUrl } = await shopInfo(branchId);
   const qr = await waQrDataUrl(SUPPORT_WA);
   emit(mode, `تقرير المشتريات — ${branch}`, `مشتريات_${branch || "فرع"}_${from}_${to}`, buildPurchasesHTML(rows, { branch, logoUrl, qr, from, to }));
@@ -218,7 +224,7 @@ export async function exportBreakevenReport(branchId: number | null, from: strin
   const scenarios = [{ l: "حد أدنى", up: 35 }, { l: "أساسي", up: num(targetUplift) }, { l: "حد أعلى", up: 50 }].map((s) => ({ ...s, target: breakEven * (1 + s.up / 100), diff: breakEven * (s.up / 100) }));
   const be = { varPct, cm, breakEven, dailyBE, target, achievement, profit, scenarios };
 
-  if (actualSales <= 0 && fixedForBE <= 0) return { ok: false, rows: 0, msg: "لا توجد بيانات كافية لهذا الشهر (مبيعات/مصروفات)." };
+  if (actualSales <= 0 && fixedForBE <= 0) return { ok: false, rows: 0, msg: L("لا توجد بيانات كافية لهذا الشهر (مبيعات/مصروفات).") };
   const { branch, logoUrl } = await shopInfo(branchId);
   const qr = await waQrDataUrl(SUPPORT_WA);
   emit(mode, `نقطة التعادل — ${branch}`, `التعادل_${branch || "فرع"}_${month}`, buildBEHTML({ branch, logoUrl, qr, month, actualSales, variableCosts, fixedForBE, transfers, targetUplift, be }));
@@ -324,7 +330,7 @@ export async function exportFinancialReport(branchId: number | null, from: strin
   const pm = prevMonth(month);
   const cur = buildFin(branchId, month, orders, comm, fe, salesRows as any[], purchRows as any[]);
   const prev = buildFin(branchId, pm, orders, comm, fe, salesRows as any[], purchRows as any[]);
-  if (cur.gross <= 0 && cur.totalFixed <= 0) return { ok: false, rows: 0, msg: "لا توجد بيانات كافية لهذا الشهر (مبيعات/مشتريات/مصروفات)." };
+  if (cur.gross <= 0 && cur.totalFixed <= 0) return { ok: false, rows: 0, msg: L("لا توجد بيانات كافية لهذا الشهر (مبيعات/مشتريات/مصروفات).") };
   const { branch, logoUrl } = await shopInfo(branchId);
   const qr = await waQrDataUrl(SUPPORT_WA);
   emit(mode, `التقرير المالي — ${branch}`, `التقرير_المالي_${branch || "فرع"}_${month}`, buildFinancialHTML({ branch, logoUrl, qr, month, pm, compare: false, cur, prev, fe, comm, salesRows: salesRows as any[] }));
@@ -411,7 +417,7 @@ function consolidatedHTML(title: string, periodLabel: string, cards: ConsCard[],
 }
 
 export async function exportConsolidated(reportId: string, branches: BranchRef[], from: string, to: string, mode: ExportMode): Promise<ExportResult> {
-  if (!branches.length) return { ok: false, rows: 0, msg: "اختر فرعًا واحدًا على الأقل." };
+  if (!branches.length) return { ok: false, rows: 0, msg: L("اختر فرعًا واحدًا على الأقل.") };
   const qr = await waQrDataUrl(SUPPORT_WA);
   const month = from.slice(0, 7);
   const n = branches.length;
@@ -453,7 +459,7 @@ export async function exportConsolidated(reportId: string, branches: BranchRef[]
     total = ["الإجمالي", fmt(gr), fmt(nt), fmt(co), fmt(pr), (gr > 0 ? (pr / gr) * 100 : 0).toFixed(1) + "%"];
     cards = [{ label: "عدد الفروع", value: String(n) }, { label: "إجمالي المبيعات", value: fmt(gr) + " " + curAr() }, { label: "إجمالي التكاليف", value: fmt(co) + " " + curAr() }, { label: "إجمالي صافي الربح", value: fmt(pr) + " " + curAr(), green: true }];
   } else {
-    return { ok: false, rows: 0, msg: "نوع تقرير غير معروف." };
+    return { ok: false, rows: 0, msg: L("نوع تقرير غير معروف.") };
   }
 
   emit(mode, title, filename, consolidatedHTML(title, periodLabel, cards, headers, body, total, qr));

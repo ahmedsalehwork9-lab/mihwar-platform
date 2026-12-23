@@ -51,6 +51,14 @@ export function resolveDocLang(p: PrintPrefs, ui: "ar" | "en"): { ar: boolean; b
   const l = p.docLang === "ui" ? ui : p.docLang === "bi" ? "ar" : p.docLang;
   return { ar: l === "ar", bi: p.docLang === "bi", lang: l };
 }
+/**
+ * منشآت السعودية: الفاتورة الضريبية يجب أن تحوي العربية. إن كانت لغة المستند الفعلية إنجليزية فقط
+ * (واجهة إنجليزية، أو لغة فرع مثبّتة على الإنجليزية) نجعلها ثنائية (عربي / English) فتتبع اللغة وتبقى العربية موجودة.
+ */
+export function saudiDocPrefs(p: PrintPrefs, country: string | null | undefined, ui: "ar" | "en"): PrintPrefs {
+  if ((country ?? "").toUpperCase() !== "SA") return p;
+  return resolveDocLang(p, ui).ar ? p : { ...p, docLang: "bi" };
+}
 /** مُترجم التسميات: ثنائي → "عربي / English". */
 export function makeT(p: PrintPrefs, ui: "ar" | "en"): (en: string, ar: string) => string {
   const r = resolveDocLang(p, ui); return (en, ar) => (r.bi ? `${ar} / ${en}` : r.ar ? ar : en);

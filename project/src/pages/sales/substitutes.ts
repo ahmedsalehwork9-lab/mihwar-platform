@@ -3,7 +3,7 @@
 // =============================================================
 import { supabase } from "../lib/supabase";
 import { normCodeKey } from "../inventory/alternates/altLogic";
-import { nameTokens, normCode, rankSubstitutes, type SubProduct, type Substitute } from "./substitutesLogic";
+import { groupElsewhere, nameTokens, normCode, rankSubstitutes, type ElsewhereAlt, type SubProduct, type Substitute } from "./substitutesLogic";
 
 const COLS = "id, product_code, product_name, brand, model, category, quantity, price, attributes";
 const toSub = (r: Record<string, unknown>): SubProduct => ({ id: Number(r.id), code: String(r.product_code ?? ""), name: String(r.product_name ?? ""), brand: String(r.brand ?? ""), model: String(r.model ?? ""), category: String(r.category ?? ""),
@@ -40,4 +40,26 @@ export async function fetchSubstitutes(branchId: number | null, code: string | n
   const ids = new Set(confirmed.map((c) => c.product.id));
   const inferred = rankSubstitutes(bs, ((data as Record<string, unknown>[]) || []).map(toSub).filter((p) => !ids.has(p.id)), { limit });
   return [...confirmed.sort((a, b) => b.product.qty - a.product.qty), ...inferred].slice(0, limit);
+}
+
+/**
+ * البدائل المؤكَّدة (gl_item_alternates) المتوفرة في فروع المؤسسة الأخرى — للحالة التي لا يوجد فيها بديل بالفرع الحالي.
+ * قراءة فقط وصامتة عند الخطأ. الرابط في الاتجاهين ويشمل كل الفروع.
+ */
+export async function fetchConfirmedElsewhere(branchId: number | null, code: string | null): Promise<ElsewhereAlt[]> {
+  const c = (code ?? "").trim(); if (!c || branchId == null) return [];
+  try {
+    const { data: sh } = await supabase.from("shops").select("organization_id").eq("id", branchId).maybeSingle();
+    const org = Number((sh as { organization_id?: number } | null)?.organization_id ?? 0); if (!org) return [];
+    const k = normCodeKey(c);
+    const { data: ln, error } = await supabase.from("gl_item_alternates").select("code_a, code_b").eq("organization_id", org).or(`code_a.eq.${esc(k)},code_b.eq.${esc(k)}`).limit(50);
+    if (error) return [];
+    const keys = new Set<string>(); for (const r of (ln as { code_a: string; code_b: string }[]) || []) keys.add(r.code_a === k ? r.code_b : r.code_a);
+    if (!keys.size) return [];
+    const { data: shops } = await supabase.from("shops").select("id, shop_name").eq("organization_id", org);
+    const names = new Map(((shops as { id: number; shop_name: string }[]) || []).map((x) => [Number(x.id), x.shop_name] as const));
+    const ids = [...names.keys()].filter((id) => id !== branchId); if (!ids.length) return [];
+    const { data: ps } = await supabase.from("products").select("shop_id, product_code, product_name, quantity").in("shop_id", ids).gt("quantity", 0).or([...keys].map((x) => `product_code.ilike.${esc(x)}`).join(",")).limit(200);
+    return groupElsewhere(((ps as { shop_id: number; product_code: string; product_name: string; quantity: number }[]) || []), names);
+  } catch { return []; }
 }

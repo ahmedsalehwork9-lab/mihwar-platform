@@ -35,3 +35,17 @@ describe("rankSubstitutes", () => {
     expect(rankSubstitutes(base, c, { availableOnly: false }).some((x) => x.product.id === 2)).toBe(true);
   });
 });
+
+import { groupElsewhere } from "./substitutesLogic";
+describe("groupElsewhere", () => {
+  const names = new Map([[73, "سماء السابعة دلة"], [80, "الخضرية"]]);
+  it("يجمّع بالكود ويستبعد الصفر ويرتّب الفروع بالكمية", () => {
+    const r = groupElsewhere([
+      { shop_id: 73, product_code: "HY86590-28000", product_name: "CLIP", quantity: 9 },
+      { shop_id: 80, product_code: "hy86590-28000", product_name: "CLIP", quantity: 2 },
+      { shop_id: 80, product_code: "X1", product_name: "x", quantity: 0 },
+    ], names);
+    expect(r).toHaveLength(1); expect(r[0].total).toBe(11); expect(r[0].branches.map((b) => b.name)).toEqual(["سماء السابعة دلة", "الخضرية"]);
+  });
+  it("فارغ", () => expect(groupElsewhere([], names)).toEqual([]));
+});

@@ -6,6 +6,8 @@ import { smartMatch } from "../../lib/smartSearch";
 
 /** مفتاح sessionStorage لتحديد الفاتورة عند القفز من قائمة الفواتير إلى صفحة التسليم. */
 export const DELIVERY_PREFILL_KEY = "mihwar_delivery_prefill";
+/** قفزة من سجل الفواتير: افتح مذكرات هذه الفاتورة (تصفية + معاينة إن كانت لها مذكرة فعّالة واحدة). */
+export const DELIVERY_OPEN_KEY = "mihwar_delivery_open_invoice";
 
 export type InvoiceItemRaw = { product_id?: unknown; qty?: unknown; description?: unknown; name?: unknown; product_code?: unknown; unit?: unknown };
 export type NoteStatus = "delivered" | "cancelled";
@@ -77,14 +79,21 @@ export const prefillDraft = (rem: RemLine[]): DraftLine[] => rem.map((l) => ({ p
 
 export const noteLabel = (n: Pick<DeliveryNote, "note_year" | "note_no">): string => `DN-${n.note_year}-${String(n.note_no).padStart(4, "0")}`;
 
-export type NoteFilter = { q: string; status: "all" | NoteStatus; from: string; to: string };
+export type NoteFilter = { q: string; status: "all" | NoteStatus; from: string; to: string; invoiceId?: number | null };
 export const EMPTY_NOTE_FILTER: NoteFilter = { q: "", status: "all", from: "", to: "" };
 export type NoteView = DeliveryNote & { invoiceLabel: string; customer: string };
 export function filterNotes(rows: NoteView[], f: NoteFilter): NoteView[] {
   return rows.filter((r) => {
+    if (f.invoiceId != null && r.invoice_id !== f.invoiceId) return false;
     if (f.status !== "all" && r.status !== f.status) return false;
     if (f.from && r.note_date < f.from) return false; if (f.to && r.note_date > f.to) return false;
     if (!f.q.trim()) return true;
     return smartMatch(f.q, noteLabel(r), r.invoiceLabel, r.customer, r.receiver_name, r.receiver_phone, r.driver_name, r.vehicle_no, r.notes, ...(r.items ?? []).flatMap((i) => [i.code, i.description]));
   });
+}
+
+/** المذكرة الوحيدة الفعّالة (غير الملغاة) لفاتورة، أو null إن لم تكن واحدة بالضبط — لتُفتح معاينتها مباشرة. */
+export function soleActiveNote<T extends Pick<DeliveryNote, "invoice_id" | "status">>(rows: T[], invoiceId: number): T | null {
+  const mine = rows.filter((r) => r.invoice_id === invoiceId && r.status === "delivered");
+  return mine.length === 1 ? mine[0] : null;
 }

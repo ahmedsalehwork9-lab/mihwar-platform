@@ -9,7 +9,7 @@
 // =============================================================
 import { useLeaveGuard } from "../../components/navGuards";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Trash2, Printer, Save, X, Check, ScanLine, FileText, History, RotateCcw, Wallet, AlertTriangle, User, ChevronDown, Keyboard, TrendingUp, Truck } from "lucide-react";
+import { Search, Trash2, Printer, Save, X, Check, ScanLine, FileText, History, RotateCcw, Wallet, AlertTriangle, User, ChevronDown, Keyboard, TrendingUp, Truck, ClipboardList } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
 import { useLang } from "../../context/LanguageContext";
@@ -30,7 +30,7 @@ import CostMarginMenu from "./costMargin/CostMarginMenu";
 import { useCostAccess, useCostCols } from "./costMargin/useCostAccess";
 import { buildMenuOptions } from "./lineInsights/menuOptions";
 import { fetchNotesForInvoices } from "./delivery/deliveryApi";
-import { DELIVERY_PREFILL_KEY, deliveryState, remainingLines, STATE_LABEL, type DeliveryState } from "./delivery/deliveryLogic";
+import { DELIVERY_OPEN_KEY, DELIVERY_PREFILL_KEY, deliveryState, remainingLines, STATE_LABEL, type DeliveryState } from "./delivery/deliveryLogic";
 import QuickReceiptDialog from "./quickReceipt/QuickReceiptDialog";
 import { clearResume, peekResume, setReturn } from "../../components/returnTo";
 import LineInsightsDrawer from "./lineInsights/LineInsightsDrawer";
@@ -629,6 +629,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     }).catch(() => { if (alive) setDelState(new Map()); });
     return () => { alive = false; };
   }, [org, history, canDelivery]);
+  const openDeliveryNotes = (invoiceId: number): void => { try { sessionStorage.setItem(DELIVERY_OPEN_KEY, String(invoiceId)); } catch { /* لا تخزين */ } onNavigate?.("delivery-notes"); };
   const newDelivery = (invoiceId: number): void => { try { sessionStorage.setItem(DELIVERY_PREFILL_KEY, String(invoiceId)); } catch { /* لا تخزين */ } onNavigate?.("delivery-notes"); };
   const canReceipt = !readOnly && (!!isAdmin || !permissions || permissions.includes("accounting"));
   // استئناف مسودة بعد الرجوع من صفحة أخرى
@@ -1038,7 +1039,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                       <td className="p-2 text-center">{payLabel(i.payment_type)}</td><td className="p-2 text-center" dir="ltr">{fmt(i.total)}</td><td className="p-2 text-center" dir="ltr">{fmt(i.paid_amount)}</td>
                       <td className="p-2 text-center" dir="ltr">{fmt(r2(i.total - i.paid_amount))}</td>
                       {canDelivery && <td className="p-2 text-center">{(() => { const st = delState.get(Number(i.id)); if (!st) return "—"; const L = STATE_LABEL[st]; return <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${L.tone}`} data-testid="delivery-chip">{t(L.en, L.ar)}</span>; })()}</td>}
-                      <td className="p-2 text-center whitespace-nowrap">{canNewDelivery && delState.get(Number(i.id)) !== "full" && delState.get(Number(i.id)) !== "na" && <button className="text-emerald-400 me-2" title={t("Create delivery note", "إنشاء مذكرة تسليم")} aria-label={t("Create delivery note", "إنشاء مذكرة تسليم")} data-testid="new-delivery" onClick={(e) => { e.stopPropagation(); newDelivery(Number(i.id)); }}><Truck size={15} /></button>}<button className="text-blue-400" onClick={(e) => { e.stopPropagation(); void printInvoice(i); }}><Printer size={15} /></button></td>
+                      <td className="p-2 text-center whitespace-nowrap">{canDelivery && (delState.get(Number(i.id)) === "partial" || delState.get(Number(i.id)) === "full") && <button className="text-sky-400 me-2" title={t("Delivery notes (open / reprint)", "مذكرات التسليم (فتح / إعادة طباعة)")} aria-label={t("Delivery notes", "مذكرات التسليم")} data-testid="open-delivery" onClick={(e) => { e.stopPropagation(); openDeliveryNotes(Number(i.id)); }}><ClipboardList size={15} /></button>}{canNewDelivery && delState.get(Number(i.id)) !== "full" && delState.get(Number(i.id)) !== "na" && <button className="text-emerald-400 me-2" title={t("Create delivery note", "إنشاء مذكرة تسليم")} aria-label={t("Create delivery note", "إنشاء مذكرة تسليم")} data-testid="new-delivery" onClick={(e) => { e.stopPropagation(); newDelivery(Number(i.id)); }}><Truck size={15} /></button>}<button className="text-blue-400" onClick={(e) => { e.stopPropagation(); void printInvoice(i); }}><Printer size={15} /></button></td>
                     </tr>
                   ))}
                   {!hLoading && !shownHistory.length && <tr><td colSpan={9} className="p-6 text-center text-slate-500">{t("No invoices in this period.", "لا فواتير في هذه الفترة.")}</td></tr>}

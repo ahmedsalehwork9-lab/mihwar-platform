@@ -54,3 +54,16 @@ export function rankSubstitutes(base: SubProduct, candidates: SubProduct[], opts
     .sort((a, b) => b.score - a.score || b.product.qty - a.product.qty || a.product.name.localeCompare(b.product.name)).slice(0, limit);
 }
 export const REASON_TXT: Record<SubReason, { en: string; ar: string }> = { manual: { en: "Confirmed alternative", ar: "بديل مؤكَّد" }, code: { en: "Same part no.", ar: "نفس رقم القطعة" }, oem: { en: "Matching reference no.", ar: "رقم مرجعي مطابق" }, similar: { en: "Similar item", ar: "صنف مشابه" } };
+
+/** بدائل مؤكَّدة متوفرة في فروع أخرى (لا في الفرع الحالي). */
+export type ElsewhereAlt = { code: string; name: string; total: number; branches: { name: string; qty: number }[] };
+export function groupElsewhere(rows: { shop_id: number; product_code: string; product_name: string; quantity: number }[], names: Map<number, string>): ElsewhereAlt[] {
+  const m = new Map<string, ElsewhereAlt>();
+  for (const r of rows) {
+    const qty = Number(r.quantity) || 0; if (qty <= 0) continue;
+    const k = String(r.product_code ?? "").trim().replace(/\s+/g, " ").toLowerCase(); if (!k) continue;
+    const cur = m.get(k) ?? { code: r.product_code, name: r.product_name, total: 0, branches: [] };
+    cur.total += qty; cur.branches.push({ name: names.get(Number(r.shop_id)) ?? `#${r.shop_id}`, qty }); m.set(k, cur);
+  }
+  return [...m.values()].map((a) => ({ ...a, branches: a.branches.sort((x, y) => y.qty - x.qty) })).sort((a, b) => b.total - a.total);
+}

@@ -37,3 +37,17 @@ describe("إيراد الفرع الافتراضي", () => {
     expect(posRevenueAccountId(accs, [{ branch_id: 72, role: "revenue", account_id: 999 }], 72)).toBe(2);
   });
 });
+
+import { revenueOptionsForUser } from "./branchAccounts";
+describe("قائمة الإيراد لمستخدم الفرع", () => {
+  it("مقفل: إيراد فرعه فقط بلا مردودات ولا فروع أخرى", () => {
+    expect(revenueOptionsForUser(accs, 72, true).map((a) => a.id)).toEqual([2]);
+    expect(revenueOptionsForUser(accs, 80, true).map((a) => a.id)).toEqual([3]);
+  });
+  it("مقفل وفرعه بلا حساب مخصص: المشتركة غير المردودات فقط", () => {
+    const l = [...accs, A(10, "4100", "مبيعات عامة")];
+    expect(revenueOptionsForUser(l, 99, true).map((a) => a.id)).toEqual([10]);
+    expect(revenueOptionsForUser(accs, null, true)).toEqual([]);
+  });
+  it("غير مقفل (محاسب/مالك): القائمة كاملة", () => { expect(revenueOptionsForUser(accs, 72, false)).toHaveLength(7); });
+});

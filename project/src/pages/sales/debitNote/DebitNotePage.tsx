@@ -16,7 +16,7 @@ import { smartMatch } from "../../lib/smartSearch";
 import { checkIssue, issueMessage } from "../../print/issueReadiness";
 import { printHTML } from "../../print/printCore";
 import { fetchPrintOrg, newIdempotencyKey } from "../salesInvoiceApi";
-import { defaultRevenueAccountId } from "../../lib/branchAccounts";
+import { defaultRevenueAccountId, revenueOptionsForUser } from "../../lib/branchAccounts";
 import { DEBIT_UNSUPPORTED, fetchDebitNotes, fetchInvoicesForDebit, postDebitNote, type DebitNote, type InvoiceLite } from "./debitApi";
 import { buildDebitNoteHTML } from "./debitNotePrint";
 import { ensureZatcaQr } from "../../lib/zatcaClient";
@@ -32,7 +32,7 @@ const newLine = (): DebitLine => ({ key: Math.random().toString(36).slice(2), de
 
 export default function DebitNotePage() {
   const { t, isRTL } = useLang(); const dir = isRTL ? "rtl" : "ltr";
-  const auth = useAuth() as unknown as { ownedShopId: number | null; isAdmin?: boolean; readOnly?: boolean; permissions?: string[] | null; actionPermissions?: Record<string, never> | null };
+  const auth = useAuth() as unknown as { ownedShopId: number | null; branchLocked?: boolean; isAdmin?: boolean; readOnly?: boolean; permissions?: string[] | null; actionPermissions?: Record<string, never> | null };
   const acc = { pages: auth.permissions ?? null, actions: (auth.actionPermissions ?? null) as never, isAdmin: !!auth.isAdmin, readOnly: !!auth.readOnly };
   const canWrite = canDo(acc, "sales-invoice", "create") || canDo(acc, "accounting", "create");
   const roHide = auth.readOnly ? ({ display: "none" } as const) : undefined;
@@ -66,7 +66,7 @@ export default function DebitNotePage() {
   const party = useMemo(() => (inv?.party_id == null ? null : parties.find((p) => p.id === inv.party_id) ?? null), [inv, parties]);
   // حساب إيراد فرع الفاتورة تلقائيًا (القائمة تبقى كاملة للمحاسب)
   useEffect(() => { if (inv && revAcc === "") { const id = defaultRevenueAccountId(accounts, [], inv.branch_id ?? null); if (id != null) setRevAcc(id); } }, [inv, accounts, revAcc]);
-  const revOptions = useMemo(() => accounts.filter((a) => a.type === "revenue" && !a.is_group && a.is_active !== false), [accounts]);
+  const revOptions = useMemo(() => revenueOptionsForUser(accounts, inv?.branch_id ?? auth.ownedShopId ?? null, !!auth.branchLocked), [accounts, inv, auth.ownedShopId, auth.branchLocked]);
   const cashOptions = useMemo(() => cashBankOptions(accounts, treasuries.filter((x) => x.branch_id == null || x.branch_id === auth.ownedShopId), "all", { branchOnly: auth.ownedShopId != null }), [accounts, treasuries, auth.ownedShopId]);
   const rate = Number(inv?.tax_rate ?? 0); const totals = computeDebit(lines, rate);
   const issues = validateDebit({ invoiceId, invoiceDate: inv?.date ?? null, date, reason, lines, mode, cashAccount: cashAcc, revenueAccount: revAcc, hasReceivable: !!party?.account_id });

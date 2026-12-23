@@ -12,6 +12,7 @@ import type { ReportCol } from "../shared/printReport";
 import type { GLAccount } from "../../lib/accountingDb";
 import { buildBranchComparison, COMPARE_ROWS } from "./branchCompare";
 import { auditBranches } from "./branchAudit";
+import { branchKpis } from "./branchKpis";
 import type { FindingKind } from "./branchAudit";
 import type { Figures } from "./branchCompare";
 import type { StmtEntry } from "./statementsLogic";
@@ -50,7 +51,19 @@ export default function BranchComparison({ entries, accounts, branches, from, to
   const get = (k: string, id: keyof Figures): number | null => (k === "total" ? cmp.total[id] : cmp.figures[k][id]);
   const cell = (v: number | null, pct: boolean): string => (v == null ? "—" : pct ? `${v.toFixed(1)}%` : fmt(v));
   const keys = [...cmp.cols.map((c) => c.key), "total"];
-  const rows = COMPARE_ROWS.map((r) => ({ r, vals: keys.map((k) => get(k, r.id)) }));
+  const kp = useMemo(() => branchKpis(cmp), [cmp]);
+  const bname = (id: number): string => branches.find((b) => b.id === id)?.name ?? String(id);
+  type RowView = { id: string; ar: string; en: string; kind: "line" | "sub" | "pct" };
+  const extra: { r: RowView; vals: (number | null)[] }[] = [
+    { r: { id: "share", ar: "حصة الفرع من المبيعات %", en: "Share of sales %", kind: "pct" }, vals: keys.map((k) => (k === "total" ? (cmp.total.sales > 0.005 ? 100 : null) : kp.share[k] ?? null)) },
+    { r: { id: "retrate", ar: "نسبة المردودات من المبيعات %", en: "Returns / sales %", kind: "pct" }, vals: keys.map((k) => kp.returnRate[k] ?? null) },
+  ];
+  const rows: { r: RowView; vals: (number | null)[] }[] = [...COMPARE_ROWS.map((r) => ({ r: r as RowView, vals: keys.map((k) => get(k, r.id as keyof Figures)) })), ...extra];
+  const tiles: { id: string; label: string; branch: string; value: string }[] = [
+    ...(kp.topSales ? [{ id: "top", label: t("Top sales", "الأعلى مبيعًا"), branch: bname(kp.topSales.branchId), value: fmt(kp.topSales.value) }] : []),
+    ...(kp.bestNetMargin ? [{ id: "margin", label: t("Best net margin", "أعلى هامش صافي"), branch: bname(kp.bestNetMargin.branchId), value: `${kp.bestNetMargin.value.toFixed(1)}%` }] : []),
+    ...(kp.highestReturns ? [{ id: "returns", label: t("Highest returns rate", "أعلى نسبة مردودات"), branch: bname(kp.highestReturns.branchId), value: `${kp.highestReturns.value.toFixed(1)}%` }] : []),
+  ];
   const label = (r: { ar: string; en: string }): string => (lang === "en" ? r.en : r.ar);
   const sheet = (): (string | number)[][] => [[t("Item", "البند"), ...heads], ...rows.map(({ r, vals }) => [label(r), ...vals.map((v) => (v == null ? "" : v))])];
   const exportExcel = (): void => { const ws = XLSX.utils.aoa_to_sheet([[orgName, `${t("Branch comparison", "مقارنة الفروع")} — ${from} → ${to}`], [], ...sheet()]); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "branches"); XLSX.writeFile(wb, `branch_comparison_${from}_${to}.xlsx`); };
@@ -80,6 +93,11 @@ export default function BranchComparison({ entries, accounts, branches, from, to
         <div className="ms-auto flex gap-2"><button type="button" onClick={exportExcel} className={BTN} data-testid="bc-export"><Download size={14} /> Excel</button><button type="button" onClick={printIt} className={BTN} data-testid="bc-print"><Printer size={14} /> {t("Print", "طباعة")}</button></div>
       </div>
       {filtered && <div className="px-4 py-2 text-[12px] text-amber-400 bg-amber-500/5 border-b border-slate-800" data-testid="bc-filtered">{t("A single branch is selected, so only it has figures. Choose “All branches” to compare.", "تم اختيار فرع واحد فلن تظهر أرقام غيره. اختر «كل الفروع» للمقارنة.")}</div>}
+      {tiles.length > 0 && (
+        <div className="px-4 py-3 border-b border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-2" data-testid="bc-kpis">
+          {tiles.map((x) => (<div key={x.id} className="rounded-xl bg-slate-950/60 border border-slate-800 px-3 py-2" data-testid={`bc-kpi-${x.id}`}><div className="text-[10px] text-slate-400">{x.label}</div><div className="text-sm font-bold text-white truncate">{x.branch}</div><div className="text-xs font-mono text-emerald-300" dir="ltr">{x.value}</div></div>))}
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr className="bg-slate-950"><th className="px-3 py-2 text-[10px] text-slate-400 text-start">{t("Item", "البند")}</th>{heads.map((h, i) => <th key={i} className="px-3 py-2 text-[11px] font-bold text-slate-300 text-center align-bottom min-w-[110px]" data-testid="bc-head">{h}</th>)}</tr></thead>

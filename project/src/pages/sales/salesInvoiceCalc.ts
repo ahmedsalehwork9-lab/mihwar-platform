@@ -133,6 +133,27 @@ export function computeMargin(t: InvoiceTotals, taxRate: number, taxInclusive: b
   return { lines, sales, cost, profit, pct: sales > 0 ? r2((profit / sales) * 100) : null };
 }
 
+/**
+ * سعر الوحدة (قبل الخصم) الذي يحقق هامشًا معيّنًا على المبيعات بعد الخصم وقبل الضريبة (نفس تعريف computeMargin):
+ * هامش% = (مبيعات − تكلفة) ÷ مبيعات. تُرجع null إذا تعذّر الحساب (تكلفة ≤ 0، هامش ≥ 100، خصم ≥ 100).
+ */
+export function priceFromMargin(cost: number, marginPct: number, discountPct: number, taxRate: number, taxInclusive: boolean): number | null {
+  const c = Number(cost), m = Number(marginPct), d = clampPct(discountPct), rate = Number(taxRate) || 0;
+  if (!Number.isFinite(c) || c <= 0 || !Number.isFinite(m) || m >= 100 || d >= 100) return null;
+  const netUnit = c / (1 - m / 100);                       // المبيعات للوحدة قبل الضريبة وبعد الخصم
+  const listUnit = netUnit / (1 - d / 100);                // قبل الخصم
+  const price = taxInclusive ? listUnit * (1 + rate / 100) : listUnit;
+  return price > 0 ? r2(price) : null;
+}
+
+/** تطبيق هامش موحّد على كل الأسطر ذات التكلفة المعروفة؛ الباقي كما هو. */
+export function applyMarginToLines(lines: InvoiceLine[], marginPct: number, taxRate: number, taxInclusive: boolean): InvoiceLine[] {
+  return lines.map((l) => {
+    const p = priceFromMargin(l.cost, marginPct, l.discountPct, taxRate, taxInclusive);
+    return p == null ? l : { ...l, unitPrice: p };
+  });
+}
+
 export function addDays(isoDate: string, days: number): string {
   if (!isoDate) return "";
   const d = new Date(`${isoDate}T00:00:00Z`);

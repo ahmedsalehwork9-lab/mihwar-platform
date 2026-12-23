@@ -9,6 +9,7 @@ import { useOrgConfig } from "../../context/OrgConfigContext";
 import { useLang } from "../../context/LanguageContext";
 import * as DB from "../lib/accountingDb";
 import { creditCheck, creditMessage, fetchMyCreditLimit, friendlyCreditError } from "../lib/creditLimit";
+import { friendlyBranchAccountError } from "../lib/branchAccountGuard";
 import { supabase } from "../lib/supabase";
 import { ensureZatcaQr, type ZatcaQrState } from "../lib/zatcaClient";
 import { cashBankOptions } from "../lib/cashAccounts";
@@ -401,7 +402,7 @@ export default function POSPage() {
           return;
         }
         if ((error as { code?: string }).code === "PGRST202") { rpcMissing.current = true; setSaving(false); void checkout(); return; }
-        if (!isNetworkError(error.message)) { setSaving(false); setPostErr(friendlyCreditError(error.message, isRTL) ?? (t("Could not issue the invoice: ", "تعذّر إصدار الفاتورة: ") + error.message)); return; }
+        if (!isNetworkError(error.message)) { setSaving(false); setPostErr(friendlyCreditError(error.message, isRTL) ?? friendlyBranchAccountError(error.message, isRTL) ?? (t("Could not issue the invoice: ", "تعذّر إصدار الفاتورة: ") + error.message)); return; }
         // انقطع الاتصال أثناء الإرسال: نفس المفتاح يُحفظ في الطابور فلا تتكرر الفاتورة
       }
       try {

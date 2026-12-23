@@ -151,6 +151,8 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   const errText = (e: LineErr): string => ({ no_product: t("Pick an item", "اختر صنفًا"), no_desc: t("Add a description", "أضف وصفًا"), bad_qty: t("Quantity must be > 0", "الكمية يجب أن تكون > 0"), bad_cost: t("Cost must be > 0", "التكلفة يجب أن تكون > 0") })[e];
 
   const setLine = (key: number, patch: Partial<FLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  // في النوع المخزني لا نعرض السطر الفارغ: الأصناف تُضاف من البحث العلوي فقط وتتراكم تحت بعضها.
+  const shownLines = useMemo(() => (fKind === "inventory" ? lines.filter((l) => !isBlank(l)) : lines), [lines, fKind]);
   const addLine = () => { const l = emptyLine(); setLines((ls) => [...ls, l]); if (fKind !== "inventory") window.setTimeout(() => refs.current[`${l.key}:desc`]?.focus(), 30); else searchRef.current?.focus(); };
   const delLine = (key: number) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : [emptyLine()]));
 
@@ -369,7 +371,8 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
                 <th className="p-2 w-10">#</th><th className="p-2 text-start w-40">{t("Code", "الكود")}</th><th className="p-2 text-start">{fKind === "inventory" ? t("Item", "اسم الصنف") : t("Description", "الوصف")}</th>
                 <th className="p-2 w-24">{t("Qty", "الكمية")}</th><th className="p-2 w-32">{t("Unit cost", "تكلفة الوحدة")}</th><th className="p-2 w-28">{t("VAT", "الضريبة")}</th><th className="p-2 w-28">{t("Total", "الإجمالي")}</th><th className="p-2 w-10" /></tr></thead>
               <tbody>
-                {lines.map((l, i) => { const errs = errMap.get(l.key) ?? []; const bad = showErrs && errs.length > 0; const cd = costDelta(l.unit_cost, l.cur_cost, fInclusive, taxRate); const lt = r2((num(l.qty) ?? 0) * (num(l.unit_cost) ?? 0)); const vat = fInclusive ? r2(lt - lt / (1 + taxRate / 100)) : r2(lt * taxRate / 100); return (
+                {shownLines.length === 0 && <tr className="border-t border-slate-800"><td colSpan={8} className="p-6 text-center text-sm text-slate-500" data-testid="pe-empty">{t("No items yet — search above by name / code / barcode and press Enter to add.", "لا أصناف بعد — ابحث بالأعلى بالاسم / الكود / الباركود ثم Enter للإضافة.")}</td></tr>}
+                {shownLines.map((l, i) => { const errs = errMap.get(l.key) ?? []; const bad = showErrs && errs.length > 0; const cd = costDelta(l.unit_cost, l.cur_cost, fInclusive, taxRate); const lt = r2((num(l.qty) ?? 0) * (num(l.unit_cost) ?? 0)); const vat = fInclusive ? r2(lt - lt / (1 + taxRate / 100)) : r2(lt * taxRate / 100); return (
                   <tr key={l.key} data-testid="pe-line" data-bad={bad ? "1" : undefined} className={`border-t border-slate-800 ${bad ? "bg-red-500/5" : ""}`}>
                     <td className="p-2 text-center text-slate-500">{i + 1}</td>
                     <td className="p-2 text-xs text-slate-400" dir="ltr">{l.code || "—"}</td>

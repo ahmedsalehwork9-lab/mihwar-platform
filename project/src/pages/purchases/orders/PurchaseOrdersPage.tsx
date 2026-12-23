@@ -2,7 +2,7 @@
 // PurchaseOrdersPage.tsx — أوامر الشراء المحفوظة: قائمة بحث وفلترة، إنشاء/تعديل، تغيير الحالة، طباعة وExcel.
 // الأمر وثيقة لا قيد: لا يغيّر المخزون ولا الأرصدة. الاستلام الفعلي بفاتورة مشتريات.
 // =============================================================
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Plus, Printer, Save, Search, Sparkles, Trash2, X } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
@@ -18,7 +18,7 @@ import { buildHandoff, putHandoff } from "./poHandoff";
 import AutoPODialog from "./AutoPODialog";
 import { fetchBranchProducts, type PickProduct } from "./autoPoApi";
 import { PO_UNSUPPORTED, createPO, deletePO, fetchPOs, setPOStatus, updatePO, type POInput } from "./poApi";
-import { PO_STATUSES, STATUS_LABEL, canDelete, canEdit, canMove, computeTotals, matchPO, poNumber, validatePO, type POItem, type POStatus, type PurchaseOrder } from "./poLogic";
+import { PO_STATUSES, STATUS_LABEL, addPoLine, canDelete, canEdit, canMove, computeTotals, filterPoProducts, matchPO, poNumber, validatePO, type PoDraftLine, type POItem, type POStatus, type PurchaseOrder } from "./poLogic";
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 const daysAgo = (n: number): string => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
@@ -26,7 +26,7 @@ const fmt = (n: number): string => (Number(n) || 0).toLocaleString("en-US", { mi
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-sm text-slate-100";
 const BTN = "inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-40";
 const BADGE: Record<POStatus, string> = { draft: "border-slate-500/40 text-slate-300", sent: "border-blue-500/40 text-blue-300", received: "border-emerald-500/40 text-emerald-300", cancelled: "border-red-500/40 text-red-300" };
-type Line = { key: number; product_id: number | "" ; code: string; name: string; qty: string; cost: string };
+type Line = PoDraftLine;
 
 export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: string) => void } = {}): JSX.Element {
   const { t, isRTL } = useLang(); const dir = isRTL ? "rtl" : "ltr";
@@ -41,7 +41,8 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
   const [from, setFrom] = useState(daysAgo(90)); const [to, setTo] = useState(today()); const [q, setQ] = useState(""); const [st, setSt] = useState<"all" | POStatus>("all");
   const [edit, setEdit] = useState<PurchaseOrder | "new" | null>(null); const [busy, setBusy] = useState(false); const [touched, setTouched] = useState(false);
   const [f, setF] = useState({ date: today(), expected: "", supplierId: "" as number | "", supplierName: "", notes: "", discount: "0", tax: "15", lines: [] as Line[] });
-  let seq = 0; const nk = (): number => Date.now() + (seq++);
+  const [pq, setPq] = useState(""); const [popen, setPopen] = useState(false); const [phi, setPhi] = useState(0); const pqRef = useRef<HTMLInputElement>(null); const qtyRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const seqRef = useRef(0); const nk = (): number => Date.now() + (seqRef.current++);
 
   useEffect(() => { let on = true; void (async () => {
     const o = await DB.getOrgForBranch(shopId); if (!on) return; setOrg(o);
@@ -62,18 +63,28 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
   const shown = useMemo(() => list.filter((o) => (st === "all" || o.status === st) && matchPO(o, q)), [list, st, q]);
   const shownTotal = useMemo(() => shown.filter((o) => o.status !== "cancelled").reduce((s, o) => s + o.total, 0), [shown]);
 
-  const openNew = (): void => { if (!can("create")) return; setPoBranch(auth.branchFilter ?? shopId); setF({ date: today(), expected: "", supplierId: "", supplierName: "", notes: "", discount: "0", tax: "15", lines: [{ key: nk(), product_id: "", code: "", name: "", qty: "1", cost: "0" }] }); setTouched(false); setEdit("new"); };
+  const openNew = (): void => { if (!can("create")) return; setPoBranch(auth.branchFilter ?? shopId); setF({ date: today(), expected: "", supplierId: "", supplierName: "", notes: "", discount: "0", tax: "15", lines: [] }); setPq(""); setPopen(false); setTouched(false); setEdit("new"); };
   const openEdit = (o: PurchaseOrder): void => {
     if (!can("edit") || !canEdit(o.status)) return;
     setF({ date: o.date, expected: o.expected_date ?? "", supplierId: o.party_id ?? "", supplierName: o.supplier_name ?? "", notes: o.notes ?? "", discount: String(o.discount_amount), tax: String(o.tax_rate),
-      lines: o.items.map((i) => ({ key: nk(), product_id: i.product_id ?? "", code: i.code, name: i.name, qty: String(i.qty), cost: String(i.cost) })) }); setTouched(false); setPoBranch(o.branch_id ?? auth.branchFilter ?? shopId); setEdit(o);
+      lines: o.items.map((i) => ({ key: nk(), product_id: i.product_id ?? "", code: i.code, name: i.name, qty: String(i.qty), cost: String(i.cost) })) }); setPq(""); setPopen(false); setTouched(false); setPoBranch(o.branch_id ?? auth.branchFilter ?? shopId); setEdit(o);
   };
   const items: POItem[] = useMemo(() => f.lines.map((l) => ({ product_id: l.product_id === "" ? null : l.product_id, code: l.code, name: l.name.trim(), qty: Number(l.qty) || 0, cost: Number(l.cost) || 0 })).filter((i) => i.name && i.qty > 0), [f.lines]);
   const tot = useMemo(() => computeTotals(items, Number(f.discount) || 0, Number(f.tax) || 0), [items, f.discount, f.tax]);
   const errs = validatePO({ items, supplierId: f.supplierId, supplierName: f.supplierName, date: f.date });
   const supName = f.supplierId === "" ? f.supplierName : suppliers.find((s) => s.id === f.supplierId)?.name ?? f.supplierName;
   const setLine = (key: number, p: Partial<Line>): void => setF((x) => ({ ...x, lines: x.lines.map((l) => (l.key === key ? { ...l, ...p } : l)) }));
-  const pickProduct = (key: number, id: number | ""): void => { const p = id === "" ? null : products.find((x) => x.id === id) ?? null; setLine(key, p ? { product_id: p.id, code: p.code, name: p.name, cost: String(p.cost ?? 0) } : { product_id: "" }); };
+  const hits = useMemo(() => filterPoProducts(products, pq, 30), [products, pq]);
+  const addPick = (p: (typeof products)[number]): void => {
+    const r = addPoLine(f.lines, p, nk()); setF((x) => ({ ...x, lines: r.lines })); setPq(""); setPopen(false); setPhi(0);
+    window.setTimeout(() => { const el = qtyRefs.current[r.key]; if (el) { el.focus(); el.select(); } }, 0);
+  };
+  const onPickKey = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setPopen(true); setPhi((h) => Math.min(h + 1, Math.max(hits.length - 1, 0))); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setPhi((h) => Math.max(h - 1, 0)); }
+    else if (e.key === "Enter") { e.preventDefault(); const p = hits[phi] ?? hits[0]; if (p) addPick(p); }
+    else if (e.key === "Escape") { setPopen(false); }
+  };
 
   const save = async (): Promise<void> => {
     if (!org || !edit || busy) return; setTouched(true); if (Object.keys(errs).length) return;
@@ -166,16 +177,31 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
             {(auth.branches?.length ?? 0) > 1 && <div className="sm:w-1/2"><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Branch (items are listed from it)", "الفرع (تُعرض أصنافه)")}</label>
               <SearchSelect<number> value={poBranch ?? ""} onChange={(v) => setPoBranch(v === "" ? null : Number(v))} options={(auth.branches ?? []).map((b) => ({ value: b.id, label: b.name }))} ariaLabel={t("Branch", "الفرع")} searchPlaceholder={t("Search branches…", "ابحث في الفروع…")} testId="po-branch" /></div>}
             <div className="rounded-xl border border-slate-800 p-2 space-y-2" data-testid="po-lines">
+              <div className="relative">
+                <Search size={14} className="pointer-events-none absolute top-3 text-slate-500 ltr:left-3 rtl:right-3" />
+                <input ref={pqRef} data-testid="po-prod-search" className={`${INPUT} ltr:pl-9 rtl:pr-9`} value={pq} placeholder={t("Search items by name / code…", "ابحث عن صنف بالاسم / الكود…")} aria-label={t("Search items", "بحث الأصناف")}
+                  onFocus={() => setPopen(true)} onBlur={() => window.setTimeout(() => setPopen(false), 150)} onChange={(e) => { setPq(e.target.value); setPopen(true); setPhi(0); }} onKeyDown={onPickKey} />
+                {popen && pq.trim() && (
+                  <div className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl" data-testid="po-prod-list">
+                    {!hits.length && <div className="p-3 text-center text-xs text-slate-500">{t("No matching items in this branch", "لا أصناف مطابقة في هذا الفرع")}</div>}
+                    {hits.map((p, i) => (
+                      <button type="button" key={p.id} onMouseDown={(e) => { e.preventDefault(); addPick(p); }} onMouseEnter={() => setPhi(i)} data-hi={i === phi ? "1" : undefined}
+                        className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-start text-xs ${i === phi ? "bg-blue-600 text-white" : "text-slate-200 hover:bg-slate-800"}`}>
+                        <span className="min-w-0"><span className="block truncate font-bold">{p.name}</span><span className="block truncate opacity-70" dir="ltr">{p.code}</span></span>
+                        <span className="shrink-0 tabular-nums" dir="ltr">{fmt(p.cost)}</span>
+                      </button>))}
+                  </div>)}
+              </div>
+              {!f.lines.length && <div className="rounded-lg border border-dashed border-slate-700 p-5 text-center text-sm text-slate-500" data-testid="po-empty">{t("No items yet — search above and press Enter to add.", "لا أصناف بعد — ابحث بالأعلى ثم Enter للإضافة.")}</div>}
               {f.lines.map((l) => (
                 <div key={l.key} className="grid gap-1.5 sm:grid-cols-[1fr_90px_110px_36px] items-end">
                   <div><label className="block text-[11px] text-slate-400 mb-0.5">{t("Item", "الصنف")}</label>
-                    <SearchSelect<number> value={l.product_id} onChange={(v) => pickProduct(l.key, v === "" ? "" : Number(v))} options={products.map((p) => ({ value: p.id, label: `${p.code ? p.code + " — " : ""}${p.name}` }))} emptyLabel={t("— Free text —", "— نص حر —")} searchPlaceholder={t("Search by name or code…", "ابحث بالاسم أو الكود…")} ariaLabel={t("Item", "الصنف")} />
-                    {l.product_id === "" && <input className={`${INPUT} mt-1`} value={l.name} onChange={(e) => setLine(l.key, { name: e.target.value })} placeholder={t("Item name", "اسم الصنف")} />}</div>
-                  <div><label className="block text-[11px] text-slate-400 mb-0.5">{t("Qty", "الكمية")}</label><input className={INPUT} inputMode="decimal" dir="ltr" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></div>
+                    {l.product_id !== "" ? <div className="rounded-lg border border-slate-800 bg-slate-950/50 px-2.5 py-2 text-sm font-semibold text-slate-100" data-testid="po-line-name"><span className="block truncate">{l.name}</span>{l.code && <span className="block truncate text-[11px] font-normal text-slate-400" dir="ltr">{l.code}</span>}</div>
+                      : <input className={INPUT} value={l.name} onChange={(e) => setLine(l.key, { name: e.target.value })} placeholder={t("Item name", "اسم الصنف")} />}</div>
+                  <div><label className="block text-[11px] text-slate-400 mb-0.5">{t("Qty", "الكمية")}</label><input ref={(el) => { qtyRefs.current[l.key] = el; }} className={INPUT} inputMode="decimal" dir="ltr" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); pqRef.current?.focus(); } }} /></div>
                   <div><label className="block text-[11px] text-slate-400 mb-0.5">{t("Cost", "التكلفة")}</label><input className={INPUT} inputMode="decimal" dir="ltr" value={l.cost} onChange={(e) => setLine(l.key, { cost: e.target.value })} /></div>
                   <button type="button" className={`${BTN} h-9 justify-center`} onClick={() => setF({ ...f, lines: f.lines.filter((x) => x.key !== l.key) })} aria-label={t("Remove line", "حذف السطر")}><Trash2 size={13} /></button>
                 </div>))}
-              <button type="button" className={BTN} onClick={() => setF({ ...f, lines: [...f.lines, { key: nk(), product_id: "", code: "", name: "", qty: "1", cost: "0" }] })}><Plus size={13} /> {t("Add item", "إضافة صنف")}</button>
               {touched && errs.items && <div role="alert" className="text-xs text-red-300">{t(errs.items.en, errs.items.ar)}</div>}
             </div>
             <div className="grid gap-2 sm:grid-cols-3">

@@ -43,7 +43,6 @@ const kbd = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10
 type DraftItem = { key: string; productId?: number; code: string; unit?: string; description: string; qty: string; unit_price: string; cost?: number; stock?: number };
 type FormSnapshot = { date: string; validUntil: string; branch: string; partyId: string; customerName: string; taxRate: string; taxInclusive: boolean; discount: string; discMode: "amt" | "pct"; notes: string; items: DraftItem[]; refNo?: string; deliveryTime?: string; custPhone?: string; custAddress?: string; custRep?: string; salesmanId?: string };
 const newKey = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-const blankItem = (): DraftItem => ({ key: newKey(), code: "", description: "", qty: "1", unit_price: "" });
 const STATUS_ORDER: QStatus[] = ["draft", "sent", "accepted", "rejected", "expired", "converted"];
 
 export default function QuotationPage() {
@@ -74,7 +73,7 @@ export default function QuotationPage() {
   const [discount,setDiscount] = useState("0");
   const [discMode,setDiscMode] = useState<"amt"|"pct">("amt");
   const [notes,setNotes] = useState("");
-  const [items,setItems] = useState<DraftItem[]>([blankItem()]);
+  const [items,setItems] = useState<DraftItem[]>([]);
   const [saving,setSaving] = useState(false);
   const [showMargin,setShowMargin] = useState(false);
   const [cols,setCols] = useCostCols();
@@ -176,13 +175,13 @@ export default function QuotationPage() {
   const applyBulkMargin=(pct:number)=>setItems(old=>old.map(i=>{if(i.cost==null||!(i.cost>0))return i;const np=priceFromMargin(i.cost,pct,0,taxRateNum,taxInclusive);return np==null?i:{...i,unit_price:String(np)};}));
   const addByCode=async(code:string):Promise<boolean>=>{if(branchId==null)return false;const p=await findProductExact(Number(branchId),code,null,false);if(!p||p.quantity<=0)return false;addProduct(p);return true;};
   const setItem=(key:string,p:Partial<DraftItem>)=>setItems(old=>old.map(v=>v.key===key?{...v,...p}:v));
-  const removeItem=(key:string)=>setItems(old=>{const n=old.filter(v=>v.key!==key);return n.length?n:[blankItem()];});
-  const reset=()=>{setDate(today());setValidUntil("");setBranch(branches?.length===1?String(branches[0].id):"");setPartyId("");setCustomerName("");setCustQ("");setTaxRate(defTax);setTaxInclusive(false);setDiscount("0");setDiscMode("amt");setNotes("");setItems([blankItem()]);setProdQ("");setProdRes([]);setRefNo("");setDeliveryTime("");setCustPhone("");setCustAddress("");setCustRep("");setSalesmanId("");};
+  const removeItem=(key:string)=>setItems(old=>old.filter(v=>v.key!==key));
+  const reset=()=>{setDate(today());setValidUntil("");setBranch(branches?.length===1?String(branches[0].id):"");setPartyId("");setCustomerName("");setCustQ("");setTaxRate(defTax);setTaxInclusive(false);setDiscount("0");setDiscMode("amt");setNotes("");setItems([]);setProdQ("");setProdRes([]);setRefNo("");setDeliveryTime("");setCustPhone("");setCustAddress("");setCustRep("");setSalesmanId("");};
 
   // ── مسودة محلية (حفظ تلقائي) ──
   const draftKey=org?`mihwar.quotation.draft.${org.id}`:"";
   const snapshot=():FormSnapshot=>({date,validUntil,branch,partyId,customerName,taxRate,taxInclusive,discount,discMode,notes,items,refNo,deliveryTime,custPhone,custAddress,custRep,salesmanId});
-  const isBlank=items.length===1&&!items[0].description&&!items[0].unit_price&&!partyId&&!customerName&&!notes;
+  const isBlank=items.length===0&&!partyId&&!customerName&&!notes;
   useEffect(()=>{
     if(!draftKey)return;
     try{setHasDraft(!!localStorage.getItem(draftKey));}catch{/* */}
@@ -193,7 +192,7 @@ export default function QuotationPage() {
     return()=>window.clearTimeout(h);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[draftKey,showForm,date,validUntil,branch,partyId,customerName,taxRate,taxInclusive,discount,discMode,notes,items,refNo,deliveryTime,custPhone,custAddress,custRep,salesmanId]);
-  const applySnapshot=(s:FormSnapshot)=>{setDate(s.date);setValidUntil(s.validUntil);setBranch(s.branch);setPartyId(s.partyId);setCustomerName(s.customerName);setTaxRate(s.taxRate);setTaxInclusive(s.taxInclusive);setDiscount(s.discount);setDiscMode(s.discMode);setNotes(s.notes);setItems(s.items?.length?s.items:[blankItem()]);setRefNo(s.refNo||"");setDeliveryTime(s.deliveryTime||"");setCustPhone(s.custPhone||"");setCustAddress(s.custAddress||"");setCustRep(s.custRep||"");setSalesmanId(s.salesmanId||"");};
+  const applySnapshot=(s:FormSnapshot)=>{setDate(s.date);setValidUntil(s.validUntil);setBranch(s.branch);setPartyId(s.partyId);setCustomerName(s.customerName);setTaxRate(s.taxRate);setTaxInclusive(s.taxInclusive);setDiscount(s.discount);setDiscMode(s.discMode);setNotes(s.notes);setItems((s.items||[]).filter(i=>i.productId||i.description.trim()||i.unit_price));setRefNo(s.refNo||"");setDeliveryTime(s.deliveryTime||"");setCustPhone(s.custPhone||"");setCustAddress(s.custAddress||"");setCustRep(s.custRep||"");setSalesmanId(s.salesmanId||"");};
   const restoreDraft=()=>{
     try{const raw=localStorage.getItem(draftKey);if(raw)applySnapshot(JSON.parse(raw) as FormSnapshot);}catch{/* */}
     setShowForm(true);
@@ -223,8 +222,7 @@ export default function QuotationPage() {
       if(ex){focusAfterAdd.current=ex.key;return old.map(i=>i.key===ex.key?{...i,qty:String((Number(i.qty)||0)+1)}:i);}
       const line:DraftItem={key:newKey(),productId:p.id,code:p.product_code||"",unit:p.unit||undefined,description:desc,qty:"1",unit_price:sp.price?String(sp.price):"",cost:p.cost,stock:p.quantity};
       focusAfterAdd.current=line.key;
-      const blank=old.length===1&&!old[0].description&&!old[0].unit_price;
-      return blank?[line]:[...old,line];
+      return [...old,line];
     });
     setProdQ("");setProdRes([]);setProdOpen(false);
   };
@@ -513,9 +511,10 @@ export default function QuotationPage() {
       </div>
 
       <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[700px] text-xs"><thead className="text-slate-400"><tr><th className="p-2 text-center w-8">#</th><th className="p-2 text-right">{t("Item / description", "الصنف / البيان")}</th><th className="p-2 w-28">{t("Qty", "الكمية")}</th><th className="p-2 w-32">{t("Unit price", "سعر الوحدة")}</th>{marginOn&&cols.cost&&<th className="p-2 w-24 text-sky-300">{t("Cost","التكلفة")}</th>}{marginOn&&cols.profit&&<th className="p-2 w-24 text-sky-300">{t("Profit","الربح")}</th>}{marginOn&&cols.margin&&<th className="p-2 w-24 text-sky-300">{t("Margin %","الهامش %")}</th>}<th className="p-2 w-28">{t("Total", "الإجمالي")}</th><th className="w-16"/></tr></thead><tbody>
+        {items.length===0&&<tr className="border-t border-slate-800"><td colSpan={9} className="p-6 text-center text-sm text-slate-500" data-testid="q-empty">{t("No items yet — search above by name / code / barcode and press Enter to add.","لا أصناف بعد — ابحث بالأعلى بالاسم / الكود / الباركود ثم Enter للإضافة.")}</td></tr>}
         {items.map((it,idx)=><tr key={it.key} className="border-t border-slate-800">
           <td className="p-2 text-center text-slate-500">{idx+1}</td>
-          <td className="p-2"><input className={input} value={it.description} onChange={e=>setItem(it.key,{description:e.target.value})} placeholder={t("Item name or free description","اسم الصنف أو وصف حر")}/>{it.stock!=null&&Number(it.qty)>it.stock&&<><div className="mt-1 text-[10px] text-amber-300">{t("Quantity exceeds current stock","الكمية أكبر من المخزون الحالي")} ({it.stock})</div>{org&&it.code&&<div className="mt-0.5"><OtherBranchStockHint orgId={org.id} branchId={branchId==null?null:Number(branchId)} code={it.code}/></div>}{it.code&&it.stock<=0&&<div className="mt-0.5"><SubstituteHint branchId={branchId==null?null:Number(branchId)} code={it.code}/></div>}</>}</td>
+          <td className="p-2">{it.productId?<div className="px-1 py-2 font-semibold text-slate-100" data-testid="q-line-name">{it.description}</div>:<input className={input} value={it.description} onChange={e=>setItem(it.key,{description:e.target.value})} placeholder={t("Description","الوصف")}/>}{it.stock!=null&&Number(it.qty)>it.stock&&<><div className="mt-1 text-[10px] text-amber-300">{t("Quantity exceeds current stock","الكمية أكبر من المخزون الحالي")} ({it.stock})</div>{org&&it.code&&<div className="mt-0.5"><OtherBranchStockHint orgId={org.id} branchId={branchId==null?null:Number(branchId)} code={it.code}/></div>}{it.code&&it.stock<=0&&<div className="mt-0.5"><SubstituteHint branchId={branchId==null?null:Number(branchId)} code={it.code}/></div>}</>}</td>
           <td className="p-2"><input data-cell="qty" data-row={it.key} className={`${input} text-center`} type="number" min="0" step="any" value={it.qty} onChange={e=>setItem(it.key,{qty:e.target.value})} onKeyDown={e=>onCellKey(e,idx,"qty")}/></td>
           <td className="p-2"><input data-cell="price" data-row={it.key} className={`${input} text-center`} type="number" min="0" step="any" value={it.unit_price} onChange={e=>setItem(it.key,{unit_price:e.target.value})} onKeyDown={e=>onCellKey(e,idx,"price")}/></td>
           {marginOn&&cols.cost&&<td className="p-2 text-center tabular-nums text-slate-300">{it.cost!=null?money(it.cost):"—"}</td>}
@@ -528,7 +527,7 @@ export default function QuotationPage() {
       {insight&&org&&(()=>{const idx=qLines.findIndex(x=>x.key===insight.key);const l=qLines[idx];if(!l)return null;const tab=insightTabs.includes(insight.tab)?insight.tab:insightTabs[0];if(!tab)return null;
         return <LineInsightsDrawer tab={tab} tabs={insightTabs} onTab={x=>setInsight({key:insight.key,tab:x})} onClose={()=>setInsight(null)} line={l} margin={qMargins[idx]??null} orgId={org.id} branchId={branchId==null?null:Number(branchId)}
           partyId={partyId?Number(partyId):null} partyName={id=>(id==null?"":parties.find(p=>p.id===id)?.name??`#${id}`)} onUsePrice={price=>setItem(insight.key,{unit_price:String(price)})} onAddByCode={addByCode}/>;})()}
-      <div className="mt-2 flex flex-wrap items-center gap-2"><button type="button" className={`${btn} bg-slate-800 text-blue-300`} onClick={()=>setItems(o=>[...o,blankItem()])}><Plus size={14}/> {t("Add free line","إضافة بند حر")}</button>{canCost&&<CostMarginMenu marginOn={marginOn} showMargin={showMargin} setShowMargin={setShowMargin} cols={cols} setCols={setCols} canSetMargin={canSetMargin} hasLines={items.some(i=>i.cost!=null)} onBulk={applyBulkMargin}/>}{canCost&&<button type="button" className={`${btn} ${marginOn?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>setShowMargin(v=>!v)}><TrendingUp size={14}/> {t("Margin (F4)","هامش الربح (F4)")}</button>}</div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">{canCost&&<CostMarginMenu marginOn={marginOn} showMargin={showMargin} setShowMargin={setShowMargin} cols={cols} setCols={setCols} canSetMargin={canSetMargin} hasLines={items.some(i=>i.cost!=null)} onBulk={applyBulkMargin}/>}{canCost&&<button type="button" className={`${btn} ${marginOn?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>setShowMargin(v=>!v)}><TrendingUp size={14}/> {t("Margin (F4)","هامش الربح (F4)")}</button>}</div>
 
       <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-4">
         <label className="text-xs text-slate-400">{t("Tax rate %", "نسبة الضريبة %")}<input className={`${input} mt-1`} type="number" min="0" value={taxRate} onChange={e=>setTaxRate(e.target.value)}/></label>

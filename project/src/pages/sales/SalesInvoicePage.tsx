@@ -18,12 +18,13 @@ import { cashBankOptions } from "../lib/cashAccounts";
 import { channelAssigned, limitToChannel } from "../lib/channelTreasury";
 import * as API from "./salesInvoiceApi";
 import type { DraftRow, MapRow, SaleProduct, WarehouseRow } from "./salesInvoiceApi";
-import { addDays, buildTenders, computeInvoice, computeMargin, clampPct, daysBetween, r2, validateLines } from "./salesInvoiceCalc";
+import { addDays, applyMarginToLines, buildTenders, computeInvoice, computeMargin, clampPct, daysBetween, priceFromMargin, r2, validateLines } from "./salesInvoiceCalc";
 import type { InvoiceLine, PayMethod, SaleType } from "./salesInvoiceCalc";
 import { buildInvoiceHTML, printHTML } from "./salesInvoicePrint";
 import OtherBranchStockHint from "./OtherBranchStockHint";
 import SubstituteHint from "./SubstituteHint";
 import LineMenu, { type MenuOption } from "./lineInsights/LineMenu";
+import { loadCols, saveCols, visibleColCount, type CostCols } from "./costColumns";
 import QuickReceiptDialog from "./quickReceipt/QuickReceiptDialog";
 import { clearResume, peekResume, setReturn } from "../../components/returnTo";
 import LineInsightsDrawer from "./lineInsights/LineInsightsDrawer";
@@ -76,7 +77,7 @@ const cardCls = "bg-slate-900 border border-slate-800 rounded-2xl";
 const kbd = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300";
 
 export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
-  const { ownedShopId, branches, user, branchFilter, isAdmin, permissions, readOnly } = (useAuth() as unknown as { readOnly?: boolean; isAdmin?: boolean; permissions?: string[] | null; ownedShopId: number | null; branches: { id: number; name: string }[]; user: { email?: string | null } | null; branchFilter?: number | null }) ?? { ownedShopId: null, branches: [], user: null, branchFilter: null };
+  const { ownedShopId, branches, user, branchFilter, isAdmin, permissions, readOnly, can } = (useAuth() as unknown as { can?: (page: string, action: string) => boolean; readOnly?: boolean; isAdmin?: boolean; permissions?: string[] | null; ownedShopId: number | null; branches: { id: number; name: string }[]; user: { email?: string | null } | null; branchFilter?: number | null }) ?? { ownedShopId: null, branches: [], user: null, branchFilter: null };
   const { cfg } = useOrgConfig();
   const { t, lang, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
@@ -116,6 +117,11 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const [lines, setLines] = useState<InvoiceLine[]>([]);
   const [draftId, setDraftId] = useState<number | null>(null);
   const [showMargin, setShowMargin] = useState(false);
+  const [cols, setColsState] = useState<CostCols>(loadCols);
+  const [colsOpen, setColsOpen] = useState(false);
+  const [bulkMargin, setBulkMargin] = useState("");
+  const [mDraft, setMDraft] = useState<{ key: string; v: string } | null>(null);
+  const setCols = (c: CostCols): void => { setColsState(c); saveCols(c); };
   const [insight, setInsight] = useState<{ key: string; tab: InsightTab } | null>(null);
   const [showKeys, setShowKeys] = useState(false);
   const idemKey = useRef<string>(API.newIdempotencyKey());
@@ -364,7 +370,11 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const removeLine = (key: string): void => setLines((cur) => cur.filter((l) => l.key !== key));
   // ── درج تفاصيل الصنف (قراءة فقط؛ لا يغادر الفاتورة) ──
   const canMovement = !!isAdmin || !permissions || permissions.includes("item-movement");
-  const insightTabs = useMemo(() => availableTabs({ movement: canMovement, cost: showMargin }), [canMovement, showMargin]);
+  // التكلفة والهامش: عرض (sales-cost/export) وتسعير بالهامش (sales-cost/edit) — الأدمن والحسابات القديمة نعم
+  const canCost = !!isAdmin || (can ? can("sales-cost", "export") : true);
+  const canSetMargin = canCost && !readOnly && (!!isAdmin || (can ? can("sales-cost", "edit") : true));
+  const marginOn = showMargin && canCost;
+  const insightTabs = useMemo(() => availableTabs({ movement: canMovement, cost: marginOn }), [canMovement, marginOn]);
   const menuOptions = useMemo((): MenuOption[] => insightTabs.map((x) => ({ tab: x, label: t(TAB_LABEL[x].en, TAB_LABEL[x].ar), icon: x === "movement" ? <Activity size={14} /> : x === "prices" ? <Tag size={14} /> : x === "branches" ? <Building2 size={14} /> : x === "alternatives" ? <Link2 size={14} /> : <Calculator size={14} /> })), [insightTabs, t]);
   const closeInsight = useCallback(() => setInsight(null), []);
   const addByCode = async (code: string): Promise<boolean> => {
@@ -635,7 +645,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
       if (k === "F1") { e.preventDefault(); searchRef.current?.focus(); setProdOpen(true); }
       else if (k === "F2") { e.preventDefault(); custRef.current?.focus(); }
       else if (k === "F3") { e.preventDefault(); saleTypeRef.current?.focus(); }
-      else if (k === "F4") { e.preventDefault(); setShowMargin((v) => !v); }
+      else if (k === "F4") { e.preventDefault(); if (canCost) setShowMargin((v) => !v); }
       else if (k === "F6") { e.preventDefault(); whRef.current?.focus(); }
       else if (k === "F8") { e.preventDefault(); void draftRef.current(); }
       else if (k === "F9") { e.preventDefault(); void previewRef.current(); }
@@ -666,6 +676,34 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
           <button onClick={() => setTab("history")} data-testid="tab-history" className={`px-4 py-2 rounded-lg text-sm font-semibold border flex items-center gap-1 ${tab === "history" ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-700 text-slate-300"}`}><History size={15} />{t("Invoices list", "قائمة الفواتير")}</button>
           <button onClick={goReturns} className="px-3 py-2 rounded-lg text-sm bg-slate-800 border border-slate-700 text-slate-300 flex items-center gap-1"><RotateCcw size={15} />{t("Returns", "المرتجعات")}</button>
           {canReceipt && <button onClick={() => setShowReceipt(true)} data-testid="open-receipt" className="px-3 py-2 rounded-lg text-sm bg-slate-800 border border-slate-700 text-slate-300 flex items-center gap-1"><Wallet size={15} />{t("Receipts", "التحصيلات")}</button>}
+          {canCost && (
+            <div className="relative">
+              <button onClick={() => setColsOpen((v) => !v)} data-testid="cols-toggle" className={`px-3 py-2 rounded-lg text-sm border flex items-center gap-1 ${marginOn ? "bg-sky-600/20 border-sky-500 text-sky-200" : "bg-slate-800 border-slate-700 text-slate-300"}`}><TrendingUp size={15} />{t("Cost & margin", "التكلفة والهامش")}<ChevronDown size={13} /></button>
+              {colsOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setColsOpen(false)} />
+                  <div className="absolute z-40 mt-1 end-0 w-64 rounded-xl border border-slate-700 bg-slate-900 p-3 shadow-xl space-y-2 text-sm" data-testid="cols-menu">
+                    <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={showMargin} onChange={(e) => setShowMargin(e.target.checked)} />{t("Show cost & margin", "إظهار التكلفة والهامش")} <span className={kbd}>F4</span></label>
+                    <div className="border-t border-slate-800 pt-2 space-y-1.5">
+                      {([["cost", t("Unit cost", "تكلفة الوحدة")], ["profit", t("Profit", "الربح")], ["margin", t("Margin %", "الهامش %")]] as [keyof CostCols, string][]).map(([k, lbl]) => (
+                        <label key={k} className="flex items-center gap-2 text-slate-300"><input type="checkbox" checked={cols[k]} onChange={(e) => setCols({ ...cols, [k]: e.target.checked })} />{lbl}</label>
+                      ))}
+                    </div>
+                    {canSetMargin && (
+                      <div className="border-t border-slate-800 pt-2 space-y-1.5">
+                        <div className="text-xs text-slate-400">{t("Apply one margin % to all items", "تطبيق هامش موحّد على كل الأصناف")}</div>
+                        <div className="flex gap-2">
+                          <input type="number" step="0.1" max={99.9} dir="ltr" value={bulkMargin} onChange={(e) => setBulkMargin(e.target.value)} placeholder="%" data-testid="bulk-margin" className={`${inputCls} text-center w-20`} />
+                          <button disabled={!lines.length || bulkMargin === "" || !Number.isFinite(Number(bulkMargin))} onClick={() => { setLines((cur) => applyMarginToLines(cur, Number(bulkMargin), taxRate, taxInclusive)); setShowMargin(true); setColsOpen(false); }} data-testid="bulk-apply" className="flex-1 px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold disabled:opacity-40">{t("Apply", "تطبيق")}</button>
+                        </div>
+                        <div className="text-[11px] text-slate-500">{t("Overwrites unit prices of all lines (cost known).", "يستبدل سعر الوحدة لكل الأسطر ذات التكلفة المعروفة.")}</div>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           <button onClick={() => setShowKeys((v) => !v)} data-testid="keys-toggle" className="px-3 py-2 rounded-lg text-sm bg-slate-800 border border-slate-700 text-slate-300 flex items-center gap-1"><Keyboard size={15} />{t("Shortcuts", "الاختصارات")}</button>
         </div>
       </div>
@@ -673,7 +711,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
       {showKeys && (
         <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs text-slate-300 grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-4" data-testid="keys-help">
           <span><span className={kbd}>F1</span> {t("Search item", "بحث صنف")}</span><span><span className={kbd}>F2</span> {t("Customer", "العميل")}</span>
-          <span><span className={kbd}>F3</span> {t("Sale type", "نوع البيع")}</span><span><span className={kbd}>F4</span> {t("Profit margin", "هامش الربح")}</span>
+          <span><span className={kbd}>F3</span> {t("Sale type", "نوع البيع")}</span>{canCost && <span><span className={kbd}>F4</span> {t("Profit margin", "هامش الربح")}</span>}
           <span><span className={kbd}>F6</span> {t("Warehouse", "المستودع")}</span><span><span className={kbd}>F8</span> {t("Save draft", "حفظ مسودة")}</span>
           <span><span className={kbd}>F9</span> {t("Print preview", "معاينة الطباعة")}</span><span><span className={kbd}>F10</span> / <span className={kbd}>Ctrl+Enter</span> {t("Post", "ترحيل")}</span>
           <span><span className={kbd}>↑ ↓</span> {t("Move in list / grid", "تنقل في القائمة/الجدول")}</span><span><span className={kbd}>Enter</span> {t("Add / next field", "إضافة / الحقل التالي")}</span>
@@ -832,7 +870,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                       <span className="text-slate-400 truncate max-w-[40%]">{cur.product_name}</span>
                       <span className={`font-bold ${out ? "text-red-400" : cur.quantity <= 2 ? "text-amber-300" : "text-emerald-400"}`} data-testid="pd-stock">{out ? t("Out of stock", "نفد") : `${t("Stock", "المتاح")}: ${cur.quantity}`}</span>
                       <span className="font-bold text-slate-100" dir="ltr" data-testid="pd-price">{t("Price", "السعر")}: {fmt(sp.price)} {currency}{sp.fromCost ? ` (${t("cost", "تكلفة")})` : ""}</span>
-                      {showMargin && <span className={mp != null && mp < 0 ? "text-red-400" : "text-sky-300"} dir="ltr" data-testid="pd-margin">{t("Margin", "الهامش")}: {mp == null ? "—" : `${mp}%`}</span>}
+                      {marginOn && <span className={mp != null && mp < 0 ? "text-red-400" : "text-sky-300"} dir="ltr" data-testid="pd-margin">{t("Margin", "الهامش")}: {mp == null ? "—" : `${mp}%`}</span>}
                       {(cur.brand || cur.unit) && <span className="text-slate-500 text-xs">{[cur.brand, cur.unit].filter(Boolean).join(" · ")}</span>}
                       {org && (out || cur.quantity <= 2) && <div className="basis-full"><OtherBranchStockHint orgId={org.id} branchId={branchId} code={cur.product_code} /></div>}
                       {out && <div className="basis-full"><SubstituteHint branchId={branchId} code={cur.product_code} /></div>}
@@ -849,7 +887,9 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                     <th className="p-2 w-10">#</th><th className="p-2 text-start">{t("Code", "الكود")}</th><th className="p-2 text-start">{t("Item", "اسم الصنف")}</th><th className="p-2">{t("Unit", "الوحدة")}</th>
                     <th className="p-2 w-24">{t("Qty", "الكمية")}</th><th className="p-2 w-28">{t("Unit price", "سعر الوحدة")}</th><th className="p-2 w-24">{t("Disc. %", "الخصم %")}</th>
                     <th className="p-2 w-24">{t("VAT", "الضريبة")}</th><th className="p-2 w-28">{t("Total", "الإجمالي")}</th>
-                    {showMargin && <th className="p-2 w-32 text-sky-300">{t("Profit / margin", "الربح / الهامش")}</th>}
+                    {marginOn && cols.cost && <th className="p-2 w-24 text-sky-300">{t("Cost", "التكلفة")}</th>}
+                    {marginOn && cols.profit && <th className="p-2 w-24 text-sky-300">{t("Profit", "الربح")}</th>}
+                    {marginOn && cols.margin && <th className="p-2 w-24 text-sky-300">{t("Margin %", "الهامش %")}</th>}
                     <th className="p-2 w-20" />
                   </tr>
                 </thead>
@@ -860,19 +900,27 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                       <tr key={l.key} className={`border-t border-slate-800 ${err ? "bg-red-500/5" : ""}`} data-testid="line-row">
                         <td className="p-2 text-center text-slate-500">{i + 1}</td>
                         <td className="p-2" dir="ltr">{l.code ?? "—"}</td>
-                        <td className="p-2"><div className="font-semibold">{l.name}</div><div className="text-[11px] text-slate-500">{t("Stock", "المتاح")}: {l.stock}{l.unitPrice < l.cost ? <span className="text-amber-400"> · {t("below cost", "أقل من التكلفة")}</span> : null}</div>{err && <div className="text-[11px] text-red-400" data-testid="line-error">{err}</div>}</td>
+                        <td className="p-2"><div className="font-semibold">{l.name}</div><div className="text-[11px] text-slate-500">{t("Stock", "المتاح")}: {l.stock}{canCost && l.unitPrice < l.cost ? <span className="text-amber-400"> · {t("below cost", "أقل من التكلفة")}</span> : null}</div>{err && <div className="text-[11px] text-red-400" data-testid="line-error">{err}</div>}</td>
                         <td className="p-2 text-center text-slate-400">{l.unit ?? "—"}</td>
                         <td className="p-2"><input type="number" min={1} step={1} dir="ltr" data-cell="qty" data-row={l.key} onKeyDown={(e) => onCellKey(e, i, "qty")} className={`${inputCls} text-center`} data-testid="qty" value={Number.isFinite(l.qty) ? l.qty : ""} onChange={(e) => patchLine(l.key, { qty: e.target.value === "" ? NaN : Number(e.target.value) })} /></td>
                         <td className="p-2"><input type="number" min={0} step="0.01" dir="ltr" data-cell="price" data-row={l.key} onKeyDown={(e) => onCellKey(e, i, "price")} className={`${inputCls} text-center`} data-testid="price" value={Number.isFinite(l.unitPrice) ? l.unitPrice : ""} onChange={(e) => patchLine(l.key, { unitPrice: e.target.value === "" ? NaN : Number(e.target.value) })} /></td>
                         <td className="p-2"><input type="number" min={0} max={100} step="0.01" dir="ltr" data-cell="disc" data-row={l.key} onKeyDown={(e) => onCellKey(e, i, "disc")} className={`${inputCls} text-center`} data-testid="disc" value={Number.isFinite(l.discountPct) ? l.discountPct : ""} onChange={(e) => patchLine(l.key, { discountPct: e.target.value === "" ? NaN : Number(e.target.value) })} /></td>
                         <td className="p-2 text-center" dir="ltr">{fmt(l.vat)}</td>
                         <td className="p-2 text-center font-bold" dir="ltr" data-testid="line-total">{fmt(l.total)}</td>
-                        {showMargin && <td className={`p-2 text-center text-xs ${m.profit < 0 ? "text-red-400" : "text-sky-300"}`} dir="ltr" data-testid="line-margin">{fmt(m.profit)} · {m.pct == null ? "—" : `${m.pct}%`}<div className="text-slate-500">{t("cost", "تكلفة")} {fmt(m.cost)}</div></td>}
+                        {marginOn && cols.cost && <td className="p-2 text-center text-xs text-slate-300" dir="ltr" data-testid="line-cost">{fmt(l.cost)}</td>}
+                        {marginOn && cols.profit && <td className={`p-2 text-center text-xs font-semibold ${m.profit < 0 ? "text-red-400" : "text-sky-300"}`} dir="ltr" data-testid="line-margin">{fmt(m.profit)}</td>}
+                        {marginOn && cols.margin && <td className="p-2 text-center" dir="ltr">{canSetMargin ? (
+                          <input type="number" step="0.1" max={99.9} dir="ltr" data-testid="line-margin-input" title={t("Type a margin % to set the unit price", "اكتب نسبة هامش لتحديد سعر الوحدة")} className={`${inputCls} text-center ${m.pct != null && m.pct < 0 ? "!text-red-400" : ""}`}
+                            value={mDraft?.key === l.key ? mDraft.v : (m.pct ?? "")}
+                            onFocus={() => setMDraft({ key: l.key, v: m.pct == null ? "" : String(m.pct) })}
+                            onBlur={() => setMDraft(null)}
+                            onChange={(e) => { const v = e.target.value; setMDraft({ key: l.key, v }); if (v === "" || v === "-") return; const np = priceFromMargin(l.cost, Number(v), l.discountPct, taxRate, taxInclusive); if (np != null) patchLine(l.key, { unitPrice: np }); }} />
+                        ) : <span className={`text-xs ${m.pct != null && m.pct < 0 ? "text-red-400" : "text-sky-300"}`}>{m.pct == null ? "—" : `${m.pct}%`}</span>}</td>}
                         <td className="p-2 text-center whitespace-nowrap"><LineMenu options={menuOptions} onPick={(tab) => setInsight({ key: l.key, tab })} /><button className="text-red-400 hover:text-red-300 p-1.5" onClick={() => removeLine(l.key)} aria-label={t("Remove", "حذف")} data-testid="remove-line"><Trash2 size={16} /></button></td>
                       </tr>
                     );
                   })}
-                  {!lines.length && <tr><td colSpan={showMargin ? 11 : 10} className="p-8 text-center text-slate-500">{t("Press F1 and search to add items.", "اضغط F1 وابحث لإضافة الأصناف.")}</td></tr>}
+                  {!lines.length && <tr><td colSpan={10 + (marginOn ? visibleColCount(cols) : 0)} className="p-8 text-center text-slate-500">{t("Press F1 and search to add items.", "اضغط F1 وابحث لإضافة الأصناف.")}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -886,7 +934,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
           </div>
 
           {/* هامش الربح (F4) */}
-          {showMargin && (
+          {marginOn && (
             <div className={`${cardCls} p-4 border-sky-500/40`} data-testid="margin-panel">
               <h3 className="font-bold mb-3 flex items-center gap-2"><TrendingUp size={16} className="text-sky-300" />{t("Profit margin", "هامش الربح")} <span className={kbd}>F4</span></h3>
               <div className="grid gap-3 sm:grid-cols-4 text-sm">
@@ -940,7 +988,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
             <div className="flex flex-wrap gap-2">
               <button className="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm flex items-center gap-2" onClick={() => void previewDraft()} disabled={!lines.length} data-testid="preview"><Printer size={15} />{t("Print preview", "معاينة الطباعة")} <span className={kbd}>F9</span></button>
               <button className="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm flex items-center gap-2" onClick={() => void saveDraftClick()} data-testid="save-draft"><Save size={15} />{t("Save draft", "حفظ كمسودة")} <span className={kbd}>F8</span></button>
-              <button className={`px-4 py-2 rounded-lg border text-sm flex items-center gap-2 ${showMargin ? "bg-sky-600/20 border-sky-500 text-sky-200" : "bg-slate-800 border-slate-700"}`} onClick={() => setShowMargin((v) => !v)} data-testid="margin-toggle"><TrendingUp size={15} />{t("Profit margin", "هامش الربح")} <span className={kbd}>F4</span></button>
+              {canCost && <button className={`px-4 py-2 rounded-lg border text-sm flex items-center gap-2 ${marginOn ? "bg-sky-600/20 border-sky-500 text-sky-200" : "bg-slate-800 border-slate-700"}`} onClick={() => setShowMargin((v) => !v)} data-testid="margin-toggle"><TrendingUp size={15} />{t("Profit margin", "هامش الربح")} <span className={kbd}>F4</span></button>}
             </div>
             <div className="flex gap-2">
               <button className="px-4 py-2 rounded-lg border border-red-500/40 text-red-300 text-sm flex items-center gap-2" onClick={() => void cancelInvoice()} data-testid="cancel"><X size={15} />{t("Cancel", "إلغاء")}</button>

@@ -25,6 +25,11 @@ const BRANCH_TRANSFER_PAGE: PermPage = {
   labels: { create: { ar: "إرسال تحويل", en: "Send transfer" }, approve: { ar: "استلام تحويل", en: "Receive transfer" }, delete: { ar: "إلغاء تحويل", en: "Cancel transfer" }, export: { ar: "طباعة/تقرير", en: "Print/Report" } },
 };
 /** إعادة الطلب: الإضافة = إنشاء الطلب وإرساله لفرعه · الاعتماد = اعتماد الطلب وتحويله لمسودة أمر شراء. مسؤول الفرع = مستخدم مربوط بالفرع وله هذه الصلاحية (بلا جدول مسؤولين منفصل). */
+/** التكلفة والهامش في المبيعات: العرض = «تصدير» (يبقى متاحًا في وضع القراءة فقط) · التعديل = تسعير الصنف بنسبة هامش. */
+export const SALES_COST_PAGE: PermPage = {
+  id: "sales-cost", ar: "التكلفة والهامش في المبيعات", en: "Sales cost & margin", actions: ["export", "edit"],
+  labels: { export: { ar: "عرض التكلفة والربح والهامش", en: "View cost, profit & margin" }, edit: { ar: "تسعير الصنف بنسبة هامش", en: "Set price by margin %" } },
+};
 const REORDER_PAGE: PermPage = {
   id: "reorder", ar: "إعادة الطلب", en: "Reorder", actions: ["create", "approve"],
   labels: { create: { ar: "إنشاء طلب إعادة الطلب وإرساله", en: "Create & submit reorder request" }, approve: { ar: "اعتماد الطلب وتحويله لأمر شراء", en: "Approve request & create PO draft" } },
@@ -38,7 +43,7 @@ export const PERM_GROUPS: PermGroup[] = [
     P("item-movement", "حركة الصنف", "Item movement", ["export"]), P("inventory-analytics", "تقارير المخزون", "Inventory reports", ["export"]),
     P("orders", "الطلبات", "Orders", ["create", "edit", "delete", "approve", "export"]) ] },
   { id: "sales", ar: "المبيعات", en: "Sales", pages: [
-    P("pos", "نقاط البيع", "POS", ["create", "export"]), P("sales-invoice", "فاتورة مبيعات", "Sales invoice", ["create", "edit", "delete", "approve", "export"]),
+    P("pos", "نقاط البيع", "POS", ["create", "export"]), P("sales-invoice", "فاتورة مبيعات", "Sales invoice", ["create", "edit", "delete", "approve", "export"]), SALES_COST_PAGE,
     P("quotation", "عروض الأسعار", "Quotations", ["create", "edit", "delete", "export"]), P("sales-returns", "مرتجعات المبيعات", "Sales returns", ["create", "export"]), P("sales-items", "المبيعات بالأصناف", "Sales by items", ["export"]), P("sales-reconciliation", "تسوية المبيعات", "Sales reconciliation", ["create", "edit", "delete", "approve", "export"]) ] },
   { id: "purch", ar: "المشتريات", en: "Purchases", pages: [
     P("purchases", "المشتريات", "Purchases"), P("purchase-invoices", "فواتير المشتريات", "Purchase invoices"), P("purchase-orders", "أوامر الشراء", "Purchase orders"),

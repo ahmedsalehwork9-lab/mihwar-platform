@@ -16,6 +16,7 @@ import { smartMatch } from "../../lib/smartSearch";
 import { checkIssue, issueMessage } from "../../print/issueReadiness";
 import { printHTML } from "../../print/printCore";
 import { fetchPrintOrg, newIdempotencyKey } from "../salesInvoiceApi";
+import { defaultRevenueAccountId } from "../../lib/branchAccounts";
 import { DEBIT_UNSUPPORTED, fetchDebitNotes, fetchInvoicesForDebit, postDebitNote, type DebitNote, type InvoiceLite } from "./debitApi";
 import { buildDebitNoteHTML } from "./debitNotePrint";
 import { ensureZatcaQr } from "../../lib/zatcaClient";
@@ -63,6 +64,8 @@ export default function DebitNotePage() {
 
   const inv = useMemo(() => invoices.find((i) => i.id === invoiceId) ?? null, [invoices, invoiceId]);
   const party = useMemo(() => (inv?.party_id == null ? null : parties.find((p) => p.id === inv.party_id) ?? null), [inv, parties]);
+  // حساب إيراد فرع الفاتورة تلقائيًا (القائمة تبقى كاملة للمحاسب)
+  useEffect(() => { if (inv && revAcc === "") { const id = defaultRevenueAccountId(accounts, [], inv.branch_id ?? null); if (id != null) setRevAcc(id); } }, [inv, accounts, revAcc]);
   const revOptions = useMemo(() => accounts.filter((a) => a.type === "revenue" && !a.is_group && a.is_active !== false), [accounts]);
   const cashOptions = useMemo(() => cashBankOptions(accounts, treasuries.filter((x) => x.branch_id == null || x.branch_id === auth.ownedShopId), "all", { branchOnly: auth.ownedShopId != null }), [accounts, treasuries, auth.ownedShopId]);
   const rate = Number(inv?.tax_rate ?? 0); const totals = computeDebit(lines, rate);

@@ -13,6 +13,7 @@ import { ensureZatcaQr, type ZatcaQrState } from "../lib/zatcaClient";
 import { cashBankOptions } from "../lib/cashAccounts";
 import { channelAssigned, limitToChannel } from "../lib/channelTreasury";
 import { fetchAccountMap } from "../sales/salesInvoiceApi";
+import { posRevenueAccountId } from "../lib/branchAccounts";
 import type { MapRow } from "../sales/salesInvoiceApi";
 const PosReturnsDialog = lazy(() => import("./AccountingPage").then((m) => ({ default: m.PosReturnsDialog })));
 import { checkIssue, issueMessage } from "../print/issueReadiness";
@@ -130,9 +131,9 @@ export default function POSPage() {
         setOrg(b.org); setProducts(b.prods); setAccounts(b.accs); setTreasuries(b.treas); setParties(b.pps); setShop(b.sh); setChanMap(b.cm);
         const cb0 = cashBankOptions(b.accs, b.treas.filter((tr) => tr.branch_id == null || tr.branch_id === Number(ownedShopId)), "all", { branchOnly: !!ownedShopId });
         const cb = [...limitToChannel(cb0, "cash", channelAssigned(b.cm, Number(ownedShopId), "pos_cash")), ...limitToChannel(cb0, "bank", channelAssigned(b.cm, Number(ownedShopId), "pos_bank"))];
-        const rev = b.accs.find((a) => a.type === "revenue" && !a.is_group);
+        const revId = posRevenueAccountId(b.accs, b.cm, Number(ownedShopId));
         const vat = b.accs.find((a) => a.type === "liability" && !a.is_group && /ضريبة|مخرجات|vat|tax/i.test(a.name));
-        setRevAcc(rev?.id ?? ""); setVatAcc(vat?.id ?? "");
+        setRevAcc(revId ?? ""); setVatAcc(vat?.id ?? "");
         setCashTreas(cb.find((o) => o.kind === "cash")?.id ?? ""); setCardTreas(cb.find((o) => o.kind === "bank")?.id ?? "");
       };
       if (!ownedShopId) { setOrg(null); setProducts([]); setAccounts([]); setTreasuries([]); setParties([]); setLoading(false); return; }

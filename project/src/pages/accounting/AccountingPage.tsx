@@ -45,6 +45,7 @@ import { dayAfter } from "./goLiveLogic";
 import { groupHolders, moveAmount, postableDescendants, toForm } from "./openingLogic";
 import AccountingDashboard from "./dash/AccountingDashboard";
 import { cashBankOptions } from "../lib/cashAccounts";
+import { salesReturnsCandidates } from "../lib/branchAccounts";
 import type { GLAccount, GLLine, EntryWithLines, AccType } from "../lib/accountingDb";
 import { smartMatch } from "../lib/smartSearch";
 import DatePicker from '../../components/ui/DatePicker';
@@ -957,7 +958,8 @@ function SalesReturnsPanel({ org, invoices, parties, postable, treasuryAccounts,
   const [saving, setSaving] = useState(false);
   const retKey = useRef<string>(newOpId());
   const selected = invoices.find((x: DB.GLSalesInvoice) => String(x.id) === invoiceId) as DB.GLSalesInvoice | undefined;
-  const returnAccountMatches = useMemo(() => postable.filter((a: GLAccount) => isDedicatedSalesReturnsAccount(a)), [postable]);
+  // مردودات الفرع: حساب مخصص للفرع إن وُجد، وإلا المشترك؛ لا تُعرض ولا تُختار حسابات فروع أخرى.
+  const returnAccountMatches = useMemo(() => { const base = postable.filter((a: GLAccount) => isDedicatedSalesReturnsAccount(a)); const ids = new Set(salesReturnsCandidates(base, selected?.branch_id ?? null).map((a: GLAccount) => a.id)); return base.filter((a: GLAccount) => ids.has(a.id)); }, [postable, selected]);
   const autoReturnAccount: GLAccount | null = returnAccountMatches.length === 1 ? returnAccountMatches[0] : null;
   const [sourceTaxAccount, setSourceTaxAccount] = useState<GLAccount | null>(null);
   const [taxAccountStatus, setTaxAccountStatus] = useState<"idle" | "loading" | "ready" | "none" | "missing" | "ambiguous">("idle");

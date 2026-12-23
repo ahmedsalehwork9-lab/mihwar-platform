@@ -8,6 +8,7 @@ import SearchSelect from "../../../components/ui/SearchSelect";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, BookOpen, Building2, CheckCircle2, Coins, FileText, FileClock, Landmark, Layers, Network, Package, Plus, RefreshCw, Receipt, Scale, ShieldCheck, TrendingDown, TrendingUp, Users, Wallet, Banknote, Calculator } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
+import { entryTypeLabel } from "../../lib/entryTypes";
 import type { GLAccount, GLParty, GLTreasury } from "../../lib/accountingDb";
 import type { AssetLike } from "../assets/assetsLogic";
 import { changePct } from "../statements/statementsLogic";
@@ -168,7 +169,7 @@ export default function AccountingDashboard({ org, accounts, parties, branches, 
           <ul className="space-y-2 text-xs">{(["posted", "reversed", "approved", "pending", "draft"] as const).map((k) => (<li key={k} className="flex items-center justify-between" data-testid={`jh-${k}`}><span className="text-slate-300">{STATE_LBL[k]}</span><b className="font-mono [direction:ltr] text-slate-200">{d.journal[k]}</b></li>))}
             <li className="flex items-center justify-between pt-2 border-t border-slate-800"><span className="text-slate-300">{T("Posted in period", "مرحّلة في الفترة")}</span><b className="font-mono [direction:ltr] text-slate-200">{d.journal.periodCount}</b></li>
             <li className="flex items-center justify-between"><span className="text-slate-300">{T("Unposted total", "غير مرحّلة")}</span><b className="font-mono [direction:ltr] text-slate-200" data-testid="jh-unposted">{unposted}</b></li></ul>
-          {d.byType.length > 0 && <div className="mt-3 pt-3 border-t border-slate-800 space-y-1.5" data-testid="by-type">{d.byType.slice(0, 5).map((x) => (<div key={x.type} className="flex justify-between text-[11px] gap-2"><span className="text-slate-400 truncate">{ar ? DB.ENTRY_TYPE_LABEL[x.type] || x.type : x.type.replace(/_/g, " ")}</span><span className="font-mono text-slate-300 [direction:ltr] shrink-0">{x.count} · {fmtCents(x.debitC)}</span></div>))}</div>}
+          {d.byType.length > 0 && <div className="mt-3 pt-3 border-t border-slate-800 space-y-1.5" data-testid="by-type">{d.byType.slice(0, 5).map((x) => (<div key={x.type} className="flex justify-between text-[11px] gap-2"><span className="text-slate-400 truncate">{entryTypeLabel(x.type, ar ? "ar" : "en")}</span><span className="font-mono text-slate-300 [direction:ltr] shrink-0">{x.count} · {fmtCents(x.debitC)}</span></div>))}</div>}
         </div>
         <div className={`${CARD} p-4 lg:col-span-2`} data-testid="recent">
           <Head icon={BookOpen} title={T("Latest entries", "آخر القيود")} extra={<button type="button" className="underline text-blue-400" onClick={() => go("journal")}>{T("All entries", "كل القيود")}</button>} />

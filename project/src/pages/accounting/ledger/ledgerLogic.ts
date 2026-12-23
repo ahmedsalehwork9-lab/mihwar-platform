@@ -135,7 +135,4 @@ export function presetOf(from: string, to: string, today: string): PresetKey | n
   return null;
 }
 
-export const ENTRY_TYPE_EN: Record<string, string> = {
-  general: "General", purchases: "Purchases", purchase_return: "Purchase return", adjustment: "Stock adjustment", sales: "Sales", sales_return: "Sales return",
-  settlement: "Settlement", receipt: "Receipt voucher", payment: "Payment voucher", depreciation: "Depreciation", opening: "Opening balance",
-};
+export { ENTRY_TYPE_LABEL_EN as ENTRY_TYPE_EN } from "../../lib/entryTypes";

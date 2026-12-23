@@ -10,6 +10,7 @@ import { Upload, Plus, Pencil, Trash2, Save, X, Check, Search, FileCheck2, Send,
 import { useLang } from "../../../context/LanguageContext";
 import { useAuth } from "../../../context/AuthContext";
 import * as DB from "../../lib/accountingDb";
+import { entryTypeLabel } from "../../lib/entryTypes";
 import { supabase } from "../../lib/supabase";
 import { pickCurrency } from "./journalImportLogic";
 import { smartMatch } from "../../lib/smartSearch";
@@ -62,7 +63,8 @@ export default function JournalTab(P: Props) {
   const { org, postable, accById, branches, branchName, parties, ui, period, caps, settings, userName } = P;
   const { lang } = useLang(); const ar = lang === "ar"; const T = useCallback((en: string, arb: string) => (ar ? arb : en), [ar]); const dir: "rtl" | "ltr" = ar ? "rtl" : "ltr";
   const multiBranch = !!branches && branches.length > 1;
-  const typeLabel = useCallback((t: string): string => { const m: Record<string, string> = { general: "General journal", purchases: "Purchases", purchase_return: "Purchase return", sales: "Sales", sales_return: "Sales return", adjustment: "Stock adjustment", settlement: "Settlement", receipt: "Receipt voucher", payment: "Payment voucher", depreciation: "Depreciation", opening: "Opening balance", accrual: "Accrual", prepaid: "Prepaid expense", payroll: "Payroll", bank: "Bank entry", closing: "Closing entry", reversal: "Reversal" }; return ar ? (DB.ENTRY_TYPE_LABEL[t] || t) : (m[t] || t); }, [ar]);
+  const typeLabel = useCallback((t: string): string => entryTypeLabel(t, ar ? "ar" : "en"), [ar]);
+  const filterTypeOpts = useMemo(() => DB.ENTRY_TYPE_FILTER_OPTS.map((t) => ({ value: t, label: typeLabel(t) })), [typeLabel]);
   const typeOpts = useMemo(() => DB.ENTRY_TYPE_OPTS.map((t) => ({ value: t as string, label: typeLabel(t) })), [typeLabel]);
   const { from, to, branch: fBranch } = period;
 
@@ -459,7 +461,7 @@ export default function JournalTab(P: Props) {
           <div><label className={LABEL}>{T("From", "من")}</label><DatePicker value={from} onChange={(e) => period.setFrom(e.target.value)} className={DATE} data-testid="f-from" /></div>
           <div><label className={LABEL}>{T("To", "إلى")}</label><DatePicker value={to} onChange={(e) => period.setTo(e.target.value)} className={DATE} data-testid="f-to" /></div>
           {multiBranch && <div><label className={LABEL}>{T("Branch", "الفرع")}</label>{sel(fBranch, period.setBranch, [["", T("All branches", "كل الفروع")], ...branches.map((b): [string, string] => [String(b.id), b.name])], "f-branch")}</div>}
-          <div><label className={LABEL}>{T("Type", "النوع")}</label>{sel(flt.type, (v) => setFlt({ ...flt, type: v }), [["", T("All types", "كل الأنواع")], ...typeOpts.map((o): [string, string] => [o.value, o.label])], "f-type")}</div>
+          <div><label className={LABEL}>{T("Type", "النوع")}</label>{sel(flt.type, (v) => setFlt({ ...flt, type: v }), [["", T("All types", "كل الأنواع")], ...filterTypeOpts.map((o): [string, string] => [o.value, o.label])], "f-type")}</div>
           <div><label className={LABEL}>{T("Status", "الحالة")}</label>{sel(flt.status, (v) => setFlt({ ...flt, status: v as StatusFilter }), [["", T("All", "الكل")], ["draft", T("Draft", "مسودة")], ["pending", T("Awaiting approval", "بانتظار الاعتماد")], ["approved", T("Approved", "معتمد")], ["unposted", T("All unposted", "كل غير المرحّل")], ["posted", T("Posted", "مرحّل")], ["postedall", T("Posted incl. reversed", "مرحّل شامل المعكوس")], ["reversed", T("Reversed", "معكوس")]], "f-status")}</div>
           <div><label className={LABEL}>{T("Account", "الحساب")}</label>{sel(flt.account, (v) => setFlt({ ...flt, account: v }), [["", T("All accounts", "كل الحسابات")], ...postable.map((a): [string, string] => [String(a.id), `${a.code} — ${ar ? a.name : a.name_en || a.name}`])], "f-account")}</div>
           <div><label className={LABEL}>{T("Account name / no.", "اسم/رقم الحساب")}</label><input value={flt.accountText} onChange={(e) => setFlt({ ...flt, accountText: e.target.value })} className={INPUT} placeholder={T("part of name or code", "جزء من الاسم أو الرقم")} data-testid="f-acctext" /></div>

@@ -69,3 +69,12 @@ export async function fetchBranchUsers(branchId: number): Promise<BranchUser[]> 
   if (missing.length) { const p2 = await supabase.from("profiles").select("id, full_name, email, role, is_active").in("id", missing); for (const r of ((p2.data as unknown) as BranchUser[]) || []) rows.set(r.id, r); }
   return [...rows.values()];
 }
+
+export type SetupRes = ({ ok: true } & import("./branchReadiness").SetupResult) | { ok: false; error: string; missing?: boolean };
+/** يستدعي الدالة الآمنة setup_branch_accounting (sql/branch_setup_rpc.sql). إن لم تُنفَّذ بعد يُرجَع missing. */
+export async function setupBranchAccounting(branchId: number): Promise<SetupRes> {
+  const { data, error } = await supabase.rpc("setup_branch_accounting", { p_branch: branchId });
+  if (error) { const m = error.message || "setup failed"; return { ok: false, error: m, missing: /could not find the function|PGRST202|does not exist/i.test(`${m} ${(error as { code?: string }).code ?? ""}`) }; }
+  const d = (data ?? {}) as { created?: { role: string; code?: string }[]; kept?: string[]; relinked?: string[] };
+  return { ok: true, created: d.created ?? [], kept: d.kept ?? [], relinked: d.relinked ?? [] };
+}

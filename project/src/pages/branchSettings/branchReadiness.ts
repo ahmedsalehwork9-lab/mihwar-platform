@@ -61,3 +61,20 @@ export function branchReadiness({ branchId, accounts, map, whs, treasuries }: In
 }
 
 export const worstLevel = (items: ReadinessItem[]): Level => (items.some((i) => i.level === "error") ? "error" : items.some((i) => i.level === "warn") ? "warn" : "ok");
+
+// ---- «تجهيز الحسابات بضغطة واحدة» ----
+export type SetupResult = { created: { role: string; code?: string }[]; kept: string[]; relinked: string[] };
+const SETUP_KEYS = ["revenue", "cogs", "inventory", "returns", "warehouse", "cash"];
+const ROLE_AR: Record<string, string> = { revenue: "حساب المبيعات", cogs: "حساب تكلفة المبيعات", inventory: "حساب المخزون", returns: "حساب المردودات", warehouse: "المستودع", cash: "الخزنة النقدية" };
+const ROLE_EN: Record<string, string> = { revenue: "Sales account", cogs: "COGS account", inventory: "Inventory account", returns: "Returns account", warehouse: "Warehouse", cash: "Cash drawer" };
+/** هل يوجد ما يمكن للتجهيز أن يصلحه؟ (البنك لا يُنشأ تلقائيًا ولا ضريبة المخرجات) */
+export const setupTargets = (items: ReadinessItem[]): string[] => items.filter((i) => SETUP_KEYS.includes(i.key) && i.level !== "ok").map((i) => i.key);
+export const roleLabel = (role: string, lang: "ar" | "en"): string => (lang === "en" ? ROLE_EN : ROLE_AR)[role] ?? role;
+export function setupSummary(r: SetupResult, lang: "ar" | "en"): string {
+  const made = r.created.map((c) => `${roleLabel(c.role, lang)}${c.code ? ` ${c.code}` : ""}`);
+  const rel = r.relinked.map((k) => roleLabel(k, lang));
+  const parts: string[] = [];
+  if (made.length) parts.push(`${lang === "en" ? "Created" : "تم إنشاء"}: ${made.join("، ")}`);
+  if (rel.length) parts.push(`${lang === "en" ? "Re-linked" : "أُعيد ربط"}: ${rel.join("، ")}`);
+  return parts.length ? parts.join(" — ") : (lang === "en" ? "Nothing to create — the branch already has its own accounts." : "لا شيء يلزم إنشاؤه — للفرع حساباته الخاصة.");
+}

@@ -18,6 +18,7 @@ import type { GLAccount, GLParty, GLSalesInvoice, GLTreasury } from "../lib/acco
 import { cashBankOptions } from "../lib/cashAccounts";
 import { channelAssigned, limitToChannel } from "../lib/channelTreasury";
 import * as API from "./salesInvoiceApi";
+import { creditCheck, creditMessage, fetchMyCreditLimit, friendlyCreditError } from "../lib/creditLimit";
 import type { DraftRow, MapRow, SaleProduct, WarehouseRow } from "./salesInvoiceApi";
 import { addDays, applyMarginToLines, buildTenders, computeInvoice, computeMargin, clampPct, daysBetween, priceFromMargin, priceFromProfit, r2, validateLines } from "./salesInvoiceCalc";
 import type { InvoiceLine, PayMethod, SaleType } from "./salesInvoiceCalc";
@@ -520,6 +521,11 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
         if (c.status === "exceeded" && !(await confirmAsync({ tone: "warn", title: t("Credit limit exceeded", "تجاوز حد الائتمان"), message: t(`${customer.name}: limit ${fmt(c.limit)}, current balance ${fmt(Number(bal) || 0)}, this invoice on credit ${fmt(tn.due)} — over by ${fmt(c.over)}. Continue anyway?`, `${customer.name}: الحد ${fmt(c.limit)}، الرصيد الحالي ${fmt(Number(bal) || 0)}، الآجل من هذه الفاتورة ${fmt(tn.due)} — يتجاوز الحد بمقدار ${fmt(c.over)}. هل تتابع؟`) }))) return;
       }
     }
+    // سقف الآجل لموظف الفرع المقيَّد: فحص مبكر (الفرض الحقيقي في الخادم)
+    if (isCredit && tn.ok && tn.due > 0.005) {
+      const cc = creditCheck(tn.due, await fetchMyCreditLimit(org.id));
+      if (!cc.ok) { setMsg({ kind: "err", text: creditMessage(cc, lang === "ar") }); return; }
+    }
     postingRef.current = true; setSaving(true);
     const payload: API.InvoicePayload = {
       idempotency_key: idemKey.current, branch_id: branchId, date, due_date: isCredit && dueDate ? dueDate : null,
@@ -542,12 +548,12 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     if (!res.ok && isNetworkError(res.error)) { await saveOffline(); return; }
     postingRef.current = false; setSaving(false);
     if (!res.ok) {
-      const text = res.code === "not_installed" ? t("The posting function is not installed in the database. Nothing was saved.", "دالة الترحيل غير مُركَّبة في قاعدة البيانات. لم يُحفظ شيء.")
+      const text = friendlyCreditError(res.error || "", lang === "ar") ?? (res.code === "not_installed" ? t("The posting function is not installed in the database. Nothing was saved.", "دالة الترحيل غير مُركَّبة في قاعدة البيانات. لم يُحفظ شيء.")
         : res.code === "stock" ? t("Insufficient stock — refresh and adjust quantities. Nothing was saved.", "المخزون غير كافٍ — حدّث وعدّل الكميات. لم يُحفظ شيء.") + ` (${res.error})`
         : res.code === "mapping" ? t("Account mapping is missing or different. Nothing was saved: ", "ربط الحسابات ناقص أو مختلف. لم يُحفظ شيء: ") + res.error
         : res.code === "warehouse" ? t("Invalid warehouse for this branch. Nothing was saved: ", "مستودع غير صالح لهذا الفرع. لم يُحفظ شيء: ") + res.error
         : res.code === "payment" ? t("Payment method/account mismatch. Nothing was saved: ", "عدم تطابق طريقة الدفع والحساب. لم يُحفظ شيء: ") + res.error
-        : t("Could not post the invoice. Nothing was saved: ", "تعذّر ترحيل الفاتورة. لم يُحفظ شيء: ") + res.error;
+        : t("Could not post the invoice. Nothing was saved: ", "تعذّر ترحيل الفاتورة. لم يُحفظ شيء: ") + res.error);
       setMsg({ kind: "err", text }); return;
     }
     if (draftId) await API.deleteDraft(org.id, draftId);

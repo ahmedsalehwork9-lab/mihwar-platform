@@ -58,6 +58,9 @@ export async function applyMapOps(orgId: number, branchId: number, ops: MapOp[])
 export type BranchUser = { id: string; full_name: string | null; email: string | null; role: string | null; is_active: boolean | null };
 /** قراءة فقط: المستخدمون المرتبطون بالفرع (profiles.store_id و user_branches). قد تُظهر الصلاحيات سطرك فقط لغير المدير. */
 export async function fetchBranchUsers(branchId: number): Promise<BranchUser[]> {
+  // الدالة الآمنة branch_users (sql/branch_users_rpc.sql) تُظهر مستخدمي الفرع لمدير المجموعة والمالك؛ وإن لم تكن منفَّذة بعد أو رجعت فارغة نقرأ مباشرة (يرى المستخدم حسابه فقط حسب الصلاحيات).
+  const viaRpc = await supabase.rpc("branch_users", { p_branch: branchId });
+  if (!viaRpc.error && Array.isArray(viaRpc.data) && viaRpc.data.length) return (viaRpc.data as unknown) as BranchUser[];
   const ub = await supabase.from("user_branches").select("user_id").eq("branch_id", branchId);
   const ids = new Set<string>(((ub.data as { user_id: string }[] | null) || []).map((r) => r.user_id));
   const p1 = await supabase.from("profiles").select("id, full_name, email, role, is_active").eq("store_id", branchId);

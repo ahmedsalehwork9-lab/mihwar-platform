@@ -12,7 +12,7 @@ const r2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
 const EPS = 0.005;
 
 export type StmtEntry = Pick<EntryWithLines, "id" | "date" | "status"> & {
-  entry_no?: number; entry_year?: number | null; entry_type?: string | null; description?: string | null; reversed_of?: number | null; reversed_by?: number | null;
+  entry_no?: number; branch_id?: number | null; entry_year?: number | null; entry_type?: string | null; description?: string | null; reversed_of?: number | null; reversed_by?: number | null;
   lines: { account_id: number; debit: number; credit: number; branch_id?: number | null; note?: string | null }[];
 };
 

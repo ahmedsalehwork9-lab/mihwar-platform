@@ -69,6 +69,7 @@ const OfficePage = lazy(() => import('./pages/office/OfficePage'));
 const LoyaltyPage = lazy(() => import('./pages/sales/loyalty/LoyaltyPage'));
 const PartyImportPage = lazy(() => import('./pages/lib/partyImport/PartyImportPage'));
 const ReorderPage = lazy(() => import('./pages/inventory/reorder/ReorderPage'));
+const DeliveryNotesPage = lazy(() => import('./pages/sales/delivery/DeliveryNotesPage'));
 const ItemQualityPage = lazy(() => import('./pages/inventory/quality/ItemQualityPage'));
 const ItemAlternatesPage = lazy(() => import('./pages/inventory/alternates/ItemAlternatesPage'));
 const BranchTransferPage = lazy(() => import('./pages/inventory/branchTransfer/BranchTransferPage'));
@@ -217,6 +218,7 @@ function AppContent() {
           {page === 'pos' && (blockedEntry ? gate : <POSPage />)}
           {page === 'sales-invoice' && (blockedEntry ? gate : <SalesInvoicePage onNavigate={(p) => setPage(p as Page)} onSection={setAccSection} />)}
           {page === 'quotation' && <QuotationPage />}
+          {page === 'delivery-notes' && <DeliveryNotesPage onNavigate={(p) => setPage(p as Page)} />}
           {page === 'purchase-invoices' && <PurchaseInvoicesPage />}
           {page === 'landed-cost' && <LandedCostPage />}
           {page === 'receipt-allocation' && <ReceiptAllocPage />}

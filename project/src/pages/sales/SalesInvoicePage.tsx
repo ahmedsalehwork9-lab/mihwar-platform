@@ -9,7 +9,7 @@
 // =============================================================
 import { useLeaveGuard } from "../../components/navGuards";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Trash2, Printer, Save, X, Check, ScanLine, FileText, History, RotateCcw, Wallet, AlertTriangle, User, ChevronDown, Keyboard, TrendingUp } from "lucide-react";
+import { Search, Trash2, Printer, Save, X, Check, ScanLine, FileText, History, RotateCcw, Wallet, AlertTriangle, User, ChevronDown, Keyboard, TrendingUp, Truck } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useOrgConfig } from "../../context/OrgConfigContext";
 import { useLang } from "../../context/LanguageContext";
@@ -29,6 +29,8 @@ import { visibleColCount } from "./costColumns";
 import CostMarginMenu from "./costMargin/CostMarginMenu";
 import { useCostAccess, useCostCols } from "./costMargin/useCostAccess";
 import { buildMenuOptions } from "./lineInsights/menuOptions";
+import { fetchNotesForInvoices } from "./delivery/deliveryApi";
+import { DELIVERY_PREFILL_KEY, deliveryState, remainingLines, STATE_LABEL, type DeliveryState } from "./delivery/deliveryLogic";
 import QuickReceiptDialog from "./quickReceipt/QuickReceiptDialog";
 import { clearResume, peekResume, setReturn } from "../../components/returnTo";
 import LineInsightsDrawer from "./lineInsights/LineInsightsDrawer";
@@ -81,7 +83,7 @@ const cardCls = "bg-slate-900 border border-slate-800 rounded-2xl";
 const kbd = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300";
 
 export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
-  const { ownedShopId, branches, user, branchFilter, isAdmin, permissions, readOnly } = (useAuth() as unknown as { readOnly?: boolean; isAdmin?: boolean; permissions?: string[] | null; ownedShopId: number | null; branches: { id: number; name: string }[]; user: { email?: string | null } | null; branchFilter?: number | null }) ?? { ownedShopId: null, branches: [], user: null, branchFilter: null };
+  const { ownedShopId, branches, user, branchFilter, isAdmin, permissions, readOnly, can } = (useAuth() as unknown as { can?: (page: string, action: string) => boolean; readOnly?: boolean; isAdmin?: boolean; permissions?: string[] | null; ownedShopId: number | null; branches: { id: number; name: string }[]; user: { email?: string | null } | null; branchFilter?: number | null }) ?? { ownedShopId: null, branches: [], user: null, branchFilter: null };
   const { cfg } = useOrgConfig();
   const { t, lang, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
@@ -162,6 +164,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const [hTo, setHTo] = useState(today());
   const [hQ, setHQ] = useState("");
   const [history, setHistory] = useState<GLSalesInvoice[]>([]);
+  const [delState, setDelState] = useState<Map<number, DeliveryState>>(new Map());
   const [hLoading, setHLoading] = useState(false);
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
   const [draftsMissing, setDraftsMissing] = useState(false);
@@ -613,6 +616,20 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     return true;
   });
   const goReturns = (): void => { void leaveTo("sales-returns"); };
+  // مذكرات التسليم: شارة حالة التسليم لكل فاتورة في السجل + زر إنشاء مذكرة (يفتح صفحة التسليم بالفاتورة محددة)
+  const canDelivery = !!isAdmin || (can ? can("delivery-notes", "create") || can("delivery-notes", "export") : true);
+  const canNewDelivery = !readOnly && (!!isAdmin || (can ? can("delivery-notes", "create") : true));
+  useEffect(() => {
+    if (!org || !canDelivery || !history.length) { setDelState(new Map()); return; }
+    let alive = true;
+    void fetchNotesForInvoices(org.id, history.map((h) => Number(h.id))).then((r) => {
+      if (!alive) return; const m = new Map<number, DeliveryState>();
+      if (r.ok) for (const h of history) m.set(Number(h.id), deliveryState(remainingLines(h.items as unknown as { product_id?: unknown; qty?: unknown }[], r.data.filter((d) => d.invoice_id === Number(h.id)))));
+      setDelState(m);
+    }).catch(() => { if (alive) setDelState(new Map()); });
+    return () => { alive = false; };
+  }, [org, history, canDelivery]);
+  const newDelivery = (invoiceId: number): void => { try { sessionStorage.setItem(DELIVERY_PREFILL_KEY, String(invoiceId)); } catch { /* لا تخزين */ } onNavigate?.("delivery-notes"); };
   const canReceipt = !readOnly && (!!isAdmin || !permissions || permissions.includes("accounting"));
   // استئناف مسودة بعد الرجوع من صفحة أخرى
   useEffect(() => {
@@ -1012,18 +1029,19 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
               <table className="w-full text-sm min-w-[760px]" data-testid="history-table">
                 <thead className="text-xs text-slate-400 bg-slate-800/60"><tr>
                   <th className="p-2 text-start">{t("No.", "الرقم")}</th><th className="p-2 text-start">{t("Date", "التاريخ")}</th><th className="p-2 text-start">{t("Customer", "العميل")}</th><th className="p-2">{t("Payment", "الدفع")}</th>
-                  <th className="p-2">{t("Total", "الإجمالي")}</th><th className="p-2">{t("Paid", "المدفوع")}</th><th className="p-2">{t("Remaining", "المتبقي")}</th><th className="p-2" /></tr></thead>
+                  <th className="p-2">{t("Total", "الإجمالي")}</th><th className="p-2">{t("Paid", "المدفوع")}</th><th className="p-2">{t("Remaining", "المتبقي")}</th>{canDelivery && <th className="p-2">{t("Delivery", "التسليم")}</th>}<th className="p-2" /></tr></thead>
                 <tbody>
-                  {hLoading && <tr><td colSpan={8} className="p-6 text-center text-slate-500">{t("Loading…", "جارٍ التحميل…")}</td></tr>}
+                  {hLoading && <tr><td colSpan={9} className="p-6 text-center text-slate-500">{t("Loading…", "جارٍ التحميل…")}</td></tr>}
                   {!hLoading && shownHistory.map((i) => (
                     <tr key={i.id} className="border-t border-slate-800 cursor-pointer hover:bg-white/[0.03]" onClick={() => void printInvoice(i)} title={t("Click to open the invoice for printing", "اضغط لفتح الفاتورة للطباعة")} data-testid="history-row">
                       <td className="p-2" dir="ltr">{invoiceLabelLong(Number(i.invoice_no), Number(i.invoice_year), loadPrintPrefs(browserStore(), i.branch_id ?? null).invPrefix)}</td><td className="p-2" dir="ltr">{i.date}</td><td className="p-2">{i.customer_name || t("Cash customer", "عميل نقدي")}</td>
                       <td className="p-2 text-center">{payLabel(i.payment_type)}</td><td className="p-2 text-center" dir="ltr">{fmt(i.total)}</td><td className="p-2 text-center" dir="ltr">{fmt(i.paid_amount)}</td>
                       <td className="p-2 text-center" dir="ltr">{fmt(r2(i.total - i.paid_amount))}</td>
-                      <td className="p-2 text-center"><button className="text-blue-400" onClick={(e) => { e.stopPropagation(); void printInvoice(i); }}><Printer size={15} /></button></td>
+                      {canDelivery && <td className="p-2 text-center">{(() => { const st = delState.get(Number(i.id)); if (!st) return "—"; const L = STATE_LABEL[st]; return <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${L.tone}`} data-testid="delivery-chip">{t(L.en, L.ar)}</span>; })()}</td>}
+                      <td className="p-2 text-center whitespace-nowrap">{canNewDelivery && delState.get(Number(i.id)) !== "full" && delState.get(Number(i.id)) !== "na" && <button className="text-emerald-400 me-2" title={t("Create delivery note", "إنشاء مذكرة تسليم")} aria-label={t("Create delivery note", "إنشاء مذكرة تسليم")} data-testid="new-delivery" onClick={(e) => { e.stopPropagation(); newDelivery(Number(i.id)); }}><Truck size={15} /></button>}<button className="text-blue-400" onClick={(e) => { e.stopPropagation(); void printInvoice(i); }}><Printer size={15} /></button></td>
                     </tr>
                   ))}
-                  {!hLoading && !shownHistory.length && <tr><td colSpan={8} className="p-6 text-center text-slate-500">{t("No invoices in this period.", "لا فواتير في هذه الفترة.")}</td></tr>}
+                  {!hLoading && !shownHistory.length && <tr><td colSpan={9} className="p-6 text-center text-slate-500">{t("No invoices in this period.", "لا فواتير في هذه الفترة.")}</td></tr>}
                 </tbody>
               </table>
             </div>

@@ -4,11 +4,14 @@
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
-import { Download, RefreshCw, ArrowLeftRight, ShoppingCart } from "lucide-react";
+import { Download, RefreshCw, ArrowLeftRight, ShoppingCart, Send } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import PurchaseOrderDialog from "./PurchaseOrderDialog";
+import CreateRequestDialog from "./CreateRequestDialog";
+import RequestsPanel from "./RequestsPanel";
+import { draftFromSuggestions } from "./requestsLogic";
 import { buildPOLines } from "./purchaseOrderLogic";
 import * as DB from "../../lib/accountingDb";
 import { smartMatch } from "../../lib/smartSearch";
@@ -30,7 +33,8 @@ const q3 = (n: number): string => (Math.round(n * 1000) / 1000).toLocaleString("
 export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) => void }) {
   const { t, lang } = useLang();
   const l2 = lang === "en" ? "en" : "ar";
-  const auth = useAuth() as unknown as { ownedShopId: number | null };
+  const auth = useAuth() as unknown as { ownedShopId: number | null; user: { id: string } | null; can: (page: string, action: "create" | "approve") => boolean };
+  const canCreate = auth.can("reorder", "create"); const canApprove = auth.can("reorder", "approve");
   const [branches, setBranches] = useState<OrgBranch[]>([]); // فروع المنشأة النشطة الفعّالة فقط (مدير المنصة يرى كل المتاجر في my_branches)
   const names = useMemo(() => new Map(branches.map((b) => [b.id, b.name])), [branches]);
   const [params, setParams] = useState<Params>(DEFAULT_PARAMS);
@@ -39,6 +43,8 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
   const [branch, setBranch] = useState<number | null>(null); const [q, setQ] = useState(""); const [urg, setUrg] = useState<"all" | Urgency>("all");
   const [act, setAct] = useState<"all" | "buy" | "transfer">("all");
   const [orgId, setOrgId] = useState(0); const [orgName, setOrgName] = useState(""); const [sel, setSel] = useState<Set<string>>(new Set()); const [showPO, setShowPO] = useState(false);
+  const [tab, setTab] = useState<"suggestions" | "requests">(() => { try { if (sessionStorage.getItem("mihwar_reorder_tab") === "requests") { sessionStorage.removeItem("mihwar_reorder_tab"); return "requests"; } } catch { /* ignore */ } return "suggestions"; });
+  const [showReq, setShowReq] = useState(false); const [reqKey, setReqKey] = useState(0); const [reqPending, setReqPending] = useState<number | null>(null); const [sent, setSent] = useState<string | null>(null);
   const [suppliers, setSuppliers] = useState<{ id: number; name: string; phone: string | null }[]>([]);
 
   const load = useCallback(async () => {
@@ -68,6 +74,7 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
   const toggleAll = (): void => setSel((p) => { const n = new Set(p); if (allSel) buyShown.forEach((s) => n.delete(key(s))); else buyShown.forEach((s) => n.add(key(s))); return n; });
   const toggle = (s: Suggestion): void => setSel((p) => { const n = new Set(p); if (n.has(key(s))) n.delete(key(s)); else n.add(key(s)); return n; });
   const poLines = useMemo(() => buildPOLines((res?.suggestions ?? []).filter((s) => sel.has(key(s)))), [res, sel]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reqLines = useMemo(() => (branch != null ? draftFromSuggestions(shown, branch) : []), [shown, branch]);
   const exportXlsx = () => {
     const head = [t("Item code", "الكود"), t("Item", "الصنف"), t("Branch", "الفرع"), t("Stock", "الرصيد"), t("Daily sales", "متوسط البيع اليومي"), t("Days left", "أيام الكفاية"), t("Need", "المطلوب"), t("Transfer from", "تحويل من"), t("Buy qty", "شراء"), t("Buy value", "قيمة الشراء")];
     const body = shown.map((s) => [s.code, s.name, names.get(s.branchId) ?? "", s.qty, s.daily, s.daysLeft ?? "", s.need, trText(s), s.buyQty, s.buyValue]);
@@ -79,7 +86,13 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
     <div className="space-y-4 p-4 md:p-6" data-testid="reorder-page">
       <div><h1 className="text-xl font-black text-slate-100">{t("Reorder suggestions", "اقتراحات إعادة الطلب")}</h1>
         <p className="text-xs text-slate-400">{t("Based on actual sales movement; stagnant items are excluded. Transfers are suggested before purchases.", "تعتمد على حركة المبيعات الفعلية، وتستبعد الراكد، وتقترح التحويل من فرع آخر قبل الشراء.")}</p></div>
-      <div className={`${CARD} p-4 space-y-3`}>
+      <div className="flex gap-2" role="tablist" data-testid="ro-tabs">
+        <button role="tab" aria-selected={tab === "suggestions"} className={`${BTN} ${tab === "suggestions" ? "!bg-blue-600" : ""}`} onClick={() => setTab("suggestions")} data-testid="ro-tab-suggestions">{t("Suggestions", "الاقتراحات")}</button>
+        <button role="tab" aria-selected={tab === "requests"} className={`${BTN} ${tab === "requests" ? "!bg-blue-600" : ""}`} onClick={() => setTab("requests")} data-testid="ro-tab-requests">{t("Branch requests", "طلبات الفروع")}{reqPending ? ` (${reqPending})` : ""}</button>
+      </div>
+      {sent && <div role="status" data-testid="ro-sent" className="text-xs text-emerald-300">{t(`Request ${sent} sent for approval.`, `تم إرسال الطلب ${sent} للاعتماد.`)}</div>}
+      {tab === "requests" && orgId > 0 && <div className={`${CARD} p-4`}><RequestsPanel orgId={orgId} branches={branches} uid={auth.user?.id ?? null} canCreate={canCreate} canApprove={canApprove} reloadKey={reqKey} onChanged={setReqPending} /></div>}
+      {tab === "suggestions" && <div className={`${CARD} p-4 space-y-3`}>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
           {([["days", t("Sales window (days)", "فترة المبيعات (يوم)")], ["stagnantDays", t("Stagnant after (days)", "راكد بعد (يوم)")], ["leadDays", t("Lead time (days)", "مدة التوريد (يوم)")], ["coverDays", t("Cover (days)", "تغطية مطلوبة (يوم)")]] as [keyof Params, string][]).map(([k, label]) => (
             <label key={k} className="text-[11px] text-slate-400 font-bold">{label}<input type="number" min={1} max={365} className={INPUT} value={params[k]} onChange={(e) => num(k, e.target.value)} data-testid={`ro-${k}`} /></label>))}
@@ -93,6 +106,7 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
           <button className={BTN} onClick={exportXlsx} disabled={!shown.length} data-testid="ro-export"><Download size={13} />{t("Export Excel", "تصدير Excel")}</button>
           <button className={BTN} onClick={() => setShowPO(true)} disabled={!poLines.length} data-testid="ro-po"><ShoppingCart size={13} />{t("Create purchase order", "إنشاء أمر شراء")} ({poLines.length})</button>
           <button className={BTN} onClick={() => { try { sessionStorage.setItem("mihwar_po_auto_open", "1"); } catch { /* ignore */ } onNavigate?.("purchase-orders"); }} data-testid="ro-auto-po"><ShoppingCart size={13} />{t("Auto purchase orders", "أوامر شراء تلقائية")}</button>
+          {canCreate && <button className={BTN} onClick={() => { setSent(null); setShowReq(true); }} disabled={!reqLines.length} title={branch == null ? t("Pick a branch first", "اختر فرعًا أولًا") : undefined} data-testid="ro-request"><Send size={13} />{t("Send branch request", "إرسال طلب للفرع")}{reqLines.length ? ` (${reqLines.length})` : ""}</button>}
           <button className={BTN} onClick={() => onNavigate?.("branch-transfer")}><ArrowLeftRight size={13} />{t("Branch transfer", "تحويل بين الفروع")}</button>
         </div>
         {msg && <div className="text-xs text-amber-300">{msg}</div>}
@@ -119,7 +133,8 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
           </table>
         </div>
         {shown.length > 500 && <div className="text-[11px] text-slate-500">{t("Showing the first 500 — export Excel for all.", "تُعرض أول 500 — صدّر Excel للكل.")}</div>}
-      </div>
+      </div>}
+      {showReq && orgId > 0 && branch != null && <CreateRequestDialog orgId={orgId} branchId={branch} branchName={names.get(branch) ?? `#${branch}`} lines={reqLines} onClose={() => setShowReq(false)} onSent={(label) => { setShowReq(false); setSent(label); setReqKey((k) => k + 1); setTab("requests"); }} />}
       {showPO && orgId > 0 && <PurchaseOrderDialog lines={poLines} branchName={(id) => names.get(id) ?? `#${id}`} orgId={orgId} shopId={auth.ownedShopId} orgName={orgName} suppliers={suppliers} onClose={() => setShowPO(false)} />}
     </div>
   );

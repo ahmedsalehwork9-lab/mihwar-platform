@@ -19,6 +19,7 @@ import { cashBankOptions } from "../lib/cashAccounts";
 import { channelAssigned, limitToChannel } from "../lib/channelTreasury";
 import * as API from "./salesInvoiceApi";
 import { creditCheck, creditMessage, fetchMyCreditLimit, friendlyCreditError } from "../lib/creditLimit";
+import { friendlyBranchAccountError } from "../lib/branchAccountGuard";
 import type { DraftRow, MapRow, SaleProduct, WarehouseRow } from "./salesInvoiceApi";
 import { addDays, applyMarginToLines, buildTenders, computeInvoice, computeMargin, clampPct, daysBetween, priceFromMargin, priceFromProfit, r2, validateLines } from "./salesInvoiceCalc";
 import type { InvoiceLine, PayMethod, SaleType } from "./salesInvoiceCalc";
@@ -548,7 +549,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     if (!res.ok && isNetworkError(res.error)) { await saveOffline(); return; }
     postingRef.current = false; setSaving(false);
     if (!res.ok) {
-      const text = friendlyCreditError(res.error || "", lang === "ar") ?? (res.code === "not_installed" ? t("The posting function is not installed in the database. Nothing was saved.", "دالة الترحيل غير مُركَّبة في قاعدة البيانات. لم يُحفظ شيء.")
+      const text = friendlyCreditError(res.error || "", lang === "ar") ?? friendlyBranchAccountError(res.error || "", lang === "ar") ?? (res.code === "not_installed" ? t("The posting function is not installed in the database. Nothing was saved.", "دالة الترحيل غير مُركَّبة في قاعدة البيانات. لم يُحفظ شيء.")
         : res.code === "stock" ? t("Insufficient stock — refresh and adjust quantities. Nothing was saved.", "المخزون غير كافٍ — حدّث وعدّل الكميات. لم يُحفظ شيء.") + ` (${res.error})`
         : res.code === "mapping" ? t("Account mapping is missing or different. Nothing was saved: ", "ربط الحسابات ناقص أو مختلف. لم يُحفظ شيء: ") + res.error
         : res.code === "warehouse" ? t("Invalid warehouse for this branch. Nothing was saved: ", "مستودع غير صالح لهذا الفرع. لم يُحفظ شيء: ") + res.error

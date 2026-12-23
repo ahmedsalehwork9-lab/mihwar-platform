@@ -15,6 +15,7 @@ import { printHTML } from "../sales/salesInvoicePrint";
 import { fetchPrintOrg, type PrintOrg } from "../sales/salesInvoiceApi";
 import { DOC_KINDS, buildDocHTML, sampleDoc, type DocKind } from "../print/docTemplates";
 import BranchTreasuryCard from "./BranchTreasuryCard";
+import BranchReadinessCard from "./BranchReadinessCard";
 import BranchBanksCard from "./BranchBanksCard";
 import MyDevicesPanel from "./MyDevicesPanel";
 import { AUTO_ROLES, suggestRoleAccounts } from "../lib/accountRoles";
@@ -249,6 +250,7 @@ export default function BranchSettingsPage() {
 
             {tab === "accounting" && <div className={`${CARD} p-4 space-y-3`} data-testid="bs-panel-accounting"><h3 className="font-bold">{t("Accounting link", "الربط المحاسبي")}</h3>
               <p className="text-[11px] text-slate-500">{t("Each role uses the company default unless this branch has its own account.", "كل دور يستخدم افتراضي الشركة ما لم يكن لهذا الفرع حساب خاص.")}</p>
+              {sh && org && sh.shop_type !== "warehouse" && <BranchReadinessCard orgId={org.id} branchId={sh.id} accounts={accounts} map={map} whs={myWhs} lang={l2} t={t} />}
               {ROLES.map((r) => { const cur = sel[r.role] ?? ""; const eff = cur !== "" ? Number(cur) : orgDefault(map, r.role); return (
                 <div key={r.role} className="grid gap-2 md:grid-cols-3 items-end rounded-xl border border-slate-800 p-3" data-testid={`map-${r.role}`}>
                   <div><div className="text-sm font-bold">{r[l2]}</div><div className="text-[11px] text-slate-500">{t("Company default", "افتراضي الشركة")}: <span data-testid={`map-org-${r.role}`}>{accName(orgDefault(map, r.role))}</span></div></div>

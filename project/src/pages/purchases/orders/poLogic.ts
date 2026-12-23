@@ -68,3 +68,28 @@ export const nextPoNo = (existing: number[]): number => (existing.length ? Math.
 export function itemsFromReorder(lines: { code: string; name: string; qty: number; cost: number }[]): POItem[] {
   return parseItems(lines.map((l) => ({ product_id: null, code: l.code, name: l.name, qty: l.qty, cost: l.cost })));
 }
+
+/** سطر مسودة أمر الشراء في الواجهة (قيم نصية كما تُكتب في الحقول). */
+export type PoDraftLine = { key: number; product_id: number | ""; code: string; name: string; qty: string; cost: string };
+export type PoPick = { id: number; code: string; name: string; cost: number };
+
+const fold = (s: unknown): string => String(s ?? "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[\u064B-\u0652]/g, "");
+
+/** بحث البنود في قائمة أصناف الفرع: كل كلمة يجب أن تظهر في الكود أو الاسم؛ ما يبدأ كوده بالنص يتقدّم. */
+export function filterPoProducts(products: PoPick[], query: string, limit = 30): PoPick[] {
+  const toks = fold(query).split(/\s+/).filter(Boolean); if (!toks.length) return [];
+  const scored: { p: PoPick; s: number }[] = [];
+  for (const p of products) {
+    const code = fold(p.code), name = fold(p.name), hay = `${code} ${name}`;
+    if (!toks.every((t) => hay.includes(t))) continue;
+    scored.push({ p, s: code === toks.join(" ") ? 0 : code.startsWith(toks[0]) ? 1 : name.startsWith(toks[0]) ? 2 : 3 });
+  }
+  return scored.sort((a, b) => a.s - b.s).slice(0, limit).map((x) => x.p);
+}
+
+/** إضافة صنف من البحث العلوي: الصنف الموجود تزيد كميته، وإلا يُضاف سطرًا جديدًا في الأسفل. */
+export function addPoLine(lines: PoDraftLine[], p: PoPick, key: number): { lines: PoDraftLine[]; key: number } {
+  const ex = lines.find((l) => l.product_id === p.id);
+  if (ex) return { key: ex.key, lines: lines.map((l) => (l.key === ex.key ? { ...l, qty: String((Number(l.qty) || 0) + 1) } : l)) };
+  return { key, lines: [...lines, { key, product_id: p.id, code: p.code, name: p.name, qty: "1", cost: String(p.cost ?? 0) }] };
+}

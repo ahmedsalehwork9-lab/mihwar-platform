@@ -24,6 +24,8 @@ import { buildInvoiceHTML, printHTML } from "./salesInvoicePrint";
 import OtherBranchStockHint from "./OtherBranchStockHint";
 import SubstituteHint from "./SubstituteHint";
 import LineMenu, { type MenuOption } from "./lineInsights/LineMenu";
+import QuickReceiptDialog from "./quickReceipt/QuickReceiptDialog";
+import { clearResume, peekResume, setReturn } from "../../components/returnTo";
 import LineInsightsDrawer from "./lineInsights/LineInsightsDrawer";
 import { TAB_LABEL, availableTabs, type InsightTab } from "./lineInsights/insightsLogic";
 
@@ -74,7 +76,7 @@ const cardCls = "bg-slate-900 border border-slate-800 rounded-2xl";
 const kbd = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300";
 
 export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
-  const { ownedShopId, branches, user, branchFilter, isAdmin, permissions } = (useAuth() as unknown as { isAdmin?: boolean; permissions?: string[] | null; ownedShopId: number | null; branches: { id: number; name: string }[]; user: { email?: string | null } | null; branchFilter?: number | null }) ?? { ownedShopId: null, branches: [], user: null, branchFilter: null };
+  const { ownedShopId, branches, user, branchFilter, isAdmin, permissions, readOnly } = (useAuth() as unknown as { readOnly?: boolean; isAdmin?: boolean; permissions?: string[] | null; ownedShopId: number | null; branches: { id: number; name: string }[]; user: { email?: string | null } | null; branchFilter?: number | null }) ?? { ownedShopId: null, branches: [], user: null, branchFilter: null };
   const { cfg } = useOrgConfig();
   const { t, lang, isRTL } = useLang();
   const dir = isRTL ? "rtl" : "ltr";
@@ -156,6 +158,9 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const [hLoading, setHLoading] = useState(false);
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
   const [draftsMissing, setDraftsMissing] = useState(false);
+  const [draftsLoaded, setDraftsLoaded] = useState(false);
+  const [showReceipt, setShowReceipt] = useState(false);
+  const savedDraftId = useRef<number | null>(null);
 
   const branchName = useCallback((id: number | null): string => (branches || []).find((b) => b.id === id)?.name || t("Branch", "الفرع"), [branches, t]);
 
@@ -426,7 +431,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const refreshDrafts = useCallback(async () => {
     if (!org) return;
     const r = await API.listDrafts(org.id, null);
-    setDrafts(r.rows); setDraftsMissing(r.missing);
+    setDrafts(r.rows); setDraftsMissing(r.missing); setDraftsLoaded(true);
   }, [org]);
   useEffect(() => { void refreshDrafts(); }, [refreshDrafts]);
 
@@ -438,7 +443,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     const title = `${customer?.name ?? t("Cash customer", "عميل نقدي")} — ${fmt(totals.total)}`;
     const r = await API.saveDraft(org.id, branchId, draftId, title, snapshot());
     if (!r.ok) { setMsg({ kind: "err", text: draftsMissing || /does not exist|schema cache/i.test(r.error || "") ? t("Drafts table is not installed yet.", "جدول المسودات غير مُركَّب بعد.") : (r.error || "") }); return false; }
-    setDraftId(r.id ?? null);
+    setDraftId(r.id ?? null); savedDraftId.current = r.id ?? draftId ?? null;
     setMsg({ kind: "ok", text: t("Draft saved. No stock or ledger impact.", "تم حفظ المسودة. لا أثر على المخزون أو الدفتر.") });
     void refreshDrafts();
     return true;
@@ -581,8 +586,22 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     printHTML(buildInvoiceHTML(pseudo, info, { dueDate: dueDate || null, customerRef: customerRef || null, salesperson: salesperson || null, discountTotal: totals.discount, customerCenter: (centerId === "" ? centerOf(customer) : parties.find((x) => x.id === centerId) ?? null)?.name ?? null, customerTax: customer?.tax_number ?? null, customerPhone: customer?.phone ?? null, customerAddress: customer?.address ?? null, paymentLabel: payLabel(saleType === "cash" ? effMethod : saleType === "credit" ? "credit" : "partial"), currency, currencyCode: cfg?.currency }, lang === "ar" ? "ar" : "en"));
   };
 
-  const goReturns = (): void => { onSection?.("sales-returns"); onNavigate?.("accounting"); };
-  const goReceipts = (): void => { onSection?.("treasury"); onNavigate?.("accounting"); };
+  // مغادرة الفاتورة لصفحة أخرى: تُحفظ المسودة أولًا (إن كان فيها أصناف) ويظهر شريط «رجوع» يعيدها كما تُركت
+  const leaveTo = async (section: string): Promise<void> => {
+    let draft: number | null = null;
+    if (lines.length) { savedDraftId.current = null; const ok = await saveDraftClick(); if (!ok) return; draft = savedDraftId.current; }
+    setReturn({ page: "sales-invoice", labelEn: "Back to the sales invoice", labelAr: "رجوع إلى فاتورة المبيعات", draftId: draft });
+    onSection?.(section); onNavigate?.("accounting");
+  };
+  const goReturns = (): void => { void leaveTo("sales-returns"); };
+  const canReceipt = !readOnly && (!!isAdmin || !permissions || permissions.includes("accounting"));
+  // استئناف مسودة بعد الرجوع من صفحة أخرى
+  useEffect(() => {
+    if (!draftsLoaded) return;
+    const rid = peekResume(); if (rid == null) return;
+    clearResume();
+    const d = drafts.find((x) => x.id === rid); if (d) openDraft(d);
+  }, [draftsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shownHistory = useMemo(() => {
     const q = hQ.trim().toLowerCase();
@@ -646,7 +665,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
           <button onClick={() => setTab("new")} className={`px-4 py-2 rounded-lg text-sm font-semibold border ${tab === "new" ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-700 text-slate-300"}`}>{t("New invoice", "فاتورة جديدة")}</button>
           <button onClick={() => setTab("history")} data-testid="tab-history" className={`px-4 py-2 rounded-lg text-sm font-semibold border flex items-center gap-1 ${tab === "history" ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-700 text-slate-300"}`}><History size={15} />{t("Invoices list", "قائمة الفواتير")}</button>
           <button onClick={goReturns} className="px-3 py-2 rounded-lg text-sm bg-slate-800 border border-slate-700 text-slate-300 flex items-center gap-1"><RotateCcw size={15} />{t("Returns", "المرتجعات")}</button>
-          <button onClick={goReceipts} className="px-3 py-2 rounded-lg text-sm bg-slate-800 border border-slate-700 text-slate-300 flex items-center gap-1"><Wallet size={15} />{t("Receipts", "التحصيلات")}</button>
+          {canReceipt && <button onClick={() => setShowReceipt(true)} data-testid="open-receipt" className="px-3 py-2 rounded-lg text-sm bg-slate-800 border border-slate-700 text-slate-300 flex items-center gap-1"><Wallet size={15} />{t("Receipts", "التحصيلات")}</button>}
           <button onClick={() => setShowKeys((v) => !v)} data-testid="keys-toggle" className="px-3 py-2 rounded-lg text-sm bg-slate-800 border border-slate-700 text-slate-300 flex items-center gap-1"><Keyboard size={15} />{t("Shortcuts", "الاختصارات")}</button>
         </div>
       </div>
@@ -857,6 +876,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
                 </tbody>
               </table>
             </div>
+            {showReceipt && org && <QuickReceiptDialog orgId={org.id} orgName={org.name} shopId={ownedShopId ?? null} branches={(branches || []).map((b) => ({ id: Number(b.id), name: b.name }))} partyId={partyId === "" ? null : partyId} onClose={() => setShowReceipt(false)} onSaved={() => { /* بقاء في الفاتورة */ }} />}
             {insight && org && (() => {
               const idx = totals.lines.findIndex((x) => x.key === insight.key); const l = totals.lines[idx]; if (!l) return null;
               const tab = insightTabs.includes(insight.tab) ? insight.tab : insightTabs[0]; if (!tab) return null;

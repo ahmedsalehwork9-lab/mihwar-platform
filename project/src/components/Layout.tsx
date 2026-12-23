@@ -58,6 +58,7 @@ import InstallAppButton from '../pwa/InstallAppButton';
 import { registerNavPages, type NavPageInput } from '../pages/lib/permModel';
 import { smartMatch } from "../pages/lib/smartSearch";
 import { startZatcaAutoSweep } from "../pages/lib/zatcaAutoSweep";
+import ReturnChip from "./ReturnChip";
 import { familyOf, hubActive, hubTarget, hubVisible, isHiddenTab, navKey, visibleTabs } from "./navTabs";
 import { tabIcon } from "./navTabIcons";
 
@@ -1176,6 +1177,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
               {t('Your account is read-only: you can view and print, but not add, edit or delete.', 'حسابك بصلاحية «قراءة فقط»: يمكنك العرض والطباعة دون إضافة أو تعديل أو حذف.')}
             </div>
           )}
+          <ReturnChip page={page} accSection={accSection} onBack={(info) => { if (info.section) setAccSection?.(info.section); setPage(info.page as Page); }} />
           <TrialBanner />
           <OrgReadinessBanner page={page} onOpenSettings={() => setPage('shop-settings')} />
           {(() => {

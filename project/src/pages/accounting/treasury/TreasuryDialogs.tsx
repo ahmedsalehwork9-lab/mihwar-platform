@@ -30,13 +30,16 @@ const METHODS: { v: string; k: "methodCash" | "methodTransfer" | "methodCheque" 
 type Common = { ctx: Ctx; T: Tr; onClose: () => void };
 
 // ───────────────────────── سند قبض / صرف ─────────────────────────
-export function VoucherDialog({ ctx, T, treasuries, allTreasuries, balances, initialKind, onClose, onSaved }: Common & {
+export function VoucherDialog({ ctx, T, treasuries, allTreasuries, balances, initialKind, initialPartyId, lockKind, onClose, onSaved }: Common & {
   treasuries: Treasury[]; allTreasuries: Treasury[]; balances: Map<number, number>; initialKind: "receipt" | "payment"; onSaved: () => void;
+  /** طرف معبَّأ مسبقًا (مثل عميل الفاتورة): يُضبط الحساب المقابل منه تلقائيًا */ initialPartyId?: number; /** إخفاء مبدّل قبض/صرف عند الفتح من سياق محدد */ lockKind?: boolean;
 }) {
+  const initParty = initialPartyId != null ? ctx.parties.find((p) => p.id === initialPartyId) : undefined;
+  const initCounter = initParty ? resolvePartyAccount(initParty, ctx.parties) : null;
   const [kind, setKind] = useState<"receipt" | "payment">(initialKind);
   const [trId, setTrId] = useState<number | "">("");
-  const [partyId, setPartyId] = useState<number | "">("");
-  const [counterId, setCounterId] = useState<number | "">("");
+  const [partyId, setPartyId] = useState<number | "">(initParty && initCounter ? initParty.id : "");
+  const [counterId, setCounterId] = useState<number | "">(initCounter ?? "");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(todayLocal());
   const [method, setMethod] = useState(METHODS[0].v);
@@ -106,10 +109,10 @@ export function VoucherDialog({ ctx, T, treasuries, allTreasuries, balances, ini
         <button type="button" onClick={onClose} className={BTN_SOFT}><X size={14} /> {T.cancel}</button>
         <button type="button" onClick={submit} disabled={saving} className={isR ? BTN_GREEN : BTN_RED}><Check size={16} /> {saving ? T.saving : T.saveVoucher}</button>
       </>}>
-      <div className="inline-flex gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 mb-4">
+      {!lockKind && <div className="inline-flex gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 mb-4">
         <button type="button" onClick={() => setKind("receipt")} className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold ${isR ? "bg-emerald-500 text-emerald-950" : "text-slate-300 hover:text-slate-200"}`}><ArrowDownCircle size={15} /> {T.receiptVoucher}</button>
         <button type="button" onClick={() => setKind("payment")} className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold ${!isR ? "bg-red-500 text-[#fff]" : "text-slate-300 hover:text-slate-200"}`}><ArrowUpCircle size={15} /> {T.paymentVoucher}</button>
-      </div>
+      </div>}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label={T.voucherNo}><input disabled value={T.autoNo} className={INPUT + " text-slate-400"} /></Field>
         <Field label={T.date}><DatePicker value={date} onChange={(e) => setDate(e.target.value)} className={DATE_INPUT} /></Field>

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("../../lib/supabase", () => ({ supabase: {} }));
-import { aggregateInvoice, checkDraft, deliveredByProduct, deliveryState, filterNotes, noteLabel, prefillDraft, remainingLines, EMPTY_NOTE_FILTER, type NoteView } from "./deliveryLogic";
+import { aggregateInvoice, checkDraft, deliveredByProduct, deliveryState, filterNotes, noteLabel, prefillDraft, remainingLines, soleActiveNote, EMPTY_NOTE_FILTER, type NoteView } from "./deliveryLogic";
 
 const items = [
   { product_id: 11, qty: 5, description: "Filter", product_code: "A1" },
@@ -53,5 +53,23 @@ describe("الترقيم والتصفية", () => {
     expect(filterNotes(rows, { ...EMPTY_NOTE_FILTER, q: "النور" }).map((r) => r.id)).toEqual([1]);
     expect(filterNotes(rows, { ...EMPTY_NOTE_FILTER, q: "hy86590" }).map((r) => r.id)).toEqual([1, 2]);
     expect(filterNotes(rows, { ...EMPTY_NOTE_FILTER, q: "DN-2026-0002" }).map((r) => r.id)).toEqual([2]);
+  });
+});
+
+describe("فتح مذكرات فاتورة من السجل", () => {
+  const n = (id: number, invoice_id: number, status: "delivered" | "cancelled"): NoteView => ({
+    id, organization_id: 1, branch_id: 72, invoice_id, note_year: 2026, note_no: id, note_date: "2026-12-01", status, receiver_name: null, receiver_phone: null, driver_name: null, vehicle_no: null, notes: null,
+    items: [{ product_id: 1, code: "A", description: "x", qty: 1 }], items_count: 1, total_qty: 1, created_by: null, created_at: "", cancelled_at: null, cancel_reason: null, invoiceLabel: `INV-${invoice_id}`, customer: "c" });
+  const rows = [n(1, 10, "delivered"), n(2, 10, "cancelled"), n(3, 11, "delivered"), n(4, 11, "delivered")];
+  it("التصفية بالفاتورة وحدها", () => {
+    expect(filterNotes(rows, { ...EMPTY_NOTE_FILTER, invoiceId: 10 }).map((r) => r.id)).toEqual([1, 2]);
+    expect(filterNotes(rows, { ...EMPTY_NOTE_FILTER, invoiceId: null }).map((r) => r.id)).toEqual([1, 2, 3, 4]);
+    expect(filterNotes(rows, { ...EMPTY_NOTE_FILTER, invoiceId: 99 })).toEqual([]);
+  });
+  it("المذكرة الفعّالة الوحيدة تُفتح مباشرة، وإلا لا", () => {
+    expect(soleActiveNote(rows, 10)?.id).toBe(1);      // الملغاة لا تُحسب
+    expect(soleActiveNote(rows, 11)).toBeNull();       // اثنتان فعّالتان
+    expect(soleActiveNote(rows, 99)).toBeNull();
+    expect(soleActiveNote([n(5, 12, "cancelled")], 12)).toBeNull();
   });
 });

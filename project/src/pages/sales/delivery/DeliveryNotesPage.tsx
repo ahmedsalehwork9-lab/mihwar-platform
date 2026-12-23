@@ -3,7 +3,7 @@
 // مستند متابعة فقط: لا أثر على المخزون ولا القيود. عربي/إنجليزي، RTL، وضوح في الوضعين.
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Printer, RefreshCw, Search, Ban, X } from "lucide-react";
+import { Plus, Printer, RefreshCw, Search, Ban, X, Eye } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import { useBackClose } from "../../../components/navGuards";
@@ -18,7 +18,7 @@ import { printHTML } from "../salesInvoicePrint";
 import { buildDeliveryNoteHTML } from "../../print/deliveryNote";
 import { cancelNote, fetchInvoicesByIds, fetchNotes, type InvoiceLite } from "./deliveryApi";
 import CreateNoteDialog from "./CreateNoteDialog";
-import { DELIVERY_PREFILL_KEY, EMPTY_NOTE_FILTER, filterNotes, noteLabel, type DeliveryNote, type NoteFilter, type NoteView } from "./deliveryLogic";
+import { DELIVERY_OPEN_KEY, DELIVERY_PREFILL_KEY, EMPTY_NOTE_FILTER, filterNotes, noteLabel, soleActiveNote, type DeliveryNote, type NoteFilter, type NoteView } from "./deliveryLogic";
 
 const CARD = "rounded-2xl border border-slate-800 bg-slate-900/60";
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
@@ -42,6 +42,41 @@ function CancelDialog({ note, onClose, onDone }: { note: NoteView; onClose: () =
   );
 }
 
+function ViewDialog({ note, branch, canPrint, canCancel, onClose, onPrint, onCancel }: { note: NoteView; branch: string | null; canPrint: boolean; canCancel: boolean; onClose: () => void; onPrint: () => void; onCancel: () => void }) {
+  const { t } = useLang(); useBackClose(onClose);
+  const cancelled = note.status === "cancelled";
+  const row = (label: string, v: string | null | undefined): JSX.Element | null => (v ? <div className="min-w-0"><div className="text-[11px] text-slate-400">{label}</div><div className="truncate text-sm font-semibold">{v}</div></div> : null);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" data-testid="dn-view">
+      <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 text-slate-100 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-bold"><span dir="ltr">{noteLabel(note)}</span> <span className={`ms-2 rounded-md px-2 py-0.5 text-[11px] font-bold ${cancelled ? "bg-red-500/20 text-red-300" : "bg-emerald-500/20 text-emerald-300"}`}>{cancelled ? t("Cancelled", "ملغاة") : t("Delivered", "مسلَّمة")}</span></h3>
+          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label={t("Close", "إغلاق")}><X size={16} /></button>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {row(t("Date", "التاريخ"), note.note_date)}{row(t("Invoice", "الفاتورة"), note.invoiceLabel)}{row(t("Customer", "العميل"), note.customer)}{row(t("Branch", "الفرع"), branch)}
+          {row(t("Receiver", "المستلم"), note.receiver_name)}{row(t("Phone", "الجوال"), note.receiver_phone)}{row(t("Driver", "السائق"), note.driver_name)}{row(t("Vehicle", "السيارة"), note.vehicle_no)}
+        </div>
+        {note.notes && <p className="rounded-lg bg-slate-800/60 p-2 text-sm text-slate-300">{note.notes}</p>}
+        {cancelled && <p className="rounded-lg border border-red-500/30 bg-red-500/10 p-2 text-sm text-red-300">{t("Cancelled", "ملغاة")}{note.cancel_reason ? `: ${note.cancel_reason}` : ""}</p>}
+        <div className="overflow-x-auto rounded-xl border border-slate-800">
+          <table className="w-full text-sm min-w-[520px]">
+            <thead className="bg-slate-800/60 text-xs text-slate-400"><tr><th className="p-2 text-start">{t("Code", "الكود")}</th><th className="p-2 text-start">{t("Item", "الصنف")}</th><th className="p-2">{t("Invoiced", "بالفاتورة")}</th><th className="p-2">{t("Before", "سُلِّم سابقًا")}</th><th className="p-2">{t("This note", "هذه المذكرة")}</th></tr></thead>
+            <tbody>{note.items.map((x, i) => (
+              <tr key={`${x.product_id}-${i}`} className="border-t border-slate-800"><td className="p-2" dir="ltr">{x.code || "—"}</td><td className="p-2">{x.description || "—"}</td>
+                <td className="p-2 text-center" dir="ltr">{x.invoiced_qty != null ? q3(Number(x.invoiced_qty)) : "—"}</td><td className="p-2 text-center" dir="ltr">{x.delivered_before != null ? q3(Number(x.delivered_before)) : "—"}</td><td className="p-2 text-center font-bold" dir="ltr">{q3(Number(x.qty) || 0)}</td></tr>))}</tbody>
+          </table>
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          {canCancel && <button type="button" onClick={onCancel} className="rounded-lg bg-red-600/90 px-3 py-2 text-sm font-bold text-white" data-testid="dn-view-cancel">{t("Cancel the note", "إلغاء المذكرة")}</button>}
+          {canPrint && <button type="button" onClick={onPrint} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white" data-testid="dn-reprint"><Printer size={15} />{t("Reprint", "إعادة الطباعة")}</button>}
+          <button type="button" onClick={onClose} className="rounded-lg bg-slate-800 px-3 py-2 text-sm">{t("Close", "إغلاق")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function DeliveryNotesPage({ onNavigate }: { onNavigate?: (p: string) => void }) {
   const { t, lang } = useLang(); const ui = lang === "en" ? "en" : "ar";
   const auth = useAuth() as unknown as { ownedShopId: number | null; can: (page: string, action: "create" | "delete" | "export") => boolean; readOnly?: boolean };
@@ -52,6 +87,7 @@ export default function DeliveryNotesPage({ onNavigate }: { onNavigate?: (p: str
   const [flt, setFlt] = useState<NoteFilter>(EMPTY_NOTE_FILTER);
   const [printAfter, setPrintAfter] = useState<number | null>(null);
   const [creating, setCreating] = useState<{ invoiceId: number | null } | null>(null); const [cancelling, setCancelling] = useState<NoteView | null>(null);
+  const [viewing, setViewing] = useState<NoteView | null>(null); const [pendingOpen, setPendingOpen] = useState<number | null>(null);
 
   const invLabel = useCallback((i: InvoiceLite): string => invoiceLabelLong(Number(i.invoice_no), Number(i.invoice_year) || Number(String(i.date).slice(0, 4)), loadPrintPrefs(browserStore(), i.branch_id ?? null).invPrefix), []);
 
@@ -75,8 +111,19 @@ export default function DeliveryNotesPage({ onNavigate }: { onNavigate?: (p: str
     try { const v = sessionStorage.getItem(DELIVERY_PREFILL_KEY); if (v) { sessionStorage.removeItem(DELIVERY_PREFILL_KEY); const id = Number(v); if (Number.isInteger(id) && id > 0) setCreating({ invoiceId: id }); } } catch { /* لا تخزين */ }
   }, [orgId, canCreate]);
 
+  // قفزة من سجل الفواتير: صفِّ على الفاتورة، وإن كانت لها مذكرة فعّالة واحدة فافتح معاينتها
+  useEffect(() => {
+    try { const v = sessionStorage.getItem(DELIVERY_OPEN_KEY); if (v) { sessionStorage.removeItem(DELIVERY_OPEN_KEY); const id = Number(v); if (Number.isInteger(id) && id > 0) setPendingOpen(id); } } catch { /* لا تخزين */ }
+  }, []);
   const views = useMemo<NoteView[]>(() => notes.map((n) => { const i = invs.get(n.invoice_id); return { ...n, invoiceLabel: i ? invLabel(i) : `#${n.invoice_id}`, customer: i?.customer_name || t("Cash customer", "عميل نقدي") }; }), [notes, invs, invLabel, t]);
   const shown = useMemo(() => filterNotes(views, flt), [views, flt]);
+  useEffect(() => {
+    if (pendingOpen == null || busy) return;
+    setFlt((f) => ({ ...f, invoiceId: pendingOpen }));
+    const one = soleActiveNote(views, pendingOpen); if (one) setViewing(one);
+    setPendingOpen(null);
+  }, [pendingOpen, busy, views]);
+  const filterInvLabel = flt.invoiceId != null ? (views.find((v) => v.invoice_id === flt.invoiceId)?.invoiceLabel ?? `#${flt.invoiceId}`) : null;
 
   const print = async (n: NoteView): Promise<void> => {
     const org = await fetchPrintOrg(orgId, n.branch_id); const i = invs.get(n.invoice_id);
@@ -110,8 +157,10 @@ export default function DeliveryNotesPage({ onNavigate }: { onNavigate?: (p: str
           <input className={`${INPUT} ps-9`} value={flt.q} onChange={(e) => setFlt({ ...flt, q: e.target.value })} placeholder={t("Search: note, invoice, customer, receiver, item…", "بحث: المذكرة، الفاتورة، العميل، المستلم، الصنف…")} data-testid="dn-search" /></div>
         <SearchSelect<string> value={flt.status} onChange={(v) => setFlt({ ...flt, status: (v === "" ? "all" : v) as NoteFilter["status"] })} options={statusOpts} className={INPUT} />
         <div className="flex items-center gap-2"><DatePicker className={INPUT} value={flt.from} onChange={(e) => setFlt({ ...flt, from: e.target.value })} aria-label={t("From", "من")} /><span className="text-slate-500">–</span><DatePicker className={INPUT} value={flt.to} onChange={(e) => setFlt({ ...flt, to: e.target.value })} aria-label={t("To", "إلى")} />
-          {(flt.q || flt.from || flt.to || flt.status !== "all") && <button type="button" onClick={() => setFlt(EMPTY_NOTE_FILTER)} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label={t("Clear filters", "مسح التصفية")}><X size={16} /></button>}</div>
+          {(flt.q || flt.from || flt.to || flt.status !== "all" || flt.invoiceId != null) && <button type="button" onClick={() => setFlt(EMPTY_NOTE_FILTER)} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label={t("Clear filters", "مسح التصفية")}><X size={16} /></button>}</div>
       </div>
+
+      {filterInvLabel && <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-200" data-testid="dn-inv-filter"><span>{t("Showing the notes of invoice", "مذكرات الفاتورة")} <b dir="ltr">{filterInvLabel}</b></span><button type="button" onClick={() => setFlt({ ...flt, invoiceId: null })} className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700">{t("Show all notes", "عرض كل المذكرات")}</button></div>}
 
       <div className={`${CARD} overflow-x-auto`}>
         <table className="w-full min-w-[820px] text-sm" data-testid="dn-table">
@@ -122,11 +171,12 @@ export default function DeliveryNotesPage({ onNavigate }: { onNavigate?: (p: str
             {busy && <tr><td colSpan={9} className="p-6 text-center text-slate-500">{t("Loading…", "جارٍ التحميل…")}</td></tr>}
             {!busy && !shown.length && !missing && <tr><td colSpan={9} className="p-6 text-center text-slate-500">{notes.length ? t("No notes match the filters.", "لا مذكرات مطابقة للتصفية.") : t("No delivery notes yet.", "لا مذكرات تسليم بعد.")}</td></tr>}
             {shown.map((n) => (
-              <tr key={n.id} className="border-t border-slate-800" data-testid="dn-row">
+              <tr key={n.id} className="border-t border-slate-800 cursor-pointer hover:bg-white/5" data-testid="dn-row" onClick={() => setViewing(n)}>
                 <td className="p-2 font-semibold" dir="ltr">{noteLabel(n)}</td><td className="p-2" dir="ltr">{n.note_date}</td><td className="p-2" dir="ltr">{n.invoiceLabel}</td><td className="p-2">{n.customer}</td>
                 <td className="p-2">{n.receiver_name || "—"}</td><td className="p-2 text-center">{n.items_count}</td><td className="p-2 text-center" dir="ltr">{q3(n.total_qty)}</td>
                 <td className="p-2 text-center"><span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${n.status === "delivered" ? "bg-emerald-500/20 text-emerald-300" : "bg-red-500/20 text-red-300"}`} title={n.cancel_reason ?? undefined}>{n.status === "delivered" ? t("Delivered", "مسلَّمة") : t("Cancelled", "ملغاة")}</span></td>
-                <td className="p-2 whitespace-nowrap text-end">
+                <td className="p-2 whitespace-nowrap text-end" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" onClick={() => setViewing(n)} className="rounded-lg p-1.5 text-sky-400 hover:bg-white/5" aria-label={t("Open", "فتح")} title={t("Open", "فتح")} data-testid="dn-open"><Eye size={16} /></button>
                   {canPrint && <button type="button" onClick={() => void print(n)} className="rounded-lg p-1.5 text-blue-400 hover:bg-white/5" aria-label={t("Print", "طباعة")} title={t("Print", "طباعة")}><Printer size={16} /></button>}
                   {canCancel(n) && <button type="button" onClick={() => setCancelling(n)} className="rounded-lg p-1.5 text-red-400 hover:bg-white/5" aria-label={t("Cancel note", "إلغاء المذكرة")} title={t("Cancel note", "إلغاء المذكرة")} data-testid="dn-cancel"><Ban size={16} /></button>}
                 </td></tr>))}
@@ -136,6 +186,7 @@ export default function DeliveryNotesPage({ onNavigate }: { onNavigate?: (p: str
 
       {creating && orgId > 0 && <CreateNoteDialog orgId={orgId} initialInvoiceId={creating.invoiceId} invLabel={invLabel} onClose={() => setCreating(null)}
         onSaved={(r, doPrint) => { setCreating(null); notify.success?.(t(`Delivery note DN-${r.note_year}-${String(r.note_no).padStart(4, "0")} saved`, `تم حفظ مذكرة التسليم DN-${r.note_year}-${String(r.note_no).padStart(4, "0")}`)); void load().then(() => { if (doPrint) setPrintAfter(r.id); }); }} />}
+      {viewing && <ViewDialog note={viewing} branch={branches.get(viewing.branch_id) ?? null} canPrint={canPrint} canCancel={canCancel(viewing)} onClose={() => setViewing(null)} onPrint={() => void print(viewing)} onCancel={() => { const n = viewing; setViewing(null); setCancelling(n); }} />}
       {cancelling && <CancelDialog note={cancelling} onClose={() => setCancelling(null)} onDone={async (reason) => {
         const r = await cancelNote(orgId, cancelling.id, reason);
         if (r.ok) { setCancelling(null); notify.success?.(t("Delivery note cancelled", "تم إلغاء مذكرة التسليم")); await load(); } else notify.error?.(r.error);

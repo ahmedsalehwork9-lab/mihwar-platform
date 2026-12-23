@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, BarChart3, Scale, Library, ShieldCheck, Repeat, Copy, Plus, Eye, RotateCcw, Settings, X, Search } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
+import { entryTypeLabel } from "../../lib/entryTypes";
 import type { GLAccount } from "../../lib/accountingDb";
 import JournalTab, { type JUi, type JCmd, jvLabel } from "./JournalTab";
 import { ReviewPanel, ReportsPanel, TemplatesPanel, RecurringPanel, SettingsPanel, PBTN, PBTN_BLUE, PCARD, PIN, type PrintInfo } from "./JournalPanels";
@@ -36,7 +37,7 @@ export default function JournalCenter(P: Props) {
   const send = (c: Omit<NonNullable<JCmd>, "nonce">) => { nonce.current += 1; setCmd({ ...c, nonce: nonce.current } as JCmd); setTab("journal"); };
   const jv = useCallback((e: JEntry) => jvLabel(e.entry_year, e.entry_no), []);
   const kp = useMemo(() => computeKpis(rows), [rows]);
-  const typeLabel = useCallback((t: string): string => (ar ? DB.ENTRY_TYPE_LABEL[t] || t : t.replace(/_/g, " ")), [ar]);
+  const typeLabel = useCallback((t: string): string => entryTypeLabel(t, ar ? "ar" : "en"), [ar]);
   const typeOpts = useMemo(() => DB.ENTRY_TYPE_OPTS.map((t) => ({ value: t as string, label: typeLabel(t) })), [typeLabel]);
   const accName = useCallback((id: number): string => { const a = P.accById.get(id); return a ? `${a.code} — ${ar ? a.name : a.name_en || a.name}` : String(id); }, [P.accById, ar]);
   const renderAccount = useCallback((v: number | "", on: (v: number | "") => void) => <ui.AccountPicker value={v} onChange={on} options={postable} size="sm" />, [ui, postable]);

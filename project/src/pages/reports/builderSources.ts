@@ -3,6 +3,7 @@
 // لا SQL حر. كل مصدر يُرجع { rows, truncated, error } لتحذير المستخدم عند القصّ بدل أرقام ناقصة.
 // =============================================================
 import * as DB from "../lib/accountingDb";
+import { entryTypeLabel as sharedEntryTypeLabel } from "../lib/entryTypes";
 import { supabase } from "../lib/supabase";
 import { fetchEntriesPaged } from "../accounting/journal/journalApi";
 import { accName } from "./reportsLogic";
@@ -15,9 +16,8 @@ export type LoadCtx = { orgId: number; from: string; to: string; branchId: numbe
 export type LoadRes = { rows: Row[]; truncated: boolean; error: string | null };
 export type Src = { id: string; en: string; ar: string; fields: Field[]; load: (ctx: LoadCtx) => Promise<LoadRes> };
 
-const ENTRY_EN: Record<string, string> = { general: "General entry", purchases: "Purchases", sales: "Sales", settlement: "Settlement", receipt: "Receipt voucher", payment: "Payment voucher", depreciation: "Depreciation", opening: "Opening balance", accrual: "Accrual", prepaid: "Prepaid", payroll: "Payroll", bank: "Bank", closing: "Closing" };
 const TYPE_LABEL: Record<string, [string, string]> = { asset: ["Asset", "أصل"], liability: ["Liability", "خصم"], equity: ["Equity", "حقوق ملكية"], revenue: ["Revenue", "إيراد"], expense: ["Expense", "مصروف"] };
-export const entryTypeLabel = (k: string | undefined, lang: "ar" | "en"): string => { const key = k || "general"; return lang === "ar" ? (DB.ENTRY_TYPE_LABEL[key] || key) : (ENTRY_EN[key] || key); };
+export const entryTypeLabel = (k: string | undefined, lang: "ar" | "en"): string => sharedEntryTypeLabel(k, lang);
 const typeLabel = (k: string | undefined, lang: "ar" | "en"): string => (k && TYPE_LABEL[k] ? TYPE_LABEL[k][lang === "ar" ? 1 : 0] : k || "—");
 
 const F = (key: string, en: string, ar: string, type: Field["type"], measure = false): Field => ({ key, en, ar, type, measure });

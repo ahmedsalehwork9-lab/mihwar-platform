@@ -122,42 +122,9 @@ export const TYPE_LABEL: Record<AccType, string> = {
 
 
 
-// أنواع القيود (لتصنيف القيد وتسهيل الفلترة والربط لاحقًا)*
-
-export type EntryType = "general" | "purchases" | "sales" | "settlement" | "receipt" | "payment" | "depreciation" | "opening" | "accrual" | "prepaid" | "payroll" | "bank" | "closing";
-
-export const ENTRY_TYPE_LABEL: Record<string, string> = {
-
-  general: "عام",
-
-  purchases: "مشتريات",
-  purchase_return: "مرتجع مشتريات",
-  adjustment: "تسوية مخزون",
-
-  sales: "مبيعات",
-
-  settlement: "تسوية",
-
-  receipt: "سند قبض",
-
-  payment: "سند صرف",
-
-  depreciation: "قيد إهلاك",
-
-  opening: "رصيد افتتاحي",
-
-  accrual: "قيد استحقاق",
-  prepaid: "مصروف مقدم",
-  payroll: "قيد رواتب",
-  bank: "قيد بنكي",
-  closing: "قيد إقفال",
-  reversal: "قيد عكسي",
-
-};
-
-export const ENTRY_TYPE_OPTS: EntryType[] = ["general", "purchases", "sales", "settlement", "receipt", "payment", "depreciation", "opening", "accrual", "prepaid", "payroll", "bank", "closing"];
-
-
+// أنواع القيود: معرَّفة في entryTypes.ts (تُعاد تصديرها هنا للتوافق)
+export { ENTRY_TYPE_LABEL, ENTRY_TYPE_LABEL_EN, ENTRY_TYPE_OPTS, ENTRY_TYPE_FILTER_OPTS } from "./entryTypes";
+export type { EntryType } from "./entryTypes";
 
 // ── المؤسسة النشطة من الفرع الحالي ──*
 

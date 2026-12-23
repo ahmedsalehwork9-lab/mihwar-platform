@@ -13,6 +13,7 @@ import { HEARTBEAT_MS, setDeviceNotice } from "../pages/lib/deviceModel";
 import { setBootError, setBootStage } from "../pwa/bootStage";
 import { signOutAndClear, signOutLocalSafely } from "./signOutLogic";
 import { AUTH_INIT_TIMEOUT_MS, raceTimeout, TIMED_OUT } from "./authTimeout";
+import { effectiveBranchFilter, isBranchLocked, nextBranchFilter } from "./branchScope";
 
 import {
   Session,
@@ -30,6 +31,8 @@ type AuthType = {
   /** فلتر العرض: null = بيانات كل الفروع/المنشأة (الافتراضي)، رقم = فرع محدد اختاره المستخدم صراحةً */
   branchFilter: number | null;
   setBranchFilter: (id: number | null) => void;
+  /** موظف مقيَّد بفروعه (دور employee بلا ملكية ولا عضوية مجموعة): لا يُسمح له بعرض «كل الفروع». الخادم هو الحارس الفعلي (my_branch_scope). */
+  branchLocked: boolean;
   role: string | null;
   isAdmin: boolean;
   permissions: string[] | null; // null = وصول كامل لكل الصفحات؛ قائمة = الصفحات المسموحة فقط
@@ -45,7 +48,7 @@ const ACTIVE_KEY = "mihwar_active_branch";
 const AUTH_CACHE_KEY = "mihwar_auth_cache_v1";
 
 // ── العمل بلا إنترنت: نسخة محلية من (الدور/الصلاحيات/الفروع) تُستخدم عند فتح التطبيق بلا اتصال ──
-type AuthCache = { userId: string; role: string | null; isAdmin: boolean; permissions: string[] | null; actionPermissions: ActionMap | null; branches: Branch[]; readOnly?: boolean };
+type AuthCache = { userId: string; role: string | null; isAdmin: boolean; permissions: string[] | null; actionPermissions: ActionMap | null; branches: Branch[]; readOnly?: boolean; branchLocked?: boolean };
 const isOffline = (): boolean => typeof navigator !== "undefined" && navigator.onLine === false;
 function readAuthCache(userId: string): AuthCache | null {
   try { const raw = localStorage.getItem(AUTH_CACHE_KEY); if (!raw) return null; const c = JSON.parse(raw) as AuthCache; return c && c.userId === userId ? c : null; } catch { return null; }
@@ -68,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ownedShopId, setOwnedShopId] = useState<number | null>(null);
   const [branchFilter, setBranchFilter] = useState<number | null>(null); // الافتراضي: كل الفروع، ولا يُحفظ بين الجلسات
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchLocked, setBranchLocked] = useState(false);
   const [role, setRole] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [permissions, setPermissions] = useState<string[] | null>(null);
@@ -91,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setOwnedShopId(null);
           setBranches([]);
+          setBranchLocked(false);
           setRole(null);
           setIsAdmin(false);
           setPermissions(null);
@@ -119,7 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setDeviceNotice(r.status);
       try { await signOutLocalSafely(supabase.auth as unknown as Parameters<typeof signOutLocalSafely>[0], localStorage); } catch (e) { console.error(e); }
       // بلا شرط alive: حدث الخروج يفكّ الـ effect قبل وصولنا إلى هنا، وإعادة الحالة آمنة (تكرارها لا يضر)
-      setUser(null); setSession(null); setDeviceReady(false); setOwnedShopId(null); setBranches([]); setRole(null); setIsAdmin(false); setPermissions(null); setActionPermissions(null);
+      setUser(null); setSession(null); setDeviceReady(false); setOwnedShopId(null); setBranches([]); setBranchLocked(false); setRole(null); setIsAdmin(false); setPermissions(null); setActionPermissions(null);
       setLoading(false);
     };
     void run(true);
@@ -178,7 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applyCache = (c: AuthCache) => {
     setRole(c.role); setIsAdmin(c.isAdmin); setPermissions(c.permissions); setActionPermissions(c.actionPermissions); setReadOnly(c.readOnly === true && !c.isAdmin);
-    setBranches(c.branches); applyActive(c.branches);
+    setBranches(c.branches); applyActive(c.branches); setBranchLocked(c.branchLocked === true);
   };
 
   const loadAll = async (userId: string) => {
@@ -237,11 +242,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      // موظف فرع مقيَّد؟ أي خطأ في القراءة = مقيَّد (الفشل المُغلق: التقييد لا يوسّع صلاحية أحد).
+      let locked = false;
+      if (!admin && (prof as any)?.role === "employee") {
+        let isOrgMember = false, ownsShop = false, lookupFailed = false;
+        try {
+          const [om, own] = await Promise.all([
+            supabase.from("organization_members").select("id").eq("user_id", userId).limit(1),
+            supabase.from("shops").select("id").eq("owner_id", userId).limit(1),
+          ]);
+          if (om.error || own.error) lookupFailed = true;
+          isOrgMember = !!(om.data && om.data.length); ownsShop = !!(own.data && own.data.length);
+        } catch { lookupFailed = true; }
+        locked = isBranchLocked({ isAdmin: admin, role: "employee", isOrgMember, ownsShop, lookupFailed });
+      }
+      setBranchLocked(locked);
       setBranches(list);
       applyActive(list);
       if (prof && list.length) {
         const ap = (prof as any)?.page_permissions;
-        writeAuthCache({ userId, role: (prof as any)?.role || null, isAdmin: admin, permissions: Array.isArray(ap) && ap.length > 0 ? ap : null, actionPermissions: actionsSnapshot, branches: list, readOnly: roSnapshot });
+        writeAuthCache({ userId, role: (prof as any)?.role || null, isAdmin: admin, permissions: Array.isArray(ap) && ap.length > 0 ? ap : null, actionPermissions: actionsSnapshot, branches: list, readOnly: roSnapshot, branchLocked: locked });
       }
     } catch (err) {
       console.error("LOAD AUTH FAILED", err); setBootError(err);
@@ -262,6 +282,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(null);
       setOwnedShopId(null);
       setBranches([]);
+      setBranchLocked(false);
       setRole(null);
       setIsAdmin(false);
       setPermissions(null);
@@ -273,7 +294,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
-        user, session, ownedShopId, branches, setActiveBranchId, branchFilter, setBranchFilter,
+        user, session, ownedShopId, branches, setActiveBranchId,
+        // الموظف المقيَّد لا يرى «كل الفروع» أبدًا: الفلتر الفارغ يعني فرعه النشط
+        branchFilter: effectiveBranchFilter(branchLocked, branchFilter, ownedShopId),
+        setBranchFilter: (id: number | null) => setBranchFilter(nextBranchFilter(branchLocked, id, ownedShopId)),
+        branchLocked,
         role, isAdmin, permissions, actionPermissions, readOnly, loading: loading || (!!user && !deviceReady), signOut,
         can: (page: string, action: Action) => canDo({ pages: permissions, actions: actionPermissions, isAdmin, readOnly }, page, action),
       }}

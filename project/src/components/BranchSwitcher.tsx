@@ -10,7 +10,7 @@ import { useLang } from "../context/LanguageContext";
 
 export default function BranchSwitcher() {
   const { t } = useLang();
-  const { branches, branchFilter, setBranchFilter, setActiveBranchId } = (useAuth() as any) ?? {};
+  const { branches, branchFilter, setBranchFilter, setActiveBranchId, branchLocked } = (useAuth() as any) ?? {};
   if (!branches || branches.length < 2) return null;
 
   return (
@@ -24,7 +24,7 @@ export default function BranchSwitcher() {
         data-testid="branch-filter"
         className="bg-transparent text-white text-sm font-bold focus:outline-none cursor-pointer max-w-[160px]"
       >
-        <option value="" className="bg-slate-900 text-white">{t("All branches", "كل الفروع")}</option>
+        {!branchLocked && <option value="" className="bg-slate-900 text-white">{t("All branches", "كل الفروع")}</option>}
         {branches.map((b: any) => (
           <option key={b.id} value={b.id} className="bg-slate-900 text-white">{b.name}</option>
         ))}

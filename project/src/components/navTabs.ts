@@ -18,14 +18,31 @@ export const TAB_FAMILIES: TabFamily[] = [
     { page: "report-builder", labelEn: "Report Builder", labelAr: "مُنشئ التقارير" },
     { page: "reports", labelEn: "Business Reports", labelAr: "تقارير الأعمال" },
   ] },
-  { key: "reconciliation", hub: "bank-reconciliation", tabs: [
+  { key: "setup", hub: "accounting:chart", tabs: [
+    { page: "accounting:chart", labelEn: "Chart of Accounts", labelAr: "دليل الحسابات" },
+    { page: "accounting:opening", labelEn: "Opening Balances", labelAr: "الأرصدة الافتتاحية" },
+  ] },
+  { key: "treasury", hub: "accounting:treasury", tabs: [
+    { page: "accounting:treasury", labelEn: "Cash & Banks", labelAr: "الخزن والبنوك" },
     { page: "bank-reconciliation", labelEn: "Bank Reconciliation", labelAr: "التسوية البنكية" },
     { page: "sales-reconciliation", labelEn: "Sales Reconciliation", labelAr: "تسوية المبيعات" },
+  ] },
+  { key: "acc-reports", hub: "accounting:ledger", tabs: [
+    { page: "accounting:ledger", labelEn: "Ledger", labelAr: "كشف حساب" },
+    { page: "accounting:trial", labelEn: "Trial Balance", labelAr: "ميزان المراجعة" },
+    { page: "accounting:statements", labelEn: "Financial Statements", labelAr: "القوائم المالية" },
+  ] },
+  { key: "control", hub: "accounting:integrity", tabs: [
+    { page: "accounting:integrity", labelEn: "Data Integrity", labelAr: "سلامة البيانات" },
+    { page: "accounting:period", labelEn: "Period Closing", labelAr: "إقفال الفترات" },
+    { page: "accounting:approvals", labelEn: "Approvals", labelAr: "الاعتمادات" },
+    { page: "accounting:audit", labelEn: "Audit Log", labelAr: "سجل التدقيق" },
   ] },
   { key: "purchases", hub: "purchase-invoices", tabs: [
     { page: "purchase-invoices", labelEn: "Invoices", labelAr: "الفواتير" },
     { page: "purchase-returns", labelEn: "Returns", labelAr: "المرتجعات" },
     { page: "landed-cost", labelEn: "Landed Cost", labelAr: "تكلفة الاستيراد" },
+    { page: "supplier-payments", labelEn: "Supplier Payments", labelAr: "سداد الموردين" },
   ] },
   { key: "inventory", hub: "inventory", tabs: [
     { page: "inventory", labelEn: "Items", labelAr: "الأصناف" },

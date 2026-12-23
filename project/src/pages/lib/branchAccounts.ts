@@ -43,3 +43,15 @@ export function posRevenueAccountId(accounts: GLAccount[], map: MapRowLite[], br
   const ok = (id: number | null): number | null => (id != null && accounts.some((a) => a.id === id && a.type === "revenue" && live(a)) ? id : null);
   return ok(d) ?? accounts.find((a) => a.type === "revenue" && live(a) && !isReturnsLike(a) && (a.branch_id == null || a.branch_id === branchId))?.id ?? accounts.find((a) => a.type === "revenue" && live(a))?.id ?? null;
 }
+
+/**
+ * قائمة «حساب الإيراد» لمستخدم فرع مقفل: إيراد فرعه فقط (إن وُجد حساب مخصص للفرع)، وإلا الحسابات المشتركة؛
+ * لا مردودات ولا حسابات فروع أخرى. غير المقفل (محاسب/مالك) يرى القائمة كاملة.
+ */
+export function revenueOptionsForUser(accounts: GLAccount[], branchId: number | null | undefined, locked: boolean): GLAccount[] {
+  const all = accounts.filter((a) => a.type === "revenue" && live(a));
+  if (!locked) return all;
+  const sales = all.filter((a) => !isReturnsLike(a));
+  const own = branchId == null ? [] : sales.filter((a) => a.branch_id === branchId);
+  return own.length ? own : sales.filter((a) => a.branch_id == null);
+}

@@ -60,3 +60,19 @@ describe("جاهزية الفرع المحاسبية", () => {
     expect(by(r, "cash").level).toBe("warn");
   });
 });
+
+import { setupTargets, setupSummary } from "./branchReadiness";
+describe("تجهيز الحسابات بضغطة واحدة", () => {
+  const it0 = (key: string, level: "ok" | "warn" | "error") => ({ key, level, ar: key, en: key });
+  it("الأهداف: ما ليس سليمًا من الدور/المردودات/المستودع/الخزنة فقط (لا البنك ولا الضريبة)", () => {
+    const t = setupTargets([it0("revenue", "ok"), it0("cogs", "error"), it0("output_vat", "error"), it0("bank", "warn"), it0("cash", "warn"), it0("returns", "error")]);
+    expect(t).toEqual(["cogs", "cash", "returns"]);
+  });
+  it("لا أهداف عند سلامة كل شيء", () => { expect(setupTargets([it0("revenue", "ok"), it0("bank", "warn")])).toEqual([]); });
+  it("ملخص النتيجة عربي/إنجليزي ويذكر الأكواد وإعادة الربط", () => {
+    const r = { created: [{ role: "revenue", code: "4108" }, { role: "warehouse" }], kept: [], relinked: ["inventory"] };
+    expect(setupSummary(r, "ar")).toBe("تم إنشاء: حساب المبيعات 4108، المستودع — أُعيد ربط: حساب المخزون");
+    expect(setupSummary(r, "en")).toContain("Created: Sales account 4108");
+    expect(setupSummary({ created: [], kept: ["revenue"], relinked: [] }, "ar")).toContain("لا شيء يلزم");
+  });
+});

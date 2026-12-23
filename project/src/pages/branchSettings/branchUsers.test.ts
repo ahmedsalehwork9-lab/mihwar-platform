@@ -27,3 +27,19 @@ describe("fetchBranchUsers", () => {
     expect((await fetchBranchUsers(72)).map((u) => u.id)).toEqual(["me"]);
   });
 });
+
+describe("setupBranchAccounting", () => {
+  it("ينجح ويعيد ما أُنشئ", async () => {
+    const { setupBranchAccounting } = await import("./branchApi");
+    state.rpc = { data: { created: [{ role: "revenue", code: "4108" }], kept: ["cash"], relinked: [] }, error: null };
+    const r = await setupBranchAccounting(90);
+    expect(r).toEqual({ ok: true, created: [{ role: "revenue", code: "4108" }], kept: ["cash"], relinked: [] });
+  });
+  it("يميّز غياب الدالة (لم تُنفَّذ بعد) عن باقي الأخطاء", async () => {
+    const { setupBranchAccounting } = await import("./branchApi");
+    state.rpc = { data: null, error: { message: "Could not find the function public.setup_branch_accounting(p_branch) in the schema cache", code: "PGRST202" } };
+    expect(await setupBranchAccounting(90)).toMatchObject({ ok: false, missing: true });
+    state.rpc = { data: null, error: { message: "غير مصرّح" } };
+    expect(await setupBranchAccounting(90)).toMatchObject({ ok: false, missing: false, error: "غير مصرّح" });
+  });
+});

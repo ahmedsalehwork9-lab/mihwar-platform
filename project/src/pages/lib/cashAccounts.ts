@@ -45,3 +45,12 @@ export function cashBankOptions(accounts: GLAccount[], treasuries: GLTreasury[],
   const scoped = opts.branchOnly && sorted.some((o) => o.backed) ? sorted.filter((o) => o.backed) : sorted;
   return want === "bank" ? scoped.filter((o) => o.kind === "bank") : scoped;
 }
+
+/**
+ * خزائن/بنوك فرع محدد: خزن الفرع + الخزن العامة (بلا فرع)، وتُحجب حسابات الدليل غير المرتبطة بخزنة متى وُجدت خزنة مرتبطة.
+ * بلا فرع (branchId = null) تبقى القائمة كاملة كما كانت.
+ */
+export function branchCashOptions(accounts: GLAccount[], treasuries: GLTreasury[], branchId: number | null, want: "all" | "bank" = "all"): CashOption[] {
+  if (branchId == null) return cashBankOptions(accounts, treasuries, want);
+  return cashBankOptions(accounts, treasuries.filter((t) => t.branch_id == null || t.branch_id === branchId), want, { branchOnly: true });
+}

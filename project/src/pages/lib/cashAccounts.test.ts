@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashBankOptions } from "./cashAccounts";
+import { branchCashOptions, cashBankOptions } from "./cashAccounts";
 import type { GLAccount, GLTreasury } from "./accountingDb";
 
 const acc = (id: number, code: string, name: string, extra: Partial<GLAccount> = {}): GLAccount => ({ id, code, name, type: "asset", is_group: false, is_active: true, ...extra } as unknown as GLAccount);
@@ -46,5 +46,22 @@ describe("قائمة الخزنة/البنك للفرع", () => {
   });
   it("بدون branchOnly لا يتغير شيء لبقية الصفحات", () => {
     expect(cashBankOptions(accounts, forBranch(72), "bank").length).toBe(3);
+  });
+});
+
+describe("branchCashOptions (المشتريات ومدفوعات الموردين)", () => {
+  it("فرع محدد: خزنته وبنكه فقط", () => {
+    expect(ids(branchCashOptions(accounts, all, 72))).toEqual([56, 490]);
+    expect(ids(branchCashOptions(accounts, all, 73, "bank"))).toEqual([484]);
+  });
+  it("خزنة عامة (بلا فرع) تظهر لكل فرع", () => {
+    const ts = [...all, tre(20, 803, "بنك مركزي", null, "bank")];
+    expect(ids(branchCashOptions(accounts, ts, 72))).toEqual([56, 490, 803]);
+  });
+  it("بلا فرع (null): القائمة كاملة كما كانت", () => {
+    expect(ids(branchCashOptions(accounts, all, null))).toEqual(ids(cashBankOptions(accounts, all)));
+  });
+  it("فرع بلا خزنة مرتبطة: لا تُفرَّغ قائمته", () => {
+    expect(ids(branchCashOptions(accounts, all, 99))).toEqual([51, 56, 57, 484, 490, 803]);
   });
 });

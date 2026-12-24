@@ -45,6 +45,7 @@ import { dayAfter } from "./goLiveLogic";
 import { groupHolders, moveAmount, postableDescendants, toForm } from "./openingLogic";
 import AccountingDashboard from "./dash/AccountingDashboard";
 import { cashBankOptions } from "../lib/cashAccounts";
+import { reportScope } from "../lib/reportScope";
 import { salesReturnsCandidates } from "../lib/branchAccounts";
 import type { GLAccount, GLLine, EntryWithLines, AccType } from "../lib/accountingDb";
 import { smartMatch } from "../lib/smartSearch";
@@ -479,8 +480,9 @@ function TrialTab({ org, shop, accById, branches }: any) {
   };
 
   const printTrial = () => {
+    const sc = reportScope({ orgName: org.name, shop, branchId: fBranch ? Number(fBranch) : null, branches });
     const ok = openPrint(buildReportHTML({
-      title: t("Trial balance", "ميزان المراجعة"), subtitle: t(`${from} to ${to}`, `${from} إلى ${to}`), orgName: shop?.shop_name || org.name, taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: "rtl", lang: "ar",
+      title: t("Trial balance", "ميزان المراجعة"), subtitle: t(`${from} to ${to}`, `${from} إلى ${to}`), orgName: sc.name, taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: sc.address, dir: "rtl", lang: "ar",
       cols: [{ label: t("Code", "الكود"), mono: true }, { label: t("Account", "الحساب") }, { label: t("Debit", "مدين"), align: "end" }, { label: t("Credit", "دائن"), align: "end" }, { label: t("Balance", "الرصيد"), align: "end" }],
       rows: rows.map((r) => [r.code, r.name, r.debit, r.credit, r.debit - r.credit]), totals: [t("Total", "الإجمالي"), "", totD, totC, totD - totC],
     }));

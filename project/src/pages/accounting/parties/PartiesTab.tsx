@@ -4,6 +4,7 @@
 // ثنائي اللغة (RTL/LTR) وتنقّل بلوحة المفاتيح. الأرصدة من القيود المرحّلة فقط.
 // يحافظ على: إضافة/تعديل/حذف الأطراف، الأطراف الفرعية، مدة السداد، كشف الطرف والطباعة.
 // =============================================================
+import { reportScope } from "../../lib/reportScope";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
@@ -265,12 +266,13 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
 
   const printList = () => {
     const sh = (shop || {}) as { shop_name?: string; logo_url?: string; tax_number?: string; address?: string };
+    const sc = reportScope({ orgName: org.name, shop: sh, branchId: fBranch ? Number(fBranch) : null, branches });
     const num = (l: string): ReportCol => ({ label: l, mono: true, align: "end" });
     const cols: ReportCol[] = [{ label: t("Party", "الطرف") }, { label: t("Phone", "الهاتف"), mono: true }, { label: t("Credit days", "مدة السداد"), mono: true, align: "center" }, num(t("Balance", "الرصيد")), num(t("Current", "جاري")), num("1-30"), num("31-60"), num("61-90"), num("+90"), num(t("Opening", "افتتاحي")), { label: t("Last movement", "آخر حركة"), mono: true }];
     const rows = filtered.map((r) => { const g = r.aging;
       return [r.party.name, r.party.phone || "", r.party.credit_days || 0, r.holderAccId != null ? r.balance : "", g?.current ?? "", g?.d30 ?? "", g?.d60 ?? "", g?.d90 ?? "", g?.d90p ?? "", g?.opening ?? "", r.lastDate || ""]; });
     const totals = [t("Totals", "الإجماليات"), "", "", shownTot.balance, shownTot.current, shownTot.d30, shownTot.d60, shownTot.d90, shownTot.d90p, shownTot.opening, ""];
-    const ok = openPrint(buildReportHTML({ title: ptype === "customer" ? t("Customers", "العملاء") : t("Suppliers", "الموردون"), subtitle: `${t("As of", "حتى")} ${asOf} · ${filtered.length}`, orgName: sh.shop_name || org.name, taxNumber: sh.tax_number, logoUrl: sh.logo_url, address: sh.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows, totals }));
+    const ok = openPrint(buildReportHTML({ title: ptype === "customer" ? t("Customers", "العملاء") : t("Suppliers", "الموردون"), subtitle: `${t("As of", "حتى")} ${asOf} · ${filtered.length}`, orgName: sc.name, taxNumber: sh.tax_number, logoUrl: sh.logo_url, address: sc.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows, totals }));
     if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 

@@ -3,6 +3,7 @@
 // الأصول الثابتة والإهلاك: ثنائي اللغة + بحث متقدم + مؤشرات + رسوم + جدول إهلاك سنوي +
 // ترحيل قيد الإهلاك + مطابقة السجل مع دفتر الأستاذ + تصدير Excel وطباعة.
 // =============================================================
+import { reportScope } from "../../lib/reportScope";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
@@ -151,8 +152,9 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Assets"); XLSX.writeFile(wb, `fixed_assets_${asOf}.xlsx`);
   };
   const printX = () => {
+    const sc = reportScope({ orgName: org.name, shop, branchId: fBranch ? Number(fBranch) : null, branches });
     const cols: ReportCol[] = headLabels.map((l, i) => (i === 2 ? { label: l, mono: true } : i >= 3 && i <= 10 ? { label: l, mono: true, align: "end" as const } : { label: l }));
-    const ok = openPrint(buildReportHTML({ title: titleTxt, subtitle: subTxt, orgName: shop?.shop_name || org.name, taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows: shown.map(rowCells), totals: totalCells() }));
+    const ok = openPrint(buildReportHTML({ title: titleTxt, subtitle: subTxt, orgName: sc.name, taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: sc.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows: shown.map(rowCells), totals: totalCells() }));
     if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 

@@ -4,6 +4,7 @@
 // يحافظ على كل وظائف الصفحة السابقة: إضافة/تعديل/حذف، التهيئة القياسية، استيراد/تصدير Excel.
 // لا يغيّر أي بنية في قاعدة البيانات. «إضافة مورد/عميل/خزنة» تُنشئ حسابًا فرعيًا وتربطه بطرف/خزنة بطلب المستخدم فقط.
 // =============================================================
+import { reportScope } from "../../lib/reportScope";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
@@ -296,7 +297,8 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
       if (withBal) r.push(balances!.get(a.id) ?? 0);
       return r;
     });
-    const ok = openPrint(buildReportHTML({ title: t("Chart of accounts", "دليل الحسابات"), subtitle: `${t("Accounts", "عدد الحسابات")}: ${sorted.length}`, orgName: shop?.shop_name || org.name, taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows }));
+    const sc = reportScope({ orgName: org.name, shop, branchId: null, branches });
+    const ok = openPrint(buildReportHTML({ title: t("Chart of accounts", "دليل الحسابات"), subtitle: `${t("Accounts", "عدد الحسابات")}: ${sorted.length}`, orgName: sc.name, taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: sc.address, dir: isRTL ? "rtl" : "ltr", lang: lang === "en" ? "en" : "ar", cols, rows }));
     if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 

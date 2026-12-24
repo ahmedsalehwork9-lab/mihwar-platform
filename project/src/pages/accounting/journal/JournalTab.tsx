@@ -23,7 +23,7 @@ import { shouldRemindReceipt, type RcAccount } from "../ledger/receiptReminder";
 import { amountDupMatches, dateWindow, supplierCharges, type AmtCand } from "../ledger/amountDup";
 import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
 import { fillMissingBranch, linesMissingBranch } from "../ledger/branchGate";
-import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, rebalanceAfterEdit, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
+import { type JLine, totals as jTotals, validate as jValidate, balancePatch, autoFillPatch, moveLineTo, duplicateLine, moveLine, shiftDate } from "../ledger/journalFormLogic";
 import { approvalNeeded, attachmentNeeded } from "../approvals/approvalsLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, entryBranchView, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
 import { evalAmount, fmtCents, isAmountExpr, normalizeDigits, toCents } from "./money";
@@ -32,6 +32,7 @@ import { JournalDrawer, ReasonDialog, printEntryDoc, stateBadge } from "./Journa
 import { PBTN, PBTN_BLUE, PIN, PLBL, PCARD, type PrintInfo } from "./JournalPanels";
 import TaxesManager from "./TaxesManager";
 import { applyTaxToLine, builtinTaxes, type TaxDef, type TaxFail } from "../ledger/journalTaxLogic";
+import { applyAmountEdit, type FollowCtx } from "../ledger/journalEditLogic";
 import { useOrgConfig } from "../../../context/OrgConfigContext";
 import { fetchTaxes } from "../ledger/taxApi";
 import NewAccountDialog from "./NewAccountDialog";
@@ -45,7 +46,7 @@ import DocScanQueue from '../../../components/docScan/DocScanQueue';
 export type JUi = { AccountPicker: ComponentType<{ value: number | ""; onChange: (v: number | "") => void; options: GLAccount[]; placeholder?: string; size?: "sm" | "md"; navId?: string; onCreate?: () => void }>; PartyPicker: ComponentType<{ parties: DB.GLParty[]; onPick: (p: DB.GLParty) => void; compact?: boolean }>; resolvePartyAccount: (p: DB.GLParty, all: DB.GLParty[]) => number | null };
 export type Period = { from: string; to: string; branch: string; setFrom: (v: string) => void; setTo: (v: string) => void; setBranch: (v: string) => void };
 export type JCmd = { nonce: number; kind: "new" | "copy" | "reverse" | "status" | "template" | "open"; id?: number; status?: StatusFilter; template?: API.Template } | null;
-type Draft = { account_id: number | ""; debit: string; credit: string; branch_id: number | ""; note: string; party_id: number | null; auto?: boolean; autoNote?: string; files?: File[]; atts?: DB.GLAttachment[] };
+type Draft = { account_id: number | ""; debit: string; credit: string; branch_id: number | ""; note: string; party_id: number | null; auto?: boolean; autoNote?: string; uid?: string; taxOf?: string; taxRate?: number; files?: File[]; atts?: DB.GLAttachment[] };
 const emptyLine = (): Draft => ({ account_id: "", debit: "", credit: "", branch_id: "", note: "", party_id: null });
 const today = (): string => new Date().toISOString().slice(0, 10);
 const yearOf = (d: string): number => Number((d || "").slice(0, 4)) || new Date().getFullYear();
@@ -145,6 +146,12 @@ export default function JournalTab(P: Props) {
   const loadTaxes = useCallback(async () => { const r = await fetchTaxes(org.id); setCustomTaxes(r.taxes); }, [org.id]);
   const taxes = useMemo<TaxDef[]>(() => [...builtinTaxes(defaultRate, postable).map((x) => ({ ...x, name: T(x.kind === "sales" ? (x.price_included ? "Sales tax — included" : "Sales tax — excluded") : (x.price_included ? "Purchase tax — included" : "Purchase tax — excluded"), x.name) })), ...customTaxes], [defaultRate, postable, customTaxes, T]);
   useEffect(() => { void loadTaxes(); }, [loadTaxes]);
+  // متابعة الضريبة: حسابات الضريبة المعروفة ونسبها (للتعرّف على سطر ضريبة الصافي المعدَّل)
+  const followCtx = useMemo<FollowCtx>(() => ({
+    vatAccountIds: [...new Set(taxes.map((x) => x.vat_account_id).filter((x): x is number => x != null))],
+    rates: [...new Set([...taxes.map((x) => Number(x.rate)).filter((r) => r > 0), 15])],
+  }), [taxes]);
+  const uidSeq = useRef(0);
   const taxOpts = useMemo(() => taxes.map((x) => ({ value: x.id, label: `${x.name} ${x.rate}%`, hint: x.price_included ? T("amount entered = total", "المبلغ المُدخل = الإجمالي") : T("amount entered = before tax", "المبلغ المُدخل قبل الضريبة"), keywords: `${x.rate} ${x.kind === "sales" ? "sales مبيعات output مخرجات" : "purchases مشتريات input مدخلات"}` })), [taxes, T]);
   // قائمة الضريبة العائمة: تنبثق تحت زر السطر ولا تغيّر أبعاد الجدول
   const [taxPop, setTaxPop] = useState<{ i: number; top: number; left: number; q: string; hi: number } | null>(null);
@@ -183,7 +190,9 @@ export default function JournalTab(P: Props) {
     const tax = taxes.find((x) => x.id === taxId); if (!tax) return;
     const r = applyTaxToLine(lines as JLine[], i, tax);
     if (!r.ok) { const m: Record<TaxFail, [string, string]> = { no_account: ["Pick the account first", "اختر الحساب أولًا"], no_amount: ["Enter the amount first", "أدخل المبلغ أولًا"], both_sides: ["The line has both debit and credit", "السطر فيه مدين ودائن معًا"], no_tax_account: [tax.kind === "sales" ? "No output VAT account found in the chart. Create it or add a custom tax from «Taxes setup»." : "No input VAT account found in the chart. Create it or add a custom tax from «Taxes setup».", tax.kind === "sales" ? "لا يوجد حساب ضريبة مخرجات في الدليل. أنشئه أو أضف ضريبة مخصصة من «إعداد الضرائب»." : "لا يوجد حساب ضريبة مدخلات في الدليل. أنشئه أو أضف ضريبة مخصصة من «إعداد الضرائب»."], zero_tax: ["The tax amount is zero", "قيمة الضريبة صفر"], same_account: ["This line is already on the VAT account", "هذا السطر على حساب الضريبة نفسه"] }; notify.warn(T(m[r.reason][0], m[r.reason][1])); return; }
-    setLines((p) => { const out = r.lines as Draft[]; return out.map((x, k) => (k === i ? { ...p[i], ...x, debit: x.debit, credit: x.credit } : k === i + 1 ? { ...emptyLine(), ...x } : (x as Draft))); });
+    // نربط سطر الأساس بسطر الضريبة: تعديل صافي الأساس لاحقًا يحدّث الضريبة وسطر الموازنة تلقائيًا
+    const lid = `tx${Date.now().toString(36)}${++uidSeq.current}`;
+    setLines((p) => { const out = r.lines as Draft[]; return out.map((x, k) => (k === i ? { ...p[i], ...x, debit: x.debit, credit: x.credit, uid: lid } : k === i + 1 ? { ...emptyLine(), ...x, taxOf: lid, taxRate: Number(tax.rate) } : (x as Draft))); });
     notify.success(T(`Tax line added: base ${(r.split.baseCents / 100).toFixed(2)} + tax ${(r.split.taxCents / 100).toFixed(2)}`, `أُضيف سطر الضريبة: الأساس ${(r.split.baseCents / 100).toFixed(2)} + الضريبة ${(r.split.taxCents / 100).toFixed(2)}`));
   };
   const [newAcc, setNewAcc] = useState<number | null>(null);
@@ -211,10 +220,8 @@ export default function JournalTab(P: Props) {
     if (!isAmountExpr(raw)) return; const r = evalAmount(raw); if (r == null) { notify(T("Could not calculate this formula — check it", "تعذّر حساب المعادلة — راجعها")); return; }
     setAmount(i, field === "debit" ? { debit: r, credit: "" } : { credit: r, debit: "" });
   };
-  const setAmount = (i: number, patch: Partial<Draft>): void => setLines((p) => {
-    const next = p.map((l, k) => (k === i ? { ...l, ...patch, auto: false } : l));
-    return autoFill && editingId == null ? (rebalanceAfterEdit(p as (JLine & { auto?: boolean })[], next as (JLine & { auto?: boolean })[], i) as Draft[]) : next;
-  });
+  // تعديل صافي سطر له سطر ضريبة يحدّث الضريبة (الصافي × النسبة) ثم سطر الموازنة (بنك/ذمم)؛ تعديل سطر الضريبة يدويًا يفكّ الربط
+  const setAmount = (i: number, patch: Partial<Draft>): void => setLines((p) => applyAmountEdit(p, i, patch, followCtx, autoFill && editingId == null, () => `tx${Date.now().toString(36)}${++uidSeq.current}`));
   const [dragFrom, setDragFrom] = useState<number | null>(null); const [dragOver, setDragOver] = useState<number | null>(null);
   const endDrag = (): void => { setDragFrom(null); setDragOver(null); };
   const [dups, setDups] = useState<DupCand[]>([]);
@@ -578,7 +585,7 @@ export default function JournalTab(P: Props) {
               <div className="flex items-center gap-4 text-xs" data-testid="je-totals">
                 <span className="text-slate-400">{T("Debit", "مدين")} <b className="font-mono text-emerald-400 [direction:ltr] inline-block" data-testid="je-sum-d">{fmtCents(Math.round(sumD * 100))}</b></span>
                 <span className="text-slate-400">{T("Credit", "دائن")} <b className="font-mono text-amber-400 [direction:ltr] inline-block" data-testid="je-sum-c">{fmtCents(Math.round(sumC * 100))}</b></span>
-                <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer" title={T("When you pick an account on an empty line, fill the remaining difference on the opposite side", "عند اختيار حساب في سطر فارغ، يُوضع الفرق المتبقي في الجهة المقابلة")}><input type="checkbox" data-testid="je-autofill" checked={autoFill} onChange={(e) => toggleAutoFill(e.target.checked)} />{T("Auto-fill difference", "ملء الفرق تلقائيًا")}</label>
+                <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer" title={T("When you pick an account on an empty line, fill the remaining difference on the opposite side. Editing a net amount that has a tax line updates the tax and the balancing line.", "عند اختيار حساب في سطر فارغ، يُوضع الفرق المتبقي في الجهة المقابلة. وتعديل صافي سطر له سطر ضريبة يحدّث الضريبة وسطر الموازنة تلقائيًا.")}><input type="checkbox" data-testid="je-autofill" checked={autoFill} onChange={(e) => toggleAutoFill(e.target.checked)} />{T("Auto-fill difference & tax", "ملء الفرق والضريبة تلقائيًا")}</label>
                 <span className="text-slate-400">{T("Difference", "الفرق")} <b className={`font-mono [direction:ltr] inline-block ${balanced ? "text-emerald-400" : "text-amber-400"}`} data-testid="je-diff">{fmtCents(Math.abs(Math.round((sumD - sumC) * 100)))}</b></span>
                 <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full font-bold ${balanced ? "bg-emerald-500/15 text-emerald-400" : "bg-amber-500/15 text-amber-400"}`} data-testid="je-state">{balanced ? <><CheckCircle2 size={12} /> {T("Balanced", "متوازن")}</> : <><AlertTriangle size={12} /> {T("Not balanced", "غير متوازن")}</>}</span>
               </div>

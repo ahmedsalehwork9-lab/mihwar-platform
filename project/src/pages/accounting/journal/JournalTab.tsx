@@ -221,7 +221,9 @@ export default function JournalTab(P: Props) {
     setAmount(i, field === "debit" ? { debit: r, credit: "" } : { credit: r, debit: "" });
   };
   // تعديل صافي سطر له سطر ضريبة يحدّث الضريبة (الصافي × النسبة) ثم سطر الموازنة (بنك/ذمم)؛ تعديل سطر الضريبة يدويًا يفكّ الربط
-  const setAmount = (i: number, patch: Partial<Draft>): void => setLines((p) => applyAmountEdit(p, i, patch, followCtx, autoFill && editingId == null, () => `tx${Date.now().toString(36)}${++uidSeq.current}`));
+  // المسودة المحفوظة تتبع الضريبة والموازنة كالقيد الجديد؛ القيد المرحَّل يُعدَّل كما هو
+  const editingIsDraft = editingId != null && entries.find((x) => x.id === editingId)?.status === "draft";
+  const setAmount = (i: number, patch: Partial<Draft>): void => setLines((p) => applyAmountEdit(p, i, patch, followCtx, autoFill && (editingId == null || editingIsDraft), () => `tx${Date.now().toString(36)}${++uidSeq.current}`));
   const [dragFrom, setDragFrom] = useState<number | null>(null); const [dragOver, setDragOver] = useState<number | null>(null);
   const endDrag = (): void => { setDragFrom(null); setDragOver(null); };
   const [dups, setDups] = useState<DupCand[]>([]);

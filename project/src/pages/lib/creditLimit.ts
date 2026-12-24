@@ -4,13 +4,37 @@
 // Per-employee credit-sale ceiling: early UI check + admin helpers.
 // =============================================================
 import { supabase } from "./supabase";
+import { saveCache, loadCache, cacheKey } from "../../lib/offline/cache";
+import type { KV } from "../../lib/offline/storage";
 
 export type LimitRow = { user_id: string | null; max_credit_amount: number };
 const r2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
 
-/** السقف الفعّال للمستخدم الحالي (null = لا سقف أو الدالة غير مُنفَّذة بعد). */
-export async function fetchMyCreditLimit(orgId: number): Promise<number | null> {
-  try { const { data, error } = await supabase.rpc("my_credit_limit", { p_org: orgId }); if (error || data == null) return null; const n = Number(data); return Number.isFinite(n) ? n : null; } catch { return null; }
+const NOT_DEPLOYED = /my_credit_limit|schema cache|PGRST202|does not exist|Could not find the function/i;
+async function limitKey(orgId: number): Promise<string> {
+  let uid: string | null = null;
+  try { uid = (await supabase.auth?.getSession())?.data?.session?.user?.id ?? null; } catch { uid = null; }
+  return cacheKey("credit-limit", orgId, uid);
+}
+/**
+ * السقف الفعّال للمستخدم الحالي (null = لا سقف أو الدالة غير مُنفَّذة بعد).
+ * عند فشل الشبكة نستعمل آخر سقف محفوظ لهذا المستخدم (فحص مبكر في وضع عدم الاتصال؛ الفرض الحقيقي في الخادم عند المزامنة).
+ */
+export async function fetchMyCreditLimit(orgId: number, kv?: KV): Promise<number | null> {
+  let key: string | null = null;
+  try {
+    key = await limitKey(orgId);
+    const { data, error } = await supabase.rpc("my_credit_limit", { p_org: orgId });
+    if (error) {
+      if (NOT_DEPLOYED.test(error.message || "")) return null;
+      const c = await loadCache<number | null>(key, kv); return c ? c.data : null;
+    }
+    const n = data == null ? null : Number(data); const v = n != null && Number.isFinite(n) ? n : null;
+    await saveCache<number | null>(key, v, kv); return v;
+  } catch {
+    if (!key) return null;
+    const c = await loadCache<number | null>(key, kv); return c ? c.data : null;
+  }
 }
 export async function fetchCreditLimits(orgId: number): Promise<LimitRow[]> {
   const { data, error } = await supabase.from("gl_user_limits").select("user_id, max_credit_amount").eq("organization_id", orgId);

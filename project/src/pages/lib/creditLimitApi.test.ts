@@ -10,6 +10,16 @@ describe("واجهة سقف الآجل", () => {
     state.rpc = { data: null, error: null }; expect(await fetchMyCreditLimit(1)).toBeNull();
     state.rpc = { data: null, error: { message: "Could not find the function" } }; expect(await fetchMyCreditLimit(1)).toBeNull();
   });
+  it("بلا اتصال: آخر سقف محفوظ (ويشمل «بلا سقف»)، وبلا نسخة ⇒ null، والدالة غير المنفَّذة لا تستعمل النسخة", async () => {
+    const mem = new Map<string, unknown>();
+    const kv = { get: async (s: string, k: string) => mem.get(`${s}/${k}`), set: async (s: string, k: string, v: unknown) => { mem.set(`${s}/${k}`, v); }, del: async () => undefined, keys: async () => [] } as never;
+    state.rpc = { data: null, error: { message: "Failed to fetch" } }; expect(await fetchMyCreditLimit(1, kv)).toBeNull();
+    state.rpc = { data: "750.00", error: null }; expect(await fetchMyCreditLimit(1, kv)).toBe(750);
+    state.rpc = { data: null, error: { message: "Failed to fetch" } }; expect(await fetchMyCreditLimit(1, kv)).toBe(750);
+    state.rpc = { data: null, error: { message: "Could not find the function public.my_credit_limit" } }; expect(await fetchMyCreditLimit(1, kv)).toBeNull();
+    state.rpc = { data: null, error: null }; expect(await fetchMyCreditLimit(1, kv)).toBeNull();
+    state.rpc = { data: null, error: { message: "Failed to fetch" } }; expect(await fetchMyCreditLimit(1, kv)).toBeNull();
+  });
   it("قراءة السقوف تحوّل المبالغ إلى أرقام", async () => {
     state.rows = [{ user_id: null, max_credit_amount: "1000.00" }, { user_id: "u1", max_credit_amount: 500 }];
     expect(await fetchCreditLimits(1)).toEqual([{ user_id: null, max_credit_amount: 1000 }, { user_id: "u1", max_credit_amount: 500 }]);

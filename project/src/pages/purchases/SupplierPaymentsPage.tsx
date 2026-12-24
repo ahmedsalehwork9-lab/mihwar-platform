@@ -5,7 +5,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../context/LanguageContext";
 import * as DB from "../lib/accountingDb";
-import { cashBankOptions } from "../lib/cashAccounts";
+import { branchCashOptions } from "../lib/cashAccounts";
 import type { GLAccount, GLTreasury, GLPurchaseInvoice, GLSupplierPayment, SupplierPaymentAlloc } from "../lib/accountingDb";
 import { smartMatch } from "../lib/smartSearch";
 import { exportXlsx, printTable, type TableSpec } from "../accounting/journal/exportKit";
@@ -97,7 +97,7 @@ export default function SupplierPaymentsPage() {
   }, [accounts, supplierParent]);
 
   // الحساب التجميعي لا يظهر؛ الصندوق/البنك غير التجميعي يظهر — القيمة = رقم الحساب.
-  const treasuryOptions = useMemo(() => cashBankOptions(accounts, treasuries), [accounts, treasuries]);
+  const treasuryOptions = useMemo(() => branchCashOptions(accounts, treasuries, ownedShopId ? Number(ownedShopId) : null), [accounts, treasuries, ownedShopId]);
   useEffect(() => { if (!pTreasury && treasuryOptions[0]) setPTreasury(treasuryOptions[0].id); }, [treasuryOptions, pTreasury]);
 
   // load supplier's open invoices when selected

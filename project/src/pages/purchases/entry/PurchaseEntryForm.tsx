@@ -10,7 +10,7 @@ import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
 import { ACTIVE, cur as curOf, curNow } from "../../lib/orgConfig";
 import type { GLAccount, GLTreasury, PurchaseKind, PurchasePayType } from "../../lib/accountingDb";
-import { cashBankOptions } from "../../lib/cashAccounts";
+import { branchCashOptions } from "../../lib/cashAccounts";
 import { fetchPrintOrg, type PrintOrg } from "../../sales/salesInvoiceApi";
 import { printHTML } from "../../sales/salesInvoicePrint";
 import { buildPurchaseInvoiceHTML, type PurchasePrintInv } from "../print/purchasePrint";
@@ -86,7 +86,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   }, [accounts]);
   const debitOptions = useMemo(() => (fKind === "expense" ? accounts.filter((a) => a.type === "expense" && !a.is_group) : accounts.filter((a) => a.type === "asset" && !a.is_group)), [accounts, fKind]);
   // الحساب التجميعي لا يظهر، وغير التجميعي (صندوق/بنك) يظهر — القيمة = رقم الحساب في الدليل.
-  const cashBank = useMemo(() => cashBankOptions(accounts, treasuries), [accounts, treasuries]);
+  const cashBank = useMemo(() => branchCashOptions(accounts, treasuries, shopId), [accounts, treasuries, shopId]);
   const bankT = useMemo(() => cashBank.filter((o) => o.kind === "bank"), [cashBank]);
   const cashT = useMemo(() => cashBank.filter((o) => o.kind === "cash"), [cashBank]);
   const treasuryOptions = fPay === "card" ? bankT : [...cashT, ...bankT];

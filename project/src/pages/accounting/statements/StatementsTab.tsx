@@ -4,6 +4,7 @@
 // مستويات العرض (تجميع حسب مستوى الحساب + طي/فتح) وفتح حركة أي حساب بالضغط عليه.
 // ثنائية اللغة (RTL/LTR)، تحديث تلقائي، المسودات مستبعدة افتراضيًا.
 // =============================================================
+import { reportScope } from "../../lib/reportScope";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
@@ -120,7 +121,8 @@ export default function StatementsTab({ org, accounts, branches, shop }: Props) 
   const indirect = useMemo(() => buildIndirectFlow(accounts, beforeFrom, toDate, cur, cashIds), [accounts, beforeFrom, toDate, cur, cashIds]);
 
   const setCashIds = (ids: number[] | null) => { setManualCash(ids); saveCash(org.id, ids); };
-  const orgName = shop?.shop_name || org.name;
+  const scope = useMemo(() => reportScope({ orgName: org.name, shop, branchId, branches }), [org.name, shop, branchId, branches]);
+  const orgName = scope.name;
   const preset = presetOf(from, to, today);
   const presetLabel: Record<PresetKey, string> = { thisMonth: t("This month", "هذا الشهر"), lastMonth: t("Last month", "الشهر الماضي"), thisQuarter: t("This quarter", "هذا الربع"), thisYear: t("This year", "هذه السنة"), lastYear: t("Last year", "السنة الماضية"), all: t("All time", "كل الفترات") };
   const actLabel: Record<CashActivity, string> = { operating: t("Operating activities", "الأنشطة التشغيلية"), investing: t("Investing activities", "الأنشطة الاستثمارية"), financing: t("Financing activities", "الأنشطة التمويلية") };
@@ -269,7 +271,7 @@ export default function StatementsTab({ org, accounts, branches, shop }: Props) 
       else if (typeof r[0] === "string" && /^(Total|إجمالي|Gross|مجمل|Net|صافي|Closing|رصيد النقدية)/.test(r[0].trim())) strongRows.push(i);
     });
     const html = buildReportHTML({
-      title: viewTitle, subtitle: `${periodTxt}${drafts ? ` — ${t("includes drafts", "تشمل المسودات")}` : ""}`, orgName, taxNumber: shop?.tax_number ?? null, logoUrl: shop?.logo_url ?? null, address: shop?.address ?? null,
+      title: viewTitle, subtitle: `${periodTxt}${drafts ? ` — ${t("includes drafts", "تشمل المسودات")}` : ""}`, orgName, taxNumber: shop?.tax_number ?? null, logoUrl: shop?.logo_url ?? null, address: scope.address,
       dir: dir === "rtl" ? "rtl" : "ltr", lang: dir === "rtl" ? "ar" : "en",
       cols: head.map((h, k) => ({ label: h, align: k === 0 ? "start" : "end", pre: k === 0 } as ReportCol)),
       rows: data.map((r) => r.slice(0, head.length)), sectionRows, strongRows,

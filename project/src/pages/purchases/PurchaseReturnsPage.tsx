@@ -106,8 +106,10 @@ export default function PurchaseReturnsPage() {
     if (!ok) notify(t("Allow pop-ups to print", "اسمح بالنوافذ المنبثقة للطباعة"));
   };
 
-  const cashTreasuries = useMemo(() => treasuries.filter((x) => x.account_id && x.kind === "cash"), [treasuries]);
-  const bankTreasuries = useMemo(() => treasuries.filter((x) => x.account_id && (x.kind === "bank" || /شبكة|مدى|mada|visa|بنك|card/i.test(x.name))), [treasuries]);
+  // خزائن الفرع + الخزائن العامة فقط (المستخدم المقيّد بفرع لا يرى خزائن الفروع الأخرى)
+  const branchTreasuries = useMemo(() => (ownedShopId ? treasuries.filter((x) => x.branch_id == null || x.branch_id === Number(ownedShopId)) : treasuries), [treasuries, ownedShopId]);
+  const cashTreasuries = useMemo(() => branchTreasuries.filter((x) => x.account_id && x.kind === "cash"), [branchTreasuries]);
+  const bankTreasuries = useMemo(() => branchTreasuries.filter((x) => x.account_id && (x.kind === "bank" || /شبكة|مدى|mada|visa|بنك|card/i.test(x.name))), [branchTreasuries]);
   useEffect(() => { if (refundMode === "cash") setRefundAcc(cashTreasuries[0]?.id ?? bankTreasuries[0]?.id ?? ""); }, [refundMode, cashTreasuries, bankTreasuries]);
 
   // open new → load recent invoices

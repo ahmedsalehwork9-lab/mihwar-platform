@@ -1,7 +1,7 @@
-import { useState, useRef, useEffect, useCallback, memo } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo, memo } from 'react';
 import {
   Bell, X, Package, AlertTriangle, ShoppingCart,
-  RefreshCw, CheckCheck, Circle, CheckCircle2, Inbox,
+  RefreshCw, Circle, CheckCircle2, Inbox,
 } from 'lucide-react';
 import { supabase } from '../pages/lib/supabase';
 import { useNotifications } from '../context/NotificationContext';
@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { countNew } from '../components/landing/subscriptionApi';
 
 import { notifTarget } from '../pages/lib/notifTarget';
+import { alertKey, loadSeen, saveSeen, unseenKeys } from '../pages/lib/bellSeen';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -55,22 +56,29 @@ const Section = memo(({ title, icon, iconBg, items, emptyLabel }: SectionProps) 
 
 export default function NotificationBell({ onNavigate }: { onNavigate?: (page: string) => void }) {
   const { t, isRTL } = useLang() as any;
-  const { ownedShopId, isAdmin } = useAuth();
-  const { lowStockItems, outOfStockItems, pendingOrders, totalCount, loading, refresh } = useNotifications();
+  const auth = useAuth() as any;
+  const { ownedShopId, isAdmin } = auth;
+  const seenScope = `${auth.user?.id ?? 'u'}:${ownedShopId ?? 'org'}`;
+  const { lowStockItems, outOfStockItems, pendingOrders, loading, refresh } = useNotifications();
 
   const [open, setOpen]                   = useState(false);
   const [dbNotifs, setDbNotifs]           = useState<DBNotification[]>([]);
   const [dbLoading, setDbLoading]         = useState(false);
-  const [markingAll, setMarkingAll]       = useState(false);
   const [activeTab, setActiveTab]         = useState<'alerts' | 'inbox'>('alerts');
   const [unreadTotal, setUnreadTotal]     = useState(0);
   const [newSubs, setNewSubs]             = useState(0);
+  // «جديد» فقط: التنبيهات الحيّة (مخزون/طلبات) والوارد يُعدّان مقروءين عند فتح اللوحة، ويبقى ما كان جديدًا ظاهرًا أثناء هذا الفتح
+  const [seen, setSeen]                   = useState<Set<string>>(() => loadSeen(seenScope));
+  const [seenBase, setSeenBase]           = useState<Set<string>>(() => loadSeen(seenScope));
+  const [freshDb, setFreshDb]             = useState<Set<string>>(new Set());
   const panelRef = useRef<HTMLDivElement>(null);
   const btnRef   = useRef<HTMLButtonElement>(null);
 
+  useEffect(() => { const s = loadSeen(seenScope); setSeen(s); setSeenBase(s); }, [seenScope]);
+
   // ── Fetch DB notifications ─────────────────────────────────────────────────
-  const fetchDbNotifs = useCallback(async () => {
-    if (!ownedShopId) return;
+  const fetchDbNotifs = useCallback(async (): Promise<DBNotification[]> => {
+    if (!ownedShopId) return [];
     setDbLoading(true);
     const { data } = await supabase
       .from('notifications')
@@ -78,8 +86,10 @@ export default function NotificationBell({ onNavigate }: { onNavigate?: (page: s
       .eq('shop_id', ownedShopId)
       .order('created_at', { ascending: false })
       .limit(30);
-    setDbNotifs((data as DBNotification[]) ?? []);
+    const rows = (data as DBNotification[]) ?? [];
+    setDbNotifs(rows);
     setDbLoading(false);
+    return rows;
   }, [ownedShopId]);
 
   // ── فتح مكان التنبيه وإغلاق القائمة ──────────────────────────────────────
@@ -108,29 +118,16 @@ export default function NotificationBell({ onNavigate }: { onNavigate?: (page: s
     return () => { alive = false; window.clearInterval(id); window.removeEventListener('mihwar:sub-requests-changed', run); };
   }, [isAdmin]);
 
-  // ── Mark single notification as read ──────────────────────────────────────
-  const markRead = useCallback(async (id: string) => {
-    await supabase.from('notifications').update({ is_read: true }).eq('id', id);
-    setDbNotifs(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
-    setUnreadTotal(c => Math.max(0, c - 1));
-  }, []);
-
-  // ── Mark all as read ───────────────────────────────────────────────────────
-  const markAllRead = useCallback(async () => {
-    if (!ownedShopId) return;
-    setMarkingAll(true);
-    await supabase
-      .from('notifications')
-      .update({ is_read: true })
-      .eq('shop_id', ownedShopId)
-      .eq('is_read', false);
-    setDbNotifs(prev => prev.map(n => ({ ...n, is_read: true })));
-    setUnreadTotal(0);
-    setMarkingAll(false);
-  }, [ownedShopId]);
-
-  const unreadCount    = unreadTotal;
-  const totalBadge     = totalCount + unreadCount + newSubs;
+  const allKeys = useMemo(() => [
+    ...outOfStockItems.map((i) => alertKey('oos', i.id)),
+    ...lowStockItems.map((i) => alertKey('ls', i.id, i.quantity)),
+    ...pendingOrders.map((o) => alertKey('po', o.id)),
+  ], [outOfStockItems, lowStockItems, pendingOrders]);
+  const newAlertCount  = useMemo(() => unseenKeys(allKeys, seen).length, [allKeys, seen]);
+  const isFresh        = (k: string): boolean => !seenBase.has(k);
+  const freshAlertCount = useMemo(() => unseenKeys(allKeys, seenBase).length, [allKeys, seenBase]);
+  const unreadCount    = open ? freshDb.size : unreadTotal;
+  const totalBadge     = open ? freshAlertCount + freshDb.size + newSubs : newAlertCount + unreadTotal + newSubs;
   const badgeLabel     = totalBadge > 99 ? '99+' : totalBadge;
 
   // ── Close on outside click ─────────────────────────────────────────────────
@@ -146,12 +143,27 @@ export default function NotificationBell({ onNavigate }: { onNavigate?: (page: s
     return () => document.removeEventListener('mousedown', handler);
   }, [open]);
 
-  // ── On open: refresh both sources ─────────────────────────────────────────
+  // ── On open: الجديد يبقى ظاهرًا في هذه الجلسة ثم يُعدّ مقروءًا ───────────────
+  useEffect(() => {
+    if (!open || loading) return;
+    const cur = new Set(allKeys); saveSeen(seenScope, cur); setSeen(cur);
+  }, [open, loading, allKeys, seenScope]);
   const handleOpen = useCallback(() => {
     const next = !open;
     setOpen(next);
-    if (next) { refresh(); fetchDbNotifs(); void fetchUnread(); }
-  }, [open, refresh, fetchDbNotifs, fetchUnread]);
+    if (!next) { setSeenBase(loadSeen(seenScope)); return; }
+    setSeenBase(loadSeen(seenScope));
+    refresh();
+    void (async () => {
+      const rows = await fetchDbNotifs();
+      const ids = rows.filter((n) => !n.is_read).map((n) => n.id);
+      setFreshDb(new Set(ids));
+      if (ids.length && ownedShopId) {
+        await supabase.from('notifications').update({ is_read: true }).eq('shop_id', ownedShopId).eq('is_read', false);
+        setUnreadTotal(0);
+      } else void fetchUnread();
+    })();
+  }, [open, refresh, fetchDbNotifs, fetchUnread, seenScope, ownedShopId]);
 
   // ── Relative time ─────────────────────────────────────────────────────────
   function relativeTime(iso: string): string {
@@ -234,7 +246,7 @@ export default function NotificationBell({ onNavigate }: { onNavigate?: (page: s
               className={`flex-1 py-2.5 text-[11px] font-bold uppercase tracking-wide transition-colors ${activeTab === 'alerts' ? 'text-white border-b-2 border-blue-500' : 'text-slate-500 hover:text-slate-300'}`}
             >
               {t('Alerts', 'التنبيهات')}
-              {totalCount > 0 && <span className="mr-1 bg-red-500/20 text-red-400 text-[9px] px-1 py-0.5 rounded-full">{totalCount}</span>}
+              {freshAlertCount > 0 && <span className="mr-1 bg-red-500/20 text-red-400 text-[9px] px-1 py-0.5 rounded-full">{freshAlertCount}</span>}
             </button>
             <button
               onClick={() => setActiveTab('inbox')}
@@ -248,15 +260,15 @@ export default function NotificationBell({ onNavigate }: { onNavigate?: (page: s
           {/* ── ALERTS TAB ── */}
           {activeTab === 'alerts' && (
             <div className="max-h-[360px] overflow-y-auto overscroll-contain py-2" style={{ WebkitOverflowScrolling: 'touch' } as any}>
-              {loading && totalCount === 0 && newSubs === 0 ? (
+              {loading && freshAlertCount === 0 && newSubs === 0 ? (
                 <div className="flex items-center justify-center py-8 text-slate-500 gap-2">
                   <RefreshCw size={14} className="animate-spin" />
                   <span className="text-xs">{t('Loading...', 'جاري التحميل...')}</span>
                 </div>
-              ) : totalCount === 0 && newSubs === 0 ? (
+              ) : freshAlertCount === 0 && newSubs === 0 ? (
                 <div className="flex flex-col items-center justify-center py-10 gap-3 opacity-40">
                   <CheckCircle2 size={32} className="text-slate-500" />
-                  <p className="text-xs text-slate-400">{t('No alerts', 'لا توجد تنبيهات')}</p>
+                  <p className="text-xs text-slate-400">{t('No new alerts', 'لا توجد تنبيهات جديدة')}</p>
                 </div>
               ) : (
                 <>
@@ -276,7 +288,7 @@ export default function NotificationBell({ onNavigate }: { onNavigate?: (page: s
                     icon={<Package size={12} className="text-red-400" />}
                     iconBg="bg-red-500/15 border border-red-500/20"
                     emptyLabel={t('None', 'لا يوجد')}
-                    items={outOfStockItems.map(item => (
+                    items={outOfStockItems.filter(item => isFresh(alertKey('oos', item.id))).map(item => (
                       <button type="button" onClick={() => go('inventory')} key={`oos-${item.id}`} className="w-full text-start flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-800/60 transition-colors">
                         <div className="min-w-0 flex-1">
                           <p className="text-white text-xs font-semibold truncate">{item.product_name ?? (item as any).part_name}</p>
@@ -296,7 +308,7 @@ export default function NotificationBell({ onNavigate }: { onNavigate?: (page: s
                     icon={<AlertTriangle size={12} className="text-amber-400" />}
                     iconBg="bg-amber-500/15 border border-amber-500/20"
                     emptyLabel={t('None', 'لا يوجد')}
-                    items={lowStockItems.map(item => (
+                    items={lowStockItems.filter(item => isFresh(alertKey('ls', item.id, item.quantity))).map(item => (
                       <button type="button" onClick={() => go('inventory')} key={`ls-${item.id}`} className="w-full text-start flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-800/60 transition-colors">
                         <div className="min-w-0 flex-1">
                           <p className="text-white text-xs font-semibold truncate">{item.product_name ?? (item as any).part_name}</p>
@@ -316,7 +328,7 @@ export default function NotificationBell({ onNavigate }: { onNavigate?: (page: s
                     icon={<ShoppingCart size={12} className="text-blue-400" />}
                     iconBg="bg-blue-500/15 border border-blue-500/20"
                     emptyLabel={t('None', 'لا يوجد')}
-                    items={pendingOrders.map(order => (
+                    items={pendingOrders.filter(order => isFresh(alertKey('po', order.id))).map(order => (
                       <button type="button" onClick={() => go('orders')} key={`po-${order.id}`} className="w-full text-start flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-800/60 transition-colors">
                         <div className="min-w-0 flex-1">
                           <p className="text-white text-xs font-semibold">
@@ -340,23 +352,6 @@ export default function NotificationBell({ onNavigate }: { onNavigate?: (page: s
           {/* ── INBOX TAB ── */}
           {activeTab === 'inbox' && (
             <>
-              {/* Mark all read button */}
-              {unreadCount > 0 && (
-                <div className="px-4 py-2 border-b border-slate-800 flex justify-end">
-                  <button
-                    onClick={markAllRead}
-                    disabled={markingAll}
-                    className="flex items-center gap-1.5 text-[10px] font-bold text-blue-400 hover:text-blue-300 transition-colors disabled:opacity-50 active:scale-95"
-                  >
-                    {markingAll
-                      ? <RefreshCw size={11} className="animate-spin" />
-                      : <CheckCheck size={11} />
-                    }
-                    {t('Mark all as read', 'تحديد الكل كمقروء')}
-                  </button>
-                </div>
-              )}
-
               <div className="max-h-[340px] overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch' } as any}>
                 {dbLoading ? (
                   <div className="flex items-center justify-center py-8 text-slate-500 gap-2">
@@ -373,24 +368,24 @@ export default function NotificationBell({ onNavigate }: { onNavigate?: (page: s
                     {dbNotifs.map(n => (
                       <button
                         key={n.id}
-                        onClick={() => { if (!n.is_read) void markRead(n.id); go(notifTarget(n.type)); }}
-                        className={`w-full text-start flex items-start gap-3 px-4 py-3 hover:bg-slate-800/60 transition-colors ${!n.is_read ? 'bg-blue-500/5' : ''}`}
+                        onClick={() => go(notifTarget(n.type))}
+                        className={`w-full text-start flex items-start gap-3 px-4 py-3 hover:bg-slate-800/60 transition-colors ${freshDb.has(n.id) ? 'bg-blue-500/5' : ''}`}
                       >
                         {/* Type icon */}
-                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${!n.is_read ? 'bg-blue-500/15 border border-blue-500/20' : 'bg-slate-800 border border-slate-700'}`}>
+                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${freshDb.has(n.id) ? 'bg-blue-500/15 border border-blue-500/20' : 'bg-slate-800 border border-slate-700'}`}>
                           {typeIcon[n.type] ?? typeIcon.default}
                         </div>
                         {/* Content */}
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between gap-2">
-                            <p className={`text-xs font-bold leading-snug ${n.is_read ? 'text-slate-400' : 'text-white'}`}>
+                            <p className={`text-xs font-bold leading-snug ${freshDb.has(n.id) ? 'text-white' : 'text-slate-400'}`}>
                               {n.title}
                             </p>
                             {/* Read indicator */}
                             <span className="shrink-0 mt-0.5">
-                              {n.is_read
-                                ? <CheckCircle2 size={11} className="text-slate-700" />
-                                : <Circle size={11} className="text-blue-400 fill-blue-400" />
+                              {freshDb.has(n.id)
+                                ? <Circle size={11} className="text-blue-400 fill-blue-400" />
+                                : <CheckCircle2 size={11} className="text-slate-700" />
                               }
                             </span>
                           </div>

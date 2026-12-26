@@ -24,3 +24,21 @@ describe("checkImportRows", () => {
     expect(r.valid).toHaveLength(1); expect(r.issues[0]).toMatchObject({ kind: "zero_price", skipped: false });
   });
 });
+
+describe("checkImportRows — shelf column", () => {
+  const CS = { visibility: -1, barcode: -1, image: -1, shelf: 6 };
+  const withShelf = (shelf: string): string[] => ["S1", "x", "", "", "1", "1", shelf];
+  it("reads the shelf column when present and trims it", () => {
+    expect(checkImportRows([withShelf("  A-03-2 ")], CS).valid[0].shelf).toBe("A-03-2");
+  });
+  it("empty cell or missing column gives an empty shelf (never clears an existing one)", () => {
+    expect(checkImportRows([withShelf("")], CS).valid[0].shelf).toBe("");
+    expect(checkImportRows([withShelf("A-1")], C).valid[0].shelf).toBe("");
+  });
+  it("shelf longer than 40 chars is dropped with a non-skipping warning", () => {
+    const r = checkImportRows([withShelf("X".repeat(41))], CS);
+    expect(r.valid).toHaveLength(1); expect(r.valid[0].shelf).toBe("");
+    expect(r.issues[0]).toMatchObject({ kind: "long_shelf", skipped: false });
+    expect(checkImportRows([withShelf("X".repeat(40))], CS).issues).toHaveLength(0);
+  });
+});

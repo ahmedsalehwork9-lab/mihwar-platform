@@ -828,9 +828,10 @@ function SalesTab({ org, postable, branches, branchName, parties, shop, onNaviga
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${SELECT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("All branches", "كل الفروع")} options={(branches as any[]).map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           {!returnsMode && !isPosCh && <button onClick={() => onNavigate?.("sales-invoice")} className={BTN_GHOST_EM}><Plus size={14} /> {t("New invoice", "فاتورة جديدة")}</button>}
           <button data-testid="new-return" onClick={() => setShowReturnForm(true)} disabled={invoices.length === 0} className={BTN_GHOST_BL} title={invoices.length === 0 ? t("No invoices in the selected period", "لا توجد فواتير ضمن الفترة المحددة") : t("Create sales return", "إنشاء مرتجع مبيعات")}><ArrowDownCircle size={14} /> {t("Create return", "إنشاء مرتجع")}</button>
-          {returnsMode ? null : <>
-          <button onClick={() => onNavigate?.("pos")} className={BTN_GHOST_BL}><ShoppingCart size={14} /> {isPosCh ? t("POS screen", "شاشة نقاط البيع") : t("Point of sale", "نقاط البيع")}</button>
-          <button onClick={() => onNavigate?.("reports")} className={BTN_SOFT}><BarChart3 size={14} /> {t("Sales reports", "تقارير المبيعات")}</button></>}
+          {!returnsMode && <ActionMenu className="px-3 py-2" testId="sales-actions" groups={[{ id: "go", title: t("Go to", "انتقال"), items: [
+            { id: "pos", label: isPosCh ? t("POS screen", "شاشة نقاط البيع") : t("Point of sale", "نقاط البيع"), icon: <ShoppingCart size={15} />, onSelect: () => onNavigate?.("pos") },
+            { id: "reports", label: t("Sales reports", "تقارير المبيعات"), icon: <BarChart3 size={15} />, onSelect: () => onNavigate?.("reports") },
+          ] }]} />}
           <span className="text-[11px] text-slate-500 mr-auto">{invoices.length} {t("invoices · Outstanding from customers:", "فاتورة · متبقٍّ على العملاء:")} <span className="font-mono text-amber-300 font-bold">{fmt(tDue)}</span></span>
         </div>
       </div>

@@ -20,6 +20,7 @@ import {
   type MoveFilter, type PresetKey, type SortDir, type Statement, type StmtRow,
 } from "./ledgerLogic";
 import DatePicker from '../../../components/ui/DatePicker';
+import ActionMenu from "../../../components/ui/ActionMenu";
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm outline-none focus:border-blue-500 transition-colors";
@@ -287,7 +288,6 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
             <input type="checkbox" className="w-4 h-4 accent-blue-500" checked={includeReversed} data-testid="include-reversed" onChange={(e) => { setIncludeReversed(e.target.checked); savePrefs({ drafts: includeDrafts, reversed: e.target.checked }); }} />
             {t("Include reversed entries", "تضمين القيود المعكوسة")}
           </label>
-          <button type="button" onClick={() => setShowKeys((v) => !v)} className={BTN_SOFT} data-testid="ledger-keys-toggle"><Keyboard size={14} /> {t("Shortcuts", "الاختصارات")}</button>
         </div>
         {showKeys && (
           <div className="mt-2 text-xs text-slate-300 flex flex-wrap gap-x-5 gap-y-1" data-testid="ledger-keys-help">
@@ -328,8 +328,15 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
               {xcols.length > 0 && <button type="button" onClick={() => { setXcols([]); saveCols([]); }} className="w-full mt-1 px-2 py-1.5 text-[11px] text-slate-400 hover:text-white text-start">{t("Clear extra columns", "إزالة الأعمدة الإضافية")}</button>}
             </div>}
           </div>
-          <button type="button" onClick={doExcel} className={BTN_SOFT} disabled={!stmt || !filtered.length} data-testid="export-xlsx"><Download size={14} /> Excel</button>
-          <button type="button" onClick={doPrint} className={BTN_SOFT} disabled={!stmt || !filtered.length} data-testid="print"><Printer size={14} /> {t("Print", "طباعة")}</button>
+          <ActionMenu className="px-3 py-2" testId="ledger-actions" groups={[
+            { id: "out", title: t("Export & print", "تصدير وطباعة"), items: [
+              { id: "excel", label: "Excel", icon: <Download size={15} />, disabled: !stmt || !filtered.length, onSelect: doExcel },
+              { id: "print", label: t("Print", "طباعة"), icon: <Printer size={15} />, disabled: !stmt || !filtered.length, onSelect: doPrint },
+            ] },
+            { id: "help", title: t("Help", "مساعدة"), items: [
+              { id: "keys", label: t("Shortcuts", "الاختصارات"), icon: <Keyboard size={15} />, onSelect: () => setShowKeys((v) => !v) },
+            ] },
+          ]} />
         </div>
 
         {stmt && (

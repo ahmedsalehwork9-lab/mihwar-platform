@@ -16,9 +16,10 @@ import {
   Building2,
   Wallet, Landmark, ArrowDownCircle, Users, Printer,
   TrendingDown, TrendingUp, BarChart3, ShoppingCart,
-  LayoutDashboard, RotateCcw, ShieldCheck, CalendarCheck, Percent, ScrollText,
+  LayoutDashboard, RotateCcw, ShieldCheck, CalendarCheck, Percent, ScrollText, ClipboardList,
 } from "lucide-react";
 import ActionMenu from "../../components/ui/ActionMenu";
+import BudgetTab from "./budget/BudgetTab";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import * as DB from "../lib/accountingDb";
@@ -79,7 +80,7 @@ const BTN_SUCCESS = "inline-flex items-center justify-center gap-1.5 px-5 py-2.5
 const BTN_GHOST_EM = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-xs transition-colors disabled:opacity-50 hover:bg-emerald-500/20";
 const BTN_GHOST_BL = "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-300 font-bold text-xs transition-colors disabled:opacity-50 hover:bg-blue-500/20";
 
-type Tab = "dashboard" | "chart" | "opening" | "journal" | "sales" | "sales-returns" | "sales-items" | "pos-ledger" | "ledger" | "trial" | "statements" | "assets" | "prepaid" | "treasury" | "parties" | "integrity" | "period" | "vat" | "audit" | "approvals";
+type Tab = "dashboard" | "chart" | "opening" | "journal" | "sales" | "sales-returns" | "sales-items" | "pos-ledger" | "ledger" | "trial" | "statements" | "assets" | "prepaid" | "treasury" | "parties" | "integrity" | "period" | "budget" | "vat" | "audit" | "approvals";
 const TYPE_OPTS: AccType[] = ["asset", "liability", "equity", "revenue", "expense"];
 const TABS: { k: Tab; label: string; icon: any }[] = [
   { k: "dashboard", label: "لوحة التحكم", icon: LayoutDashboard },
@@ -95,6 +96,7 @@ const TABS: { k: Tab; label: string; icon: any }[] = [
   { k: "ledger", label: "كشف حساب", icon: FileText },
   { k: "trial", label: "ميزان المراجعة", icon: Scale },
   { k: "statements", label: "القوائم المالية", icon: BarChart3 },
+  { k: "budget", label: "الموازنات", icon: ClipboardList },
   { k: "integrity", label: "سلامة البيانات", icon: ShieldCheck },
   { k: "period", label: "إقفال الفترات", icon: CalendarCheck },
   { k: "approvals", label: "الاعتمادات", icon: ShieldCheck },
@@ -104,7 +106,7 @@ const TABS: { k: Tab; label: string; icon: any }[] = [
   { k: "prepaid", label: "المصروفات المقدمة", icon: Building2 },
 ];
 
-const TAB_EN: Record<Tab, string> = { dashboard: "Dashboard", chart: "Chart of Accounts", opening: "Opening Balances", journal: "Journal Entries", sales: "Sales", "sales-returns": "Sales Returns", "pos-ledger": "POS Ledger", "sales-items": "Sales by Items", treasury: "Treasury & Banks", parties: "Customers & Suppliers", ledger: "Account Statement", trial: "Trial Balance", statements: "Financial Statements", assets: "Assets", prepaid: "Prepaid Expenses", integrity: "Data Integrity", period: "Period Closing", vat: "VAT Return", audit: "Audit Log", approvals: "Approvals" };
+const TAB_EN: Record<Tab, string> = { dashboard: "Dashboard", chart: "Chart of Accounts", opening: "Opening Balances", journal: "Journal Entries", sales: "Sales", "sales-returns": "Sales Returns", "pos-ledger": "POS Ledger", "sales-items": "Sales by Items", treasury: "Treasury & Banks", parties: "Customers & Suppliers", ledger: "Account Statement", trial: "Trial Balance", statements: "Financial Statements", assets: "Assets", prepaid: "Prepaid Expenses", integrity: "Data Integrity", period: "Period Closing", budget: "Budgets", vat: "VAT Return", audit: "Audit Log", approvals: "Approvals" };
 
 function SectionHead({ icon: Icon, title, extra }: { icon: any; title: string; extra?: any }) {
   return (
@@ -419,6 +421,7 @@ export default function AccountingPage({ section, onSection, onNavigate }: { sec
       {tab === "sales-items" && org && <SalesItemsReport org={org} branches={branches || []} head={{ taxNumber: shopInfo?.tax_number, logoUrl: shopInfo?.logo_url, address: shopInfo?.address }} />}
       {tab === "statements" && <StatementsTab org={org} accounts={accounts} branches={branches} shop={shopInfo} />}
       {tab === "integrity" && org && <IntegrityTab org={org} accounts={accounts} branches={branches || []} />}
+      {tab === "budget" && org && <BudgetTab org={org} accounts={accounts} branches={branches || []} />}
       {tab === "period" && org && <PeriodTab org={org} accounts={accounts} branches={branches || []} canEdit={!!isAdminFlag} />}
       {tab === "approvals" && org && <ApprovalsTab org={org} onOpenJournal={() => setTab("journal")} />}
       {tab === "audit" && org && <AuditTab org={org} accounts={accounts} />}

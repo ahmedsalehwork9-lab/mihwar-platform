@@ -18,7 +18,7 @@ import { fetchShopHead, type ShopHead } from "../itemMovement/movementApi";
 import * as API from "./stocktakeApi";
 import { smartMatch } from "../../lib/smartSearch";
 import {
-  DEFAULT_SCOPE, adjustable, countNo, diffRows, drifted, glPlan, groupHistory, groupValues, loadDrafts, parseQty, saveDrafts, scanFind, scopeItems, totals, upsertDraft,
+  DEFAULT_SCOPE, adjustable, countNo, diffRows, drifted, glPlan, groupHistory, groupValues, loadDrafts, parseQty, saveDrafts, scanFind, scopeItems, sortByShelf, totals, upsertDraft,
   type CountItem, type CountScope, type Draft, type DiffKind, type DiffRow, type HistMove, type Step, type Uncounted,
 } from "./stocktakeLogic";
 import DatePicker from '../../../components/ui/DatePicker';
@@ -67,6 +67,8 @@ export default function StocktakePage() {
   const [toast, setToast] = useState<string | null>(null);
   // step 2
   const [q, setQ] = useState(""); const [rowFilter, setRowFilter] = useState<RowFilter>("all"); const [page, setPage] = useState(0); const [blind, setBlind] = useState(false);
+  const [byShelf, setByShelf] = useState<boolean>(() => { try { return window.localStorage.getItem("mihwar_st_byshelf") === "1"; } catch { return false; } });
+  const toggleShelf = (v: boolean) => { setByShelf(v); setPage(0); try { window.localStorage.setItem("mihwar_st_byshelf", v ? "1" : "0"); } catch { /* التخزين غير متاح */ } };
   const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [camOpen, setCamOpen] = useState(false); const [lastScan, setLastScan] = useState<number | null>(null);
   const inputRefs = useRef<Record<number, HTMLInputElement | null>>({}); const scanRef = useRef<HTMLInputElement>(null);
@@ -108,13 +110,14 @@ export default function StocktakePage() {
   const countedN = useMemo(() => inScope.filter((i) => Object.prototype.hasOwnProperty.call(counts, String(i.id))).length, [inScope, counts]);
   const visible = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return inScope.filter((i) => {
+    const base = byShelf ? sortByShelf(inScope) : inScope;
+    return base.filter((i) => {
       const has = Object.prototype.hasOwnProperty.call(counts, String(i.id));
       if (rowFilter === "uncounted" && has) return false; if (rowFilter === "counted" && !has) return false;
       if (rowFilter === "diff" && !(has && counts[String(i.id)] !== i.book)) return false;
-      return !s || smartMatch(s, i.name, i.code, i.barcode, i.brand, i.category, i.book);
+      return !s || smartMatch(s, i.name, i.code, i.barcode, i.brand, i.category, i.book, i.shelf);
     });
-  }, [inScope, counts, q, rowFilter]);
+  }, [inScope, counts, q, rowFilter, byShelf]);
   const pages = Math.max(1, Math.ceil(visible.length / PAGE)); const pageRows = visible.slice(page * PAGE, page * PAGE + PAGE);
   useEffect(() => { if (page >= pages) setPage(0); }, [pages, page]);
 
@@ -180,17 +183,26 @@ export default function StocktakePage() {
 
   // ── تصدير/طباعة المراجعة ──
   const revRows = useMemo(() => rows.filter((r) => revFilter === "all" || r.kind === revFilter), [rows, revFilter]);
-  const heads = [t("Code", "الكود"), t("Item", "الصنف"), t("Book qty", "الرصيد الدفتري"), t("Actual", "الفعلي"), t("Difference", "الفرق"), t("Type", "النوع"), t("Cost", "التكلفة"), t("Value", "القيمة")];
-  const cell = (r: DiffRow): (string | number)[] => [r.item.code ?? "", r.item.name, r.item.book, r.actual ?? "", r.kind === "uncounted" ? "" : r.diff, KIND_TXT[r.kind][l2], r.item.cost, r.kind === "uncounted" ? "" : r.value];
+  const heads = [t("Code", "الكود"), t("Item", "الصنف"), t("Book qty", "الرصيد الدفتري"), t("Actual", "الفعلي"), t("Difference", "الفرق"), t("Type", "النوع"), t("Cost", "التكلفة"), t("Value", "القيمة"), t("Shelf", "الرف")];
+  const cell = (r: DiffRow): (string | number)[] => [r.item.code ?? "", r.item.name, r.item.book, r.actual ?? "", r.kind === "uncounted" ? "" : r.diff, KIND_TXT[r.kind][l2], r.item.cost, r.kind === "uncounted" ? "" : r.value, r.item.shelf ?? ""];
   const title = `${t("Stock count", "جرد المخزون")} ${no}${name ? ` — ${name}` : ""}`;
   const sub = `${date} · ${t("Surplus", "زيادة")} ${fmt(tot.surplusValue)} · ${t("Shortage", "عجز")} ${fmt(tot.shortageValue)} · ${t("Net", "الصافي")} ${fmt(tot.netValue)}`;
   const exportX = () => {
-    const ws = XLSX.utils.aoa_to_sheet([[title, sub], [], heads, ...revRows.map(cell), [], [t("Net difference value", "صافي قيمة الفروقات"), "", "", "", tot.netQty, "", "", tot.netValue]]);
+    const ws = XLSX.utils.aoa_to_sheet([[title, sub], [], heads, ...revRows.map(cell), [], [t("Net difference value", "صافي قيمة الفروقات"), "", "", "", tot.netQty, "", "", tot.netValue, ""]]);
     ws["!cols"] = heads.map((_, i) => ({ wch: i === 1 ? 34 : 14 })); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Stocktake"); XLSX.writeFile(wb, `stocktake_${no}_${todayStr()}.xlsx`);
   };
   const printX = () => {
-    const cols: ReportCol[] = [{ label: heads[0], mono: true }, { label: heads[1] }, ...[2, 3, 4].map((i) => ({ label: heads[i], mono: true, align: "end" as const })), { label: heads[5] }, ...[6, 7].map((i) => ({ label: heads[i], mono: true, align: "end" as const }))];
-    const ok = openPrint(buildReportHTML({ title, subtitle: sub, orgName: shop?.shop_name || org?.name || "", taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: isRTL ? "rtl" : "ltr", lang: l2, cols, rows: revRows.map(cell), totals: [t("Net", "الصافي"), "", "", "", tot.netQty, "", "", tot.netValue] }));
+    const cols: ReportCol[] = [{ label: heads[0], mono: true }, { label: heads[1] }, ...[2, 3, 4].map((i) => ({ label: heads[i], mono: true, align: "end" as const })), { label: heads[5] }, ...[6, 7].map((i) => ({ label: heads[i], mono: true, align: "end" as const })), { label: heads[8], mono: true }];
+    const ok = openPrint(buildReportHTML({ title, subtitle: sub, orgName: shop?.shop_name || org?.name || "", taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: isRTL ? "rtl" : "ltr", lang: l2, cols, rows: revRows.map(cell), totals: [t("Net", "الصافي"), "", "", "", tot.netQty, "", "", tot.netValue, ""] }));
+    if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
+  };
+
+  // ورقة جرد للمرور بين الأرفف: مرتبة حسب الرف، عمود فارغ لكتابة الكمية بخط اليد (الرصيد الدفتري يُخفى في الجرد الأعمى)
+  const printSheet = () => {
+    const list = sortByShelf(inScope);
+    const cols: ReportCol[] = [{ label: t("Shelf", "الرف"), mono: true }, { label: t("Code", "الكود"), mono: true }, { label: t("Item", "الصنف") }, ...(blind ? [] : [{ label: t("Book qty", "الرصيد الدفتري"), mono: true, align: "end" as const }]), { label: t("Counted", "المعدود"), mono: true, align: "end" as const }];
+    const rws = list.map((i) => [i.shelf ?? "", i.code ?? "", i.name, ...(blind ? [] : [i.book]), ""]);
+    const ok = openPrint(buildReportHTML({ title: `${t("Count sheet", "ورقة جرد")} ${no}${name ? ` — ${name}` : ""}`, subtitle: `${date} · ${list.length} ${t("items", "صنف")}`, orgName: shop?.shop_name || org?.name || "", taxNumber: shop?.tax_number, logoUrl: shop?.logo_url, address: shop?.address, dir: isRTL ? "rtl" : "ltr", lang: l2, cols, rows: rws, totals: null }));
     if (!ok) notify(t("Allow pop-ups to print.", "فعّل النوافذ المنبثقة للطباعة."));
   };
 
@@ -299,12 +311,15 @@ export default function StocktakePage() {
                     <div className="grow basis-48"><label className={LABEL}>{t("Search", "بحث")}</label><input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} className={INPUT} data-testid="st-q" placeholder={t("name, code, barcode…", "اسم، كود، باركود…")} /></div>
                     <div className="flex flex-wrap gap-1.5">{([["all", t("All", "الكل")], ["uncounted", t("Not counted", "لم يُعَد")], ["counted", t("Counted", "المعدود")], ["diff", t("Different", "به فرق")]] as const).map(([k, l]) => chip(rowFilter === k, l, () => { setRowFilter(k); setPage(0); }, `rf-${k}`))}</div>
                     <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer"><input type="checkbox" className="accent-blue-500" checked={blind} onChange={(e) => setBlind(e.target.checked)} data-testid="st-blind" />{t("Blind count (hide book qty)", "جرد أعمى (إخفاء الرصيد الدفتري)")}</label>
+                    <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer"><input type="checkbox" className="accent-blue-500" checked={byShelf} onChange={(e) => toggleShelf(e.target.checked)} data-testid="st-byshelf" />{t("Sort by shelf", "ترتيب حسب الرف")}</label>
+                    <button type="button" onClick={printSheet} className={BTN_SOFT} data-testid="st-print-sheet"><Printer size={13} /> {t("Print count sheet", "طباعة ورقة الجرد")}</button>
                   </div>
                   <div className="flex items-center gap-3 text-[11px] text-slate-400"><div className="grow h-2 rounded-full bg-slate-800 overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${inScope.length ? (countedN / inScope.length) * 100 : 0}%` }} /></div><span className="font-mono" dir="ltr" data-testid="st-progress">{countedN} / {inScope.length}</span></div>
-                  <div className={`${CARD} overflow-x-auto`}><table className="w-full border-collapse" style={{ minWidth: 640 }} data-testid="st-table"><thead><tr><th className={th}>{t("Code", "الكود")}</th><th className={th}>{t("Item", "الصنف")}</th><th className={th + " text-end"}>{t("Book qty", "الرصيد الدفتري")}</th><th className={th + " text-end"} style={{ width: 130 }}>{t("Actual count", "الكمية الفعلية")}</th><th className={th + " text-end"}>{t("Diff", "الفرق")}</th></tr></thead>
+                  <div className={`${CARD} overflow-x-auto`}><table className="w-full border-collapse" style={{ minWidth: 700 }} data-testid="st-table"><thead><tr><th className={th}>{t("Code", "الكود")}</th><th className={th}>{t("Item", "الصنف")}</th><th className={th}>{t("Shelf", "الرف")}</th><th className={th + " text-end"}>{t("Book qty", "الرصيد الدفتري")}</th><th className={th + " text-end"} style={{ width: 130 }}>{t("Actual count", "الكمية الفعلية")}</th><th className={th + " text-end"}>{t("Diff", "الفرق")}</th></tr></thead>
                     <tbody>{pageRows.map((i, idx) => { const c = counts[String(i.id)]; const has = c !== undefined; const d = has ? Math.round((c - i.book) * 1000) / 1000 : null; return (
                       <tr key={i.id} className="hover:bg-white/[0.03]" data-testid="st-row">
                         <td className={`${td} font-mono text-slate-400`} dir="ltr">{i.code ?? "—"}</td><td className={`${td} text-slate-100`}>{i.name}</td>
+                        <td className={`${td} font-mono text-sky-300`} dir="ltr" data-testid="st-shelf">{i.shelf ?? "—"}</td>
                         <td className={`${td} text-end font-mono text-slate-300`} dir="ltr" data-testid="st-book">{blind ? "•••" : qf(i.book)}</td>
                         <td className={td}><input ref={(el) => { inputRefs.current[idx] = el; }} value={raw[i.id] ?? (has ? String(c) : "")} inputMode="decimal" dir="ltr" onChange={(e) => setCount(i.id, e.target.value)} aria-label={`${t("Count", "العد")} ${i.name}`} data-testid="st-input"
                           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (inputRefs.current[idx + 1] ?? scanRef.current)?.focus(); } }} className="w-full bg-slate-950 border border-slate-700 rounded-lg text-white px-2 py-1.5 text-sm text-end font-mono outline-none focus:border-blue-500" /></td>

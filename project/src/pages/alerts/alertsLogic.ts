@@ -6,11 +6,11 @@ import { buildRows, EPS, type AssetLike } from "../accounting/assets/assetsLogic
 import { enrich, daysBetween, type PInv } from "../purchases/list/purchasesLogic";
 import { smartMatch } from "../lib/smartSearch";
 
-export type Cat = "stock" | "suppliers" | "customers" | "journal" | "assets" | "orders" | "transfers";
+export type Cat = "stock" | "suppliers" | "customers" | "journal" | "assets" | "orders" | "transfers" | "recurring";
 export type Prio = "critical" | "warning" | "info";
 export type Kind =
   | "out" | "low" | "sup_overdue" | "sup_soon" | "sup_open" | "cus_overdue" | "cus_soon" | "cus_open"
-  | "je_draft" | "asset_due" | "asset_noacct" | "asset_full" | "order" | "tr_incoming" | "tr_pending" | "tr_short" | "tr_ok";
+  | "je_draft" | "asset_due" | "asset_noacct" | "asset_full" | "order" | "tr_incoming" | "tr_pending" | "tr_short" | "tr_ok" | "rec_overdue" | "rec_soon";
 export type Go = { page: string; section?: string };
 export type Alert = {
   id: string; cat: Cat; prio: Prio; kind: Kind;
@@ -21,7 +21,7 @@ export type Alert = {
   date: string | null; go: Go;
 };
 
-export const CATS: Cat[] = ["stock", "suppliers", "customers", "journal", "assets", "orders", "transfers"];
+export const CATS: Cat[] = ["stock", "suppliers", "customers", "journal", "assets", "orders", "transfers", "recurring"];
 export const PRIO_RANK: Record<Prio, number> = { critical: 0, warning: 1, info: 2 };
 export const SOON_DAYS = 7;
 export const OLD_OPEN_DAYS = 30;
@@ -153,7 +153,7 @@ export function loadThreshold(s: Storage | null, key: string): number { try { co
 // ── المؤشرات والفلاتر ──
 export type Kpis = { critical: number; warning: number; info: number; open: number; ack: number; snoozed: number; supOverdueAmt: number; cusOverdueAmt: number; byCat: Record<Cat, number> };
 export function kpisOf(v: View[]): Kpis {
-  const k: Kpis = { critical: 0, warning: 0, info: 0, open: 0, ack: 0, snoozed: 0, supOverdueAmt: 0, cusOverdueAmt: 0, byCat: { stock: 0, suppliers: 0, customers: 0, journal: 0, assets: 0, orders: 0, transfers: 0 } };
+  const k: Kpis = { critical: 0, warning: 0, info: 0, open: 0, ack: 0, snoozed: 0, supOverdueAmt: 0, cusOverdueAmt: 0, byCat: { stock: 0, suppliers: 0, customers: 0, journal: 0, assets: 0, orders: 0, transfers: 0, recurring: 0 } };
   for (const a of v) {
     if (a.status === "ack") { k.ack++; continue; } if (a.status === "snoozed") { k.snoozed++; continue; }
     k.open++; k[a.prio]++; k.byCat[a.cat]++;
@@ -168,6 +168,22 @@ export function filterViews(v: View[], f: AFilter): View[] {
   const s = f.q.trim().toLowerCase();
   return v.filter((a) => (f.cat === "all" || a.cat === f.cat) && (f.prio === "all" || a.prio === f.prio) && (f.status === "all" || a.status === f.status)
     && (!s || smartMatch(s, a.name, a.ref)));
+}
+
+// ── القيود المتكررة ──
+export type RecurringDue = { id: number; name: string; next_run: string; end_date: string | null; is_active: boolean; branch_id: number | null };
+export const REC_CRITICAL_DAYS = 30;
+/** قيد متكرر نشط موعده فات (تحذير، وحرج بعد 30 يومًا) أو يحين خلال 7 أيام (للعلم). المنتهي (end_date قبل موعده) والموقوف لا يُنبَّه عليهما. لا ينشئ أي قيد. */
+export function recurringAlerts(list: RecurringDue[], today: string): Alert[] {
+  const out: Alert[] = [];
+  for (const r of list) {
+    if (!r.is_active || !r.next_run) continue;
+    if (r.end_date && r.end_date < r.next_run) continue;
+    const base = { id: `rec:${r.id}`, cat: "recurring" as Cat, name: r.name || "—", ref: `#${r.id}`, amount: null, qty: null, threshold: null, date: r.next_run, go: { page: "accounting", section: "journal" } };
+    if (r.next_run < today) { const d = daysBetween(r.next_run, today); out.push({ ...base, prio: d >= REC_CRITICAL_DAYS ? "critical" : "warning", kind: "rec_overdue", days: d }); }
+    else { const left = daysBetween(today, r.next_run); if (left <= SOON_DAYS) out.push({ ...base, prio: "info", kind: "rec_soon", days: left }); }
+  }
+  return out;
 }
 
 // ── التحويلات بين الفروع ──

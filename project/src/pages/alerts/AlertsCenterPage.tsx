@@ -18,7 +18,7 @@ import type { AssetLike } from "../accounting/assets/assetsLogic";
 import type { PInv } from "../purchases/list/purchasesLogic";
 import * as API from "./alertsApi";
 import {
-  CATS, DEFAULT_AFILTER, acknowledge, addDays, assetAlerts, customerAlerts, filterViews, journalAlerts, kpisOf, loadState, loadThreshold, orderAlerts, prune, restore, saveState, snooze, transferAlerts,
+  CATS, DEFAULT_AFILTER, acknowledge, addDays, assetAlerts, customerAlerts, filterViews, journalAlerts, kpisOf, loadState, loadThreshold, orderAlerts, prune, recurringAlerts, restore, saveState, snooze, transferAlerts,
   sortViews, stateKey, stockAlerts, supplierAlerts, thresholdKey, withStatus, ymd,
   type AFilter, type Alert, type AlertState, type Cat, type Prio, type SalesInv, type Status, type View,
 } from "./alertsLogic";
@@ -31,15 +31,15 @@ const fmt = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("e
 const PAGE = 50;
 const CAT_L: Record<Cat, { en: string; ar: string }> = {
   stock: { en: "Stock", ar: "المخزون" }, suppliers: { en: "Supplier dues", ar: "استحقاقات الموردين" }, customers: { en: "Customer collection", ar: "تحصيل العملاء" },
-  journal: { en: "Unposted entries", ar: "قيود غير مرحّلة" }, assets: { en: "Fixed assets", ar: "الأصول الثابتة" }, orders: { en: "Pending orders", ar: "طلبات معلّقة" }, transfers: { en: "Branch transfers", ar: "تحويلات بين الفروع" },
+  journal: { en: "Unposted entries", ar: "قيود غير مرحّلة" }, assets: { en: "Fixed assets", ar: "الأصول الثابتة" }, orders: { en: "Pending orders", ar: "طلبات معلّقة" }, recurring: { en: "Recurring entries", ar: "قيود متكررة" }, transfers: { en: "Branch transfers", ar: "تحويلات بين الفروع" },
 };
 const PRIO_L: Record<Prio, { en: string; ar: string; tone: string }> = {
   critical: { en: "Critical", ar: "حرج", tone: "bg-red-500/15 text-red-300 border-red-500/30" }, warning: { en: "Warning", ar: "تحذير", tone: "bg-amber-500/15 text-amber-300 border-amber-500/30" },
   info: { en: "Info", ar: "للعلم", tone: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
 };
 const STATUS_L: Record<Status, { en: string; ar: string }> = { open: { en: "Open", ar: "مفتوح" }, ack: { en: "Acknowledged", ar: "تم الاطلاع" }, snoozed: { en: "Snoozed", ar: "مؤجَّل" } };
-type SourceKey = "stock" | "suppliers" | "customers" | "journal" | "assets" | "transfers";
-const SRC_L: Record<SourceKey, { en: string; ar: string }> = { stock: CAT_L.stock, suppliers: CAT_L.suppliers, customers: CAT_L.customers, journal: CAT_L.journal, assets: CAT_L.assets, transfers: CAT_L.transfers };
+type SourceKey = "stock" | "suppliers" | "customers" | "journal" | "assets" | "transfers" | "recurring";
+const SRC_L: Record<SourceKey, { en: string; ar: string }> = { stock: CAT_L.stock, suppliers: CAT_L.suppliers, customers: CAT_L.customers, journal: CAT_L.journal, assets: CAT_L.assets, transfers: CAT_L.transfers, recurring: CAT_L.recurring };
 
 export type AlertsCenterProps = { onNavigate?: (page: string) => void; onSection?: (s: string) => void };
 
@@ -56,7 +56,7 @@ export default function AlertsCenterPage({ onNavigate, onSection }: AlertsCenter
 
   const [org, setOrg] = useState<{ id: number; name: string } | null>(null);
   const [loading, setLoading] = useState(true); const [loadedAt, setLoadedAt] = useState<string | null>(null);
-  const [src, setSrc] = useState<{ stock: Alert[]; suppliers: Alert[]; customers: Alert[]; journal: Alert[]; assets: Alert[]; transfers: Alert[] }>({ stock: [], suppliers: [], customers: [], journal: [], assets: [], transfers: [] });
+  const [src, setSrc] = useState<{ stock: Alert[]; suppliers: Alert[]; customers: Alert[]; journal: Alert[]; assets: Alert[]; transfers: Alert[]; recurring: Alert[] }>({ stock: [], suppliers: [], customers: [], journal: [], assets: [], transfers: [], recurring: [] });
   const [errs, setErrs] = useState<SourceKey[]>([]); const [truncated, setTruncated] = useState(false);
   const [threshold, setThreshold] = useState<number>(() => loadThreshold(store(), thresholdKey(shopId))); const [thInput, setThInput] = useState<string>(String(threshold));
   const [st, setSt] = useState<AlertState>(() => loadState(store(), stateKey(null, shopId)));
@@ -69,7 +69,7 @@ export default function AlertsCenterPage({ onNavigate, onSection }: AlertsCenter
     if (!org) return; setLoading(true);
     const yearAgo = addDays(today, -365); const twoYears = addDays(today, -730); const bad: SourceKey[] = [];
     const guard = async <T,>(k: SourceKey, p: Promise<T>, empty: T): Promise<T> => { try { return await p; } catch (e) { console.error("alerts", k, e); bad.push(k); return empty; } };
-    const [stock, pinv, pret, sinv, drafts, assets, trs] = await Promise.all([
+    const [stock, pinv, pret, sinv, drafts, assets, trs, recs] = await Promise.all([
       guard("stock", shopId != null ? API.fetchStockRows(shopId, Math.max(threshold, 0)) : Promise.resolve({ rows: [], truncated: false }), { rows: [], truncated: false }),
       guard("suppliers", DB.fetchPurchaseInvoices(org.id, twoYears, today, shopId), [] as Awaited<ReturnType<typeof DB.fetchPurchaseInvoices>>),
       guard("suppliers", DB.fetchPurchaseReturns(org.id, undefined, undefined, shopId), [] as Awaited<ReturnType<typeof DB.fetchPurchaseReturns>>),
@@ -77,18 +77,19 @@ export default function AlertsCenterPage({ onNavigate, onSection }: AlertsCenter
       guard("journal", canAcc ? API.fetchDraftEntries(org.id, shopId) : Promise.resolve([]), [] as Awaited<ReturnType<typeof API.fetchDraftEntries>>),
       guard("assets", canAcc ? DB.fetchAssets(org.id, shopId) : Promise.resolve([]), [] as Awaited<ReturnType<typeof DB.fetchAssets>>),
       guard("transfers", canTr ? API.fetchTransferEvents(org.id) : Promise.resolve([]), [] as Awaited<ReturnType<typeof API.fetchTransferEvents>>),
+      guard("recurring", canAcc ? API.fetchRecurringDue(org.id, shopId) : Promise.resolve([]), [] as Awaited<ReturnType<typeof API.fetchRecurringDue>>),
     ]);
     const retBy: Record<number, number> = {}; for (const r of pret) retBy[r.original_invoice_id] = (retBy[r.original_invoice_id] || 0) + (Number(r.total) || 0);
     setTruncated(stock.truncated);
     setSrc({
       stock: stockAlerts(stock.rows, threshold), suppliers: supplierAlerts(pinv as unknown as PInv[], retBy, today), customers: customerAlerts(sinv as unknown as SalesInv[], today),
-      journal: journalAlerts(drafts, today), assets: assetAlerts(assets as unknown as AssetLike[], today), transfers: transferAlerts(trs, myBranchIds, today),
+      journal: journalAlerts(drafts, today), assets: assetAlerts(assets as unknown as AssetLike[], today), transfers: transferAlerts(trs, myBranchIds, today), recurring: recurringAlerts(recs, today),
     });
     setErrs([...new Set(bad)]); setLoadedAt(new Date().toISOString()); setLoading(false);
   }, [org, shopId, today, threshold, canAcc, canTr, myBranchIds]);
   useEffect(() => { void load(); }, [load]);
 
-  const alerts = useMemo<Alert[]>(() => [...src.stock, ...src.suppliers, ...src.customers, ...src.journal, ...src.assets, ...src.transfers, ...orderAlerts(pendingOrders ?? [], today)], [src, pendingOrders, today]);
+  const alerts = useMemo<Alert[]>(() => [...src.stock, ...src.suppliers, ...src.customers, ...src.journal, ...src.assets, ...src.transfers, ...src.recurring, ...orderAlerts(pendingOrders ?? [], today)], [src, pendingOrders, today]);
   useEffect(() => { // تنظيف الحالات القديمة بعد كل تحميل ناجح
     if (loading || !org || errs.length) return; const next = prune(st, new Set(alerts.map((a) => a.id)), today);
     if (Object.keys(next.ack).length !== Object.keys(st.ack).length || Object.keys(next.snooze).length !== Object.keys(st.snooze).length) { setSt(next); saveState(store(), stateKey(org.id, shopId), next); }
@@ -123,10 +124,12 @@ export default function AlertsCenterPage({ onNavigate, onSection }: AlertsCenter
       case "tr_pending": return t(`Transfer ${a.ref} (${a.qty} pcs) not yet received — ${d} day(s)`, `تحويل ${a.ref} (${a.qty} قطعة) لم يُستلم بعد — منذ ${d} يوم`);
       case "tr_short": return t(`Transfer ${a.ref}: received ${a.qty} of ${a.threshold} sent — the shortage returned to the sender`, `تحويل ${a.ref}: استُلم ${a.qty} من أصل ${a.threshold} مرسلة — عاد النقص للمرسِل`);
       case "tr_ok": return t(`Transfer ${a.ref} received in full (${a.qty})`, `تحويل ${a.ref} استُلم كاملًا (${a.qty})`);
+      case "rec_overdue": return t(`Recurring entry overdue by ${d} day(s) — generate it from Journal ▸ Recurring`, `قيد متكرر متأخر ${d} يوم — ولّده من القيود ▸ المتكررة`);
+      case "rec_soon": return d === 0 ? t("Recurring entry is due today", "قيد متكرر يستحق اليوم") : t(`Recurring entry due in ${d} day(s)`, `قيد متكرر يستحق بعد ${d} يوم`);
       case "order": return d === 0 ? t(`Order ${a.ref} received today`, `طلب ${a.ref} وارد اليوم`) : t(`Order ${a.ref} pending ${d} day(s)`, `طلب ${a.ref} معلّق منذ ${d} يوم`);
     }
   };
-  const catIcon = (c: Cat) => c === "stock" ? <Package size={13} /> : c === "suppliers" || c === "customers" ? <Wallet size={13} /> : c === "journal" ? <ShieldAlert size={13} /> : c === "transfers" ? <Package size={13} /> : <AlertTriangle size={13} />;
+  const catIcon = (c: Cat) => c === "stock" ? <Package size={13} /> : c === "suppliers" || c === "customers" ? <Wallet size={13} /> : c === "journal" || c === "recurring" ? <ShieldAlert size={13} /> : c === "transfers" ? <Package size={13} /> : <AlertTriangle size={13} />;
 
   const cols = (): ReportCol[] => [{ label: t("Priority", "الأولوية") }, { label: t("Category", "القسم") }, { label: t("Alert", "التنبيه") }, { label: t("Details", "التفاصيل") }, { label: t("Amount", "المبلغ"), align: "end", mono: true }, { label: t("Status", "الحالة") }];
   const toRows = (v: View[]) => v.map((a) => [PRIO_L[a.prio][l2], CAT_L[a.cat][l2], title(a), detail(a), a.amount ?? "", STATUS_L[a.status][l2]]);
@@ -170,7 +173,7 @@ export default function AlertsCenterPage({ onNavigate, onSection }: AlertsCenter
 
       <div className={`${CARD} p-3 flex flex-wrap gap-2`} role="tablist">
         <button type="button" role="tab" aria-selected={f.cat === "all"} onClick={() => setF({ ...f, cat: "all" })} data-testid="al-tab-all" className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${f.cat === "all" ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-700 text-slate-300"}`}>{t("All", "الكل")} <span className="font-mono" dir="ltr">{kp.open}</span></button>
-        {CATS.filter((c) => (c === "journal" || c === "assets" ? canAcc : c === "transfers" ? canTr : true)).map((c) => <button key={c} type="button" role="tab" aria-selected={f.cat === c} onClick={() => setF({ ...f, cat: c })} data-testid={`al-tab-${c}`} className={`px-3 py-1.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 ${f.cat === c ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-700 text-slate-300"}`}>{catIcon(c)}{CAT_L[c][l2]} <span className="font-mono" dir="ltr">{kp.byCat[c]}</span></button>)}
+        {CATS.filter((c) => (c === "journal" || c === "assets" || c === "recurring" ? canAcc : c === "transfers" ? canTr : true)).map((c) => <button key={c} type="button" role="tab" aria-selected={f.cat === c} onClick={() => setF({ ...f, cat: c })} data-testid={`al-tab-${c}`} className={`px-3 py-1.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 ${f.cat === c ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-700 text-slate-300"}`}>{catIcon(c)}{CAT_L[c][l2]} <span className="font-mono" dir="ltr">{kp.byCat[c]}</span></button>)}
       </div>
 
       <div className={`${CARD} p-4`}>

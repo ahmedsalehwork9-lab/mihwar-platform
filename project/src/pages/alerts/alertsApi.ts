@@ -2,7 +2,7 @@
 // src/pages/alerts/alertsApi.ts — قراءة فقط. بحث المخزون من الخادم (حدّ 1000 صف للاستعلام الواحد → تصفح بالصفحات).
 // =============================================================
 import { supabase } from "../lib/supabase";
-import type { DraftEntry, StockRow, TransferEvent } from "./alertsLogic";
+import type { DraftEntry, RecurringDue, StockRow, TransferEvent } from "./alertsLogic";
 
 const PAGE = 1000; const MAX_PAGES = 5;
 const COLS = "id, product_name, product_code, quantity, min_quantity, reorder_level";
@@ -28,6 +28,13 @@ export async function fetchDraftEntries(orgId: number, branchId: number | null):
   let q = supabase.from("gl_journal_entries").select("id, entry_no, entry_year, date, description, status").eq("organization_id", orgId).eq("status", "draft").order("date", { ascending: true }).limit(500);
   if (branchId != null) q = q.eq("branch_id", branchId);
   const { data, error } = await q; if (error) throw error; return (data as DraftEntry[]) || [];
+}
+
+/** القيود المتكررة النشطة (قراءة فقط): الموعد القادم ونهاية التكرار. الفرع اختياري لتقييد الرؤية. */
+export async function fetchRecurringDue(orgId: number, branchId: number | null): Promise<RecurringDue[]> {
+  let q = supabase.from("gl_journal_recurring").select("id, name, next_run, end_date, is_active, branch_id").eq("organization_id", orgId).eq("is_active", true).order("next_run", { ascending: true }).limit(500);
+  if (branchId != null) q = q.or(`branch_id.is.null,branch_id.eq.${branchId}`);
+  const { data, error } = await q; if (error) throw error; return (data as RecurringDue[]) || [];
 }
 
 /** التحويلات بين الفروع: كل ما بانتظار الاستلام + ما حدث خلال 30 يومًا. قراءة فقط. */

@@ -8,6 +8,7 @@ import { useLang } from "../context/LanguageContext";
 import CategoryField from "./inventory/CategoryField";
 import UnitField from "./inventory/UnitField";
 import ActionMenu from "../components/ui/ActionMenu";
+import { isDuplicateCode, targetShopOf } from "./inventory/productCode";
 import {
   Package, Plus, Search, RefreshCw, Trash2,
   Edit2, X, Save, AlertCircle, ChevronLeft,
@@ -1136,7 +1137,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
         model:            form.model,
         quantity:         Number(form.quantity),
         price:            Number(form.price),
-        shop_id:          ownedShopId,
+        shop_id:          targetShopOf(editItem?.shop_id, ownedShopId),
         visibility_scope: safeVisibilityScope(form.visibility_scope),
         margin_percent:   parsedMargin,
         selling_price:    parsedSellingPrice,
@@ -1656,9 +1657,8 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   const derivedMargin = useMemo(() => marginFromSelling(form.price, form.selling_price), [form.price, form.selling_price]);
   const profit = useMemo(() => profitInfo(form.price, form.selling_price, form.margin_percent), [form.price, form.selling_price, form.margin_percent]);
   const dupCode = useMemo(() => {
-    const c = form.product_code.trim().toLowerCase();
-    return c !== '' && products.some(p => p.product_code.trim().toLowerCase() === c && p.id !== editItem?.id);
-  }, [form.product_code, products, editItem]);
+    return isDuplicateCode(products, form.product_code, editItem?.id, targetShopOf(editItem?.shop_id, ownedShopId));
+  }, [form.product_code, products, editItem, ownedShopId]);
   // مسودة تلقائية للصنف الجديد أثناء الكتابة
   useEffect(() => {
     if (!showModal || editItem || draftBanner) return;

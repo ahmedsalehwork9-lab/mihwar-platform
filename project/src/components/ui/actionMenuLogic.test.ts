@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flatItems, menuTop, stepIndex, visibleGroups, type ActionGroup } from "./actionMenuLogic";
+import { flatItems, menuTop, stepEnabled, stepIndex, visibleGroups, type ActionGroup } from "./actionMenuLogic";
 
 const f = () => undefined;
 const groups: ActionGroup[] = [
@@ -24,5 +24,11 @@ describe("actionMenuLogic", () => {
     expect(menuTop(100, 130, 200, 900)).toBe(134);
     expect(menuTop(700, 730, 200, 800)).toBe(496);
     expect(menuTop(50, 80, 700, 600)).toBe(8);
+  });
+  it("التنقل يتخطى العناصر المعطّلة، وإن عُطّلت كلها يثبت الفهرس", () => {
+    const it = (id: string, disabled?: boolean) => ({ id, label: id, onSelect: f, disabled });
+    expect(stepEnabled([it("a"), it("b", true), it("c")], 0, 1)).toBe(2);
+    expect(stepEnabled([it("a"), it("b", true), it("c")], 0, -1)).toBe(2);
+    expect(stepEnabled([it("a", true), it("b", true)], 1, 1)).toBe(1);
   });
 });

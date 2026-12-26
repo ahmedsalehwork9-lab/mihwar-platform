@@ -2095,38 +2095,12 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       </header>
 
       <div className="flex gap-4 items-start">
-        {/* ── Actions Rail (desktop) ── */}
-        <aside className="hidden lg:flex flex-col gap-1.5 w-56 shrink-0 sticky top-4 self-start">
-          <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-2 mb-1 flex items-center gap-1.5"><Boxes size={13} /> {t('Inventory Actions', 'إجراءات المخزون')}</div>
-          <div className="flex items-stretch gap-1.5">
-          <button onClick={openAdd} style={roHide} className="flex-1 flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 text-white text-sm font-black hover:bg-emerald-500 shadow-lg active:scale-95 transition-all">
-            <Plus size={17} /> {t('Add Product', 'إضافة صنف')}
-          </button>
-          <ActionMenu className="px-3 py-3" testId="inv-actions" groups={[
-            { id: 'io', title: t('Import & Export', 'استيراد وتصدير'), items: [
-              { id: 'import', label: t('Import Excel', 'استيراد Excel'), icon: <Upload size={15} />, hidden: readOnly, onSelect: () => importRef.current?.click() },
-              { id: 'template', label: t('Import Template', 'قالب الاستيراد'), icon: <Download size={15} />, onSelect: () => void downloadItemTemplate(isRTL ? 'ar' : 'en') },
-              { id: 'export', label: t('Export Excel', 'تصدير Excel'), icon: <Download size={15} />, onSelect: handleExportXLSX },
-              { id: 'print', label: t('Print List', 'طباعة قائمة الأصناف'), icon: <Printer size={15} />, onSelect: handleExportPDF },
-            ] },
-            { id: 'ops', title: t('Operations', 'عمليات المخزون'), items: [
-              { id: 'count', label: t('Stock Count', 'الجرد المخزني'), icon: <ClipboardCheck size={15} />, onSelect: () => onNavigate?.('stock-adjustments') },
-              { id: 'adjust', label: t('Adjustments', 'تسويات المخزون'), icon: <SlidersHorizontal size={15} />, onSelect: () => onNavigate?.('stock-adjustments') },
-              { id: 'warehouses', label: t('Manage Warehouses', 'إدارة المستودعات'), icon: <Boxes size={15} />, onSelect: () => setShowWhModal(true) },
-              { id: 'transfer', label: t('Branch Transfer', 'تحويل بين الفروع'), icon: <ArrowRightLeft size={15} />, onSelect: () => onNavigate?.('branch-transfer') },
-            ] },
-            { id: 'rep', title: t('Reports & Pricing', 'تقارير وتسعير'), items: [
-              { id: 'moves', label: t('Movement Report', 'تقرير حركة المخزون'), icon: <LineChart size={15} />, onSelect: () => setShowMovesReport(true) },
-              { id: 'margin', label: t('Profit Margin', 'هامش الربح'), icon: <Percent size={15} />, tone: 'amber', onSelect: openMarginModal },
-            ] },
-          ]} />
-          </div>
-        </aside>
 
         <div className="flex-1 min-w-0">
 
       {/* ── Search ── */}
-      <section className="relative mb-3">
+      <section className="mb-3 flex items-stretch gap-2">
+        <div className="relative flex-1 min-w-0">
         <div className={`absolute inset-y-0 ${isRTL ? 'right-0 pr-4' : 'left-0 pl-4'} flex items-center pointer-events-none text-slate-500`}>
           <Search size={18} />
         </div>
@@ -2147,6 +2121,30 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
             <X size={18} />
           </button>
         )}
+        </div>
+          <div className="hidden lg:flex items-stretch gap-1.5 shrink-0">
+          <button onClick={openAdd} style={roHide} className="flex items-center gap-2 px-5 rounded-xl bg-emerald-600 text-white text-sm font-black hover:bg-emerald-500 shadow-lg active:scale-95 transition-all">
+            <Plus size={17} /> {t('Add Product', 'إضافة صنف')}
+          </button>
+          <ActionMenu className="px-3" testId="inv-actions" groups={[
+            { id: 'io', title: t('Import & Export', 'استيراد وتصدير'), items: [
+              { id: 'import', label: t('Import Excel', 'استيراد Excel'), icon: <Upload size={15} />, hidden: readOnly, onSelect: () => importRef.current?.click() },
+              { id: 'template', label: t('Import Template', 'قالب الاستيراد'), icon: <Download size={15} />, onSelect: () => void downloadItemTemplate(isRTL ? 'ar' : 'en') },
+              { id: 'export', label: t('Export Excel', 'تصدير Excel'), icon: <Download size={15} />, onSelect: handleExportXLSX },
+              { id: 'print', label: t('Print List', 'طباعة قائمة الأصناف'), icon: <Printer size={15} />, onSelect: handleExportPDF },
+            ] },
+            { id: 'ops', title: t('Operations', 'عمليات المخزون'), items: [
+              { id: 'count', label: t('Stock Count', 'الجرد المخزني'), icon: <ClipboardCheck size={15} />, onSelect: () => onNavigate?.('stock-adjustments') },
+              { id: 'adjust', label: t('Adjustments', 'تسويات المخزون'), icon: <SlidersHorizontal size={15} />, onSelect: () => onNavigate?.('stock-adjustments') },
+              { id: 'warehouses', label: t('Manage Warehouses', 'إدارة المستودعات'), icon: <Boxes size={15} />, onSelect: () => setShowWhModal(true) },
+              { id: 'transfer', label: t('Branch Transfer', 'تحويل بين الفروع'), icon: <ArrowRightLeft size={15} />, onSelect: () => onNavigate?.('branch-transfer') },
+            ] },
+            { id: 'rep', title: t('Reports & Pricing', 'تقارير وتسعير'), items: [
+              { id: 'moves', label: t('Movement Report', 'تقرير حركة المخزون'), icon: <LineChart size={15} />, onSelect: () => setShowMovesReport(true) },
+              { id: 'margin', label: t('Profit Margin', 'هامش الربح'), icon: <Percent size={15} />, tone: 'amber', onSelect: openMarginModal },
+            ] },
+          ]} />
+          </div>
       </section>
 
       {/* ── Filters ── */}

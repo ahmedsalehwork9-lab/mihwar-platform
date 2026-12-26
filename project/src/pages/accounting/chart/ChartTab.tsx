@@ -7,6 +7,7 @@
 import { reportScope } from "../../lib/reportScope";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
+import ActionMenu from "../../../components/ui/ActionMenu";
 import * as XLSX from "xlsx";
 import { Plus, Link2, Pencil, Trash2, Download, Printer, Upload, Save, X, Search, Layers, ChevronDown, ChevronRight, ChevronLeft, Network, Keyboard, RotateCcw, Scale, ListTree, List } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
@@ -33,10 +34,8 @@ const INPUT = "w-full bg-slate-950 border border-slate-700 rounded-xl text-white
 const SELECT = INPUT;
 const LABEL = "text-[10px] text-slate-500 font-bold mb-1 block";
 const BTN_SOFT = "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-bold text-xs transition-colors disabled:opacity-50";
-const BTN_PRIMARY = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-[#fff] font-bold text-xs transition-colors disabled:opacity-50";
 const BTN_SUCCESS = "inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-emerald-950 font-extrabold text-sm transition-colors disabled:opacity-50";
 const BTN_GHOST_EM = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-xs transition-colors disabled:opacity-50";
-const BTN_GHOST_BL = "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-300 font-bold text-xs transition-colors disabled:opacity-50";
 const KBD = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300";
 
 const TYPE_OPTS: AccType[] = ["asset", "liability", "equity", "revenue", "expense"];
@@ -367,17 +366,31 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
         {kpi.inactive > 0 && <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-red-500/10 text-red-400">{t("Inactive", "موقوف")} · {kpi.inactive}</span>}
       </div>
 
-      {/* الأدوات */}
-      <div className="flex flex-wrap items-center gap-2 mb-3">
+      {/* الأدوات: البحث + الإجراء الأساسي + قائمة ⋮ في صف واحد */}
+      <div className="flex flex-wrap items-stretch gap-2 mb-3">
+        <div className="relative flex-1 min-w-[240px]">
+          <Search size={16} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" />
+          <input ref={searchRef} value={filters.q} onChange={(e) => setF({ q: e.target.value })} data-testid="chart-search"
+            placeholder={t("/ · Search by code or name (Arabic/English) — words are combined", "/ · ابحث بالكود أو الاسم (عربي/إنجليزي) — الكلمات تُدمج معًا")} className={`${INPUT} ps-9 pe-9`} />
+          {filters.q && <button type="button" onClick={() => setF({ q: "" })} aria-label={t("Clear", "مسح")} className="absolute top-1/2 -translate-y-1/2 end-2 text-slate-500 hover:text-white"><X size={15} /></button>}
+        </div>
         <button style={roHide} onClick={() => openNew(null)} className={BTN_GHOST_EM} data-testid="new-account"><Plus size={14} /> {t("New account", "حساب جديد")}</button>
         <button style={roHide} onClick={() => { setLinkedInit({}); setLinkedOpen(true); }} className={BTN_GHOST_EM} data-testid="add-linked"><Link2 size={14} /> {t("Add supplier / customer / cash box", "إضافة مورد / عميل / خزنة")}</button>
-        <button style={roHide} data-testid="chart-seed" onClick={seed} disabled={busy || orgCountry == null} className={BTN_PRIMARY}><Network size={14} /> {busy ? "…" : accounts.length > 0 ? t("Add missing standard accounts & auto-link", "إضافة المفقود من الدليل القياسي + الربط التلقائي") : cInfo.supported ? t(`Initialize ${cName} standard chart`, `تهيئة دليل ${cName} القياسي`) : t("Initialize general chart", "تهيئة الدليل العام")}</button>
-        <button onClick={downloadTemplate} className={BTN_SOFT}><Download size={14} /> {t("Excel template", "نموذج Excel")}</button>
-        <button style={roHide} onClick={() => fileRef.current?.click()} disabled={busy} className={BTN_GHOST_BL}><Upload size={14} /> {t("Import chart", "رفع دليل حسابات")}</button>
-        {accounts.length > 0 && <button onClick={exportChart} data-testid="export-chart" className={BTN_GHOST_EM}><Download size={14} /> {t("Export chart", "تصدير الدليل")}</button>}
-        {accounts.length > 0 && <button onClick={printChart} data-testid="print-chart" className={BTN_GHOST_EM}><Printer size={14} /> {t("Print", "طباعة")}</button>}
+        <ActionMenu className="px-3" testId="chart-actions" groups={[
+          { id: "build", title: t("Build the chart", "بناء الدليل"), items: [
+            { id: "seed", label: busy ? "…" : accounts.length > 0 ? t("Add missing standard accounts & auto-link", "إضافة المفقود من الدليل القياسي + الربط التلقائي") : cInfo.supported ? t(`Initialize ${cName} standard chart`, `تهيئة دليل ${cName} القياسي`) : t("Initialize general chart", "تهيئة الدليل العام"), icon: <Network size={15} />, hidden: readOnly, disabled: busy || orgCountry == null, onSelect: seed },
+          ] },
+          { id: "io", title: t("Import & export", "استيراد وتصدير"), items: [
+            { id: "template", label: t("Excel template", "نموذج Excel"), icon: <Download size={15} />, onSelect: downloadTemplate },
+            { id: "import", label: t("Import chart", "رفع دليل حسابات"), icon: <Upload size={15} />, hidden: readOnly, disabled: busy, onSelect: () => fileRef.current?.click() },
+            { id: "export", label: t("Export chart", "تصدير الدليل"), icon: <Download size={15} />, hidden: accounts.length === 0, onSelect: exportChart },
+            { id: "print", label: t("Print", "طباعة"), icon: <Printer size={15} />, hidden: accounts.length === 0, onSelect: printChart },
+          ] },
+          { id: "help", title: t("Help", "مساعدة"), items: [
+            { id: "keys", label: t("Shortcuts", "الاختصارات"), icon: <Keyboard size={15} />, onSelect: () => setShowKeys((v) => !v) },
+          ] },
+        ]} />
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ""; }} />
-        <button onClick={() => setShowKeys((v) => !v)} className={`${BTN_SOFT} ms-auto`} data-testid="chart-keys-toggle"><Keyboard size={14} /> {t("Shortcuts", "الاختصارات")}</button>
       </div>
       {showKeys && (
         <div className={`${CARD} p-3 mb-3 text-xs text-slate-300 flex flex-wrap gap-x-5 gap-y-1`} data-testid="chart-keys-help">
@@ -389,12 +402,6 @@ export default function ChartTab({ org, shop, accounts, branches = [], reload, b
 
       {/* البحث المتقدم */}
       <div className={`${CARD} p-3 mb-3`} data-testid="chart-filters">
-        <div className="relative mb-2.5">
-          <Search size={16} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" />
-          <input ref={searchRef} value={filters.q} onChange={(e) => setF({ q: e.target.value })} data-testid="chart-search"
-            placeholder={t("/ · Search by code or name (Arabic/English) — words are combined", "/ · ابحث بالكود أو الاسم (عربي/إنجليزي) — الكلمات تُدمج معًا")} className={`${INPUT} ps-9 pe-9`} />
-          {filters.q && <button type="button" onClick={() => setF({ q: "" })} aria-label={t("Clear", "مسح")} className="absolute top-1/2 -translate-y-1/2 end-2 text-slate-500 hover:text-white"><X size={15} /></button>}
-        </div>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 items-end">
           <div><label className={LABEL}>{t("Type", "النوع")}</label>
             <select value={filters.type} onChange={(e) => setF({ type: e.target.value as ChartFilters["type"] })} className={SELECT} data-testid="f-type">

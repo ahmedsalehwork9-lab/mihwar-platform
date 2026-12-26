@@ -1351,6 +1351,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       const visibilityColIndex = headerRow.findIndex(h => h === 'visibility_scope' || h === 'visibility' || h === 'نطاق الظهور');
       const barcodeColIndex    = headerRow.findIndex(h => h === 'barcode' || h === 'الباركود');
       const imageUrlColIndex   = headerRow.findIndex(h => h === 'product_image_url' || h === 'image_url');
+      const shelfColIndex      = headerRow.findIndex(h => h === 'shelf_location' || h === 'shelf' || h === 'موقع الرف' || h === 'الرف');
 
       const dataRows = allRows.slice(1);
       console.log(
@@ -1359,11 +1360,12 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       );
 
       type ValidRow = Omit<Product, 'id'>;
-      const chk = checkImportRows(dataRows, { visibility: visibilityColIndex, barcode: barcodeColIndex, image: imageUrlColIndex });
+      const chk = checkImportRows(dataRows, { visibility: visibilityColIndex, barcode: barcodeColIndex, image: imageUrlColIndex, shelf: shelfColIndex });
       const validatedRows: ValidRow[] = chk.valid.map((r) => ({
         product_code: r.product_code, product_name: r.product_name, brand: r.brand, model: r.model, quantity: r.quantity, price: r.price,
         shop_id: ownedShopId!, visibility_scope: safeVisibilityScope(r.rawScope || undefined),
         barcode: r.barcode || undefined, product_image_url: r.imageUrl || undefined,
+        ...(r.shelf && shelfOkRef.current ? { shelf_location: r.shelf } : {}),
       }));
       const importIssues = chk.issues;
       const skippedRows = importIssues.filter((i) => i.skipped).length;
@@ -1483,6 +1485,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
                   visibility_scope:  row.visibility_scope,
                   ...(row.barcode !== undefined ? { barcode: row.barcode } : {}),
                   ...(row.product_image_url !== undefined ? { product_image_url: row.product_image_url } : {}),
+                  ...(row.shelf_location ? { shelf_location: row.shelf_location } : {}),
                 })
                 .eq('id', row.id)
                 .eq('shop_id', ownedShopId!)

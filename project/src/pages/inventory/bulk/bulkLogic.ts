@@ -51,7 +51,7 @@ export function planTextChange(items: BulkItem[], o: { brand: string; category: 
 }
 
 // ---- قالب استيراد الأصناف: الأعمدة بنفس ترتيب الاستيراد الحالي (الصف الأول رأس، والبيانات من الثاني) ----
-export const ITEM_TEMPLATE_HEADERS = ["product_code", "product_name", "brand", "model", "quantity", "price", "visibility_scope", "barcode", "product_image_url"] as const;
+export const ITEM_TEMPLATE_HEADERS = ["product_code", "product_name", "brand", "model", "quantity", "price", "visibility_scope", "barcode", "product_image_url", "shelf_location"] as const;
 export const ITEM_TEMPLATE_HELP: { col: string; ar: string; en: string; required: boolean; example: string }[] = [
   { col: "product_code", ar: "كود الصنف (فريد)", en: "Item code (unique)", required: true, example: "ISU-8-97176-123-0" },
   { col: "product_name", ar: "اسم الصنف", en: "Item name", required: true, example: "فلتر زيت" },
@@ -62,4 +62,5 @@ export const ITEM_TEMPLATE_HELP: { col: string; ar: string; en: string; required
   { col: "visibility_scope", ar: "نطاق الظهور (اختياري)", en: "Visibility scope (optional)", required: false, example: "" },
   { col: "barcode", ar: "الباركود (اختياري)", en: "Barcode (optional)", required: false, example: "6281000000012" },
   { col: "product_image_url", ar: "رابط الصورة (اختياري)", en: "Image URL (optional)", required: false, example: "" },
+  { col: "shelf_location", ar: "موقع الرف (اختياري، حتى 40 حرفًا؛ الخلية الفارغة لا تمسح الموقع الحالي)", en: "Shelf location (optional, max 40 chars; an empty cell keeps the current location)", required: false, example: "A-03-2" },
 ];

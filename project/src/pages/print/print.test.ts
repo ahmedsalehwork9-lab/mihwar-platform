@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { amountInWords, wordsCurrency, knownCurrency, integerToArabic, integerToEnglish, toMinor } from "./tafqeet";
-import { printHeaderHTML } from "./brandPrint";
+import { printFooterHTML, printHeaderHTML } from "./brandPrint";
 import { DEFAULT_PREFS } from "../branchSettings/printPrefs";
 import { zatcaBase64, zatcaBytes, isSaudiVatNumber, zatcaQrHTML } from "./zatca";
 import { DEFAULT_VAT_RATE, effectiveRate, splitInclusive, vatOf } from "./vat";
@@ -337,17 +337,18 @@ describe("amount in words follows the organization's currency (never defaults to
 describe("ترويسة الطباعة الموحّدة: بيانات الشركة ثم الشعار على الجهة المقابلة", () => {
   const o = { ...org, logo_url: "https://example.com/l.png" } as typeof org;
   for (const ui of ["ar", "en"] as const) {
-    it(`${ui}: بيانات الشركة تسبق الشعار، والشعار قبل علامة البرنامج في الجهة الأخرى`, () => {
+    it(`${ui}: بيانات الشركة تسبق الشعار، ولا علامة للبرنامج في الترويسة`, () => {
       const h = printHeaderHTML({ org: o, pp: { ...DEFAULT_PREFS, showLogo: true, showBrand: true } as never, ar: ui === "ar", T: (en, ar) => (ui === "ar" ? ar : en) });
       expect(h.indexOf("data-print-company")).toBeGreaterThan(-1);
       expect(h.indexOf("data-print-company")).toBeLessThan(h.indexOf("data-print-logo"));
-      expect(h.indexOf("data-print-logo")).toBeLessThan(h.indexOf('data-brand="program"'));
+      expect(h).not.toContain('data-brand="program"'); expect(h).not.toContain("MIHWAR CLOUD");
       expect(h).toContain(ui === "ar" ? "text-align:right" : "text-align:left");
     });
   }
-  it("بلا شعار: لا عنصر شعار، وتبقى علامة البرنامج", () => {
+  it("بلا شعار: لا عنصر شعار ولا علامة برنامج في الترويسة، والتذييل يحمل العلامة", () => {
     const h = printHeaderHTML({ org, pp: { ...DEFAULT_PREFS, showLogo: false, showBrand: true } as never, ar: true, T: (_e, a) => a });
-    expect(h).not.toContain("data-print-logo"); expect(h).toContain('data-brand="program"');
+    expect(h).not.toContain("data-print-logo"); expect(h).not.toContain('data-brand="program"');
+    expect(printFooterHTML({ pp: { ...DEFAULT_PREFS, showBrand: true } as never, T: (_e, a) => a })).toContain("MIHWAR CLOUD ERP");
   });
   it("بلا شعار ولا علامة: الجهة المقابلة فارغة بلا أخطاء", () => {
     const h = printHeaderHTML({ org, pp: { ...DEFAULT_PREFS, showLogo: false, showBrand: false } as never, ar: false, T: (e) => e });

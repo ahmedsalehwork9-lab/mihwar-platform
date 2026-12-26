@@ -23,6 +23,7 @@ import { BTN_BLUE, BTN_SOFT, CARD, Chip, DataGrid, DonutChart, FlowChart, HBars,
 
 import { curAr, curEn } from "../../lib/orgConfig";
 import DatePicker from '../../../components/ui/DatePicker';
+import ActionMenu from "../../../components/ui/ActionMenu";
 type Tab = "movement" | "stagnant" | "aging" | "sales" | "valuation" | "suppliers" | "insights";
 const KEY = "mihwar.invanalytics.v1"; const KEY_VIEWS = "mihwar.invanalytics.views"; const LAST_ITEM = "mihwar.itemmove.last";
 type Persist = { br: string[] | null; wh: string[] | null; gr: string[] | null; su: string[] | null; q: string; from: string; to: string; slow: number; dead: number; severe: number; groupBy: GroupBy; useCreated: boolean; digits: Digits; tab: Tab };
@@ -283,11 +284,19 @@ export default function InventoryAnalyticsPage({ onNavigate, onSection }: { onNa
           <p className="text-xs text-slate-300 mt-1">{t("Analysis of inventory and item movement across all branches and warehouses to support better decisions.", "تحليل شامل لحركة المخزون والأصناف عبر جميع الفروع والمخازن لاتخاذ قرارات أفضل.")}</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button type="button" className={BTN_SOFT} onClick={() => onNavigate?.("item-movement")} data-testid="open-item-card"><ExternalLink size={14} />{t("Item movement card", "بطاقة حركة الصنف")}</button>
-          <button type="button" className={BTN_SOFT} onClick={() => set({ digits: S.digits === "en" ? "ar" : "en" })} data-testid="digits-toggle" title={t("Digit style", "شكل الأرقام")}>{S.digits === "en" ? "123" : "١٢٣"}</button>
           <button type="button" className={BTN_SOFT} onClick={() => setNonce((n) => n + 1)} disabled={loading}><RefreshCw size={14} className={loading ? "animate-spin" : ""} />{t("Refresh", "تحديث")}</button>
-          <button type="button" className={BTN_SOFT} onClick={doExcel} disabled={!hasReport} data-testid="head-excel"><Download size={14} />Excel</button>
           <button type="button" className={BTN_BLUE} onClick={doPrint} data-testid="head-print"><Printer size={14} />{t("Print / PDF", "طباعة / PDF")}</button>
+          <ActionMenu className="px-3 py-2" testId="ia-actions" groups={[
+            { id: "out", title: t("Export", "تصدير"), items: [
+              { id: "excel", label: "Excel", icon: <Download size={15} />, disabled: !hasReport, onSelect: doExcel },
+            ] },
+            { id: "go", title: t("Go to", "انتقال"), items: [
+              { id: "card", label: t("Item movement card", "بطاقة حركة الصنف"), icon: <ExternalLink size={15} />, hidden: !onNavigate, onSelect: () => onNavigate?.("item-movement") },
+            ] },
+            { id: "view", title: t("Display", "العرض"), items: [
+              { id: "digits", label: S.digits === "en" ? t("Use Arabic-Indic digits (١٢٣)", "أرقام عربية (١٢٣)") : t("Use Western digits (123)", "أرقام إنجليزية (123)"), icon: <Percent size={15} />, onSelect: () => set({ digits: S.digits === "en" ? "ar" : "en" }) },
+            ] },
+          ]} />
         </div>
       </header>
 
@@ -328,7 +337,7 @@ export default function InventoryAnalyticsPage({ onNavigate, onSection }: { onNa
           {views.map((v) => <span key={v.name} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs"><button type="button" className="text-slate-200 font-bold" onClick={() => setS(v.s)}>{v.name}</button><button type="button" aria-label="delete view" onClick={() => delView(v.name)} className="text-slate-500 hover:text-red-400"><Trash2 size={12} /></button></span>)}
           <input className={`${INPUT} !w-40`} value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder={t("View name…", "اسم التقرير…")} data-testid="view-name" />
           <button type="button" className={BTN_SOFT} onClick={saveView} disabled={!viewName.trim()} data-testid="view-save"><Save size={14} />{t("Save filters", "حفظ الفلاتر")}</button>
-          <span className="text-[11px] text-slate-400 ms-auto">{t("Filters are remembered automatically.", "يتم تذكّر آخر فلاتر تلقائيًا.")}</span>
+          <span className="text-[11px] text-slate-400 ms-auto hidden md:inline">{t("Filters are remembered automatically.", "يتم تذكّر آخر فلاتر تلقائيًا.")}</span>
         </div>
       </section>
 

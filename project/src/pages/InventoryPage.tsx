@@ -2278,32 +2278,6 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
           >
             <Upload size={14} /> {importing ? t('Importing…', 'جاري الاستيراد…') : t('Import', 'استيراد')}
           </button>
-          <button
-            onClick={() => void downloadItemTemplate(isRTL ? 'ar' : 'en')}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-300 text-xs font-bold hover:bg-slate-800 transition-colors"
-          >
-            <Download size={14} /> {t('Template', 'القالب')}
-          </button>
-          <button
-            onClick={handleExportXLSX}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-800 bg-emerald-900/30 text-emerald-300 hover:bg-emerald-800/40 transition-colors text-sm font-bold"
-          >
-            <Download size={14} /> {t('Excel', 'إكسيل')}
-          </button>
-          <button
-            onClick={handleExportPDF}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-red-800 bg-red-900/30 text-red-300 hover:bg-red-800/40 transition-colors text-sm font-bold"
-          >
-            <Download size={14} /> {t('PDF', 'PDF')}
-          </button>
-          <button
-            style={roHide}
-            onClick={openMarginModal}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400 text-xs font-bold hover:bg-amber-500/20 transition-colors"
-            title={t('Set the profit margin applied to your products in the public marketplace', 'ضبط هامش الربح المُطبَّق على منتجاتك في السوق العام')}
-          >
-            <Percent size={14} /> {t('Profit Margin', 'هامش الربح')}
-          </button>
           <div className="relative flex-1 sm:flex-none">
             <button
               onClick={() => setColsOpen(o => !o)}
@@ -2334,6 +2308,16 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
               </>
             )}
           </div>
+          <ActionMenu className="px-3 py-2.5" testId="inv-actions-m" groups={[
+            { id: 'io', title: t('Import & Export', 'استيراد وتصدير'), items: [
+              { id: 'template', label: t('Import Template', 'قالب الاستيراد'), icon: <Download size={15} />, onSelect: () => void downloadItemTemplate(isRTL ? 'ar' : 'en') },
+              { id: 'export', label: t('Export Excel', 'تصدير Excel'), icon: <Download size={15} />, onSelect: handleExportXLSX },
+              { id: 'pdf', label: t('Export PDF', 'تصدير PDF'), icon: <Printer size={15} />, onSelect: handleExportPDF },
+            ] },
+            { id: 'rep', title: t('Pricing', 'التسعير'), items: [
+              { id: 'margin', label: t('Profit Margin', 'هامش الربح'), icon: <Percent size={15} />, tone: 'amber', hidden: readOnly, onSelect: openMarginModal },
+            ] },
+          ]} />
         </div>
         <button
           style={roHide}

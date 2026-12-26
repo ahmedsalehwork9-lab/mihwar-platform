@@ -19,19 +19,18 @@ export function programMarkSVG(height = 26): string {
 
 type HeaderOpts = { org: PrintOrg; pp: PrintPrefs; ar: boolean; T: (en: string, ar: string) => string };
 
-/** ترويسة: جهة الشركة (شعار + اسم + بيانات) وجهة البرنامج (شعار صغير). الأقسام تتبادل جهتيها تلقائيًا مع الاتجاه. */
+/** ترويسة: بيانات الشركة وشعارها على الجهتين (تتبادلان مع الاتجاه). علامة البرنامج تظهر في التذييل فقط. */
 export function printHeaderHTML({ org, pp, ar, T }: HeaderOpts): string {
   const logo = pp.showLogo ? safeUrl(org.logo_url) : null;
   const line = (label: string, v: string | null | undefined): string => (v ? `<div style="font-size:10.5pt;color:#000">${esc(label)}: <span dir="ltr">${esc(v)}</span></div>` : "");
-  // بيانات الشركة أولًا (عربي: يمين، إنجليزي: يسار) ثم الشعار على الجهة المقابلة ومعه علامة البرنامج الصغيرة
+  // بيانات الشركة أولًا (عربي: يمين، إنجليزي: يسار) ثم شعار الشركة على الجهة المقابلة؛ علامة البرنامج في التذييل فقط
   const company = `<div data-print-company style="min-width:0;text-align:${ar ? "right" : "left"}">
     <div><div style="font-size:16pt;font-weight:800;color:#000">${esc(org.name ?? "")}</div>
     ${line(T("VAT No", "الرقم الضريبي"), org.tax_number)}${line(T("C.R.", "السجل التجاري"), org.commercial_registration)}
     ${org.address ? `<div style="font-size:10.5pt;color:#000">${esc(org.address)}</div>` : ""}
     ${line(T("Phone", "الهاتف"), org.phone)}${line(T("Email", "البريد الإلكتروني"), org.email)}</div></div>`;
   const logoHtml = logo ? `<div data-print-logo><img src="${esc(logo)}" alt="" style="height:62px;max-width:170px;object-fit:contain"></div>` : "";
-  const brand = pp.showBrand ? `<div dir="ltr" style="display:flex;align-items:center;gap:7px;opacity:.95" data-brand="program">${programMarkSVG(28)}<div style="line-height:1.05"><div style="font-size:11px;font-weight:800;color:#0B1F44;letter-spacing:.02em">MIHWAR CLOUD</div><div style="font-size:8px;font-weight:700;color:#007BFF;letter-spacing:.3em">ERP</div></div></div>` : "";
-  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px" data-print-header>${company}<div data-print-side style="display:flex;flex-direction:column;align-items:${ar ? "flex-start" : "flex-end"};gap:6px;flex-shrink:0">${logoHtml}${brand}</div></div>`;
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px" data-print-header>${company}<div data-print-side style="display:flex;flex-direction:column;align-items:${ar ? "flex-start" : "flex-end"};gap:6px;flex-shrink:0">${logoHtml}</div></div>`;
 }
 
 export function printFooterHTML({ pp, T }: { pp: PrintPrefs; T: (en: string, ar: string) => string }): string {

@@ -4,7 +4,7 @@
 // ثنائي اللغة RTL/LTR، بحث ذكي، يعمل في الوضعين الفاتح والداكن.
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarCheck, Loader2, Lock, Unlock, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CheckCircle2, Loader2, Lock, Unlock, RefreshCw, Search, X, XCircle } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import { smartMatch } from "../../lib/smartSearch";
 import type { GLAccount } from "../../lib/accountingDb";
@@ -12,6 +12,8 @@ import { loadIntegrityData } from "../integrity/integrityApi";
 import { buildMonths, closeBlocker, friendlyPeriodError, monthEnd, prevMonthEnd, type MonthRow } from "./periodLogic";
 import { fetchLock, fetchPeriodAudit, setLock, type PeriodAudit } from "./periodApi";
 import BranchLocks from "./BranchLocks";
+import { buildChecklist, checklistSummary, type CheckItem } from "./closeChecklistLogic";
+import { fetchChecklistInputs } from "./closeChecklistApi";
 
 const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 type Props = { org: { id: number; name: string }; accounts: GLAccount[]; branches: { id: number; name?: string | null }[] | undefined; canEdit: boolean };
@@ -28,6 +30,7 @@ export default function PeriodTab({ org, accounts, branches, canEdit }: Props) {
   const [act, setAct] = useState<Act | null>(null);
   const [reason, setReason] = useState(""); const [busy, setBusy] = useState(false); const [actErr, setActErr] = useState("");
   const today = todayLocal();
+  const [checks, setChecks] = useState<{ ym: string; items: CheckItem[] } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setErr("");
@@ -38,6 +41,14 @@ export default function PeriodTab({ org, accounts, branches, canEdit }: Props) {
   useEffect(() => { void load(); }, [load]);
 
   const firstOpen = useMemo(() => rows.find((r) => !r.closed)?.ym ?? null, [rows]);
+  const firstOpenRow = useMemo(() => rows.find((r) => !r.closed) ?? null, [rows]);
+  useEffect(() => {
+    if (!firstOpenRow) { setChecks(null); return; }
+    let alive = true;
+    void fetchChecklistInputs(org.id, firstOpenRow.ym, firstOpenRow.drafts, firstOpenRow.unbalanced).then((inp) => { if (alive) setChecks({ ym: firstOpenRow.ym, items: buildChecklist(inp) }); });
+    return () => { alive = false; };
+  }, [org.id, firstOpenRow]);
+  const sum = useMemo(() => (checks ? checklistSummary(checks.items) : null), [checks]);
   const label = (r: MonthRow) => `${r.ym}`;
   const shown = useMemo(() => [...rows].reverse().filter((r) => smartMatch(q, r.ym, r.closed ? "مغلق closed" : "مفتوح open")), [rows, q]);
   const hintOf = (r: MonthRow): string => {
@@ -72,6 +83,28 @@ export default function PeriodTab({ org, accounts, branches, canEdit }: Props) {
 
       {msg && <p className="text-xs text-emerald-300" data-testid="period-msg">{msg}</p>}
       {err && <p className="text-sm text-red-300" data-testid="period-err">{t("Could not load data", "تعذّر تحميل البيانات")}: {err}</p>}
+
+      {checks && sum && (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden" data-testid="close-checklist">
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-slate-800">
+            <span className="text-sm font-bold text-white">{t(`Closing checklist — ${checks.ym}`, `قائمة فحص إقفال ${checks.ym}`)}</span>
+            <span className={`text-[11px] font-bold rounded-full px-2.5 py-0.5 border ${sum.ready ? "text-emerald-300 border-emerald-500/40 bg-emerald-500/10" : sum.block ? "text-red-300 border-red-500/40 bg-red-500/10" : "text-amber-300 border-amber-500/40 bg-amber-500/10"}`} data-testid="close-checklist-status">
+              {sum.ready ? t("Ready to close", "جاهز للإقفال") : sum.block ? t(`${sum.block} blocking`, `${sum.block} مانع`) : t(`${sum.warn} to review`, `${sum.warn} للمراجعة`)}
+            </span>
+            <span className="text-[11px] text-slate-400 ms-auto">{t("Advisory: only drafts block closing.", "استشارية: المسودات وحدها تمنع الإقفال.")}</span>
+          </div>
+          <ul className="divide-y divide-slate-800">
+            {checks.items.map((c) => (
+              <li key={c.id} data-testid={`check-${c.id}`} data-level={c.level} className="flex items-start gap-3 px-4 py-2.5">
+                {c.level === "ok" ? <CheckCircle2 size={16} className="text-emerald-400 mt-0.5 shrink-0" /> : c.level === "block" ? <XCircle size={16} className="text-red-400 mt-0.5 shrink-0" /> : <AlertTriangle size={16} className="text-amber-400 mt-0.5 shrink-0" />}
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold text-slate-100">{t(c.en, c.ar)}</div>
+                  {c.level !== "ok" && <div className="text-[11px] text-slate-400">{t(c.hintEn, c.hintAr)}</div>}
+                </div>
+                <span className={`font-mono text-xs font-bold ${c.level === "ok" ? "text-slate-500" : c.level === "block" ? "text-red-300" : "text-amber-300"}`} dir="ltr">{c.count}</span>
+              </li>))}
+          </ul>
+        </div>)}
 
       <div className="relative"><Search size={14} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search month or status…", "ابحث بالشهر أو الحالة…")} data-testid="period-search" aria-label={t("Search", "بحث")} className="w-full bg-slate-950 border border-slate-700 rounded-xl text-white ps-9 pe-3 py-2 text-sm outline-none focus:border-blue-500" /></div>

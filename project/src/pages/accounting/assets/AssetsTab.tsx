@@ -6,6 +6,7 @@
 import { reportScope } from "../../lib/reportScope";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
+import ActionMenu from "../../../components/ui/ActionMenu";
 import * as XLSX from "xlsx";
 import { ArrowDownUp, Check, Download, Keyboard, ListOrdered, Pencil, Plus, Printer, RotateCcw, Save, Scale, Search, Trash2, TrendingDown, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
@@ -35,7 +36,6 @@ const LABEL = "text-[10px] text-slate-500 font-bold mb-1 block";
 const BTN_SOFT = "inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-bold text-xs transition-colors disabled:opacity-50";
 const BTN_EM = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-xs transition-colors disabled:opacity-50";
 const BTN_AMBER = "inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 font-bold text-xs transition-colors disabled:opacity-50";
-const BTN_BLUE = "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-300 font-bold text-xs transition-colors disabled:opacity-50";
 const BTN_SUCCESS = "inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-emerald-950 font-extrabold text-sm transition-colors disabled:opacity-50";
 const KBD = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300";
 const fmt = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -216,14 +216,20 @@ export default function AssetsTab({ org, accounts, postable, branches, shop }: P
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label>
             <SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="a-branch" emptyLabel={t("All branches", "كل الفروع")} options={branches!.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           {filtering && <button type="button" onClick={() => setFilters(DEFAULT_FILTERS)} className={BTN_SOFT} data-testid="a-reset"><RotateCcw size={13} /> {t("Reset", "إعادة ضبط")}</button>}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 mt-3">
-          <button type="button" onClick={() => setEdit({ ...blankForm(), branch_id: fBranch ? Number(fBranch) : null })} className={BTN_EM} data-testid="new-asset"><Plus size={14} /> {t("New asset", "أصل جديد")}</button>
-          <button type="button" onClick={() => setPostOpen(true)} disabled={!assets.length} className={BTN_AMBER} data-testid="open-post"><TrendingDown size={14} /> {t("Post depreciation", "ترحيل الإهلاك")}</button>
-          <button type="button" onClick={exportX} disabled={!shown.length} className={BTN_BLUE} data-testid="a-export"><Download size={14} /> Excel</button>
-          <button type="button" onClick={printX} disabled={!shown.length} className={BTN_BLUE} data-testid="a-print"><Printer size={14} /> {t("Print", "طباعة")}</button>
-          <span className="text-[11px] text-slate-500 ms-2" data-testid="a-count">{shown.length} / {assets.length} {t("assets", "أصل")}{loading ? " …" : ""}</span>
-          <button type="button" onClick={() => setShowKeys((v) => !v)} className={`${BTN_SOFT} ms-auto`} data-testid="a-keys-toggle"><Keyboard size={14} /> {t("Shortcuts", "الاختصارات")}</button>
+          <span className="text-[11px] text-slate-500 self-center" data-testid="a-count">{shown.length} / {assets.length} {t("assets", "أصل")}{loading ? " …" : ""}</span>
+          <div className="flex items-stretch gap-2 ms-auto">
+            <button type="button" onClick={() => setEdit({ ...blankForm(), branch_id: fBranch ? Number(fBranch) : null })} className={BTN_EM} data-testid="new-asset"><Plus size={14} /> {t("New asset", "أصل جديد")}</button>
+            <button type="button" onClick={() => setPostOpen(true)} disabled={!assets.length} className={BTN_AMBER} data-testid="open-post"><TrendingDown size={14} /> {t("Post depreciation", "ترحيل الإهلاك")}</button>
+            <ActionMenu className="px-3" testId="a-actions" groups={[
+              { id: "out", title: t("Export & print", "تصدير وطباعة"), items: [
+                { id: "excel", label: "Excel", icon: <Download size={15} />, disabled: !shown.length, onSelect: exportX },
+                { id: "print", label: t("Print", "طباعة"), icon: <Printer size={15} />, disabled: !shown.length, onSelect: printX },
+              ] },
+              { id: "help", title: t("Help", "مساعدة"), items: [
+                { id: "keys", label: t("Shortcuts", "الاختصارات"), icon: <Keyboard size={15} />, onSelect: () => setShowKeys((v) => !v) },
+              ] },
+            ]} />
+          </div>
         </div>
         {showKeys && (
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[11px] text-slate-400" data-testid="a-keys">

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { Download, FilePlus2, Layers, Link2, Lock, Trash2, Unlink, Upload, Wand2 } from "lucide-react";
+import ActionMenu from "../../../components/ui/ActionMenu";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { confirmAsync } from "../../../components/ConfirmDialog";
 import { notify } from "../../../components/Toaster";
@@ -205,11 +206,19 @@ export default function BankReconPage() {
             {(["all", "open", "matched"] as const).map((x) => <button key={x} className={only === x ? BTN_BLUE : BTN} onClick={() => setOnly(x)}>{x === "all" ? t("All", "الكل") : x === "open" ? t("Open", "معلّق") : t("Matched", "مطابق")}</button>)}
             <label className="inline-flex items-center gap-1 text-[11px] text-slate-400 font-bold">{t("Days", "المهلة (أيام)")}<input type="number" min={0} max={30} value={tol} onChange={(e) => setTol(Math.max(0, Math.min(30, Number(e.target.value) || 0)))} className={`${INPUT} !w-14 !py-1`} data-testid="br-tol" aria-label={t("Date tolerance in days", "مهلة التاريخ بالأيام")} /></label>
             <button className={BTN} disabled={busy || locked} onClick={() => void doAuto()} data-testid="br-auto"><Wand2 size={13} />{t("Auto-match", "مطابقة آلية")}</button>
-            <button className={BTN} disabled={busy || locked || (feeSplit.fresh.length === 0 && feeSplit.dups.length === 0) || !tr} onClick={() => setShowFee(true)} data-testid="br-fee-open" title={t("Create draft entries for unmatched bank fees, commissions and VAT", "إنشاء قيود مسودة للرسوم والعمولات والضريبة البنكية غير المطابقة")}><FilePlus2 size={13} />{t("Fees entry", "قيد الرسوم")}{feeSplit.fresh.length ? ` (${feeSplit.fresh.length})` : feeSplit.dups.length ? ` ✓` : ""}</button>
-            <button className={grpMode ? BTN_BLUE : BTN} disabled={busy || locked || !grpOk} onClick={() => setGrpMode((x) => !x)} data-testid="br-group-mode" title={grpOk ? "" : t("Grouped matching needs the proposed SQL (not applied yet).", "المطابقة المجمّعة تحتاج ملف SQL المقترح (لم يُطبَّق بعد).")}><Layers size={13} />{t("Group match", "مطابقة مجمّعة")}</button>
-            <button className={BTN} onClick={exportOpen}><Download size={13} />{t("Export open items", "تصدير المعلّق")}</button>
             <button className={BTN} disabled={busy} onClick={() => void toggleStatus()} data-testid="br-close"><Lock size={13} />{locked ? t("Reopen", "إعادة فتح") : t("Mark reconciled", "اعتماد التسوية")}</button>
-            {!locked && <button className={BTN} disabled={busy} onClick={() => void del()}><Trash2 size={13} />{t("Delete statement", "حذف الكشف")}</button>}
+            <ActionMenu className="px-3 py-2" testId="br-actions" groups={[
+              { id: "ops", title: t("Reconciliation tools", "أدوات المطابقة"), items: [
+                { id: "fees", label: t("Fees entry", "قيد الرسوم") + (feeSplit.fresh.length ? ` (${feeSplit.fresh.length})` : feeSplit.dups.length ? " ✓" : ""), icon: <FilePlus2 size={15} />, disabled: busy || locked || (feeSplit.fresh.length === 0 && feeSplit.dups.length === 0) || !tr, onSelect: () => setShowFee(true) },
+                { id: "group", label: (grpMode ? "✓ " : "") + t("Group match", "مطابقة مجمّعة"), icon: <Layers size={15} />, disabled: busy || locked || !grpOk, onSelect: () => setGrpMode((x) => !x) },
+              ] },
+              { id: "out", title: t("Export", "تصدير"), items: [
+                { id: "export", label: t("Export open items", "تصدير المعلّق"), icon: <Download size={15} />, onSelect: exportOpen },
+              ] },
+              { id: "danger", title: t("Danger zone", "منطقة الحذف"), items: [
+                { id: "delete", label: t("Delete statement", "حذف الكشف"), icon: <Trash2 size={15} />, tone: "danger", hidden: locked, disabled: busy, onSelect: () => void del() },
+              ] },
+            ]} />
           </div>
           {reconGroups.length > 0 && !locked && (
             <details className="rounded-xl border border-slate-800 p-3" open data-testid="br-groups">

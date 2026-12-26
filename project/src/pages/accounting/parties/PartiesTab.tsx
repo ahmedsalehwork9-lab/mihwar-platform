@@ -7,6 +7,7 @@
 import { reportScope } from "../../lib/reportScope";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
+import ActionMenu from "../../../components/ui/ActionMenu";
 import * as XLSX from "xlsx";
 import { ArrowDownUp, Download, FileText, Keyboard, ListChecks, MessageCircle, Pencil, Plus, Printer, RotateCcw, Save, Search, Trash2, Users, X } from "lucide-react";
 import * as DB from "../../lib/accountingDb";
@@ -319,11 +320,17 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label>
             <SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${INPUT} flex items-center justify-between gap-2 text-start`} testId="branch" emptyLabel={t("All branches", "كل الفروع")} options={branches!.map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           {!readOnly && <button type="button" onClick={newParty} className={BTN_GHOST_EM} data-testid="new-party"><Plus size={14} /> {t(`New ${noun}`, `${noun} جديد`)}</button>}
-          <button type="button" onClick={exportList} disabled={!filtered.length} className={BTN_SOFT} data-testid="export-list"><Download size={14} /> Excel</button>
-          {ptype === "customer" && <button type="button" onClick={() => void printDebtors()} disabled={batchBusy} className={BTN_SOFT} data-testid="print-debtors"><Printer size={14} /> {batchBusy ? "…" : t("Debtor statements", "كشوف المدينين")}</button>}
-          <button type="button" onClick={printList} disabled={!filtered.length} className={BTN_SOFT} data-testid="print-list"><Printer size={14} /> {t("Print", "طباعة")}</button>
-          {ptype === "customer" && <button type="button" onClick={() => setShowOverdue(true)} className={BTN_SOFT} data-testid="open-overdue"><MessageCircle size={14} /> {t("Remind overdue", "تذكير المتأخرين")}</button>}
-          <button type="button" onClick={() => setShowKeys((v) => !v)} className={`${BTN_SOFT} ms-auto`} data-testid="parties-keys-toggle"><Keyboard size={14} /> {t("Shortcuts", "الاختصارات")}</button>
+          {ptype === "customer" && <button type="button" onClick={() => setShowOverdue(true)} className={`${BTN_SOFT} ms-auto`} data-testid="open-overdue"><MessageCircle size={14} /> {t("Remind overdue", "تذكير المتأخرين")}</button>}
+          <ActionMenu className="px-3 py-2" testId="parties-actions" groups={[
+            { id: "out", title: t("Export & print", "تصدير وطباعة"), items: [
+              { id: "excel", label: "Excel", icon: <Download size={15} />, disabled: !filtered.length, onSelect: exportList },
+              { id: "print", label: t("Print", "طباعة"), icon: <Printer size={15} />, disabled: !filtered.length, onSelect: printList },
+              { id: "debtors", label: t("Debtor statements", "كشوف المدينين"), icon: <Printer size={15} />, hidden: ptype !== "customer", disabled: batchBusy, onSelect: () => void printDebtors() },
+            ] },
+            { id: "help", title: t("Help", "مساعدة"), items: [
+              { id: "keys", label: t("Shortcuts", "الاختصارات"), icon: <Keyboard size={15} />, onSelect: () => setShowKeys((v) => !v) },
+            ] },
+          ]} />
         </div>
         {showKeys && (
           <div className="mt-2 text-xs text-slate-300 flex flex-wrap gap-x-5 gap-y-1" data-testid="parties-keys-help">

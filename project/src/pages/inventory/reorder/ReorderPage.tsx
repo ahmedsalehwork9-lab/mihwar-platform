@@ -8,6 +8,7 @@ import { Download, RefreshCw, ArrowLeftRight, ShoppingCart, Send } from "lucide-
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import SearchSelect from "../../../components/ui/SearchSelect";
+import ActionMenu from "../../../components/ui/ActionMenu";
 import PurchaseOrderDialog from "./PurchaseOrderDialog";
 import CreateRequestDialog from "./CreateRequestDialog";
 import RequestsPanel from "./RequestsPanel";
@@ -103,11 +104,17 @@ export default function ReorderPage({ onNavigate }: { onNavigate?: (p: string) =
           <div className="w-48"><SearchSelect<number> value={branch ?? ""} onChange={(v) => setBranch(v === "" ? null : Number(v))} options={branches.map((b) => ({ value: b.id, label: b.name }))} emptyLabel={t("All branches", "كل الفروع")} className={`${INPUT} flex items-center`} /></div>
           {(["all", "out", "critical", "low"] as const).map((x) => <button key={x} className={`${BTN} ${urg === x ? "!bg-blue-600" : ""}`} onClick={() => setUrg(x)}>{x === "all" ? t("All", "الكل") : URG[x][l2]}</button>)}
           {(["all", "buy", "transfer"] as const).map((x) => <button key={x} className={`${BTN} ${act === x ? "!bg-emerald-600" : ""}`} onClick={() => setAct(x)}>{x === "all" ? t("Any action", "أي إجراء") : x === "buy" ? t("Buy", "شراء") : t("Transfer", "تحويل")}</button>)}
-          <button className={BTN} onClick={exportXlsx} disabled={!shown.length} data-testid="ro-export"><Download size={13} />{t("Export Excel", "تصدير Excel")}</button>
           <button className={BTN} onClick={() => setShowPO(true)} disabled={!poLines.length} data-testid="ro-po"><ShoppingCart size={13} />{t("Create purchase order", "إنشاء أمر شراء")} ({poLines.length})</button>
-          <button className={BTN} onClick={() => { try { sessionStorage.setItem("mihwar_po_auto_open", "1"); } catch { /* ignore */ } onNavigate?.("purchase-orders"); }} data-testid="ro-auto-po"><ShoppingCart size={13} />{t("Auto purchase orders", "أوامر شراء تلقائية")}</button>
           {canCreate && <button className={BTN} onClick={() => { setSent(null); setShowReq(true); }} disabled={!reqLines.length} title={branch == null ? t("Pick a branch first", "اختر فرعًا أولًا") : undefined} data-testid="ro-request"><Send size={13} />{t("Send branch request", "إرسال طلب للفرع")}{reqLines.length ? ` (${reqLines.length})` : ""}</button>}
-          <button className={BTN} onClick={() => onNavigate?.("branch-transfer")}><ArrowLeftRight size={13} />{t("Branch transfer", "تحويل بين الفروع")}</button>
+          <ActionMenu className="px-3 py-2" testId="ro-actions" groups={[
+            { id: "buy", title: t("Purchasing", "الشراء"), items: [
+              { id: "auto", label: t("Auto purchase orders", "أوامر شراء تلقائية"), icon: <ShoppingCart size={15} />, onSelect: () => { try { sessionStorage.setItem("mihwar_po_auto_open", "1"); } catch { /* ignore */ } onNavigate?.("purchase-orders"); } },
+              { id: "transfer", label: t("Branch transfer", "تحويل بين الفروع"), icon: <ArrowLeftRight size={15} />, onSelect: () => onNavigate?.("branch-transfer") },
+            ] },
+            { id: "out", title: t("Export", "تصدير"), items: [
+              { id: "export", label: t("Export Excel", "تصدير Excel"), icon: <Download size={15} />, disabled: !shown.length, onSelect: exportXlsx },
+            ] },
+          ]} />
         </div>
         {msg && <div className="text-xs text-amber-300">{msg}</div>}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-center" data-testid="ro-kpis">

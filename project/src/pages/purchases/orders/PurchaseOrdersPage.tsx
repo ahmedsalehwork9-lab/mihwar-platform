@@ -16,6 +16,7 @@ import { exportXlsx, printTable, type TableSpec } from "../../accounting/journal
 import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
 import { buildHandoff, putHandoff } from "./poHandoff";
 import AutoPODialog from "./AutoPODialog";
+import ActionMenu from "../../../components/ui/ActionMenu";
 import { fetchBranchProducts, type PickProduct } from "./autoPoApi";
 import { PO_UNSUPPORTED, createPO, deletePO, fetchPOs, setPOStatus, updatePO, type POInput } from "./poApi";
 import { PO_STATUSES, STATUS_LABEL, addPoLine, canDelete, canEdit, canMove, computeTotals, filterPoProducts, matchPO, poNumber, validatePO, type PoDraftLine, type POItem, type POStatus, type PurchaseOrder } from "./poLogic";
@@ -127,10 +128,16 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><h1 className="text-xl font-black text-slate-100">{t("Purchase orders", "أوامر الشراء")}</h1><p className="text-xs text-slate-400">{t("Orders sent to suppliers. They do not change stock or balances; receive goods with a purchase invoice.", "أوامر تُرسل للموردين. لا تغيّر المخزون ولا الأرصدة؛ الاستلام الفعلي بفاتورة مشتريات.")}</p></div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={BTN} onClick={() => exportXlsx(`purchase_orders_${from}_${to}.xlsx`, listSpec(), isRTL)} disabled={!shown.length || !can("export")}><Download size={14} /> Excel</button>
-          <button type="button" className={BTN} onClick={() => void printList()} disabled={!shown.length || !can("export")}><Printer size={14} /> {t("Print", "طباعة")}</button>
-          {can("create") && org && (auth.branches?.length ?? 0) > 0 && <button type="button" className={BTN} onClick={() => setShowAuto(true)} data-testid="po-auto"><Sparkles size={14} /> {t("Auto orders", "أوامر تلقائية")}</button>}
           {can("create") && <button type="button" className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2 text-xs font-black text-white" onClick={openNew} data-testid="po-new"><Plus size={14} /> {t("New order", "أمر جديد")}</button>}
+          <ActionMenu className="px-3 py-2" testId="po-actions" groups={[
+            { id: "create", title: t("Create", "إنشاء"), items: [
+              { id: "auto", label: t("Auto orders", "أوامر تلقائية"), icon: <Sparkles size={15} />, hidden: !(can("create") && org && (auth.branches?.length ?? 0) > 0), onSelect: () => setShowAuto(true) },
+            ] },
+            { id: "out", title: t("Export & print", "تصدير وطباعة"), items: [
+              { id: "excel", label: "Excel", icon: <Download size={15} />, disabled: !shown.length || !can("export"), onSelect: () => exportXlsx(`purchase_orders_${from}_${to}.xlsx`, listSpec(), isRTL) },
+              { id: "print", label: t("Print", "طباعة"), icon: <Printer size={15} />, disabled: !shown.length || !can("export"), onSelect: () => void printList() },
+            ] },
+          ]} />
         </div>
       </div>
       {unsupported && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100" data-testid="po-unsupported">{t("Purchase orders are not enabled on the server yet. Ask the platform owner to apply the update.", "أوامر الشراء غير مفعّلة على الخادم بعد. اطلب من صاحب المنصة تطبيق التحديث.")}</div>}

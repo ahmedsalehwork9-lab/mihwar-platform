@@ -18,6 +18,7 @@ import {
   TrendingDown, TrendingUp, BarChart3, ShoppingCart,
   LayoutDashboard, RotateCcw, ShieldCheck, CalendarCheck, Percent, ScrollText,
 } from "lucide-react";
+import ActionMenu from "../../components/ui/ActionMenu";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import * as DB from "../lib/accountingDb";
@@ -499,8 +500,10 @@ function TrialTab({ org, shop, accById, branches }: any) {
           <div><label className={LABEL}>{t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => setTo(e.target.value)} className={DATE} /></div>
           {multiBranch && <div><label className={LABEL}>{t("Branch", "الفرع")}</label><SearchSelect<string> value={fBranch} onChange={(v) => setFBranch(String(v))} className={`${SELECT} flex items-center justify-between gap-2 text-start`} emptyLabel={t("All branches", "كل الفروع")} options={(branches as any[]).map((b) => ({ value: String(b.id), label: b.name }))} /></div>}
           <button onClick={run} disabled={loading} className={BTN_PRIMARY}><Scale size={14} /> {loading ? t("Working…", "جارٍ…") : t("Show trial balance", "عرض الميزان")}</button>
-          <button onClick={exportExcel} disabled={!rows.length} className={BTN_GHOST_EM}><Download size={14} /> Excel</button>
-          <button onClick={printTrial} disabled={!rows.length} data-testid="trial-print" className={BTN_GHOST_EM}><Printer size={14} /> {t("Print", "طباعة")}</button>
+          <ActionMenu className="px-3 py-2" testId="trial-actions" groups={[{ id: "out", title: t("Export & print", "تصدير وطباعة"), items: [
+            { id: "excel", label: "Excel", icon: <Download size={15} />, disabled: !rows.length, onSelect: exportExcel },
+            { id: "print", label: t("Print", "طباعة"), icon: <Printer size={15} />, disabled: !rows.length, onSelect: printTrial },
+          ] }]} />
         </div>
       </div>
 

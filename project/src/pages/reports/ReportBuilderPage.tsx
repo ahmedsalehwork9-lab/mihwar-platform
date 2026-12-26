@@ -10,6 +10,7 @@ import {
   Database, Search, BarChart3, BarChart2, LineChart as LineIcn, AreaChart, PieChart, CircleDashed, ScatterChart, Hash, Table as TableIcn, Settings2,
   Plus, Trash2, Save, Copy, FolderOpen, X, GripVertical, Maximize2, ArrowUp, ArrowDown, Upload, Download, Sparkles,
 } from "lucide-react";
+import ActionMenu from "../../components/ui/ActionMenu";
 import { useLang } from "../../context/LanguageContext";
 import { useAuth } from "../../context/AuthContext";
 import * as DB from "../lib/accountingDb";
@@ -228,12 +229,17 @@ export default function ReportBuilderPage() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <select data-testid="d-open" value={curDash} onChange={(e) => e.target.value && doLoad(e.target.value)} className={sInp}><option value="">{t("— open saved —", "— افتح لوحة —")}</option>{Object.keys(dashboards).map((n) => <option key={n} value={n}>{n}</option>)}</select>
                 <button data-testid="d-save" onClick={doSave} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-500"><Save size={13} /> {t("Save", "حفظ")}</button>
-                <button data-testid="d-copy" onClick={() => { setNameVal(`${curDash} (${t("copy", "نسخة")})`); setNaming("copy"); }} disabled={!curDash} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-bold disabled:opacity-40"><Copy size={13} /> {t("Duplicate", "نسخ")}</button>
-                {!confirmDel ? <button data-testid="d-delete" onClick={() => setConfirmDel(true)} disabled={!curDash} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 text-[11px] font-bold disabled:opacity-40"><Trash2 size={13} /> {t("Delete", "حذف")}</button> : (
-                  <span className="inline-flex items-center gap-1" data-testid="d-confirm"><span className="text-[11px] font-bold text-red-400">{t("Delete this dashboard?", "حذف هذه اللوحة؟")}</span><button data-testid="d-confirm-yes" onClick={doDelete} className="px-2 py-1.5 rounded-lg bg-red-600 text-white text-[11px] font-bold">{t("Yes", "نعم")}</button><button onClick={() => setConfirmDel(false)} className="px-2 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-bold">{t("No", "لا")}</button></span>
-                )}
-                <button data-testid="d-export" onClick={exportDash} disabled={!Object.keys(dashboards).length} title={t("Export all dashboards as a file", "تصدير كل اللوحات كملف")} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-bold disabled:opacity-40"><Download size={13} /> JSON</button>
-                <button data-testid="d-import" onClick={() => fileRef.current?.click()} title={t("Import dashboards from a file", "استيراد لوحات من ملف")} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-bold"><Upload size={13} /> {t("Import", "استيراد")}</button>
+                <ActionMenu className="px-2.5 py-1.5" testId="d-actions" groups={[
+                  { id: "dash", title: t("Dashboard", "اللوحة"), items: [
+                    { id: "copy", label: t("Duplicate", "نسخ"), icon: <Copy size={15} />, disabled: !curDash, onSelect: () => { setNameVal(`${curDash} (${t("copy", "نسخة")})`); setNaming("copy"); } },
+                    { id: "export", label: t("Export all as JSON", "تصدير كل اللوحات JSON"), icon: <Download size={15} />, disabled: !Object.keys(dashboards).length, onSelect: exportDash },
+                    { id: "import", label: t("Import from file", "استيراد من ملف"), icon: <Upload size={15} />, onSelect: () => fileRef.current?.click() },
+                  ] },
+                  { id: "danger", title: t("Danger zone", "منطقة الحذف"), items: [
+                    { id: "delete", label: t("Delete", "حذف"), icon: <Trash2 size={15} />, tone: "danger", disabled: !curDash, onSelect: () => setConfirmDel(true) },
+                  ] },
+                ]} />
+                {confirmDel && <span className="inline-flex items-center gap-1" data-testid="d-confirm"><span className="text-[11px] font-bold text-red-400">{t("Delete this dashboard?", "حذف هذه اللوحة؟")}</span><button data-testid="d-confirm-yes" onClick={doDelete} className="px-2 py-1.5 rounded-lg bg-red-600 text-white text-[11px] font-bold">{t("Yes", "نعم")}</button><button onClick={() => setConfirmDel(false)} className="px-2 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-bold">{t("No", "لا")}</button></span>}
                 <input ref={fileRef} data-testid="d-file" type="file" accept="application/json,.json" className="hidden" onChange={(e) => void importDash(e.target.files?.[0])} />
               </div>
             </div>

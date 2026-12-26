@@ -46,6 +46,8 @@ type Product = {
   visibility_scope?: VisibilityScope;
   product_image_url?: string | null;
   barcode?: string | null;
+  // موقع الرف (نصي حر مثل A-03-2) — يتطلب هجرة SQL؛ الواجهة تتجاهله إن لم يوجد العمود
+  shelf_location?: string | null;
   // ── إدارة المخزون (أعمدة إضافية اختيارية — تتطلب هجرة SQL) ──
   category?: string | null;
   min_quantity?: number | null;
@@ -66,8 +68,8 @@ type Product = {
 
 type FilterStatus = 'all' | 'in_stock' | 'low_stock' | 'out_of_stock' | 'reorder';
 type SortKey = 'default' | 'name' | 'quantity' | 'cost' | 'selling' | 'value';
-type ColVis = { image: boolean; category: boolean; warehouse: boolean; cost: boolean; selling: boolean; value: boolean; visibility: boolean };
-const DEFAULT_COLS: ColVis = { image: true, category: true, warehouse: true, cost: true, selling: true, value: true, visibility: true };
+type ColVis = { shelf: boolean; image: boolean; category: boolean; warehouse: boolean; cost: boolean; selling: boolean; value: boolean; visibility: boolean };
+const DEFAULT_COLS: ColVis = { shelf: true, image: true, category: true, warehouse: true, cost: true, selling: true, value: true, visibility: true };
 function loadCols(): ColVis {
   try { const s = localStorage.getItem('mihwar_inv_cols'); if (s) return { ...DEFAULT_COLS, ...JSON.parse(s) }; } catch { /* ignore */ }
   return DEFAULT_COLS;
@@ -98,6 +100,7 @@ type FormState = {
   max_quantity: string;
   warehouse_id: string;
   unit: string;
+  shelf_location: string;
 };
 
 type ShopOption = {
@@ -117,6 +120,7 @@ type ImportSummary = {
 };
 
 const EMPTY_FORM: FormState = {
+  shelf_location: '',
   product_code: '', product_name: '', brand: '', model: '', quantity: '', price: '',
   visibility_scope: 'public',
   product_image_url: '',
@@ -554,6 +558,7 @@ function MobileProductCard({ p, selected, onToggle, onEdit, onDelete, t }: Mobil
         <div className="flex items-center gap-1.5 mt-1">
           <span className="font-mono text-[10px] text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded leading-none">{p.product_code}</span>
           <CopyButton text={p.product_code} />
+          {p.shelf_location && <span className="font-mono text-[10px] text-sky-300 bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.5 rounded leading-none [direction:ltr]" data-testid="inv-card-shelf">{p.shelf_location}</span>}
         </div>
       </div>
 
@@ -621,6 +626,7 @@ function InventoryGridCard({ p, selected, onToggle, onEdit, onDelete, t }: Mobil
         <div className="p-2 min-w-0 flex-1">
           <div className="text-[11px] font-bold text-slate-100 line-clamp-2 leading-tight">{p.product_name}</div>
           <div className="text-[9px] text-slate-500 truncate [direction:ltr] text-start">{p.product_code}{p.brand ? ` · ${p.brand}` : ''}</div>
+          {p.shelf_location && <div className="mt-0.5 inline-block font-mono text-[9px] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded px-1 [direction:ltr]" data-testid="inv-grid-shelf">{p.shelf_location}</div>}
         </div>
       </div>
       <div className="flex items-center justify-between px-2 pb-1.5 mt-auto">
@@ -762,6 +768,8 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   const [allowedShopsLoading, setAllowedShopsLoading] = useState(false);
 
   const importRef = useRef<HTMLInputElement>(null);
+  // يصبح false إن لم يكن عمود shelf_location موجودًا في القاعدة بعد (لا نكسر الشاشة)
+  const shelfOkRef = useRef(true);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const isSearching = search.trim().length > 0;
@@ -804,13 +812,20 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
         const to = from + FETCH_CHUNK - 1;
         console.log(`[MIHWAR fetchProducts] chunk ${chunkIndex} — range(${from}, ${to})`);
 
-        const chunkBase = supabase
-          .from("products")
-          .select("id, product_code, product_name, brand, model, quantity, price, shop_id, visibility_scope, product_image_url, barcode, margin_percent, selling_price, category, min_quantity, reorder_level, max_quantity, attributes, warehouse_id");
-        const chunkScoped = scopeIds ? chunkBase.in("shop_id", scopeIds) : chunkBase.eq("shop_id", ownedShopId);
-        const { data: chunk, error: fetchErr } = await chunkScoped
-          .order("created_at", { ascending: false })
-          .range(from, to);
+        const runChunk = (withShelf: boolean) => {
+          const selectCols: string = `id, product_code, product_name, brand, model, quantity, price, shop_id, visibility_scope, product_image_url, barcode, margin_percent, selling_price, category, min_quantity, reorder_level, max_quantity, attributes, warehouse_id${withShelf ? ", shelf_location" : ""}`;
+          const chunkBase = supabase.from("products").select(selectCols);
+          const chunkScoped = scopeIds ? chunkBase.in("shop_id", scopeIds) : chunkBase.eq("shop_id", ownedShopId);
+          return chunkScoped.order("created_at", { ascending: false }).range(from, to);
+        };
+        const first = await runChunk(shelfOkRef.current);
+        let chunk = first.data as unknown as Product[] | null;
+        let fetchErr = first.error;
+        if (fetchErr && shelfOkRef.current && /shelf_location/i.test(fetchErr.message)) {
+          shelfOkRef.current = false; // العمود غير موجود بعد: أعد المحاولة بدونه
+          const retry = await runChunk(false);
+          chunk = retry.data as unknown as Product[] | null; fetchErr = retry.error;
+        }
 
         if (fetchErr) {
           console.error(`[MIHWAR fetchProducts] ✖ chunk ${chunkIndex} error:`, fetchErr.message, fetchErr);
@@ -1131,6 +1146,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
         max_quantity:     form.max_quantity === '' ? null : Number(form.max_quantity),
         attributes:       { ...Object.fromEntries(attrRows.filter(r => r.key.trim() !== '' && r.key.trim() !== 'unit').map(r => [r.key.trim(), r.value])), ...(form.unit.trim() ? { unit: form.unit.trim() } : {}) },
         warehouse_id:     form.warehouse_id === '' ? null : Number(form.warehouse_id),
+        ...(shelfOkRef.current ? { shelf_location: form.shelf_location.trim() || null } : {}),
       };
 
       let productId: number;
@@ -1561,7 +1577,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       const matchesBrand = !filterBrand || (p.brand || '') === filterBrand;
       const matchesWh    = !filterWarehouse || (filterWarehouse === 'none' ? (p.warehouse_id == null) : String(p.warehouse_id ?? '') === filterWarehouse);
       const matchesBranch = !allBranches || !filterBranch || String(p.shop_id) === filterBranch;
-      const matchesSearch = !q || smartMatch(q, p.product_code, p.product_name, p.brand, p.barcode, p.category);
+      const matchesSearch = !q || smartMatch(q, p.product_code, p.product_name, p.brand, p.barcode, p.category, p.shelf_location);
 
       if (matchesFilter && matchesCat && matchesBrand && matchesWh && matchesBranch && matchesSearch) allFiltered.push(p);
     }
@@ -1693,6 +1709,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       selling_price:      p.selling_price != null ? String(p.selling_price) : '',
       category:           p.category ?? '',
       warehouse_id:       p.warehouse_id != null ? String(p.warehouse_id) : '',
+      shelf_location:     p.shelf_location ?? '',
       min_quantity:       p.min_quantity != null ? String(p.min_quantity) : '',
       reorder_level:      p.reorder_level != null ? String(p.reorder_level) : '',
       max_quantity:       p.max_quantity != null ? String(p.max_quantity) : '',
@@ -1759,16 +1776,16 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
 
       const headers = [
         'كود المنتج', 'اسم المنتج', 'الصنف', 'التفاصيل',
-        'الكمية', 'السعر', 'سعر البيع', 'نطاق الظهور', 'الباركود',
+        'الكمية', 'السعر', 'سعر البيع', 'نطاق الظهور', 'الباركود', 'موقع الرف',
       ];
       const rows = filtered.map(p => [
         p.product_code, p.product_name, p.brand, p.model,
         p.quantity, p.price, p.selling_price ?? '',
-        safeVisibilityScope(p.visibility_scope), effectiveBarcode(p),
+        safeVisibilityScope(p.visibility_scope), effectiveBarcode(p), p.shelf_location ?? '',
       ]);
 
       const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-      ws['!cols'] = [18, 35, 12, 12, 10, 10, 12, 15, 22].map((w: number) => ({ wch: w }));
+      ws['!cols'] = [18, 35, 12, 12, 10, 10, 12, 15, 22, 14].map((w: number) => ({ wch: w }));
 
       const wb = XLSX.utils.book_new();
       // Open the workbook in right-to-left view (column A on the right)
@@ -2341,6 +2358,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
                     { k: 'image' as keyof ColVis,      label: t('Image', 'الصورة') },
                     { k: 'category' as keyof ColVis,   label: t('Category / Details', 'الصنف / التفاصيل') },
                     { k: 'warehouse' as keyof ColVis,  label: t('Warehouse', 'المستودع') },
+                    { k: 'shelf' as keyof ColVis,      label: t('Shelf location', 'موقع الرف') },
                     { k: 'cost' as keyof ColVis,       label: t('Unit Cost', 'التكلفة') },
                     { k: 'selling' as keyof ColVis,    label: t('Selling Price', 'سعر البيع') },
                     { k: 'value' as keyof ColVis,      label: t('Stock Value', 'قيمة المخزون') },
@@ -2539,6 +2557,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
                 {cols.category && <th scope="col" className="p-4 text-slate-500 font-bold uppercase text-[10px] tracking-widest">{t('Category / Details', 'الصنف / التفاصيل')}</th>}
                 {allBranches && <th scope="col" className="p-4 text-emerald-500/80 font-bold uppercase text-[10px] tracking-widest">{t('Branch', 'الفرع')}</th>}
                 {cols.warehouse && <th scope="col" className="p-4 text-slate-500 font-bold uppercase text-[10px] tracking-widest">{t('Warehouse', 'المستودع')}</th>}
+                {cols.shelf && <th scope="col" className="p-4 text-slate-500 font-bold uppercase text-[10px] tracking-widest">{t('Shelf', 'الرف')}</th>}
                 <SortHeader label={t('Stock Level', 'المخزون')} k="quantity" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                 {cols.cost && <SortHeader label={t('Unit Cost', 'التكلفة')} k="cost" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />}
                 {cols.selling && <SortHeader label={t('Selling Price', 'سعر البيع')} k="selling" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />}
@@ -2614,6 +2633,11 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
                     {cols.warehouse && (
                     <td className="p-4 text-slate-300 text-xs">
                       {warehouseName(p.warehouse_id) || <span className="text-slate-600">—</span>}
+                    </td>
+                    )}
+                    {cols.shelf && (
+                    <td className="p-4 text-xs" data-testid="inv-shelf-cell">
+                      {p.shelf_location ? <span className="font-mono text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded px-1.5 py-0.5 [direction:ltr] inline-block">{p.shelf_location}</span> : <span className="text-slate-600">—</span>}
                     </td>
                     )}
                     <td className="p-4">
@@ -2784,6 +2808,9 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
                   <FormSection icon={Boxes} title={t('Stock', 'المخزون')}>
                     <Field label={t('Warehouse', 'المستودع')}>
                       <SearchSelect<string> className={`${INPUT_CLS} flex items-center justify-between gap-2 text-start`} value={form.warehouse_id} onChange={v => setForm(f => ({ ...f, warehouse_id: String(v) }))} emptyLabel={t('— None —', '— بدون —')} testId="inv-form-warehouse" options={warehouses.map(w => ({ value: String(w.id), label: w.name }))} />
+                    </Field>
+                    <Field label={t('Shelf location', 'موقع الرف')}>
+                      <input type="text" maxLength={40} dir="ltr" className={INPUT_CLS} value={form.shelf_location} onChange={e => setForm(f => ({ ...f, shelf_location: e.target.value }))} placeholder="A-03-2" data-testid="inv-form-shelf" />
                     </Field>
                     <Field label={t('Unit of measure', 'وحدة القياس')}>
                       <UnitField value={form.unit} onChange={v => setForm(f => ({ ...f, unit: v }))} lang={isRTL ? 'ar' : 'en'} t={t} inputClass={INPUT_CLS} />

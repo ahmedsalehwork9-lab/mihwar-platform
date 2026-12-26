@@ -7,6 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import CategoryField from "./inventory/CategoryField";
 import UnitField from "./inventory/UnitField";
+import ActionMenu from "../components/ui/ActionMenu";
 import {
   Package, Plus, Search, RefreshCw, Trash2,
   Edit2, X, Save, AlertCircle, ChevronLeft,
@@ -2097,21 +2098,29 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
         {/* ── Actions Rail (desktop) ── */}
         <aside className="hidden lg:flex flex-col gap-1.5 w-56 shrink-0 sticky top-4 self-start">
           <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-2 mb-1 flex items-center gap-1.5"><Boxes size={13} /> {t('Inventory Actions', 'إجراءات المخزون')}</div>
-          <button onClick={openAdd} style={roHide} className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 text-white text-sm font-black hover:bg-emerald-500 shadow-lg active:scale-95 transition-all">
+          <div className="flex items-stretch gap-1.5">
+          <button onClick={openAdd} style={roHide} className="flex-1 flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 text-white text-sm font-black hover:bg-emerald-500 shadow-lg active:scale-95 transition-all">
             <Plus size={17} /> {t('Add Product', 'إضافة صنف')}
           </button>
-          {!readOnly && <RailBtn icon={<Upload size={15} />} label={t('Import Excel', 'استيراد Excel')} onClick={() => importRef.current?.click()} />}
-          <RailBtn icon={<Download size={15} />} label={t('Import Template', 'قالب الاستيراد')} onClick={() => void downloadItemTemplate(isRTL ? 'ar' : 'en')} />
-          <RailBtn icon={<Download size={15} />} label={t('Export Excel', 'تصدير Excel')} onClick={handleExportXLSX} />
-          <RailBtn icon={<Printer size={15} />} label={t('Print List', 'طباعة قائمة الأصناف')} onClick={handleExportPDF} />
-          <div className="h-px bg-slate-800 my-1" />
-          <RailBtn icon={<ClipboardCheck size={15} />} label={t('Stock Count', 'الجرد المخزني')} onClick={() => onNavigate?.('stock-adjustments')} />
-          <RailBtn icon={<SlidersHorizontal size={15} />} label={t('Adjustments', 'تسويات المخزون')} onClick={() => onNavigate?.('stock-adjustments')} />
-          <RailBtn icon={<Boxes size={15} />} label={t('Manage Warehouses', 'إدارة المستودعات')} onClick={() => setShowWhModal(true)} />
-          <RailBtn icon={<ArrowRightLeft size={15} />} label={t('Branch Transfer', 'تحويل بين الفروع')} onClick={() => onNavigate?.('branch-transfer')} />
-          <RailBtn icon={<LineChart size={15} />} label={t('Movement Report', 'تقرير حركة المخزون')} onClick={() => setShowMovesReport(true)} />
-          <div className="h-px bg-slate-800 my-1" />
-          <RailBtn icon={<Percent size={15} />} label={t('Profit Margin', 'هامش الربح')} onClick={openMarginModal} tone="amber" />
+          <ActionMenu className="px-3 py-3" testId="inv-actions" groups={[
+            { id: 'io', title: t('Import & Export', 'استيراد وتصدير'), items: [
+              { id: 'import', label: t('Import Excel', 'استيراد Excel'), icon: <Upload size={15} />, hidden: readOnly, onSelect: () => importRef.current?.click() },
+              { id: 'template', label: t('Import Template', 'قالب الاستيراد'), icon: <Download size={15} />, onSelect: () => void downloadItemTemplate(isRTL ? 'ar' : 'en') },
+              { id: 'export', label: t('Export Excel', 'تصدير Excel'), icon: <Download size={15} />, onSelect: handleExportXLSX },
+              { id: 'print', label: t('Print List', 'طباعة قائمة الأصناف'), icon: <Printer size={15} />, onSelect: handleExportPDF },
+            ] },
+            { id: 'ops', title: t('Operations', 'عمليات المخزون'), items: [
+              { id: 'count', label: t('Stock Count', 'الجرد المخزني'), icon: <ClipboardCheck size={15} />, onSelect: () => onNavigate?.('stock-adjustments') },
+              { id: 'adjust', label: t('Adjustments', 'تسويات المخزون'), icon: <SlidersHorizontal size={15} />, onSelect: () => onNavigate?.('stock-adjustments') },
+              { id: 'warehouses', label: t('Manage Warehouses', 'إدارة المستودعات'), icon: <Boxes size={15} />, onSelect: () => setShowWhModal(true) },
+              { id: 'transfer', label: t('Branch Transfer', 'تحويل بين الفروع'), icon: <ArrowRightLeft size={15} />, onSelect: () => onNavigate?.('branch-transfer') },
+            ] },
+            { id: 'rep', title: t('Reports & Pricing', 'تقارير وتسعير'), items: [
+              { id: 'moves', label: t('Movement Report', 'تقرير حركة المخزون'), icon: <LineChart size={15} />, onSelect: () => setShowMovesReport(true) },
+              { id: 'margin', label: t('Profit Margin', 'هامش الربح'), icon: <Percent size={15} />, tone: 'amber', onSelect: openMarginModal },
+            ] },
+          ]} />
+          </div>
         </aside>
 
         <div className="flex-1 min-w-0">
@@ -3242,17 +3251,6 @@ function printDoc(title: string, bodyHtml: string, ar: boolean) {
 const pmoney = (n: number | null | undefined) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // ─── Actions Rail Button ─────────────────────────────────────────────────────
-function RailBtn({ icon, label, onClick, tone }: { icon: React.ReactNode; label: string; onClick: () => void; tone?: 'amber' }) {
-  const cls = tone === 'amber'
-    ? 'border-amber-500/30 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20'
-    : 'border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:border-slate-700';
-  return (
-    <button onClick={onClick} className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-bold transition-colors ${cls}`}>
-      {icon} <span className="truncate text-right flex-1">{label}</span>
-    </button>
-  );
-}
-
 // ─── Stock Movement Report Modal ─────────────────────────────────────────────
 type AnyMove = { id: number; created_at: string; move_type: string; qty: number; unit_cost: number | null; product_id: number; notes: string | null };
 function MovesReportModal({ orgId, branchId, products, t, isRTL, onClose }: {

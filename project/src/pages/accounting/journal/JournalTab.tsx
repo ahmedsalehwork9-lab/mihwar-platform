@@ -40,6 +40,7 @@ import { filterOptions } from "../../../components/ui/searchSelectLogic";
 
 import { curAr, curEn } from "../../lib/orgConfig";
 import DatePicker from '../../../components/ui/DatePicker';
+import ActionMenu from "../../../components/ui/ActionMenu";
 import { confirmAsync } from '../../../components/ConfirmDialog';
 import { notify } from '../../../components/Toaster';
 import DocScanQueue from '../../../components/docScan/DocScanQueue';
@@ -563,7 +564,10 @@ export default function JournalTab(P: Props) {
 
           <div className="mt-3">
             <label className={LABEL}>{T("Attachments (PDF or image, up to 10 MB)", "المرفقات (PDF أو صورة، حتى 10 ميجابايت)")}</label>
-            <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setShowTaxes(true)} className={PBTN} data-testid="je-taxes"><Percent size={14} /> {T("Taxes setup", "إعداد الضرائب")}</button><button type="button" onClick={() => setShowRead(true)} className={PBTN} data-testid="je-read-invoice"><FileText size={14} /> {T("Read supplier invoice", "قراءة فاتورة مورد")}</button><button type="button" onClick={() => attRef.current?.click()} className={PBTN} data-testid="je-attach"><Paperclip size={14} /> {T("Add attachment", "إضافة مرفق")}</button>
+            <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => attRef.current?.click()} className={PBTN} data-testid="je-attach"><Paperclip size={14} /> {T("Add attachment", "إضافة مرفق")}</button><ActionMenu className="px-3 py-2" testId="je-tools" groups={[{ id: "t", title: T("Entry tools", "أدوات القيد"), items: [
+                { id: "taxes", label: T("Taxes setup", "إعداد الضرائب"), icon: <Percent size={15} />, onSelect: () => setShowTaxes(true) },
+                { id: "read", label: T("Read supplier invoice", "قراءة فاتورة مورد"), icon: <FileText size={15} />, onSelect: () => setShowRead(true) },
+              ] }]} />
               <input ref={lineAttRef} type="file" accept="image/*,application/pdf" multiple className="hidden" data-testid="je-line-file" onChange={(e) => { addLineFiles(e.target.files); e.target.value = ""; }} />
               <input ref={attRef} type="file" accept="image/*,application/pdf" multiple className="hidden" data-testid="je-file" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} /></div>
             {(existingAtts.length > 0 || pendingFiles.length > 0) && (
@@ -593,8 +597,10 @@ export default function JournalTab(P: Props) {
               </div>
               <div className="ms-auto flex items-center gap-2 flex-wrap">
                 <button onClick={closeForm} className={PBTN} data-testid="je-cancel"><X size={14} /> {T("Cancel", "إلغاء")}</button>
-                <button onClick={previewForm} className={PBTN} data-testid="je-preview" disabled={!lines.some((l) => l.account_id)}><Eye size={14} /> {T("Preview", "معاينة")}</button>
-                {caps.templates && <button onClick={() => setTplName(tplName === null ? "" : null)} className={PBTN} data-testid="je-tpl-open"><Copy size={14} /> {T("Save as template", "حفظ كقالب")}</button>}
+                <ActionMenu className="px-3 py-2" testId="je-more" groups={[{ id: "m", title: T("More", "المزيد"), items: [
+                  { id: "preview", label: T("Preview", "معاينة"), icon: <Eye size={15} />, disabled: !lines.some((l) => l.account_id), onSelect: previewForm },
+                  { id: "tpl", label: T("Save as template", "حفظ كقالب"), icon: <Copy size={15} />, hidden: !caps.templates, onSelect: () => setTplName(tplName === null ? "" : null) },
+                ] }]} />
                 <button onClick={() => persist("draft")} disabled={saving} className={PBTN} data-testid="je-draft"><Save size={14} /> {T("Save as draft", "حفظ كمسودة")}</button>
                 {needApproval ? <button onClick={() => persist("draft", { sendApproval: true })} disabled={!canPost} className={GHOST_EM} data-testid="je-send"><ShieldCheck size={14} /> {T("Save & send for approval", "حفظ وإرسال للاعتماد")}</button> : <>
                   {editingId == null && <button onClick={() => persist("posted", { andNew: true })} disabled={!canPost} className={GHOST_EM} data-testid="je-post-new" title={T("Post, then open a new entry with the same date and type", "ترحيل ثم فتح قيد جديد بنفس التاريخ والنوع")}><Check size={14} /> {T("Post & new", "ترحيل وقيد جديد")}</button>}

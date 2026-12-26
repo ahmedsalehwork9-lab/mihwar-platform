@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../components/ui/SearchSelect";
+import ActionMenu from "../../components/ui/ActionMenu";
 import {
   ClipboardCheck, Plus, Search, Package, CalendarDays, Save, RefreshCw,
   Upload, Printer, Check, AlertTriangle, TrendingUp, TrendingDown, Scale,
@@ -457,9 +458,13 @@ export default function StockAdjustmentsPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={printReport} disabled={!selected} className="inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-[#12223a] px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Printer size={16}/>{t("Print", "طباعة")}</button>
-          <button onClick={() => fileRef.current?.click()} disabled={!selected || selected.status !== "draft"} className="inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-[#12223a] px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Upload size={16}/>{t("Import file", "استيراد من ملف")}</button>
           <button onClick={() => { setNewWarehouse(warehouseId || ""); setShowCreate(true); }} className="sc-primary inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-extrabold text-white"><Plus size={18}/>{t("New Count", "جرد جديد")}</button>
+          <ActionMenu className="px-3" testId="sa-actions" groups={[
+            { id: "doc", title: t("Current count", "الجرد الحالي"), items: [
+              { id: "print", label: t("Print", "طباعة"), icon: <Printer size={15}/>, disabled: !selected, onSelect: printReport },
+              { id: "import", label: t("Import file", "استيراد من ملف"), icon: <Upload size={15}/>, disabled: !selected || selected.status !== "draft", onSelect: () => fileRef.current?.click() },
+            ] },
+          ]} />
         </div>
       </div>
 
@@ -503,7 +508,10 @@ export default function StockAdjustmentsPage() {
         <section className="sc-panel overflow-hidden rounded-2xl">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/60 p-4">
             <div><div className="text-[11px] text-slate-500">{t("ACTIVE COUNT SESSION", "جلسة الجرد الحالية")}</div><div className="mt-1 flex flex-wrap items-center gap-3"><h2 className="text-lg font-black text-white">{selected.reference_no}</h2><span className={`rounded-full px-3 py-1 text-[11px] font-bold ${statusClass(selected.status)}`}>{statusLabel(selected.status)}</span></div><div className="mt-1 text-xs text-slate-400">{branchName} · {currentWarehouse?.name||"—"} · {selected.count_date}</div></div>
-            <div className="flex flex-wrap gap-2"><button onClick={()=>{setSelected(null);setItems([]);setEvents([]);}} className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800">{t("Back to sessions", "العودة للجلسات")}</button>{selected.status==="draft"&&<button onClick={fillRemaining} className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200">{t("Fill remaining with system qty", "مطابقة المتبقي مع الدفتري")}</button>}<button onClick={exportCsv} className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200"><Download size={14} className="inline me-1"/>{t("Export", "تصدير")}</button></div>
+            <div className="flex flex-wrap gap-2"><button onClick={()=>{setSelected(null);setItems([]);setEvents([]);}} className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800">{t("Back to sessions", "العودة للجلسات")}</button><ActionMenu className="px-3 py-2" testId="sa-detail-actions" groups={[{ id: "d", title: t("Count tools", "أدوات الجرد"), items: [
+              { id: "fill", label: t("Fill remaining with system qty", "مطابقة المتبقي مع الدفتري"), icon: <Check size={15}/>, hidden: selected.status !== "draft", onSelect: fillRemaining },
+              { id: "export", label: t("Export", "تصدير"), icon: <Download size={15}/>, onSelect: exportCsv },
+            ] }]} /></div>
           </div>
           {selected.status==="rejected"&&selected.rejection_reason&&<div className="m-4 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">{t("Rejection reason", "سبب الرفض")}: {selected.rejection_reason}</div>}
           <div className="grid grid-cols-2 gap-3 border-b border-slate-700/60 p-4 md:grid-cols-4"><MiniStat label={t("Counted items", "الأصناف المجردة")} value={`${summary.counted} / ${summary.total}`} tone="blue"/><MiniStat label={t("Surplus value", "قيمة الزيادة")} value={`${fmt(summary.surplusValue)} ${t(`${curEn()}`, `${curAr()}`)}`} tone="green"/><MiniStat label={t("Shortage value", "قيمة العجز")} value={`${fmt(summary.shortageValue)} ${t(`${curEn()}`, `${curAr()}`)}`} tone="red"/><MiniStat label={t("Net difference", "صافي الفروق")} value={`${fmt(summary.net)} ${t(`${curEn()}`, `${curAr()}`)}`} tone="blue"/></div>

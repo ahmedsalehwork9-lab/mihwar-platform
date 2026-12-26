@@ -16,7 +16,7 @@ import {
   PackageX, PackageCheck, Filter, Globe, Users, Lock,
   ImagePlus, ImageOff, ScanLine, Percent,
   ChevronUp, ChevronDown, ArrowUpDown, SlidersHorizontal,
-  Printer, ClipboardCheck, ArrowRightLeft, LineChart, Eye, Tag,
+  Printer, ClipboardCheck, ArrowRightLeft, LineChart, Eye, Tag, LayoutGrid, List,
 } from "lucide-react";
 import { FormSection, Field, INPUT_CLS } from "./inventory/ProductFormParts";
 import { sellingFromMargin, marginFromSelling, profitInfo, sourceOf, type PriceSource } from "./inventory/productPricing";
@@ -71,6 +71,12 @@ const DEFAULT_COLS: ColVis = { image: true, category: true, warehouse: true, cos
 function loadCols(): ColVis {
   try { const s = localStorage.getItem('mihwar_inv_cols'); if (s) return { ...DEFAULT_COLS, ...JSON.parse(s) }; } catch { /* ignore */ }
   return DEFAULT_COLS;
+}
+
+type InvView = 'list' | 'grid';
+function loadInvView(): InvView {
+  try { const v = localStorage.getItem('mihwar_inv_view'); if (v === 'grid' || v === 'list') return v; } catch { /* ignore */ }
+  return 'list';
 }
 
 type FormState = {
@@ -599,6 +605,41 @@ function MobileProductCard({ p, selected, onToggle, onEdit, onDelete, t }: Mobil
   );
 }
 
+// ─── Grid card (side-by-side view, like POS) ─────────────────────────────────
+
+function InventoryGridCard({ p, selected, onToggle, onEdit, onDelete, t }: MobileProductCardProps) {
+  const { readOnly: ro } = useAuth() as { readOnly?: boolean };
+  const status = getStatus(p.quantity);
+  const qtyColor = status === 'in_stock' ? 'text-emerald-400' : status === 'low_stock' ? 'text-amber-400' : 'text-red-400';
+  return (
+    <div data-testid="inv-grid-card" className={`bg-slate-900 border rounded-xl overflow-hidden transition-colors flex flex-col ${selected ? 'border-emerald-500/60' : 'border-slate-800 hover:border-slate-600'}`}>
+      <div className="flex">
+        <div className="relative w-16 h-16 shrink-0 bg-slate-950">
+          <ProductThumb src={p.product_image_url} alt={p.product_name} sizeCls="w-full h-full" iconSize={20} roundedCls="rounded-none" t={t} />
+          <input type="checkbox" className="absolute top-1 start-1 accent-emerald-500 cursor-pointer w-3.5 h-3.5" checked={selected} onChange={() => onToggle(p.id)} aria-label={t(`Select ${p.product_name}`, `تحديد ${p.product_name}`)} />
+        </div>
+        <div className="p-2 min-w-0 flex-1">
+          <div className="text-[11px] font-bold text-slate-100 line-clamp-2 leading-tight">{p.product_name}</div>
+          <div className="text-[9px] text-slate-500 truncate [direction:ltr] text-start">{p.product_code}{p.brand ? ` · ${p.brand}` : ''}</div>
+        </div>
+      </div>
+      <div className="flex items-center justify-between px-2 pb-1.5 mt-auto">
+        <span className="text-sm font-black text-slate-100 font-mono [direction:ltr] tabular-nums">{p.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+        <span className={`text-sm font-black tabular-nums ${qtyColor}`}>{p.quantity}</span>
+      </div>
+      <div className="flex items-center justify-between gap-1 px-2 py-1 border-t border-slate-800/60">
+        <StockBadge quantity={p.quantity} t={t} />
+        {!ro && (
+          <div className="flex items-center gap-0.5">
+            <button onClick={() => onEdit(p)} className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10" aria-label={t(`Edit ${p.product_name}`, `تعديل ${p.product_name}`)}><Edit2 size={13} /></button>
+            <button onClick={() => onDelete(p.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10" aria-label={t(`Delete ${p.product_name}`, `حذف ${p.product_name}`)}><Trash2 size={13} /></button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) => void } = {}) {
@@ -670,6 +711,8 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   const [sortDir, setSortDir]           = useState<'asc' | 'desc'>('asc');
   const [cols, setCols]                 = useState<ColVis>(loadCols);
   const [colsOpen, setColsOpen]         = useState(false);
+  const [invView, setInvView]           = useState<InvView>(loadInvView);
+  const chooseView = (v: InvView): void => { setInvView(v); try { localStorage.setItem('mihwar_inv_view', v); } catch { /* ignore */ } };
   const [page, setPage]                 = useState(1);
   const [selected, setSelected]         = useState<Set<number>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -2122,6 +2165,10 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
           </button>
         )}
         </div>
+          <div className="inline-flex items-stretch shrink-0 bg-slate-900 border border-slate-800 rounded-xl p-1" role="group" aria-label={t('View mode', 'طريقة العرض')}>
+            <button type="button" onClick={() => chooseView('grid')} aria-pressed={invView === 'grid'} title={t('Cards (side by side)', 'بطاقات (جنب بعض)')} data-testid="inv-view-grid" className={`w-9 rounded-lg flex items-center justify-center ${invView === 'grid' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'}`}><LayoutGrid size={16} /></button>
+            <button type="button" onClick={() => chooseView('list')} aria-pressed={invView === 'list'} title={t('List (stacked)', 'قائمة (تحت بعض)')} data-testid="inv-view-list" className={`w-9 rounded-lg flex items-center justify-center ${invView === 'list' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'}`}><List size={16} /></button>
+          </div>
           <div className="hidden lg:flex items-stretch gap-1.5 shrink-0">
           <button onClick={openAdd} style={roHide} className="flex items-center gap-2 px-5 rounded-xl bg-emerald-600 text-white text-sm font-black hover:bg-emerald-500 shadow-lg active:scale-95 transition-all">
             <Plus size={17} /> {t('Add Product', 'إضافة صنف')}
@@ -2389,7 +2436,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
       )}
 
       {/* ── MOBILE: card list ── */}
-      <div className="md:hidden">
+      <div className={invView === 'grid' ? 'hidden' : 'md:hidden'}>
         {loading ? (
           <div className="flex flex-col items-center justify-center py-16 text-slate-500 gap-3">
             <RefreshCw className="animate-spin" size={22} />
@@ -2440,8 +2487,40 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
         )}
       </div>
 
+      {/* ── GRID: cards side by side (like POS) ── */}
+      {invView === 'grid' && (
+        <div data-testid="inv-grid" className="bg-slate-900/40 border border-slate-800 rounded-2xl p-3">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-16 text-slate-500 gap-3">
+              <RefreshCw className="animate-spin" size={22} />
+              <span className="text-sm">{t('Loading...', 'جاري التحميل...')}</span>
+            </div>
+          ) : pageItems.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-slate-600 gap-2">
+              <Package size={28} className="opacity-40" />
+              <span className="text-sm italic">{t('No inventory records found.', 'لا توجد سجلات مخزون.')}</span>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 mb-3 px-0.5">
+                <input type="checkbox" className="accent-emerald-500 rounded cursor-pointer" checked={selected.size === pageItems.length && pageItems.length > 0} onChange={toggleSelectAll} aria-label={t('Select all', 'تحديد الكل')} />
+                <span className="text-[11px] text-slate-500">{selected.size > 0 ? `${selected.size} ${t('selected', 'محدد')}` : t('Select all', 'تحديد الكل')}</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-2.5">
+                {pageItems.map(p => (
+                  <InventoryGridCard key={p.id} p={p} selected={selected.has(p.id)} onToggle={toggleSelectOne} onEdit={openEdit} onDelete={handleDelete} t={t} />
+                ))}
+              </div>
+              {totalPages > 1 && (
+                <div className="mt-4 rounded-xl border border-slate-800 overflow-hidden"><PaginationControls /></div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {/* ── DESKTOP: original table ── */}
-      <div className="hidden md:block bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+      <div className={invView === 'grid' ? 'hidden' : 'hidden md:block bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl'}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right border-collapse min-w-[980px]" role="grid">
             <thead>

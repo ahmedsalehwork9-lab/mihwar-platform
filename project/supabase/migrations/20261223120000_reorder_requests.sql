@@ -9,13 +9,13 @@
 -- هل للمستخدم الحالي وصول لهذا الفرع كمسؤول؟ (مدير المنصة، معتمد الطلبات، مالك المتجر، فرعه الأساسي، أو فرع مُسنَد له)
 create or replace function public.gl__reorder_branch_ok(p_branch bigint)
 returns boolean language sql stable security definer set search_path = public as $$
-  select auth.uid() is not null and (
+  select coalesce(auth.uid() is not null and (
     public.is_admin()
     or public.has_perm('reorder', 'approve')
     or exists (select 1 from public.shops s where s.id = p_branch and s.owner_id = auth.uid())
-    or p_branch = (select store_id from public.profiles where id = auth.uid())
+    or exists (select 1 from public.profiles pr where pr.id = auth.uid() and pr.store_id = p_branch)
     or exists (select 1 from public.user_branches ub where ub.user_id = auth.uid() and ub.branch_id = p_branch)
-  )
+  ), false) -- coalesce: لا يُسمح بـ NULL (كان يتخطى فحص «الفرع غير مُسنَد»)
 $$;
 
 create table if not exists public.gl_reorder_requests (

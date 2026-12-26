@@ -9,14 +9,20 @@ import type { CountItem, DiffRow, HistMove } from "./stocktakeLogic";
 import { r2, r3 } from "./stocktakeLogic";
 
 const PAGE = 1000;
+let shelfOk = true; // يصبح false إن لم يوجد عمود shelf_location في القاعدة بعد
 export async function fetchCountItems(shopId: number): Promise<{ items: CountItem[]; error: string | null }> {
   const items: CountItem[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase.from("products").select("id, product_code, product_name, brand, category, barcode, quantity, price")
-      .eq("shop_id", shopId).order("product_name", { ascending: true }).order("id", { ascending: true }).range(from, from + PAGE - 1);
+    const run = (withShelf: boolean) => {
+      const cols: string = `id, product_code, product_name, brand, category, barcode, quantity, price${withShelf ? ", shelf_location" : ""}`;
+      return supabase.from("products").select(cols).eq("shop_id", shopId).order("product_name", { ascending: true }).order("id", { ascending: true }).range(from, from + PAGE - 1);
+    };
+    let res = await run(shelfOk);
+    if (res.error && shelfOk && /shelf_location/i.test(res.error.message)) { shelfOk = false; res = await run(false); }
+    const { data, error } = res;
     if (error) { console.error("fetchCountItems", error); return { items, error: error.message }; }
-    const rows = (data as Record<string, unknown>[]) || [];
-    for (const r of rows) items.push({ id: Number(r.id), code: (r.product_code as string | null) ?? null, name: String(r.product_name ?? "—"), brand: (r.brand as string | null) ?? null, category: (r.category as string | null) ?? null, barcode: (r.barcode as string | null) ?? null, book: Number(r.quantity) || 0, cost: Number(r.price) || 0 });
+    const rows = (data as unknown as Record<string, unknown>[]) || [];
+    for (const r of rows) items.push({ id: Number(r.id), code: (r.product_code as string | null) ?? null, name: String(r.product_name ?? "—"), brand: (r.brand as string | null) ?? null, category: (r.category as string | null) ?? null, barcode: (r.barcode as string | null) ?? null, book: Number(r.quantity) || 0, cost: Number(r.price) || 0, shelf: ((r.shelf_location as string | null) ?? "").trim() || null });
     if (rows.length < PAGE) break;
   }
   return { items, error: null };

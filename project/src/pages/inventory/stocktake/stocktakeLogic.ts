@@ -2,7 +2,7 @@
 // src/pages/inventory/stocktake/stocktakeLogic.ts
 // منطق الجرد (نقي، بلا واجهة): نطاق الجرد، الفروقات، الإجماليات، قيد التسوية، المسودات.
 // =============================================================
-export type CountItem = { id: number; code: string | null; name: string; brand: string | null; category: string | null; barcode: string | null; book: number; cost: number };
+export type CountItem = { id: number; code: string | null; name: string; brand: string | null; category: string | null; barcode: string | null; book: number; cost: number; shelf?: string | null };
 export type ScopeMode = "all" | "category" | "brand" | "pick";
 export type CountScope = { mode: ScopeMode; values: string[]; ids: number[]; includeZero: boolean };
 export type Uncounted = "keep" | "zero";
@@ -75,6 +75,16 @@ export function drifted(items: CountItem[], fresh: Map<number, number>): { item:
   for (const i of items) { const n = fresh.get(i.id); if (n != null && r3(n) !== r3(i.book)) out.push({ item: i, was: i.book, now: r3(n) }); }
   return out;
 }
+
+/** مقارنة مواقع الرفوف بترتيب طبيعي (A-2 قبل A-10)؛ بلا موقع تأتي أخيرًا. */
+export function shelfCompare(a: string | null | undefined, b: string | null | undefined): number {
+  const x = (a ?? "").trim(); const y = (b ?? "").trim();
+  if (x === "" && y === "") return 0; if (x === "") return 1; if (y === "") return -1;
+  return x.localeCompare(y, "en", { numeric: true, sensitivity: "base" });
+}
+/** ترتيب الأصناف حسب الرف ثم الاسم (نسخة جديدة؛ لا يعدّل المدخل). */
+export const sortByShelf = (items: CountItem[]): CountItem[] =>
+  [...items].sort((a, b) => shelfCompare(a.shelf, b.shelf) || a.name.localeCompare(b.name, "ar") || a.id - b.id);
 
 /** مسح باركود/كود: تطابق تام للباركود أولًا ثم الكود. */
 export function scanFind(items: CountItem[], code: string): CountItem | null {

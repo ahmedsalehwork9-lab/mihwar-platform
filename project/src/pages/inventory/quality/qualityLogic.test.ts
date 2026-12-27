@@ -107,4 +107,11 @@ describe("planPrices", () => {
     expect(planPrices([t], [a, b, c, t], { ...o, onlyStocked: true })).toEqual([]);
   });
   it("applicable excludes below_cost", () => { expect(applicable(planPrices([mk({ id: 50, selling: null, cost: 10, qty: 1 })], [], o)).length).toBe(1); });
+  it("no_cost flags zero-cost items without stock only (stocked ones are stocked_zero_cost)", () => {
+    expect(issuesOf(mk({ cost: 0, qty: 0 }))).toContain("no_cost");
+    expect(issuesOf(mk({ cost: 0, qty: 0 }))).not.toContain("stocked_zero_cost");
+    const stocked = issuesOf(mk({ cost: 0, qty: 5 }));
+    expect(stocked).toContain("stocked_zero_cost"); expect(stocked).not.toContain("no_cost");
+    expect(issuesOf(mk({ cost: 3, qty: 0 }))).not.toContain("no_cost");
+  });
 });

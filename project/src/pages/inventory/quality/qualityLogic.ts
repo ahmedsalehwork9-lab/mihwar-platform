@@ -6,13 +6,14 @@ export type QItem = {
   qty: number; cost: number; selling: number | null; marginPct: number | null; reorderLevel: number | null; minQty: number | null;
 };
 
-export type IssueKey = "stocked_no_price" | "negative_qty" | "stocked_zero_cost" | "below_cost" | "no_price" | "no_category" | "no_barcode" | "no_reorder" | "no_brand" | "no_image";
+export type IssueKey = "stocked_no_price" | "negative_qty" | "stocked_zero_cost" | "no_cost" | "below_cost" | "no_price" | "no_category" | "no_barcode" | "no_reorder" | "no_brand" | "no_image";
 export type Severity = "high" | "medium" | "low";
 
 export const ISSUES: { key: IssueKey; sev: Severity; en: string; ar: string; hEn: string; hAr: string; scored?: false }[] = [
   { key: "stocked_no_price", sev: "high", en: "In stock, no selling price", ar: "برصيد وبلا سعر بيع", hEn: "Has quantity but no selling price or margin", hAr: "لديه رصيد ولا سعر بيع ولا هامش" },
   { key: "negative_qty", sev: "high", en: "Negative quantity", ar: "رصيد سالب", hEn: "Quantity is below zero", hAr: "الكمية أقل من صفر" },
   { key: "stocked_zero_cost", sev: "high", en: "In stock, zero cost", ar: "برصيد وتكلفة صفر", hEn: "Has quantity but cost is zero", hAr: "لديه رصيد وتكلفته صفر" },
+  { key: "no_cost", sev: "medium", en: "Zero cost", ar: "تكلفة صفر", hEn: "Cost is zero (any quantity) — the first purchase or an opening balance will set it; margin-based prices cannot be calculated until then", hAr: "التكلفة صفر (أي رصيد) — تتحدد بأول شراء أو رصيد افتتاحي، ولا يمكن حساب سعر البيع بالهامش قبلها" },
   { key: "below_cost", sev: "high", en: "Selling below cost", ar: "سعر البيع أقل من التكلفة", hEn: "Effective price is below cost", hAr: "السعر الفعلي أقل من التكلفة" },
   { key: "no_price", sev: "medium", en: "No selling price", ar: "بلا سعر بيع", hEn: "No selling price or margin (any quantity)", hAr: "بلا سعر بيع ولا هامش (أي رصيد)" },
   { key: "no_category", sev: "medium", en: "No category", ar: "بلا تصنيف", hEn: "Category is empty", hAr: "التصنيف فارغ" },
@@ -39,6 +40,7 @@ export function issuesOf(i: QItem): IssueKey[] {
   if (stocked && noPrice) out.push("stocked_no_price");
   if (i.qty < 0) out.push("negative_qty");
   if (stocked && !(i.cost > 0)) out.push("stocked_zero_cost");
+  if (!(i.cost > 0) && !stocked) out.push("no_cost");
   const eff = effectivePrice(i);
   if (eff != null && i.cost > 0 && eff < i.cost) out.push("below_cost");
   if (noPrice) out.push("no_price");

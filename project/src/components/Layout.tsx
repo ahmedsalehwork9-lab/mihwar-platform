@@ -129,7 +129,8 @@ export type Page =
   | 'subscription-requests'
   | 'branch-requests'
   | 'owner-devices'
-  | 'trial-reset';
+  | 'trial-reset'
+  | 'account-status';
 
 // ══════════════════════════════════════════════════════════════════════
 // PAGE TITLES — عناوين الصفحات بالعربي والإنجليزي
@@ -197,6 +198,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'branch-requests': { en: 'Branch Requests', ar: 'طلبات الفروع' },
   'owner-devices': { en: 'Device Tracking', ar: 'تتبع الأجهزة' },
   'trial-reset': { en: 'Reset Trial Data', ar: 'تصفير بيانات التجربة' },
+  'account-status': { en: 'Accounts & Trial', ar: 'حالة الحسابات والتجربة' },
 };
 
 // ══════════════════════════════════════════════════════════════════════
@@ -278,6 +280,7 @@ const navSections: NavSection[] = [
       { id: 'system-settings',   icon: <Settings size={17} />,     label: 'Platform Settings',  labelAr: 'إعدادات المنصة',  adminOnly: true },
       { id: 'owner-devices',     icon: <MonitorSmartphone size={17} />, label: 'Device Tracking', labelAr: 'تتبع الأجهزة', adminOnly: true },
       { id: 'trial-reset',       icon: <Trash2 size={17} />,       label: 'Reset Trial Data', labelAr: 'تصفير بيانات التجربة', adminOnly: true },
+      { id: 'account-status',    icon: <Shield size={17} />,       label: 'Accounts & Trial', labelAr: 'حالة الحسابات والتجربة', adminOnly: true },
     ],
   },
   {

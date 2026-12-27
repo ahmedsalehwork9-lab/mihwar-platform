@@ -26,6 +26,7 @@ import SearchSelect from '../../../components/ui/SearchSelect';
 import AddPartyButton from "../../../components/ui/AddPartyButton";
 import { takeHandoff } from "../orders/poHandoff";
 import { setPOStatus } from "../orders/poApi";
+import { linkPOInvoice } from "../orders/grnApi";
 import { notify } from "../../../components/Toaster";
 import { normalizeText } from "../../lib/smartSearch";
 import InvoiceReadDialog, { type PurchaseReadApply } from '../../accounting/invoiceRead/InvoiceReadDialog';
@@ -225,7 +226,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
     clearDraft(store(), dKey); setDraftAt(null); opKey.current = newOpId(); setQueuedSave(Boolean(res.queued));
     setSaved({ no: res.invoiceNo ?? 0, year: Number(fDate.slice(0, 4)), total: totals.total, paid: paidNow, due: dueNow, items: v.items, supplier: supplierName ?? t("Cash supplier", "مورد نقدي"), date: fDate, sub: totals.subtotal, tax: totals.tax, rate: num(fRate) ?? 0, inclusive: fInclusive, dueDate: supplierRequired ? fDue || null : null, supInv: fSupplierInvNo.trim() || null, notes: fNotes.trim() || null, pay: fPay });
     p.onChanged();
-    if (!res.queued && poRef.current) { const id = poRef.current; poRef.current = null; void setPOStatus(id, "received").then((r) => notify(r.ok ? t("The source purchase order was marked received.", "عُلِّم أمر الشراء المصدر «مستلَم».") : t("Invoice saved, but the purchase order status was not updated — change it from Purchase Orders.", "حُفظت الفاتورة لكن لم تتحدّث حالة أمر الشراء — غيّرها من أوامر الشراء."))); }
+    if (!res.queued && poRef.current) { const id = poRef.current; poRef.current = null; if (res.invoiceNo) void linkPOInvoice(org.id, id, res.invoiceNo, Number(fDate.slice(0, 4))); void setPOStatus(id, "received").then((r) => notify(r.ok ? t("The source purchase order was marked received.", "عُلِّم أمر الشراء المصدر «مستلَم».") : t("Invoice saved, but the purchase order status was not updated — change it from Purchase Orders.", "حُفظت الفاتورة لكن لم تتحدّث حالة أمر الشراء — غيّرها من أوامر الشراء."))); }
   }, [saving, saved, lines, fKind, supplierRequired, fSupplierAcc, dupHits, dupOk, org.id, shopId, fDate, fDue, supplierName, fSupplierInvNo, fDebitAcc, fTaxAcc, fPay, fTreasury, fRate, fInclusive, fPaid, fNotes, dKey, totals, paidNow, dueNow, t, p]);
 
   const reset = () => {

@@ -26,6 +26,8 @@ const ShopPublicPage = lazy(() => import('./pages/ShopPublicPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 import { isEntryBlocked } from './pages/lib/readOnlyPages';
 import ReadOnlyGate from './components/ReadOnlyGate';
+import AccountLockedGate from './components/AccountLockedGate';
+import { isLocked, lockReason } from './pages/lib/accountLock';
 const PlatformHome = lazy(() => import('./pages/admin/PlatformHome'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const InventoryPage = lazy(() => import('./pages/InventoryPage'));
@@ -87,6 +89,7 @@ const SubscriptionRequestsPage = lazy(() => import('./pages/admin/SubscriptionRe
 const BranchRequestsPage = lazy(() => import('./pages/branchRequests/BranchRequestsPage'));
 const OwnerDevicesPage = lazy(() => import('./pages/admin/OwnerDevicesPage'));
 const TrialResetPage = lazy(() => import('./pages/admin/TrialResetPage'));
+const AccountStatusPage = lazy(() => import('./pages/admin/AccountStatusPage'));
 
 // ── Shared loading fallback ─────────────────────────────────────────────────
 function PageLoader() {
@@ -163,6 +166,11 @@ function AppContent() {
     }
 
     return <LoginPage />;
+  }
+
+  // حساب موقوف (انتهت التجربة أو أوقفه مدير المنصة): شاشة إيقاف بدل التطبيق. أدمن المنصة مستثنى.
+  if (!orgCfgLoading && isLocked(orgCfg, isAdmin)) {
+    return <AccountLockedGate reason={lockReason(orgCfg) ?? 'suspended'} endsAt={orgCfg.trial_ends_at} />;
   }
 
   return (
@@ -260,6 +268,9 @@ function AppContent() {
 
           {page === 'trial-reset' &&
             (isAdmin ? <TrialResetPage /> : <AccessDenied />)}
+
+          {page === 'account-status' &&
+            (isAdmin ? <AccountStatusPage /> : <AccessDenied />)}
 
         </Suspense>
       </Layout>

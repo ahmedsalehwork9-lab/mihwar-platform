@@ -3,7 +3,7 @@
 // الأمر وثيقة لا قيد: لا يغيّر المخزون ولا الأرصدة. الاستلام الفعلي بفاتورة مشتريات.
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Plus, Printer, Save, Search, Sparkles, Trash2, X } from "lucide-react";
+import { Download, PackageCheck, Plus, Printer, Save, Search, Sparkles, Trash2, X } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import { confirmAsync } from "../../../components/ConfirmDialog";
@@ -16,6 +16,8 @@ import { exportXlsx, printTable, type TableSpec } from "../../accounting/journal
 import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
 import { buildHandoff, putHandoff } from "./poHandoff";
 import AutoPODialog from "./AutoPODialog";
+import PoMatchDialog from "./PoMatchDialog";
+import { fetchReceipts } from "./grnApi";
 import ActionMenu from "../../../components/ui/ActionMenu";
 import { fetchBranchProducts, type PickProduct } from "./autoPoApi";
 import { PO_UNSUPPORTED, createPO, deletePO, fetchPOs, setPOStatus, updatePO, type POInput } from "./poApi";
@@ -40,6 +42,7 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
   const [suppliers, setSuppliers] = useState<DB.GLParty[]>([]); const [products, setProducts] = useState<PickProduct[]>([]); const [poBranch, setPoBranch] = useState<number | null>(auth.branchFilter ?? shopId); const [showAuto, setShowAuto] = useState(false);
   const [list, setList] = useState<PurchaseOrder[]>([]); const [loading, setLoading] = useState(true); const [unsupported, setUnsupported] = useState(false);
   const [from, setFrom] = useState(daysAgo(90)); const [to, setTo] = useState(today()); const [q, setQ] = useState(""); const [st, setSt] = useState<"all" | POStatus>("all");
+  const [matchPo, setMatchPo] = useState<PurchaseOrder | null>(null); const [recCount, setRecCount] = useState<Record<number, number>>({});
   const [edit, setEdit] = useState<PurchaseOrder | "new" | null>(null); const [busy, setBusy] = useState(false); const [touched, setTouched] = useState(false);
   const [f, setF] = useState({ date: today(), expected: "", supplierId: "" as number | "", supplierName: "", notes: "", discount: "0", tax: "15", lines: [] as Line[] });
   const [pq, setPq] = useState(""); const [popen, setPopen] = useState(false); const [phi, setPhi] = useState(0); const pqRef = useRef<HTMLInputElement>(null); const qtyRefs = useRef<Record<number, HTMLInputElement | null>>({});
@@ -56,7 +59,11 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
   const load = useCallback(async () => {
     if (!org) return; setLoading(true);
     const r = await fetchPOs(org.id, from, to, auth.branchFilter ?? null);
-    if (r.ok) { setList(r.data); setUnsupported(false); } else if (r.error === PO_UNSUPPORTED) setUnsupported(true); else notify(r.error);
+    if (r.ok) { setList(r.data); setUnsupported(false);
+      // عدد الاستلامات الفعّالة لكل أمر: الأمر الذي استُلم منه شيء لا يُعدَّل (أسطره مرجع الاستلام). فشل القراءة لا يوقف القائمة.
+      const rc = await fetchReceipts(org.id, r.data.filter((o) => o.status !== "draft").map((o) => o.id));
+      const cnt: Record<number, number> = {}; if (rc.ok) for (const g of rc.data) if (g.status === "posted") cnt[g.po_id] = (cnt[g.po_id] ?? 0) + 1; setRecCount(cnt);
+    } else if (r.error === PO_UNSUPPORTED) setUnsupported(true); else notify(r.error);
     setLoading(false);
   }, [org, from, to, auth.branchFilter]);
   useEffect(() => { void load(); }, [load]);
@@ -67,6 +74,7 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
   const openNew = (): void => { if (!can("create")) return; setPoBranch(auth.branchFilter ?? shopId); setF({ date: today(), expected: "", supplierId: "", supplierName: "", notes: "", discount: "0", tax: "15", lines: [] }); setPq(""); setPopen(false); setTouched(false); setEdit("new"); };
   const openEdit = (o: PurchaseOrder): void => {
     if (!can("edit") || !canEdit(o.status)) return;
+    if ((recCount[o.id] ?? 0) > 0) { notify(t("This order has recorded receipts and cannot be edited. Cancel the receipts first.", "هذا الأمر عليه استلام مسجَّل فلا يُعدَّل. ألغِ الاستلام أولًا.")); return; }
     setF({ date: o.date, expected: o.expected_date ?? "", supplierId: o.party_id ?? "", supplierName: o.supplier_name ?? "", notes: o.notes ?? "", discount: String(o.discount_amount), tax: String(o.tax_rate),
       lines: o.items.map((i) => ({ key: nk(), product_id: i.product_id ?? "", code: i.code, name: i.name, qty: String(i.qty), cost: String(i.cost) })) }); setPq(""); setPopen(false); setTouched(false); setPoBranch(o.branch_id ?? auth.branchFilter ?? shopId); setEdit(o);
   };
@@ -159,7 +167,8 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
               <td className="p-2.5 text-center"><span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${BADGE[o.status]}`}>{t(STATUS_LABEL[o.status].en, STATUS_LABEL[o.status].ar)}</span></td>
               <td className="p-2.5"><div className="flex flex-wrap justify-end gap-1">
                 <button type="button" className={BTN} onClick={() => void printOne(o)} title={t("Print", "طباعة")}><Printer size={13} /></button>
-                {can("edit") && canEdit(o.status) && <button type="button" className={BTN} onClick={() => openEdit(o)} data-testid="po-edit">{t("Edit", "تعديل")}</button>}
+                {(o.status === "sent" || o.status === "received") && <button type="button" className={BTN} onClick={() => setMatchPo(o)} data-testid="po-match"><PackageCheck size={13} /> {t("Receiving", "الاستلام")}{(recCount[o.id] ?? 0) > 0 ? ` (${recCount[o.id]})` : ""}</button>}
+                {can("edit") && canEdit(o.status) && (recCount[o.id] ?? 0) === 0 && <button type="button" className={BTN} onClick={() => openEdit(o)} data-testid="po-edit">{t("Edit", "تعديل")}</button>}
                 {can("approve") && canMove(o.status, "sent") && <button type="button" className={BTN} onClick={() => void move(o, "sent")}>{t("Mark sent", "تم الإرسال")}</button>}
                 {onNavigate && can("create") && o.status === "sent" && <button type="button" className={BTN} onClick={() => toInvoice(o)} data-testid="po-to-invoice">{t("Create purchase invoice", "إنشاء فاتورة مشتريات")}</button>}
                 {can("approve") && canMove(o.status, "received") && <button type="button" className={BTN} onClick={() => void move(o, "received")}>{t("Mark received", "تم الاستلام")}</button>}
@@ -168,6 +177,7 @@ export default function PurchaseOrdersPage({ onNavigate }: { onNavigate?: (p: st
                 {can("delete") && canDelete(o.status) && <button type="button" className={`${BTN} text-red-300`} onClick={() => void del(o)} aria-label={t("Delete", "حذف")}><Trash2 size={13} /></button>}
               </div></td></tr>))}</tbody></table></div>)}
 
+      {matchPo && org && <PoMatchDialog po={matchPo} orgId={org.id} orgName={org.name} canReceive={can("create")} canCancel={can("delete")} onClose={() => setMatchPo(null)} onChanged={() => void load()} />}
       {showAuto && org && <AutoPODialog orgId={org.id} orgName={org.name} branches={auth.branches ?? []} poBranchId={auth.branchFilter ?? shopId} suppliers={suppliers.map((x) => ({ id: x.id, name: x.name }))} onClose={(created) => { setShowAuto(false); if (created) void load(); }} />}
       {edit && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" data-testid="po-dialog">

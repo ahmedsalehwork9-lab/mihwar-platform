@@ -20,8 +20,8 @@ export default function TrialBanner() {
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const daysLeft = Math.round((end.getTime() - startOfToday.getTime()) / 86400000);
 
-  const expired = daysLeft <= 0;
-  const urgent = daysLeft > 0 && daysLeft <= 7;
+  const expired = daysLeft < 0;
+  const urgent = daysLeft >= 0 && daysLeft <= 7;
 
   const tone = expired
     ? "bg-red-500/10 border-red-500/30 text-red-300"
@@ -33,6 +33,7 @@ export default function TrialBanner() {
 
   const msg = expired
     ? t("Trial period ended", "انتهت الفترة التجريبية")
+    : daysLeft === 0 ? t("Trial — last day today", "فترة تجريبية — اليوم آخر يوم")
     : t(`Trial — ${daysLeft} day${daysLeft === 1 ? "" : "s"} left`, `فترة تجريبية — متبقّي ${daysLeft} يوم`);
 
   return (

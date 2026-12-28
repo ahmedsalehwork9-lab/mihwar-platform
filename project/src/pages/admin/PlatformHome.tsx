@@ -5,7 +5,8 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, Inbox, RefreshCw } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useLang } from "../../context/LanguageContext";
-import { anyUnknown, pendingItems, type PendingCounts } from "./platformHomeLogic";
+import { anyUnknown, pendingItems, trialsNeedingAttention, type PendingCounts, type TrialRow } from "./platformHomeLogic";
+import { todayIn, trialDaysLeft } from "../lib/accountLock";
 
 const AdminDashboardPage = lazy(() => import("../AdminDashboardPage"));
 const DashboardPage = lazy(() => import("../DashboardPage"));
@@ -15,13 +16,21 @@ async function count(table: string, col: string, val: string): Promise<number | 
   try { const r = await supabase.from(table).select("*", { count: "exact", head: true }).eq(col, val); return r.error ? null : r.count ?? 0; } catch { return null; }
 }
 
+async function trialCount(): Promise<number | null> {
+  try {
+    const r = await supabase.from("organizations").select("subscription_status, trial_ends_at, is_internal, timezone");
+    if (r.error) return null;
+    return trialsNeedingAttention((r.data as TrialRow[]) ?? [], (x) => trialDaysLeft(x.trial_ends_at, todayIn(x.timezone)));
+  } catch { return null; }
+}
+
 export default function PlatformHome({ onNavigate, onSection }: Props): JSX.Element {
   const { t } = useLang();
   const [c, setC] = useState<PendingCounts | null>(null); const [busy, setBusy] = useState(false); const [shop, setShop] = useState(false);
   const load = useCallback(async () => {
     setBusy(true);
-    const [subscription, branch, user] = await Promise.all([count("subscription_requests", "status", "new"), count("branch_requests", "status", "pending"), count("user_requests", "status", "pending")]);
-    setC({ subscription, branch, user }); setBusy(false);
+    const [subscription, branch, user, trial] = await Promise.all([count("subscription_requests", "status", "new"), count("branch_requests", "status", "pending"), count("user_requests", "status", "pending"), trialCount()]);
+    setC({ subscription, branch, user, trial }); setBusy(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
   const items = c ? pendingItems(c) : [];

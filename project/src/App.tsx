@@ -9,6 +9,7 @@ import PwaUpdateBar from './pwa/PwaUpdateBar';
 import SlowLoadRescue from './pwa/SlowLoadRescue';
 import { OrgConfigProvider, useOrgConfig } from './context/OrgConfigContext';
 import { zatcaAvailable } from './pages/lib/zatcaScope';
+import { featureOn } from './pages/lib/orgFeatures';
 import { NotificationProvider } from './context/NotificationContext';
 
 import LoginPage from './pages/LoginPage';
@@ -81,6 +82,7 @@ const GoodsIssuePage = lazy(() => import('./pages/inventory/goodsIssue/GoodsIssu
 const PreCloseReportPage = lazy(() => import('./pages/reports/preClose/PreCloseReportPage'));
 const LabelsPage = lazy(() => import('./pages/inventory/labels/LabelsPage'));
 const AbcPage = lazy(() => import('./pages/inventory/abc/AbcPage'));
+const FitmentPage = lazy(() => import('./pages/inventory/fitment/FitmentPage'));
 const GoodsReceiptsPage = lazy(() => import('./pages/purchases/receipts/GoodsReceiptsPage'));
 const StockAdjustmentsPage = lazy(() => import('./pages/inventory/stocktake/StocktakePage'));
 const InventoryAnalyticsPage = lazy(() => import('./pages/inventory/analytics/InventoryAnalyticsPage'));
@@ -197,6 +199,7 @@ function AppContent() {
           {page === 'goods-receipts' && <GoodsReceiptsPage />}
           {page === 'shelf-labels' && <LabelsPage />}
           {page === 'abc-analysis' && <AbcPage />}
+          {page === 'vehicle-fitment' && (featureOn(orgCfg.features, 'vehicle_fitment') ? <FitmentPage /> : (orgCfgLoading ? null : <div className="p-6 text-sm text-slate-300" data-testid="fitment-off">{tNow('Vehicle fitment is not enabled for this company. Ask the platform administrator to enable the spare-parts activity.', 'توافق المركبات غير مفعّل لهذه الشركة. اطلب من مالك المنصة تفعيل نشاط قطع الغيار.')}</div>))}
           {page === 'pre-close' && <PreCloseReportPage />}
           {page === 'installments' && <InstallmentsPage />}
           {page === 'sales-targets' && <SalesTargetsPage />}

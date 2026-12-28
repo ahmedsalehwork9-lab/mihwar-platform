@@ -7,6 +7,7 @@
 // =============================================================
 import { supabase } from "./supabase";
 import { isArNow } from "../../context/LanguageContext";
+import { fetchOrgFeatures, type Features } from "./orgFeatures";
 
 export type OrgConfig = {
   orgId: number;
@@ -21,6 +22,7 @@ export type OrgConfig = {
   is_internal: boolean;
   subscription_status: string;      // trial | active | suspended | expired
   trial_ends_at: string | null;     // ISO date | null
+  features?: Features;              // ميزات اختيارية للشركة (مثل vehicle_fitment) — الغياب = مطفأة
 };
 
 export const COUNTRY_PRESETS: Record<string, Partial<OrgConfig> & { en: string; ar: string }> = {
@@ -68,8 +70,10 @@ export async function fetchOrgConfig(orgId: number): Promise<OrgConfig> {
       .eq("id", orgId).maybeSingle();
     if (error || !data) return { ...DEFAULT_CONFIG, orgId };
     const d = data as any;
+    const features = await fetchOrgFeatures(orgId); // استعلام منفصل متسامح: غياب العمود لا يكسر بقية الإعدادات
     return {
       orgId,
+      features,
       country: d.country ?? DEFAULT_CONFIG.country,
       currency: d.currency ?? DEFAULT_CONFIG.currency,
       currency_symbol: d.currency_symbol ?? DEFAULT_CONFIG.currency_symbol,

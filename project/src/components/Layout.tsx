@@ -46,6 +46,7 @@ import NotificationBell from '../context/NotificationBell';
 import PrayerChip from './prayer/PrayerChip';
 import { useOrgConfig } from '../context/OrgConfigContext';
 import { zatcaAvailable } from '../pages/lib/zatcaScope';
+import { featureVisible } from '../pages/lib/orgFeatures';
 import OfflineBadge from './OfflineBadge';
 import { countNew } from './landing/subscriptionApi';
 import { useAuth } from '../context/AuthContext';
@@ -77,6 +78,7 @@ export type Page =
   | 'goods-issue'
   | 'shelf-labels'
   | 'abc-analysis'
+  | 'vehicle-fitment'
   | 'goods-receipts'
   | 'pre-close'
   | 'reorder'
@@ -152,6 +154,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'goods-issue': { en: 'Goods Issue Vouchers', ar: 'سندات إخراج البضاعة' },
   'shelf-labels': { en: 'Shelf Labels', ar: 'ملصقات الرف والباركود' },
   'abc-analysis': { en: 'ABC Analysis', ar: 'تحليل ABC للأصناف' },
+  'vehicle-fitment': { en: 'Vehicle Fitment', ar: 'توافق المركبات' },
   'goods-receipts': { en: 'Goods Receipts', ar: 'سندات استلام البضاعة' },
   'pre-close': { en: 'Pre-close Check', ar: 'مراجعة ما قبل الإقفال' },
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
@@ -371,6 +374,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Item Alternatives',   labelAr: 'بدائل الأصناف',     page: 'item-alternates' },
     { labelEn: 'Inventory Reports',   labelAr: 'تقارير المخزون',   page: 'inventory-analytics' },
     { labelEn: 'ABC Analysis',        labelAr: 'تحليل ABC',        page: 'abc-analysis' },
+    { labelEn: 'Vehicle Fitment',     labelAr: 'توافق المركبات',   page: 'vehicle-fitment' },
   ] },
   { type: 'item', id: 'search',    icon: <Search size={17} />,          labelEn: 'Store',     labelAr: 'المتجر' },
   { type: 'item', id: 'orders',    icon: <ShoppingCart size={17} />,    labelEn: 'Orders',    labelAr: 'الطلبات' },
@@ -600,6 +604,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'goods-issue': ['inventory', 'stock-adjustments'],
   'shelf-labels': ['inventory', 'stock-adjustments'],
   'abc-analysis': ['inventory', 'inventory-analytics', 'reports'],
+  'vehicle-fitment': ['inventory', 'stock-adjustments'],
   'goods-receipts': ['purchase-orders', 'purchases'],
   'quotation-followup': ['quotation', 'sales-invoice', 'accounting'],
   'price-lists': ['quotation', 'sales-invoice', 'accounting'],
@@ -650,6 +655,7 @@ registerNavPages([{ id: 'office-bank', ar: 'بيانات البنوك في مر�
 export default function Layout({ page, setPage, accSection, setAccSection, children }: LayoutProps) {
   const { signOut, isAdmin, ownedShopId, permissions, branches, readOnly } = useAuth();
   const { cfg: orgCfg, loading: orgCfgLoading } = useOrgConfig();
+  const fitmentOk = featureVisible(orgCfg.features, 'vehicle_fitment', orgCfgLoading); // نشاط قطع الغيار مفعّل للشركة
   const zatcaOk = zatcaAvailable(orgCfg.country, orgCfgLoading); // الفوترة الإلكترونية للمؤسسات السعودية فقط
   // صلاحية مفتاح تبويب/إدخال: صفحة عادية أو قسم من الحسابات
   const canKey = (k: string): boolean => {
@@ -757,6 +763,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
             } else {
               const ok = c.placeholder || hasPerm(permissions, c.page!);
               if (!ok) return;
+              if (c.page === 'vehicle-fitment' && !fitmentOk) return;
               out.push({ id: c.page!, labelAr: c.labelAr, labelEn: c.labelEn, group: lang === 'ar' ? entry.labelAr : entry.labelEn, run: () => { setPage(c.page!); setSidebarOpen(false); } });
             }
           });
@@ -765,7 +772,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, permissions, lang, zatcaOk]);
+  }, [isAdmin, permissions, lang, zatcaOk, fitmentOk]);
 
   useEffect(() => {
     if (!ownedShopId) return;
@@ -879,6 +886,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
                   const curKey = navKey(page, accSection);
                   const folded = isFolded(foldedAt, entry.key, curKey);
                   const childVisible = (c: OpChild) => {
+                    if (c.page === 'vehicle-fitment' && !fitmentOk) return false;
                     if (familyOf(keyOf(c))) return hubVisible(keyOf(c), canKey);
                     return c.section ? (c.perm ? (!permissions || permissions.includes(c.perm)) : accOk) : (c.placeholder ? true : hasPerm(permissions, c.page!));
                   };

@@ -49,6 +49,7 @@ export const TAB_FAMILIES: TabFamily[] = [
     { page: "item-movement", labelEn: "Item Movement", labelAr: "حركة الصنف" },
     { page: "branch-transfer", labelEn: "Branch Transfer", labelAr: "تحويل بين الفروع" },
     { page: "goods-issue", labelEn: "Goods Issue", labelAr: "إخراج بضاعة" },
+    { page: "stock-in", labelEn: "Stock In", labelAr: "إدخال بضاعة" },
     { page: "stock-adjustments", labelEn: "Stock Count", labelAr: "الجرد والتسويات" },
     { page: "reorder", labelEn: "Reorder", labelAr: "إعادة الطلب" },
     { page: "item-quality", labelEn: "Data Quality", labelAr: "جودة الأصناف" },
@@ -69,6 +70,25 @@ export const TAB_FAMILIES: TabFamily[] = [
     { page: "sales-targets", labelEn: "Targets & Commissions", labelAr: "الأهداف والعمولات" },
     { page: "discount-rules", labelEn: "Discount Rules", labelAr: "قواعد الخصم" },
     { page: "loyalty", labelEn: "Loyalty Points", labelAr: "نقاط الولاء" },
+    { page: "end-customers", labelEn: "Service-center Customers", labelAr: "عملاء مراكز الصيانة" },
+  ] },
+  { key: "sales-docs", hub: "sales-invoice", tabs: [
+    { page: "sales-invoice", labelEn: "Invoices", labelAr: "الفواتير" },
+    { page: "accounting:sales-returns", labelEn: "Returns", labelAr: "المرتجعات" },
+    { page: "debit-note", labelEn: "Debit Notes", labelAr: "إشعارات المدين" },
+    { page: "delivery-notes", labelEn: "Delivery Notes", labelAr: "مذكرات التسليم" },
+    { page: "receipt-allocation", labelEn: "Link Receipts", labelAr: "ربط السندات" },
+    { page: "installments", labelEn: "Installments", labelAr: "الأقساط" },
+    { page: "accounting:sales-items", labelEn: "Sales by Items", labelAr: "المبيعات بالأصناف" },
+  ] },
+  { key: "pos", hub: "pos", tabs: [
+    { page: "pos", labelEn: "POS", labelAr: "نقاط البيع" },
+    { page: "accounting:pos-ledger", labelEn: "POS Ledger", labelAr: "دفتر نقاط البيع" },
+  ] },
+  { key: "quotes", hub: "quotation", tabs: [
+    { page: "quotation", labelEn: "Quotations", labelAr: "عروض الأسعار" },
+    { page: "quotation-followup", labelEn: "Follow-up", labelAr: "متابعة العروض" },
+    { page: "price-lists", labelEn: "Price Lists", labelAr: "قوائم الأسعار" },
   ] },
 ];
 

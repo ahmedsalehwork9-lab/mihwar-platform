@@ -15,7 +15,7 @@ describe("navTabs", () => {
   });
   it("التبويبات تُفلتر بالصلاحية", () => {
     const f = familyOf("sales-reps")!;
-    expect(visibleTabs(f, (p) => p !== "discount-rules").map((t) => t.page)).toEqual(["sales-reps", "sales-targets", "loyalty"]);
+    expect(visibleTabs(f, (p) => p !== "discount-rules").map((t) => t.page)).toEqual(["sales-reps", "sales-targets", "loyalty", "end-customers"]);
   });
   it("المحور يظهر إن سُمحت أي صفحة من العائلة، ووجهته أول تبويب مسموح", () => {
     const can = (p: string) => p === "sales-targets";
@@ -81,7 +81,21 @@ describe("طيّ مجموعات القائمة", () => {
   });
   it("شريط المخزون: التحويل والإخراج بجانب حركة الصنف بالترتيب المعتمد", () => {
     const f = TAB_FAMILIES.find((x) => x.key === "inventory")!;
-    expect(f.tabs.map((t) => t.page)).toEqual(["inventory", "item-movement", "branch-transfer", "goods-issue", "stock-adjustments", "reorder", "item-quality", "item-alternates", "inventory-analytics"]);
+    expect(f.tabs.map((t) => t.page)).toEqual(["inventory", "item-movement", "branch-transfer", "goods-issue", "stock-in", "stock-adjustments", "reorder", "item-quality", "item-alternates", "inventory-analytics"]);
     expect(familyOf("goods-issue")?.hub).toBe("inventory");
+  });
+  it("المبيعات: أربعة إدخالات فقط في القائمة الجانبية وكل الصفحات تبقى تبويبات", () => {
+    const hubs = ["sales-invoice", "pos", "quotation", "sales-reps"];
+    for (const h of hubs) expect(isHiddenTab(h)).toBe(false);
+    const hidden = ["accounting:sales-returns", "debit-note", "delivery-notes", "receipt-allocation", "installments", "accounting:sales-items", "accounting:pos-ledger", "quotation-followup", "price-lists", "end-customers", "sales-targets", "discount-rules", "loyalty"];
+    for (const h of hidden) expect(isHiddenTab(h)).toBe(true);
+    const keys = (k: string): string[] => TAB_FAMILIES.find((x) => x.key === k)!.tabs.map((t) => t.page);
+    expect(keys("sales-docs")).toEqual(["sales-invoice", "accounting:sales-returns", "debit-note", "delivery-notes", "receipt-allocation", "installments", "accounting:sales-items"]);
+    expect(keys("pos")).toEqual(["pos", "accounting:pos-ledger"]); expect(keys("quotes")).toEqual(["quotation", "quotation-followup", "price-lists"]);
+  });
+  it("المبيعات: من لا يملك صلاحية المحور يصله أول تبويب مسموح", () => {
+    const can = (p: string): boolean => p === "debit-note" || p === "installments";
+    expect(hubVisible("sales-invoice", can)).toBe(true); expect(hubTarget("sales-invoice", can)).toBe("debit-note");
+    expect(hubVisible("quotation", can)).toBe(false); expect(hubActive("sales-invoice", "accounting:sales-items")).toBe(true); expect(hubActive("sales-invoice", "pos")).toBe(false);
   });
 });

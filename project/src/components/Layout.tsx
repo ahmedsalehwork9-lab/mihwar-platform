@@ -76,6 +76,7 @@ export type Page =
   | 'stock-adjustments'
   | 'branch-transfer'
   | 'goods-issue'
+  | 'stock-in'
   | 'shelf-labels'
   | 'abc-analysis'
   | 'vehicle-fitment'
@@ -152,6 +153,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'stock-adjustments': { en: 'Stock Adjustments', ar: 'الجرد والتسويات' },
   'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
   'goods-issue': { en: 'Goods Issue Vouchers', ar: 'سندات إخراج البضاعة' },
+  'stock-in': { en: 'Stock In Vouchers', ar: 'سندات إدخال البضاعة' },
   'shelf-labels': { en: 'Shelf Labels', ar: 'ملصقات الرف والباركود' },
   'abc-analysis': { en: 'ABC Analysis', ar: 'تحليل ABC للأصناف' },
   'vehicle-fitment': { en: 'Vehicle Fitment', ar: 'توافق المركبات' },
@@ -336,7 +338,7 @@ const OPERATIONS: OpEntry[] = [
   { type: 'group', key: 'sales', icon: <TrendingUp size={17} />, labelEn: 'Sales', labelAr: 'المبيعات', homePage: 'sales-invoice', children: [
     { labelEn: 'Sales',                labelAr: 'المبيعات',       page: 'sales-invoice', navEn: 'Sales Invoices', navAr: 'فواتير المبيعات' },
     { labelEn: 'POS',                  labelAr: 'نقاط البيع',     page: 'pos' },
-    { labelEn: 'Quotation',            labelAr: 'عرض سعر',        page: 'quotation' },
+    { labelEn: 'Quotation',            labelAr: 'عرض سعر',        page: 'quotation', navEn: 'Quotations', navAr: 'عروض الأسعار' },
     { labelEn: 'Quotation Follow-up',  labelAr: 'متابعة عروض الأسعار', page: 'quotation-followup' },
     { labelEn: 'Price Lists',          labelAr: 'قوائم الأسعار',    page: 'price-lists' },
     { labelEn: 'Delivery Notes',       labelAr: 'مذكرات التسليم', page: 'delivery-notes' },
@@ -345,7 +347,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Installments', labelAr: 'الأقساط', page: 'installments' },
     { labelEn: 'Link Receipts', labelAr: 'ربط السندات بالفواتير', page: 'receipt-allocation' },
     { labelEn: 'Service-center customers', labelAr: 'عملاء مراكز الصيانة', page: 'end-customers' },
-    { labelEn: 'Salespeople', labelAr: 'المناديب', page: 'sales-reps' },
+    { labelEn: 'Salespeople', labelAr: 'المناديب', page: 'sales-reps', navEn: 'Reps & Customers', navAr: 'المناديب والعملاء' },
     { labelEn: 'Targets & Commissions', labelAr: 'الأهداف والعمولات', page: 'sales-targets' },
     { labelEn: 'Discount Rules', labelAr: 'قواعد الخصم', page: 'discount-rules' },
     { labelEn: 'Loyalty Points', labelAr: 'نقاط الولاء', page: 'loyalty' },
@@ -368,6 +370,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Stock Count',         labelAr: 'الجرد والتسويات',  page: 'stock-adjustments' },
     { labelEn: 'Branch Transfer',     labelAr: 'تحويل بين الفروع', page: 'branch-transfer' },
     { labelEn: 'Goods Issue',         labelAr: 'إخراج بضاعة',      page: 'goods-issue' },
+    { labelEn: 'Stock In',            labelAr: 'إدخال بضاعة',      page: 'stock-in' },
     { labelEn: 'Shelf Labels',        labelAr: 'ملصقات الرف',      page: 'shelf-labels' },
     { labelEn: 'Reorder Suggestions', labelAr: 'اقتراحات إعادة الطلب', page: 'reorder' },
     { labelEn: 'Item Data Quality',   labelAr: 'جودة الأصناف',      page: 'item-quality' },
@@ -602,6 +605,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'item-movement': ['inventory', 'inventory-analytics'],
   'branch-transfer': ['inventory', 'stock-adjustments'],
   'goods-issue': ['inventory', 'stock-adjustments'],
+  'stock-in': ['inventory', 'stock-adjustments'],
   'shelf-labels': ['inventory', 'stock-adjustments'],
   'abc-analysis': ['inventory', 'inventory-analytics', 'reports'],
   'vehicle-fitment': ['inventory', 'stock-adjustments'],

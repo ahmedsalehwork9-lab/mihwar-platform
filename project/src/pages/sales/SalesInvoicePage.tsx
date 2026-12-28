@@ -21,6 +21,8 @@ import * as API from "./salesInvoiceApi";
 import { creditCheck, creditMessage, fetchMyCreditLimit, friendlyCreditError } from "../lib/creditLimit";
 import { friendlyBranchAccountError } from "../lib/branchAccountGuard";
 import type { DraftRow, MapRow, SaleProduct, WarehouseRow } from "./salesInvoiceApi";
+import { VehicleFilterBar, useVehicleFilter } from "../inventory/fitment/VehicleFilter";
+import { filterByCodes } from "../inventory/fitment/vehicleFilterLogic";
 import { addDays, applyMarginToLines, buildTenders, computeInvoice, computeMargin, clampPct, daysBetween, priceFromMargin, priceFromProfit, r2, validateLines } from "./salesInvoiceCalc";
 import type { InvoiceLine, PayMethod, SaleType } from "./salesInvoiceCalc";
 import { buildInvoiceHTML, printHTML } from "./salesInvoicePrint";
@@ -317,21 +319,24 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   const remaining = r2(totals.total - paidValue);
 
   // ── بحث الأصناف (مؤجّل 200ms، يتجاهل الردود القديمة) ──
+  const vf = useVehicleFilter(branchId); // فلتر المركبة (لشركات قطع الغيار فقط)
+  useEffect(() => { if (vf.active) setProdOpen(true); }, [vf.sig]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const q = prodQ.trim();
-    if (!q || branchId == null || warehouseId === "") { setProdRes([]); return; }
+    if ((!q && !vf.active) || branchId == null || warehouseId === "") { setProdRes([]); return; }
     const seq = ++searchSeq.current;
     const h = window.setTimeout(async () => {
       setProdBusy(true);
       let res: SaleProduct[] = [];
       try {
-        if (!navigator.onLine) { const snap = await loadProductSnapshot(branchId); res = snap ? localSearch(snap.data, q, warehouseId, Boolean(wh?.is_default)) : []; }
+        if (!navigator.onLine) { const snap = await loadProductSnapshot(branchId); res = snap && q ? localSearch(snap.data, q, warehouseId, Boolean(wh?.is_default)) : []; if (vf.codes) res = filterByCodes(res, vf.codes.keys); }
+        else if (vf.codes) res = q ? filterByCodes(await API.searchProducts(branchId, q, warehouseId, Boolean(wh?.is_default), 300), vf.codes.keys) : await API.searchProductsByCodes(branchId, vf.codes.list, warehouseId, Boolean(wh?.is_default));
         else res = await API.searchProducts(branchId, q, warehouseId, Boolean(wh?.is_default));
       } catch (e) { console.error("product search", e); res = []; }
       if (seq === searchSeq.current) { setProdRes(res); setProdBusy(false); setHi(0); }
     }, 200);
     return () => window.clearTimeout(h);
-  }, [prodQ, branchId, warehouseId, wh]);
+  }, [prodQ, branchId, warehouseId, wh, vf.sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addProduct = (p: SaleProduct): void => {
     if (p.quantity <= 0) return;
@@ -364,6 +369,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
     else if (e.key === "Enter") {
       e.preventDefault();
       const q = prodQ.trim();
+      if (!q && vf.active && prodRes[hi]) { addProduct(prodRes[hi]); return; }
       if (!q || branchId == null || warehouseId === "") return;
       let exact: SaleProduct | null;
       if (!navigator.onLine) { const snap = await loadProductSnapshot(branchId); exact = snap ? localExact(snap.data, q, warehouseId, Boolean(wh?.is_default)) : null; }
@@ -697,7 +703,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
   if (loading) return <div className="p-10 text-center text-slate-400" dir={dir}>{t("Loading…", "جارٍ التحميل…")}</div>;
   if (!org) return <div className="p-10 text-center text-slate-400" dir={dir}>{t("No organization is linked to this branch.", "لا توجد مؤسسة مرتبطة بهذا الفرع.")}</div>;
 
-  const showPicker = prodOpen && prodQ.trim().length > 0;
+  const showPicker = prodOpen && (prodQ.trim().length > 0 || vf.active);
 
   return (
     <div className="p-4 lg:p-6 min-h-screen text-slate-100 space-y-4" dir={dir} data-testid="sales-invoice-page">
@@ -829,6 +835,7 @@ export default function SalesInvoicePage({ onNavigate, onSection }: Props) {
 
           {/* الأصناف — مساحة كبيرة للاختيار */}
           <div className={`${cardCls} p-4 space-y-3`}>
+            <VehicleFilterBar vf={vf} selectClass={`${inputCls} flex items-center justify-between gap-2 text-start`} />
             <div className="relative">
               <Search size={18} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" />
               <ScanLine size={18} className="absolute top-1/2 -translate-y-1/2 end-3 text-slate-500" />

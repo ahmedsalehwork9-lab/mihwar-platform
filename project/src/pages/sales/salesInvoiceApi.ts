@@ -72,6 +72,19 @@ export async function searchProducts(shopId: number, query: string, warehouseId:
   return rows.map(mapProduct).sort((a, b) => rank(a) - rank(b));
 }
 
+/** أصناف الفرع بأكواد محددة (لفلتر المركبة): دفعات من 100 كود وحتى 500 كود؛ ترتيب بالاسم. */
+export async function searchProductsByCodes(shopId: number, codes: string[], warehouseId: number | null, isDefaultWh: boolean, limit = 100): Promise<SaleProduct[]> {
+  const out: SaleProduct[] = [];
+  for (let i = 0; i < Math.min(codes.length, 500); i += 100) {
+    let req = supabase.from("products").select(PRODUCT_COLS).eq("shop_id", shopId).in("product_code", codes.slice(i, i + 100)).order("product_name").limit(limit);
+    req = scopeWarehouse(req, warehouseId, isDefaultWh);
+    const { data, error } = await req;
+    if (error) { console.error("searchProductsByCodes", error); break; }
+    out.push(...((((data as unknown) as ProductRow[]) || []).map(mapProduct)));
+  }
+  return out.sort((a, b) => a.product_name.localeCompare(b.product_name)).slice(0, limit);
+}
+
 /** كل أصناف الفرع (مرقّمة) — لنسخة العمل بلا إنترنت. */
 export async function fetchAllProducts(shopId: number): Promise<SaleProduct[]> {
   const out: SaleProduct[] = [];

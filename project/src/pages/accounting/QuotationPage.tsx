@@ -15,6 +15,9 @@ import { buildMenuOptions } from "../sales/lineInsights/menuOptions";
 import SubstituteHint from "../sales/SubstituteHint";
 import { fetchPrintOrg, searchProducts, findProductExact, sellPrice, filterCustomers, receivableAccountOf, customerBalance } from "../sales/salesInvoiceApi";
 import type { SaleProduct } from "../sales/salesInvoiceApi";
+import { searchProductsByCodes } from "../sales/salesInvoiceApi";
+import { VehicleFilterBar, useVehicleFilter } from "../inventory/fitment/VehicleFilter";
+import { filterByCodes } from "../inventory/fitment/vehicleFilterLogic";
 import { printHTML } from "../sales/salesInvoicePrint";
 import { buildQuotationFormHTML } from "../print/quotationForm";
 import { fetchBanks } from "../lib/orgBanks";
@@ -204,18 +207,23 @@ export default function QuotationPage() {
   const clearDraft=()=>{try{localStorage.removeItem(draftKey);}catch{/* */}setHasDraft(false);};
 
   // ── بحث الأصناف (مؤجّل 200ms ويتجاهل الردود القديمة) ──
+  const vf=useVehicleFilter(branchId); // فلتر المركبة (لشركات قطع الغيار فقط)
+  useEffect(()=>{if(vf.active)setProdOpen(true);},[vf.sig]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{
     const q=prodQ.trim();
-    if(!q||branchId==null){setProdRes([]);return;}
+    if((!q&&!vf.active)||branchId==null){setProdRes([]);return;}
     const seq=++searchSeq.current;
     const h=window.setTimeout(async()=>{
       setProdBusy(true);
       let res:SaleProduct[]=[];
-      try{res=await searchProducts(Number(branchId),q,null,false);}catch(e){console.error("quotation product search",e);}
+      try{
+        if(vf.codes)res=q?filterByCodes(await searchProducts(Number(branchId),q,null,false,300),vf.codes.keys):await searchProductsByCodes(Number(branchId),vf.codes.list,null,false);
+        else res=await searchProducts(Number(branchId),q,null,false);
+      }catch(e){console.error("quotation product search",e);}
       if(seq===searchSeq.current){setProdRes(res);setProdBusy(false);setHi(0);}
     },200);
     return()=>window.clearTimeout(h);
-  },[prodQ,branchId]);
+  },[prodQ,branchId,vf.sig]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{listRef.current?.querySelector<HTMLElement>('[data-hi="1"]')?.scrollIntoView({block:"nearest"});},[hi,prodRes]);
 
   const addProduct=(p:SaleProduct)=>{
@@ -244,6 +252,7 @@ export default function QuotationPage() {
     else if(e.key==="Enter"){
       e.preventDefault();
       const q=prodQ.trim();
+      if(!q&&vf.active&&prodRes[hi]){addProduct(prodRes[hi]);return;}
       if(!q||branchId==null)return;
       const exact=await findProductExact(Number(branchId),q,null,false);
       if(exact){addProduct(exact);return;}
@@ -507,8 +516,9 @@ export default function QuotationPage() {
       {banks.length===0&&<p className="mt-2 text-[11px] text-slate-500">{t("Bank accounts printed on the quotation are managed in Branch settings → Forms & printing.","الحسابات البنكية التي تظهر في العرض المطبوع تُضاف من إعدادات الفرع ← النماذج والطباعة.")}</p>}
 
       <div className="relative mt-5">
+        <VehicleFilterBar vf={vf} selectClass={`${input} flex items-center justify-between gap-2 text-start`} className="mb-2"/>
         <div className="relative"><ScanLine size={16} className="pointer-events-none absolute top-3 text-slate-500 ltr:left-3 rtl:right-3"/><input ref={searchRef} data-testid="q-prod-search" className={`${input} !py-2.5 ltr:pl-10 rtl:pr-10`} value={prodQ} placeholder={t("Search items by name / code / barcode (F1)…","ابحث عن صنف بالاسم / الكود / الباركود (F1)…")} onFocus={()=>setProdOpen(true)} onBlur={()=>window.setTimeout(()=>setProdOpen(false),150)} onChange={e=>{setProdQ(e.target.value);setProdOpen(true);}} onKeyDown={e=>void onSearchKey(e)}/></div>
-        {prodOpen&&prodQ.trim()&&<div ref={listRef} className="absolute z-30 mt-1 max-h-80 w-full overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl" data-testid="q-prod-list">
+        {prodOpen&&(prodQ.trim()||vf.active)&&<div ref={listRef} className="absolute z-30 mt-1 max-h-80 w-full overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl" data-testid="q-prod-list">
           {prodBusy&&<div className="p-3 text-center text-xs text-slate-400">{t("Searching…","جارٍ البحث…")}</div>}
           {!prodBusy&&prodRes.length===0&&<div className="p-3 text-center text-xs text-slate-500">{t("No items found — add a free line below.","لا توجد أصناف مطابقة — أضف بندًا حرًّا بالأسفل.")}</div>}
           {prodRes.map((p,i)=><button type="button" key={p.id} data-hi={i===hi?"1":undefined} onMouseDown={e=>{e.preventDefault();addProduct(p);}} onMouseEnter={()=>setHi(i)} className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-start text-xs ${i===hi?"bg-blue-600 text-white":"text-slate-200 hover:bg-slate-800"}`}>

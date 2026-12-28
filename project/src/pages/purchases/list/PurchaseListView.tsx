@@ -4,6 +4,7 @@
 // لوحة «الأصناف التي تغيّر سعرها»، اتجاه المشتريات الشهري وحصص الموردين، تفاصيل الفاتورة، Excel + طباعة.
 // قراءة فقط؛ إنشاء الفاتورة يبقى في نموذج PurchaseInvoicesPage.
 // =============================================================
+import AttachmentsButton from "../../attachments/AttachmentsButton";
 import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { AlertTriangle, ArrowDown, ArrowUp, Building2, Calendar, ChevronsUpDown, Download, FileText, Package, Plus, Printer, RotateCcw, Search, TrendingDown, TrendingUp, Wallet, X } from "lucide-react";
@@ -211,7 +212,7 @@ export default function PurchaseListView(p: PurchaseListProps) {
         <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={() => setOpen(null)} data-testid="pl-drawer-bg">
           <aside onClick={(e) => e.stopPropagation()} className="w-full max-w-md h-full overflow-y-auto bg-slate-900 border-s border-slate-800 p-5" dir={isRTL ? "rtl" : "ltr"} data-testid="pl-drawer" role="dialog" aria-label={open.label}>
             <div className="flex items-start justify-between mb-4"><div><div className="font-mono text-blue-300 font-bold" dir="ltr" data-testid="pl-d-no">{open.label}</div><div className="text-sm text-white font-bold mt-0.5">{open.inv.supplier_name || "—"}</div><div className="text-[11px] text-slate-500 font-mono" dir="ltr">{open.inv.date}{open.inv.supplier_invoice_no ? ` · ${open.inv.supplier_invoice_no}` : ""}</div></div>
-              <div className="flex items-center gap-2"><button type="button" onClick={() => printRow(open)} className={BTN_SOFT} data-testid="pl-d-print"><Printer size={13} /> {t("Print", "طباعة")}</button><button type="button" onClick={() => setOpen(null)} aria-label={t("Close", "إغلاق")} data-testid="pl-d-close" className="text-slate-400 hover:text-white"><X size={18} /></button></div></div>
+              <div className="flex items-center gap-2"><button type="button" onClick={() => printRow(open)} className={BTN_SOFT} data-testid="pl-d-print"><Printer size={13} /> {t("Print", "طباعة")}</button>{p.orgId != null && <AttachmentsButton orgId={p.orgId} docType="purchase_invoice" docId={Number(open.inv.id)} title={String(open.inv.supplier_invoice_no ?? open.inv.id)} className={BTN_SOFT} />}<button type="button" onClick={() => setOpen(null)} aria-label={t("Close", "إغلاق")} data-testid="pl-d-close" className="text-slate-400 hover:text-white"><X size={18} /></button></div></div>
             <dl className="grid grid-cols-2 gap-y-1.5 text-[11px] mb-4">
               <dt className="text-slate-500">{t("Subtotal", "قبل الضريبة")}</dt><dd className="font-mono text-end text-slate-200" dir="ltr">{fmt(open.inv.subtotal)}</dd>
               <dt className="text-slate-500">{t("VAT", "الضريبة")} {open.inv.tax_rate}%{open.inv.tax_inclusive ? ` (${t("inclusive", "شاملة")})` : ""}</dt><dd className="font-mono text-end text-slate-200" dir="ltr">{fmt(open.tax)}</dd>

@@ -11,6 +11,7 @@ import { useLang } from "../../../context/LanguageContext";
 import { useOrgConfig } from "../../../context/OrgConfigContext";
 import { promptAsync } from "../../../components/ConfirmDialog";
 import { notify } from "../../../components/Toaster";
+import ActivityButton from "../../activity/ActivityButton";
 import * as DB from "../../lib/accountingDb";
 import { curAr, curEn } from "../../lib/orgConfig";
 import { canDo } from "../../lib/permModel";
@@ -167,6 +168,7 @@ export default function GoodsReceiptsPage() {
                         {can("delete") && r.grn.status === "posted" && <button className={BTN_SOFT} disabled={busy} onClick={() => void cancel(r)} data-testid={`gr-cancel-${r.grn.id}`}><Undo2 size={12} />{t("Cancel", "إلغاء")}</button>}
                         {r.po && <button className={BTN_SOFT} onClick={() => setMatchPo(r.po!)}>{t("Order", "الأمر")}</button>}
                         {can("export") && <button className={BTN_SOFT} aria-label={t("Print", "طباعة")} onClick={() => void printRow(r)} data-testid={`gr-print-${r.grn.id}`}><Printer size={12} /></button>}
+                        {org && <ActivityButton compact orgId={org.id} docType="goods_receipt" docId={r.grn.id} title={r.label} className={BTN_SOFT} />}
                         <button className={BTN_SOFT} aria-label={t("Items", "الأصناف")} onClick={() => setOpen(open === r.grn.id ? null : r.grn.id)}>{open === r.grn.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}</button>
                       </div></td>
                     </tr>

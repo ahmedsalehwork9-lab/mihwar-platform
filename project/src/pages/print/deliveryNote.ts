@@ -6,8 +6,9 @@ import type { PrintOrg } from "../sales/salesInvoiceApi";
 import { browserStore, loadPrintPrefs, makeT, resolveDocLang, type PrintPrefs } from "../branchSettings/printPrefs";
 import { esc, printFooterHTML, printHeaderHTML } from "./brandPrint";
 import { documentHTML, itemsTableHTML, type CellV, type Col } from "./printCore";
+import { shelfCompare } from "../inventory/stocktake/stocktakeLogic";
 
-export type DeliveryPrintLine = { code?: string | null; description?: string | null; unit?: string | null; qty: number; invoiced?: number | null; before?: number | null };
+export type DeliveryPrintLine = { code?: string | null; description?: string | null; unit?: string | null; qty: number; invoiced?: number | null; before?: number | null; shelf?: string | null };
 export type DeliveryPrintData = {
   number: string; date: string; invoiceNo: string; invoiceDate?: string | null; customer: string; customerPhone?: string | null; branchLabel?: string | null;
   receiver?: string | null; receiverPhone?: string | null; driver?: string | null; vehicle?: string | null; notes?: string | null;
@@ -27,11 +28,14 @@ export function buildDeliveryNoteHTML(d: DeliveryPrintData, org: PrintOrg, ui: "
     ${(d.receiverPhone || d.driver || d.vehicle) ? `<tr>${cell(T("Receiver phone", "جوال المستلم"), d.receiverPhone, true)}${cell(T("Driver / Vehicle", "السائق / السيارة"), [d.driver, d.vehicle].filter(Boolean).join(" — "))}</tr>` : ""}
   </tbody></table>`;
   const bal = !!d.showBalance;
-  const cols: Col[] = [{ label: "#", width: "8mm", align: "center" }, { label: T("Code", "الكود"), align: "start", width: "28mm" }, { label: T("Item", "الصنف"), align: "start" }, { label: T("Unit", "الوحدة"), align: "center", width: "16mm" },
+  // موقع الرف: يظهر عمود «الرف» وتُرتَّب الأسطر حسب الرف (ترتيب التجهيز) فقط إن وُجد رف لصنف واحد على الأقل
+  const hasShelf = d.items.some((i) => (i.shelf ?? "").trim() !== "");
+  const lines = hasShelf ? [...d.items].sort((a, b) => shelfCompare(a.shelf, b.shelf)) : d.items;
+  const cols: Col[] = [{ label: "#", width: "8mm", align: "center" }, ...(hasShelf ? [{ label: T("Shelf", "الرف"), align: "start" as const, width: "20mm" }] : []), { label: T("Code", "الكود"), align: "start", width: "28mm" }, { label: T("Item", "الصنف"), align: "start" }, { label: T("Unit", "الوحدة"), align: "center", width: "16mm" },
     ...(bal ? [{ label: T("Invoiced", "المفوتر"), align: "center" as const, width: "20mm" }, { label: T("Delivered before", "مسلَّم سابقًا"), align: "center" as const, width: "24mm" }] : []),
     { label: T("Delivered qty", "الكمية المسلَّمة"), align: "center", width: "26mm" }];
   const q = (n: number | null | undefined): string => (n == null ? "—" : (Math.round(n * 1000) / 1000).toLocaleString("en-US", { maximumFractionDigits: 3 }));
-  const rows: CellV[][] = d.items.map((i, k) => [String(k + 1), i.code || "—", i.description || "—", i.unit || "—", ...(bal ? [q(i.invoiced), q(i.before)] : []), q(i.qty)]);
+  const rows: CellV[][] = lines.map((i, k) => [String(k + 1), ...(hasShelf ? [(i.shelf ?? "").trim() || "—"] : []), i.code || "—", i.description || "—", i.unit || "—", ...(bal ? [q(i.invoiced), q(i.before)] : []), q(i.qty)]);
   const total = d.items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
   const sig = (en: string, a: string): string => `<div style="flex:1;border:1px solid #000;padding:6px 10px;min-height:26mm"><div style="font-weight:700;font-size:10.5pt">${esc(T(en, a))}</div>
     <div style="margin-top:8mm;font-size:10pt;border-top:1px solid #000;padding-top:3px">${esc(T("Name / Signature", "الاسم / التوقيع"))}</div><div style="font-size:10pt;margin-top:3mm">${esc(T("Date", "التاريخ"))}: ____ / ____ / ________</div></div>`;

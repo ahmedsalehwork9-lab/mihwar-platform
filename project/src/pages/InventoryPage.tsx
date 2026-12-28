@@ -30,6 +30,7 @@ import { smartMatch } from "./lib/smartSearch";
 import { confirmAsync } from '../components/ConfirmDialog';
 import { notify } from '../components/Toaster';
 import BulkEditDialog from './inventory/bulk/BulkEditDialog';
+import QtyUpdateDialog from './inventory/qtyUpdate/QtyUpdateDialog';
 import { downloadItemTemplate } from './inventory/bulk/itemTemplate';
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -726,6 +727,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
   const [bulkWh, setBulkWh] = useState<string>('');
   const [bulkMoving, setBulkMoving] = useState(false);
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [qtyUpdateOpen, setQtyUpdateOpen] = useState(false);
 
   const [showModal, setShowModal]       = useState(false);
   const [editItem, setEditItem]         = useState<Product | null>(null);
@@ -2196,6 +2198,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
           <ActionMenu className="px-3" testId="inv-actions" groups={[
             { id: 'io', title: t('Import & Export', 'استيراد وتصدير'), items: [
               { id: 'import', label: t('Import Excel', 'استيراد Excel'), icon: <Upload size={15} />, hidden: readOnly, onSelect: () => importRef.current?.click() },
+              { id: 'qty-update', label: t('Update Quantities (Excel)', 'تحديث الكميات (Excel)'), icon: <Upload size={15} />, hidden: readOnly, onSelect: () => setQtyUpdateOpen(true) },
               { id: 'template', label: t('Import Template', 'قالب الاستيراد'), icon: <Download size={15} />, onSelect: () => void downloadItemTemplate(isRTL ? 'ar' : 'en') },
               { id: 'export', label: t('Export Excel', 'تصدير Excel'), icon: <Download size={15} />, onSelect: handleExportXLSX },
               { id: 'print', label: t('Print List', 'طباعة قائمة الأصناف'), icon: <Printer size={15} />, onSelect: handleExportPDF },
@@ -2378,6 +2381,7 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
           </div>
           <ActionMenu className="px-3 py-2.5" testId="inv-actions-m" groups={[
             { id: 'io', title: t('Import & Export', 'استيراد وتصدير'), items: [
+              { id: 'qty-update', label: t('Update Quantities (Excel)', 'تحديث الكميات (Excel)'), icon: <Upload size={15} />, hidden: readOnly, onSelect: () => setQtyUpdateOpen(true) },
               { id: 'template', label: t('Import Template', 'قالب الاستيراد'), icon: <Download size={15} />, onSelect: () => void downloadItemTemplate(isRTL ? 'ar' : 'en') },
               { id: 'export', label: t('Export Excel', 'تصدير Excel'), icon: <Download size={15} />, onSelect: handleExportXLSX },
               { id: 'pdf', label: t('Export PDF', 'تصدير PDF'), icon: <Printer size={15} />, onSelect: handleExportPDF },
@@ -3080,9 +3084,18 @@ export default function InventoryPage({ onNavigate }: { onNavigate?: (p: any) =>
         </div>
       )}
 
+      {qtyUpdateOpen && (
+        <QtyUpdateDialog
+          items={products.filter(p => !filterBranch || String(p.shop_id) === filterBranch).map(p => ({ id: p.id, shop_id: p.shop_id, code: p.product_code || '', name: p.product_name, qty: Number(p.quantity) || 0, cost: Number(p.price) || 0 }))}
+          branchLabel={branchName((products.find(p => !filterBranch || String(p.shop_id) === filterBranch) ?? products[0])?.shop_id) || ''}
+          onClose={() => setQtyUpdateOpen(false)}
+          onDone={() => { setQtyUpdateOpen(false); void fetchProducts(); }}
+        />
+      )}
+
       {bulkEditOpen && (
         <BulkEditDialog
-          items={products.filter(p => selected.has(p.id)).map(p => ({ id: p.id, code: p.product_code, name: p.product_name, brand: p.brand || '', category: p.category || '', cost: Number(p.price) || 0, selling: p.selling_price != null ? Number(p.selling_price) : null }))}
+          items={products.filter(p => selected.has(p.id)).map(p => ({ id: p.id, code: p.product_code, name: p.product_name, brand: p.brand || '', category: p.category || '', cost: Number(p.price) || 0, selling: p.selling_price != null ? Number(p.selling_price) : null, shelf: p.shelf_location ?? null, reorder: p.reorder_level ?? null, min: p.min_quantity ?? null, max: p.max_quantity ?? null }))}
           categories={categoryOptions}
           onClose={() => setBulkEditOpen(false)}
           onDone={() => { setBulkEditOpen(false); setSelected(new Set()); void fetchProducts(); }}

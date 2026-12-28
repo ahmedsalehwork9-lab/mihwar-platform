@@ -64,6 +64,8 @@ import { pendingReturnedQty, postReturnRpc, queueReturn, returnsInvoicesKey, typ
 
 import { confirmAsync } from '../../components/ConfirmDialog';
 import { notify } from '../../components/Toaster';
+import { fetchHeader } from "./shared/printHeaderApi";
+import { type HeaderInfo } from "./shared/printHeaderLogic";
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
 const monthStart = () => new Date().toISOString().slice(0, 8) + "01";
@@ -341,11 +343,23 @@ export default function AccountingPage({ section, onSection, onNavigate }: { sec
 
   // بيانات المؤسسة/الفرع للطباعة (اسم/شعار/رقم ضريبي/سجل تجاري)
   const [shopInfo, setShopInfo] = useState<any>(null);
+  // ترويسة المنشأة: الاسم/الرقم الضريبي من المنشأة، والعنوان من المقر الرئيسي (لا عنوان فرع المستخدم). الفرع المحدد يُستبدل عنوانه عند الطباعة عبر forBranch.
   useEffect(() => {
     if (!ownedShopId) { setShopInfo(null); return; }
-    supabase.from("shops").select("id, shop_name, logo_url, commercial_registration, phone, address").eq("id", ownedShopId).single()
-      .then(({ data }) => setShopInfo(data || null));
-  }, [ownedShopId]);
+    let alive = true;
+    (async () => {
+      const { data: own } = await supabase.from("shops").select("id, shop_name, logo_url, commercial_registration, phone, address").eq("id", ownedShopId).single();
+      let hdr: HeaderInfo | null = null;
+      if (org?.id) { try { hdr = await fetchHeader(org.id); } catch { hdr = null; } }
+      if (!alive) return;
+      if (!own && !hdr) { setShopInfo(null); return; }
+      setShopInfo(hdr
+        ? { ...(own || {}), shop_name: hdr.shop_name || (own as any)?.shop_name, logo_url: hdr.logo_url ?? (own as any)?.logo_url ?? null, commercial_registration: hdr.commercial_registration ?? (own as any)?.commercial_registration ?? null,
+            phone: hdr.phone ?? (own as any)?.phone ?? null, address: hdr.address ?? null, tax_number: hdr.tax_number, branches: hdr.branches }
+        : own);
+    })();
+    return () => { alive = false; };
+  }, [ownedShopId, org?.id]);
 
   // قائمة الأطراف (عملاء/موردين) — لاختيارها داخل القيود والسندات
   const [parties, setParties] = useState<DB.GLParty[]>([]);

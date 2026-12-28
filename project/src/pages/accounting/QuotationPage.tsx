@@ -32,6 +32,10 @@ import DatePicker from '../../components/ui/DatePicker';
 import SearchSelect from '../../components/ui/SearchSelect';
 import { confirmAsync } from '../../components/ConfirmDialog';
 import { notify } from '../../components/Toaster';
+import ShareButton from '../share/ShareButton';
+import ActivityButton from '../activity/ActivityButton';
+import AttachmentsButton from '../attachments/AttachmentsButton';
+import ApplyPriceListButton from '../sales/priceLists/ApplyPriceListDialog';
 import { EMPTY_FILTERS, effStatus, filterQuotations, quoteNo, summarize } from "./quotation/quotationLogic";
 import type { QFilters, QSort, QStatus } from "./quotation/quotationLogic";
 const today = () => new Date().toISOString().slice(0, 10);
@@ -454,6 +458,9 @@ export default function QuotationPage() {
             <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${stCls(st)}`}>{stTxt(st)}</span></td>
             <td className="p-3"><div className="flex flex-wrap gap-1.5">
               <button title={t("Print","طباعة")} className={`${btn} bg-slate-800 text-slate-200 !px-2`} onClick={()=>void print(q)}><Printer size={13}/></button>
+              {org&&<AttachmentsButton compact orgId={org.id} docType="quotation" docId={q.id} title={quoteNo(q)} canEdit={!readOnly} className={`${btn} bg-slate-800 text-slate-200 !px-2`}/>}
+              {org&&<ActivityButton compact orgId={org.id} docType="quotation" docId={q.id} title={quoteNo(q)} className={`${btn} bg-slate-800 text-slate-200 !px-2`}/>}
+              <ShareButton compact testId={`q-share-${q.id}`} doc={org?{orgId:org.id,type:"quotation",id:q.id}:undefined} className={`${btn} bg-slate-800 text-emerald-300 !px-2`} info={{kind:"quotation",docNo:quoteNo(q),party:partyName(q)||t("Customer","العميل"),orgName:org?.name||"",total:q.total,currency:curAr(),date:q.date,validUntil:q.valid_until}} phone={(q.extra as {customer_phone?:string}|null)?.customer_phone||parties.find(p=>p.id===q.party_id)?.phone||null} email={null} run={()=>print(q)}/>
               <button title={t("Duplicate","نسخ كعرض جديد")} style={roHide} data-testid={`q-dup-${q.id}`} className={`${btn} bg-slate-800 text-slate-200 !px-2`} onClick={()=>duplicate(q)}><Copy size={13}/></button>
               {canConvert&&<button title={t("Convert to invoice","تحويل إلى فاتورة")} className={`${btn} bg-emerald-600 text-white !px-2`} onClick={()=>{setConvertRow(q);setPayType("cash");}}><ArrowRightLeft size={13}/> {t("Convert","تحويل")}</button>}
               {!readOnly&&!q.invoice_id&&<button title={t("Delete","حذف")} className={`${btn} bg-red-600/20 text-red-300 !px-2`} onClick={async()=>{if(!await confirmAsync(t("Delete this quotation?","حذف عرض السعر؟")))return;const r=await DB.deleteQuotation(q.id);if(!r.ok)notify(t("Could not delete: ","تعذر الحذف: ")+r.error);else{notify(t("Quotation deleted","تم حذف العرض"));await reload();}}}><Trash2 size={13}/></button>}
@@ -527,7 +534,7 @@ export default function QuotationPage() {
       {insight&&org&&(()=>{const idx=qLines.findIndex(x=>x.key===insight.key);const l=qLines[idx];if(!l)return null;const tab=insightTabs.includes(insight.tab)?insight.tab:insightTabs[0];if(!tab)return null;
         return <LineInsightsDrawer tab={tab} tabs={insightTabs} onTab={x=>setInsight({key:insight.key,tab:x})} onClose={()=>setInsight(null)} line={l} margin={qMargins[idx]??null} orgId={org.id} branchId={branchId==null?null:Number(branchId)}
           partyId={partyId?Number(partyId):null} partyName={id=>(id==null?"":parties.find(p=>p.id===id)?.name??`#${id}`)} onUsePrice={price=>setItem(insight.key,{unit_price:String(price)})} onAddByCode={addByCode}/>;})()}
-      <div className="mt-2 flex flex-wrap items-center gap-2">{canCost&&<CostMarginMenu marginOn={marginOn} showMargin={showMargin} setShowMargin={setShowMargin} cols={cols} setCols={setCols} canSetMargin={canSetMargin} hasLines={items.some(i=>i.cost!=null)} onBulk={applyBulkMargin}/>}{canCost&&<button type="button" className={`${btn} ${marginOn?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>setShowMargin(v=>!v)}><TrendingUp size={14}/> {t("Margin (F4)","هامش الربح (F4)")}</button>}</div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">{!readOnly&&<ApplyPriceListButton orgId={org?.id} className={`${btn} bg-slate-800 text-slate-300`} lines={items.map(i=>({key:i.key,productId:i.productId??null,qty:Number(i.qty)||0,price:Number(i.unit_price)||0,code:i.code,description:i.description}))} onApply={(u,name)=>{const m=new Map(u.map(x=>[x.key,x.price]));setItems(old=>old.map(i=>m.has(i.key)?{...i,unit_price:String(m.get(i.key))}:i));notify(t(`Price list "${name}" applied to ${u.length} line(s). Save to keep it.`,`تم تطبيق قائمة «${name}» على ${u.length} بند. احفظ العرض للإبقاء عليها.`));}}/>}{canCost&&<CostMarginMenu marginOn={marginOn} showMargin={showMargin} setShowMargin={setShowMargin} cols={cols} setCols={setCols} canSetMargin={canSetMargin} hasLines={items.some(i=>i.cost!=null)} onBulk={applyBulkMargin}/>}{canCost&&<button type="button" className={`${btn} ${marginOn?"bg-blue-600 text-white":"bg-slate-800 text-slate-300"}`} onClick={()=>setShowMargin(v=>!v)}><TrendingUp size={14}/> {t("Margin (F4)","هامش الربح (F4)")}</button>}</div>
 
       <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-4">
         <label className="text-xs text-slate-400">{t("Tax rate %", "نسبة الضريبة %")}<input className={`${input} mt-1`} type="number" min="0" value={taxRate} onChange={e=>setTaxRate(e.target.value)}/></label>

@@ -13,6 +13,7 @@ import { useOrgConfig } from "../../../context/OrgConfigContext";
 import { canTransferAction, type ActionMap } from "../../lib/permModel";
 import { confirmAsync, promptAsync } from "../../../components/ConfirmDialog";
 import { notify } from "../../../components/Toaster";
+import ActivityButton from "../../activity/ActivityButton";
 import * as DB from "../../lib/accountingDb";
 import { curAr, curEn } from "../../lib/orgConfig";
 import { fetchPrintOrg } from "../../sales/salesInvoiceApi";
@@ -218,6 +219,7 @@ export default function GoodsIssuePage() {
                       <td className="p-2"><div className="flex gap-1 justify-end">
                         {canCancelRow(r) && <button style={roHide} className={BTN_SOFT} disabled={busy} onClick={() => void cancel(r)} data-testid={`gi-cancel-${r.id}`}><Undo2 size={12} />{t("Cancel", "إلغاء")}</button>}
                         {canPrint && <button className={BTN_SOFT} aria-label={t("Print", "طباعة")} onClick={() => void printRow(r)} data-testid={`gi-print-${r.id}`}><Printer size={12} /></button>}
+                        {org && <ActivityButton compact orgId={org.id} docType="goods_issue" docId={r.id} title={issueLabel(r.no, r.year)} className={BTN_SOFT} />}
                         <button className={BTN_SOFT} aria-label={t("Items", "الأصناف")} onClick={() => void toggle(r.id)}>{open === r.id ? <ChevronUp size={12} /> : <ChevronDown size={12} />}</button>
                       </div></td>
                     </tr>

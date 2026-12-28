@@ -5,6 +5,8 @@
 // لا تحديث لـ products.quantity من الواجهة إطلاقًا.
 // =============================================================
 import { supabase } from "../lib/supabase";
+import { fetchHqId, fetchOrgShops } from "../accounting/shared/printHeaderApi";
+import { pickHq, type HdrShop } from "../accounting/shared/printHeaderLogic";
 import * as DB from "../lib/accountingDb";
 import type { GLParty, GLSalesInvoice } from "../lib/accountingDb";
 import type { SaleType, Tender } from "./salesInvoiceCalc";
@@ -204,11 +206,11 @@ export async function fetchPrintOrg(orgId: number, shopId: number | null): Promi
     supabase.from("organizations").select("name, legal_name, tax_number, country").eq("id", orgId).maybeSingle(),
     shopId ? supabase.from("shops").select("shop_name, logo_url, commercial_registration, phone, email, address, street_name, building_number, district, city").eq("id", shopId).maybeSingle() : Promise.resolve({ data: null }),
   ]);
-  // «كل الفروع»: لا فرع محدد فنأخذ أول شعار مرفوع لأي فرع من المنشأة (بدل ترويسة بلا شعار)
-  let orgLogo: string | null = null;
-  if (!shopId) { const { data: ls } = await supabase.from("shops").select("logo_url").eq("organization_id", orgId).not("logo_url", "is", null).order("id").limit(1); orgLogo = ((ls as { logo_url: string | null }[] | null)?.[0]?.logo_url) ?? null; }
+  // «كل الفروع»: لا فرع محدد، فالعنوان والهاتف والسجل من المقر الرئيسي (المحدَّد في المنشأة وإلا الأكمل عنوانًا)، والشعار من المقر وإلا أول شعار مرفوع
+  let orgLogo: string | null = null; let hq: HdrShop | null = null;
+  if (!shopId) { const list = await fetchOrgShops(orgId); hq = pickHq(list, await fetchHqId(orgId)); orgLogo = hq?.logo_url ?? list.find((x) => (x.logo_url ?? "").trim() !== "")?.logo_url ?? null; }
   const od = (o.data ?? null) as { name?: string | null; legal_name?: string | null; tax_number?: string | null; country?: string | null } | null;
-  const sd = (s.data ?? null) as { shop_name?: string | null; logo_url?: string | null; commercial_registration?: string | null; phone?: string | null; email?: string | null; address?: string | null; street_name?: string | null; building_number?: string | null; district?: string | null; city?: string | null } | null;
+  const sd = (shopId ? (s.data ?? null) : hq) as { shop_name?: string | null; logo_url?: string | null; commercial_registration?: string | null; phone?: string | null; email?: string | null; address?: string | null; street_name?: string | null; building_number?: string | null; district?: string | null; city?: string | null } | null;
   const natAddr = [sd?.street_name, sd?.building_number, sd?.district, sd?.city].filter((x) => (x ?? "").toString().trim()).join("، ");
   return {
     name: od?.legal_name || od?.name || sd?.shop_name || null, tax_number: od?.tax_number ?? null, country: od?.country ?? null,

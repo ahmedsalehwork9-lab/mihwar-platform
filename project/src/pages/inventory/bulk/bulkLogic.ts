@@ -2,7 +2,7 @@
 // bulkLogic.ts — خطط التعديل الجماعي للأصناف (أسعار / فئة / ماركة) + قالب الاستيراد. دوال نقية للمعاينة قبل الحفظ.
 // لا حذف ولا تعديل للكميات أو القيود.
 // =============================================================
-export type BulkItem = { id: number; code: string; name: string; brand: string; category: string; cost: number; selling: number | null };
+export type BulkItem = { id: number; code: string; name: string; brand: string; category: string; cost: number; selling: number | null ; shelf?: string | null; reorder?: number | null; min?: number | null; max?: number | null };
 export type PriceField = "selling" | "cost";
 export type PriceMode = "pct" | "amount" | "set";
 export type PriceOpts = { field: PriceField; mode: PriceMode; value: number; dir: "up" | "down"; round: 0 | 2 };

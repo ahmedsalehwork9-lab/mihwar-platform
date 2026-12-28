@@ -3,6 +3,7 @@
 // =============================================================
 import { supabase } from "../../lib/supabase";
 import type { PriceField, PricePlanRow, TextPlanRow } from "./bulkLogic";
+import type { LvRow } from "./levelsLogic";
 
 type Res = { done: number; failed: number };
 async function inBatches<T>(rows: T[], size: number, fn: (r: T) => Promise<boolean>): Promise<Res> {
@@ -21,4 +22,9 @@ export async function applyPricePlan(field: PriceField, plan: PricePlanRow[]): P
 export async function applyTextPlan(plan: TextPlanRow[]): Promise<Res> {
   return inBatches(plan.filter((r) => r.changed), 8, async (r) =>
     !(await supabase.from("products").update({ brand: r.newBrand || null, category: r.newCategory || null }).eq("id", r.id)).error);
+}
+
+/** يكتب الأعمدة المتغيرة فقط (shelf_location/reorder_level/min_quantity/max_quantity). لا يمس الكميات ولا الأسعار. */
+export async function applyLevelsPlan(plan: LvRow[]): Promise<Res> {
+  return inBatches(plan.filter((r) => r.changed), 8, async (r) => !(await supabase.from("products").update(r.patch).eq("id", r.id)).error);
 }

@@ -19,3 +19,22 @@ describe("buildDeliveryNoteHTML", () => {
   });
   it("خانتا توقيع", () => expect((buildDeliveryNoteHTML(d, org, "ar", { ...DEFAULT_PREFS, docLang: "ar" }).match(/الاسم \/ التوقيع/g) ?? []).length).toBe(2));
 });
+
+describe("buildDeliveryNoteHTML — موقع الرف", () => {
+  const pp = { ...DEFAULT_PREFS, docLang: "ar" as const };
+  const mk = (shelves: (string | null)[]): DeliveryPrintData => ({ ...d, items: shelves.map((s, k) => ({ code: `C${k}`, description: `صنف${k}`, unit: "قطعة", qty: 1, shelf: s })) });
+  it("بلا أي رف: لا عمود ولا إعادة ترتيب", () => {
+    const h = buildDeliveryNoteHTML(mk([null, null]), org, "ar", pp);
+    expect(h).not.toContain("الرف"); expect(h.indexOf("صنف0")).toBeLessThan(h.indexOf("صنف1"));
+  });
+  it("مع رف: عمود «الرف» والأسطر مرتبة طبيعيًا والبلا رف آخرًا", () => {
+    const h = buildDeliveryNoteHTML(mk([null, "A-10", "A-2"]), org, "ar", pp);
+    expect(h).toContain("الرف");
+    const p = (s: string) => h.indexOf(s);
+    expect(p("صنف2")).toBeLessThan(p("صنف1")); expect(p("صنف1")).toBeLessThan(p("صنف0"));
+    expect(h).toContain("A-2"); expect(h).toContain("A-10");
+  });
+  it("الإنجليزي يسمّي العمود Shelf", () => {
+    expect(buildDeliveryNoteHTML(mk(["B-1"]), org, "en", { ...DEFAULT_PREFS, docLang: "en" })).toContain("Shelf");
+  });
+});

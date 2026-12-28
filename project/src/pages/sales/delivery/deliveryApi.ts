@@ -8,6 +8,16 @@ const msgOf = (e: { message?: string } | null): string => (e?.message ?? "").rep
 
 const NOTE_COLS = "id, organization_id, branch_id, invoice_id, note_year, note_no, note_date, status, receiver_name, receiver_phone, driver_name, vehicle_no, notes, items, items_count, total_qty, created_by, created_at, cancelled_at, cancel_reason";
 
+/** موقع الرف لأصناف المذكرة (للطباعة فقط). أي فشل أو غياب للعمود يُرجع خريطة فارغة فتُطبع المذكرة بلا عمود الرف. */
+export async function fetchShelves(productIds: number[]): Promise<Map<number, string>> {
+  const out = new Map<number, string>(); const ids = [...new Set(productIds.filter((x) => Number.isInteger(x)))]; if (!ids.length) return out;
+  const cols: string = "id, shelf_location";
+  const { data, error } = await supabase.from("products").select(cols).in("id", ids.slice(0, 500));
+  if (error) return out;
+  for (const r of ((data as unknown as { id: number; shelf_location: string | null }[]) ?? [])) { const s = (r.shelf_location ?? "").trim(); if (s) out.set(Number(r.id), s); }
+  return out;
+}
+
 export async function fetchNotes(orgId: number, limit = 500): Promise<Res<DeliveryNote[]>> {
   const { data, error } = await supabase.from("gl_delivery_notes").select(NOTE_COLS).eq("organization_id", orgId).order("note_date", { ascending: false }).order("id", { ascending: false }).limit(limit);
   if (error) return { ok: false, error: msgOf(error), missing: isMissing(error) };

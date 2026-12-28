@@ -41,6 +41,16 @@ export function planBarcodes(rows: CodeRow[], startSeq: number): { assignments: 
   return { assignments: out, nextSeq: seq, skippedNoCode: skipped };
 }
 
+export type ClearGroup = { barcode: string; ids: number[] };
+/** خطة حذف الباركود المولَّد: فقط الباركودات الداخلية الصالحة (2xxxxxxxxxxxx). تُحذف من كل صفوف المنشأة التي تحمل نفس الكود ونفس الباركود حرفيًّا. */
+export function planClear(items: Pick<LabelItem, "code" | "barcode">[], rows: CodeRow[]): { groups: ClearGroup[]; skippedManual: number } {
+  const wanted = new Set<string>(); let skippedManual = 0;
+  for (const i of items) { const b = i.barcode.trim(); if (!b) continue; if (isInternalEan(b)) wanted.add(b); else skippedManual++; }
+  const m = new Map<string, number[]>();
+  for (const r of rows) { const b = (r.barcode ?? "").trim(); if (b && wanted.has(b)) { const a = m.get(b) ?? []; a.push(r.id); m.set(b, a); } }
+  return { groups: [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([barcode, ids]) => ({ barcode, ids })), skippedManual };
+}
+
 /** النص الذي يُرمَّز: الباركود إن وُجد وإلا كود الصنف؛ null إن لم يصلح للترميز (مثل كود عربي). */
 export function labelText(i: Pick<LabelItem, "barcode" | "code">): string | null {
   const b = i.barcode.trim(); if (b && encodable(b)) return b;

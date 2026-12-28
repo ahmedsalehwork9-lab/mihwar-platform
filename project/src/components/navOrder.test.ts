@@ -35,7 +35,7 @@ describe("ترتيب القائمة الجانبية", () => {
     const k = operationsChildKeys("sales");
     expect(k.slice(0, 2)).toEqual(["sales-invoice", "pos"]);
     expect(k.slice(-2)).toEqual(["sales-items", "pos-ledger"]);
-    expect(k).toHaveLength(16);
+    expect(k).toHaveLength(17);
   });
   it("المشتريات: أوامر الشراء قبل الفواتير", () => {
     const k = operationsChildKeys("purchases");
@@ -52,7 +52,7 @@ describe("ترتيب القائمة الجانبية", () => {
       const k = operationsChildKeys(g);
       expect(new Set(k).size, g).toBe(k.length);
     }
-    expect(operationsChildKeys("inventory")).toHaveLength(10);
+    expect(operationsChildKeys("inventory")).toHaveLength(11);
     expect(operationsChildKeys("reports")).toHaveLength(10);
   });
   it("محاور العائلات تبقى ضمن مجموعاتها", () => {

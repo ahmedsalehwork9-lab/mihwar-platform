@@ -13,7 +13,8 @@ export function cellsFromPdfItems(items: PdfItem[], vp: PdfViewport, page: numbe
   for (const it of items) {
     const tr = it.transform; const s = it.str ?? ""; if (!s.trim() || !tr) continue;
     const w = it.width ?? 0; const hgt = it.height || Math.abs(tr[3] ?? 0) || 8;
-    const conv = vp.convertToViewportPoint ?? ((x: number, y: number): [number, number] => [x, vp.height - y]);
+    // لا نفصل الدالة عن الكائن: convertToViewportPoint في pdf.js تعتمد على this
+    const conv = (x: number, y: number): [number, number] => (vp.convertToViewportPoint ? vp.convertToViewportPoint(x, y) : [x, vp.height - y]);
     const [ax, ay] = conv(tr[4]!, tr[5]!); const [bx, by] = conv(tr[4]! + w, tr[5]! + hgt);
     const x0 = Math.min(ax, bx) / vp.width, x1 = Math.max(ax, bx) / vp.width, y0 = Math.min(ay, by) / vp.height, y1 = Math.max(ay, by) / vp.height;
     out.push({ t: s, x0, x1, y0, y1, page });

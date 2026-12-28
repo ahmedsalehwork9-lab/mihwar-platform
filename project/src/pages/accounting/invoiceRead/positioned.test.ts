@@ -12,4 +12,9 @@ describe("positioned — تحويل عناصر pdf.js إلى خلايا مُطب
     const c = cellsFromPdfItems([{ str: "Z", transform: [1, 0, 0, 8, 0, 792], width: 6, height: 8 }], { width: 600, height: 800 }, 1);
     expect(c[0]!.y0).toBeCloseTo(0); expect(c[0]!.y1).toBeCloseTo(8 / 800);
   });
+  it("convertToViewportPoint تُستدعى على الكائن (تعتمد على this كما في pdf.js)", () => {
+    class VP { width = 600; height = 800; k = 800; convertToViewportPoint(x: number, y: number): [number, number] { return [x, this.k - y]; } }
+    const c = cellsFromPdfItems([{ str: "Q", transform: [1, 0, 0, 10, 60, 700], width: 30, height: 10 }], new VP(), 1);
+    expect(c).toHaveLength(1); expect(c[0]!.y0).toBeCloseTo(90 / 800);
+  });
 });

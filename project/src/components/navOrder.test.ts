@@ -52,7 +52,7 @@ describe("ترتيب القائمة الجانبية", () => {
       const k = operationsChildKeys(g);
       expect(new Set(k).size, g).toBe(k.length);
     }
-    expect(operationsChildKeys("inventory")).toHaveLength(9);
+    expect(operationsChildKeys("inventory")).toHaveLength(10);
     expect(operationsChildKeys("reports")).toHaveLength(10);
   });
   it("محاور العائلات تبقى ضمن مجموعاتها", () => {

@@ -4,7 +4,8 @@
 // الاستحقاق السريع، تكرار رقم فاتورة المورد، والمسودة المحلية.
 // =============================================================
 export type Kind = "inventory" | "expense" | "asset";
-export type FLine = { key: number; product_id: number | null; code: string; description: string; qty: string; unit_cost: string; cur_cost: number | null; stock: number | null };
+import type { LineSrc } from "./readLines";
+export type FLine = { key: number; product_id: number | null; code: string; description: string; qty: string; unit_cost: string; cur_cost: number | null; stock: number | null; /** مصدر السطر من قراءة مستند المورد (إن وُجد) */ src?: LineSrc };
 export type PickedProduct = { id: number; product_code: string | null; product_name: string; price: number; quantity: number };
 export type OutItem = { product_id: number | null; description: string; qty: number; unit_cost: number; line_total: number };
 export type LineErr = "no_product" | "no_desc" | "bad_qty" | "bad_cost";

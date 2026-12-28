@@ -14,16 +14,16 @@ export type NewProduct = {
   quantity: number; cost: number; selling_price: number | null; warehouse_id: number | null; queued: boolean;
 };
 
-type Props = { orgId: number; shopId: number; warehouseId?: number | null; onClose: () => void; onCreated: (p: NewProduct) => void };
+type Props = { orgId: number; shopId: number; warehouseId?: number | null; onClose: () => void; onCreated: (p: NewProduct) => void; /** قيم مبدئية (مثل بند مقروء من فاتورة مورد) */ initial?: { code?: string; name?: string; cost?: number } };
 const INP = "w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500";
 const LBL = "block text-xs font-semibold text-slate-300 mb-1";
 const n = (s: string): number | null => { const v = Number(s); return s.trim() !== "" && Number.isFinite(v) ? v : null; };
 
-export default function QuickProductDialog({ orgId, shopId, warehouseId = null, onClose, onCreated }: Props) {
+export default function QuickProductDialog({ orgId, shopId, warehouseId = null, onClose, onCreated, initial }: Props) {
   const { t, isRTL } = useLang();
-  const [code, setCode] = useState(""); const [name, setName] = useState(""); const [barcode, setBarcode] = useState("");
+  const [code, setCode] = useState(initial?.code ?? ""); const [name, setName] = useState(initial?.name ?? ""); const [barcode, setBarcode] = useState("");
   const [brand, setBrand] = useState(""); const [model, setModel] = useState("");
-  const [cost, setCost] = useState(""); const [sell, setSell] = useState(""); const [qty, setQty] = useState("0");
+  const [cost, setCost] = useState(initial?.cost != null ? String(initial.cost) : ""); const [sell, setSell] = useState(""); const [qty, setQty] = useState("0");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [key] = useState(() => newOpId());
 

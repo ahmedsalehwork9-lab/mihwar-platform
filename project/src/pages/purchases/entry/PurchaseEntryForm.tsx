@@ -5,7 +5,7 @@
 // الحفظ عبر DB.createPurchaseInvoice كما هو (قيد + فاتورة + استلام مخزون).
 // =============================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, FileText, History, Keyboard, Plus, Printer, Save, ScanLine, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, Eye, EyeOff, FileText, History, Keyboard, Plus, Printer, Save, ScanLine, Search, Trash2, X } from "lucide-react";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
 import { ACTIVE, cur as curOf, curNow } from "../../lib/orgConfig";
@@ -31,6 +31,12 @@ import { linkPOInvoice } from "../orders/grnApi";
 import { notify } from "../../../components/Toaster";
 import { normalizeText } from "../../lib/smartSearch";
 import InvoiceReadDialog, { type PurchaseReadApply } from '../../accounting/invoiceRead/InvoiceReadDialog';
+import QuickProductDialog from "../../../components/QuickProductDialog";
+import ReaderViewer, { type DocBox } from "./ReaderViewer";
+import { MatchedNote, UnmatchedCell } from "./ReadLineCells";
+import { awaitingConfirm, buildLinks, linesFromItems, needsMatch, reconcile, stripSrc, withProduct, type PickedLike, type SuggestedProduct } from "./readLines";
+import { codeLike, decide, descKey, queryTokens, rankCandidates } from "../../accounting/invoiceRead/itemMatch";
+import { fetchLinks, saveLinks } from "../../accounting/invoiceRead/linkApi";
 
 import { confirmChoice } from '../../../components/ConfirmDialog';
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
@@ -64,6 +70,10 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   // بحث الأصناف
   const [q, setQ] = useState(""); const [hits, setHits] = useState<Hit[]>([]); const [hitsQ, setHitsQ] = useState<string | null>(null); const [hi, setHi] = useState(0); const [open, setOpen] = useState(false); const [searching, setSearching] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [showRead, setShowRead] = useState(false); const [readNote, setReadNote] = useState<string | null>(null);
+  // مستند المورد المقروء (الشاشة المقسومة) وربط بنوده بالأصناف
+  const [readDoc, setReadDoc] = useState<{ file: File; info: PurchaseReadApply["doc"]; read: { subtotal: number; vat: number; total: number } } | null>(null);
+  const [showDoc, setShowDoc] = useState(true); const [docSheet, setDocSheet] = useState(false); const [activeLine, setActiveLine] = useState<number | null>(null);
+  const [assignTo, setAssignTo] = useState<number | null>(null); const [newProdFor, setNewProdFor] = useState<number | null>(null);
   const [dups, setDups] = useState<DupInv[]>([]); const [dupOk, setDupOk] = useState(false);
   const [restore, setRestore] = useState<EntryDraft | null>(null); const [draftAt, setDraftAt] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null); const refs = useRef<Record<string, HTMLInputElement | null>>({}); const seq = useRef(0);
@@ -104,7 +114,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
 
   // ── المسودة ──
   useEffect(() => { const d = loadDraft(store(), dKey); if (d) setRestore(d); }, [dKey]);
-  const snap = useCallback((): EntryDraft => ({ v: 1, savedAt: new Date().toISOString(), date: fDate, kind: fKind, pay: fPay, supplierAcc: fSupplierAcc, supplierName: fSupplierName, supplierInvNo: fSupplierInvNo, rate: fRate, inclusive: fInclusive, paid: fPaid, due: fDue, notes: fNotes, lines }), [fDate, fKind, fPay, fSupplierAcc, fSupplierName, fSupplierInvNo, fRate, fInclusive, fPaid, fDue, fNotes, lines]);
+  const snap = useCallback((): EntryDraft => ({ v: 1, savedAt: new Date().toISOString(), date: fDate, kind: fKind, pay: fPay, supplierAcc: fSupplierAcc, supplierName: fSupplierName, supplierInvNo: fSupplierInvNo, rate: fRate, inclusive: fInclusive, paid: fPaid, due: fDue, notes: fNotes, lines: stripSrc(lines) }), [fDate, fKind, fPay, fSupplierAcc, fSupplierName, fSupplierInvNo, fRate, fInclusive, fPaid, fDue, fNotes, lines]);
   useEffect(() => {
     if (saved || restore) return; const h = window.setTimeout(() => { const d = snap(); if (saveDraft(store(), dKey, d)) setDraftAt(d.savedAt); else setDraftAt(null); }, 600);
     return () => window.clearTimeout(h);
@@ -122,7 +132,12 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
     return () => window.clearTimeout(h);
   }, [q, open, shopId, fKind]);
   const focusCell = (key: number, col: "qty" | "cost") => window.setTimeout(() => refs.current[`${key}:${col}`]?.focus(), 30);
+  const assignProduct = (key: number, pr: PickedLike, state: "done" | "linked" = "done"): void => setLines((ls) => ls.map((l) => (l.key === key ? withProduct(l, pr, state) : l)));
+  const startAssign = (key: number): void => {
+    const l = lines.find((x) => x.key === key); setAssignTo(key); setActiveLine(key); setQ(queryTokens(l?.src?.desc ?? l?.description ?? "")[0] ?? ""); setOpen(true); window.setTimeout(() => searchRef.current?.focus(), 30);
+  };
   const choose = (pr: PickedProduct, qty = 1) => {
+    if (assignTo != null) { assignProduct(assignTo, pr); setAssignTo(null); setOpen(false); setQ(""); setMsg({ ok: true, text: t(`Linked to ${pr.product_name}`, `رُبط بالصنف: ${pr.product_name}`) }); return; }
     const r = addProduct(lines, pr, qty); setLines(r.lines); setOpen(false); setQ(""); setMsg({ ok: true, text: r.merged ? t(`${pr.product_name}: quantity increased`, `${pr.product_name}: زادت الكمية`) : t(`${pr.product_name} added`, `أُضيف: ${pr.product_name}`) });
     focusCell(r.lines[r.index].key, r.merged ? "qty" : "cost");
   };
@@ -175,12 +190,39 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
     setFNotes(t(`From purchase order ${h.poNo}`, `من أمر الشراء ${h.poNo}`));
     setMsg({ ok: true, text: t(`Filled from ${h.poNo} — pick missing items/supplier, review, then save. The order is marked received automatically after saving.`, `تمت التعبئة من ${h.poNo} — اختر الأصناف/المورد الناقص وراجع ثم احفظ. يُعلَّم الأمر «مستلَم» تلقائيًا بعد حفظ الفاتورة.`) });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // مطابقة بنود المستند بالأصناف: ربط محفوظ للمورد ثم كود في الوصف ثم بحث ذكي بدرجة ثقة (يُختار تلقائيًا عند ثقة عالية فقط)
+  const matchLines = async (ls: FLine[], supplierId: number | null): Promise<void> => {
+    if (shopId == null) return;
+    const links = supplierId != null ? await fetchLinks(org.id, supplierId) : new Map<string, string>();
+    const upd = (key: number, fn: (l: FLine) => FLine): void => setLines((cur) => cur.map((l) => (l.key === key && l.product_id == null ? fn(l) : l)));
+    for (const l of ls.slice(0, 80)) {
+      const desc = l.src?.desc ?? l.description; if (!desc.trim()) continue;
+      try {
+        const code = links.get(descKey(desc)); const linked = code ? await API.findByCode(shopId, code) : null;
+        if (linked) { upd(l.key, (x) => withProduct(x, linked, "linked")); continue; }
+        const cands: PickedProduct[] = [];
+        for (const c of codeLike(desc)) { const f = await API.findByCode(shopId, c); if (f) cands.push(f); }
+        for (const r of await Promise.all(queryTokens(desc).map((tk) => API.searchProducts(shopId, tk, 15)))) cands.push(...r);
+        const ranked = rankCandidates(desc, cands, 3); const d = decide(ranked);
+        const sugg: SuggestedProduct[] = ranked.map((x) => ({ id: x.cand.id, code: x.cand.product_code, name: x.cand.product_name, price: x.cand.price, quantity: x.cand.quantity, conf: x.conf }));
+        if (d.pick) upd(l.key, (x) => withProduct({ ...x, src: x.src ? { ...x.src, sugg } : x.src }, d.pick as PickedProduct, "auto", ranked[0]?.conf ?? null));
+        else upd(l.key, (x) => ({ ...x, src: x.src ? { ...x.src, sugg } : x.src }));
+      } catch { /* بند بلا اقتراح: يربطه المستخدم يدويًا */ }
+    }
+  };
   const applyRead = (r: PurchaseReadApply): void => {
     const inv = r.inv; if (inv.date) setFDate(inv.date); setFSupplierInvNo(inv.invoiceNo);
     if (r.supplierId != null) { setFSupplierAcc(r.supplierId); setFSupplierName(""); } else { setFSupplierAcc(""); setFSupplierName(inv.supplier); }
     const rate = inv.vatRatePct ?? (inv.subtotal > 0 ? Math.round((inv.vat / inv.subtotal) * 100) : 0); setFRate(String(rate)); setFInclusive(false);
     if (inv.paid === "cash") setFPay("cash"); else if (inv.paid === "credit") setFPay("credit");
-    if (fKind === "inventory") { setReadNote(t(`Read from the file: subtotal ${inv.subtotal.toFixed(2)} · VAT ${inv.vat.toFixed(2)} · total ${inv.total.toFixed(2)}. Add the items by search; the total should match.`, `المقروء من الملف: قبل الضريبة ${inv.subtotal.toFixed(2)} · الضريبة ${inv.vat.toFixed(2)} · الإجمالي ${inv.total.toFixed(2)}. أضف الأصناف من البحث وتأكد أن الإجمالي يطابق.`)); }
+    setReadDoc({ file: r.file, info: r.doc, read: { subtotal: inv.subtotal, vat: inv.vat, total: inv.total } }); setShowDoc(true); setActiveLine(null); setAssignTo(null);
+    if (r.doc.items.length) {
+      const ls = linesFromItems(r.doc.items); setReadNote(null); setErr(null); setShowErrs(false);
+      if (fKind === "inventory") { setLines(ls); void matchLines(ls, r.supplierId); setMsg({ ok: true, text: t(`${ls.length} item(s) read from the document — review the matches, then save.`, `قُرئ ${ls.length} بند من المستند — راجع ربط الأصناف ثم احفظ.`) }); }
+      else setLines(ls.map((l) => ({ ...l, src: l.src ? { ...l.src, state: "done" as const } : l.src })));
+      return;
+    }
+    if (fKind === "inventory") { setReadNote(t(`Read from the file: subtotal ${inv.subtotal.toFixed(2)} · VAT ${inv.vat.toFixed(2)} · total ${inv.total.toFixed(2)}. No item table was recognised — add the items by search; the total should match.`, `المقروء من الملف: قبل الضريبة ${inv.subtotal.toFixed(2)} · الضريبة ${inv.vat.toFixed(2)} · الإجمالي ${inv.total.toFixed(2)}. لم يُتعرَّف على جدول البنود — أضف الأصناف بالبحث؛ ويجب أن يطابق الإجمالي.`)); }
     else { setReadNote(null); setLines([{ ...emptyLine(), description: [inv.supplier, inv.invoiceNo && `#${inv.invoiceNo}`].filter(Boolean).join(" ") || t("Supplier invoice", "فاتورة مورد"), qty: "1", unit_cost: String(inv.subtotal) }]); }
   };
   const addSupplier = async () => {
@@ -230,14 +272,15 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
     setSaving(false);
     if (!res.ok) { setErr(res.error || t("Could not save the invoice.", "تعذّر حفظ الفاتورة.")); return; }
     clearDraft(store(), dKey); setDraftAt(null); opKey.current = newOpId(); setQueuedSave(Boolean(res.queued));
+    if (!res.queued && fSupplierAcc && readDoc) void saveLinks(org.id, Number(fSupplierAcc), buildLinks(lines));
     setSaved({ no: res.invoiceNo ?? 0, year: Number(fDate.slice(0, 4)), total: totals.total, paid: paidNow, due: dueNow, items: v.items, supplier: supplierName ?? t("Cash supplier", "مورد نقدي"), date: fDate, sub: totals.subtotal, tax: totals.tax, rate: num(fRate) ?? 0, inclusive: fInclusive, dueDate: supplierRequired ? fDue || null : null, supInv: fSupplierInvNo.trim() || null, notes: fNotes.trim() || null, pay: fPay });
     p.onChanged();
     if (!res.queued && poRef.current) { const id = poRef.current; poRef.current = null; if (res.invoiceNo) void linkPOInvoice(org.id, id, res.invoiceNo, Number(fDate.slice(0, 4))); void setPOStatus(id, "received").then((r) => notify(r.ok ? t("The source purchase order was marked received.", "عُلِّم أمر الشراء المصدر «مستلَم».") : t("Invoice saved, but the purchase order status was not updated — change it from Purchase Orders.", "حُفظت الفاتورة لكن لم تتحدّث حالة أمر الشراء — غيّرها من أوامر الشراء."))); }
-  }, [saving, saved, lines, fKind, supplierRequired, fSupplierAcc, dupHits, dupOk, org.id, shopId, fDate, fDue, supplierName, fSupplierInvNo, fDebitAcc, fTaxAcc, fPay, fTreasury, fRate, fInclusive, fPaid, fNotes, dKey, totals, paidNow, dueNow, t, p]);
+  }, [saving, saved, lines, fKind, supplierRequired, fSupplierAcc, dupHits, dupOk, org.id, shopId, fDate, fDue, supplierName, fSupplierInvNo, fDebitAcc, fTaxAcc, fPay, fTreasury, fRate, fInclusive, fPaid, fNotes, dKey, totals, paidNow, dueNow, readDoc, t, p]);
 
   const reset = () => {
     setSaved(null); setQueuedSave(false); setFDate(ymd(new Date())); setFSupplierAcc(""); setFSupplierName(""); setFSupplierInvNo(""); setFKind("inventory"); setFRate(String(ACTIVE.taxRate)); setFInclusive(false); setFPay("credit");
-    setFPaid(""); setFDue(""); setFNotes(""); setLines([emptyLine()]); setErr(null); setShowErrs(false); setDups([]); setDupOk(false); setMsg(null); window.setTimeout(() => searchRef.current?.focus(), 50);
+    setFPaid(""); setFDue(""); setFNotes(""); setLines([emptyLine()]); setErr(null); setShowErrs(false); setDups([]); setDupOk(false); setMsg(null); setReadDoc(null); setAssignTo(null); setActiveLine(null); setReadNote(null); window.setTimeout(() => searchRef.current?.focus(), 50);
   };
   const doPrint = (inv: PurchasePrintInv, pay: PurchasePayType) => {
     const org2: PrintOrg = shop ?? { name: org.name, tax_number: null, commercial_registration: null, phone: null, address: null, logo_url: null };
@@ -281,11 +324,23 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
     if (r === "yes") { clearDraft(store(), dKey); setDraftAt(null); p.onClose(); }
     else if (r === "draft") { saveDraft(store(), dKey, snap()); p.onClose(); }
   };
-  const real = lines.filter((l) => !isBlank(l)); const cur = hits[hi]; const code = accounts.find((a) => a.id === Number(fDebitAcc));
+  const real = lines.filter((l) => !isBlank(l)); const cur = hits[hi];
+  const split = readDoc != null && showDoc;
+  const nNeed = fKind === "inventory" ? needsMatch(lines) : 0; const nAuto = awaitingConfirm(lines);
+  const recon = readDoc ? reconcile(readDoc.read, totals) : null;
+  const docBoxes = useMemo<DocBox[]>(() => {
+    if (!readDoc) return []; const out: DocBox[] = []; const shown = fKind === "inventory" ? lines.filter((l) => !isBlank(l)) : lines;
+    shown.forEach((l, i) => { if (l.src?.box) out.push({ id: `l${l.key}`, box: l.src.box, kind: "line", label: `#${i + 1} ${l.src.desc}`.trim(), tone: fKind !== "inventory" || (l.product_id != null && l.src.state !== "auto") ? "ok" : "warn" }); });
+    const fb = readDoc.info.fieldBoxes; const lab: [string, keyof typeof fb][] = [["رقم الفاتورة / Invoice no.", "invoiceNo"], ["قبل الضريبة / Subtotal", "subtotal"], ["الضريبة / VAT", "vat"], ["الإجمالي / Total", "total"]];
+    for (const [l2x, k] of lab) { const b = fb[k]; if (b) out.push({ id: `f-${k}`, box: b, kind: "field", label: l2x, tone: "info" }); }
+    return out;
+  }, [readDoc, lines, fKind]);
+  const pickBox = (id: string): void => { if (!id.startsWith("l")) return; const k = Number(id.slice(1)); setActiveLine(k); document.querySelector(`[data-line-key="${k}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }); }; const code = accounts.find((a) => a.id === Number(fDebitAcc));
   const taxRate = num(fRate) ?? 0; const cur$ = curNow();
 
   return (
-    <div className="p-4 lg:p-6 min-h-screen text-slate-100 space-y-4" dir={isRTL ? "rtl" : "ltr"} data-testid="purchase-entry">
+    <div className={`p-4 lg:p-6 min-h-screen text-slate-100 ${split ? "lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start" : ""}`} dir={isRTL ? "rtl" : "ltr"} data-testid="purchase-entry" data-split={split ? "1" : undefined}>
+    <div className="space-y-4 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-xs text-slate-500">{t("Purchases", "المشتريات")} / {t("New purchase invoice", "فاتورة شراء جديدة")}{draftAt && !saved && <span className="ms-3 text-emerald-400/80" data-testid="pe-draft-badge">{t("Draft saved", "حُفظت مسودة")} {new Date(draftAt).toLocaleTimeString(lang === "en" ? "en-US" : "ar-SA-u-nu-latn", { hour: "2-digit", minute: "2-digit" })}</span>}</div>
@@ -318,7 +373,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
       ) : (<>
         {restore && <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 px-4 py-3 text-xs text-sky-200 flex flex-wrap items-center gap-3" data-testid="pe-restore"><span>{t("An unsaved draft exists", "توجد مسودة غير محفوظة")} ({new Date(restore.savedAt).toLocaleString(lang === "en" ? "en-US" : "ar-SA-u-nu-latn")}) — {restore.lines.filter((l) => l.product_id != null || l.description).length} {t("line(s)", "سطر")}</span>
           <button type="button" onClick={() => applyDraft(restore)} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold" data-testid="pe-restore-yes">{t("Restore", "استعادة")}</button><button type="button" onClick={discardDraft} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300" data-testid="pe-restore-no">{t("Discard", "تجاهل")}</button></div>}
-        <div className="flex justify-end"><button type="button" onClick={() => setShowRead(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-blue-300 hover:text-white" data-testid="pe-read-invoice"><FileText size={14} />{t("Read a supplier invoice (PDF/image)", "قراءة فاتورة مورد (PDF/صورة)")}</button></div>
+        <div className="flex flex-wrap justify-end gap-2">{readDoc && <><button type="button" onClick={() => setShowDoc((v) => !v)} className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 hover:text-white" data-testid="pe-doc-toggle">{showDoc ? <EyeOff size={14} /> : <Eye size={14} />}{showDoc ? t("Hide document", "إخفاء المستند") : t("Show document", "عرض المستند")}</button><button type="button" onClick={() => setDocSheet(true)} className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200" data-testid="pe-doc-open"><Eye size={14} />{t("View document", "عرض المستند")}</button></>}<button type="button" onClick={() => setShowRead(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-blue-300 hover:text-white" data-testid="pe-read-invoice"><FileText size={14} />{t("Read a supplier invoice (PDF/image)", "قراءة فاتورة مورد (PDF/صورة)")}</button></div>
         {readNote && <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 px-4 py-2.5 text-xs text-sky-200" data-testid="pe-read-note">{readNote}</div>}
         {showRead && <InvoiceReadDialog postable={[]} parties={[]} resolvePartyAccount={() => null} onClose={() => setShowRead(false)} onApply={() => undefined} purchase={{ suppliers: supplierAccounts.map((a) => ({ id: a.id, name: a.name })), onApply: applyRead }} />}
         {err && <div className="rounded-xl border border-red-500/40 bg-red-500/10 text-red-200 text-sm p-3" data-testid="pe-err">{err}</div>}
@@ -343,6 +398,12 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
         </div>
 
         <div className={`${CARD} p-4 space-y-3`}>
+          {readDoc && recon && <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 px-3 py-2 text-xs text-slate-200 flex flex-wrap items-center gap-x-4 gap-y-1.5" data-testid="pe-read-bar">
+            <b className="text-blue-300">{t("Read from the document", "مقروء من المستند")}: {readDoc.info.items.length ? t(`${readDoc.info.items.length} item(s)`, `${readDoc.info.items.length} بند`) : t("totals only", "الإجماليات فقط")}</b>
+            {nNeed > 0 && <b className="text-amber-300" data-testid="pe-need">{t(`${nNeed} item(s) need linking`, `${nNeed} بند بحاجة لربط بصنف`)}</b>}
+            {nAuto > 0 && <b className="text-amber-300" data-testid="pe-auto">{t(`${nAuto} suggested automatically — review`, `${nAuto} مقترح تلقائيًا — راجعه`)}</b>}
+            {([["sub", t("Subtotal", "قبل الضريبة"), readDoc.read.subtotal, totals.subtotal], ["vat", t("VAT", "الضريبة"), readDoc.read.vat, totals.tax], ["total", t("Total", "الإجمالي"), readDoc.read.total, totals.total]] as const).map(([k, lb, rd, fm]) => <span key={k} data-testid={`pe-recon-${k}`} data-ok={recon[k] ? "1" : "0"} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${recon[k] ? "border-emerald-500/40 text-emerald-300" : "border-amber-500/50 text-amber-300"}`} title={t(`Document ${fmt(rd)} · Form ${fmt(fm)}`, `المستند ${fmt(rd)} · النموذج ${fmt(fm)}`)}>{recon[k] ? <Check size={12} /> : <AlertTriangle size={12} />}{lb} <span dir="ltr" className="tabular-nums">{fmt(rd)}{recon[k] ? "" : ` ≠ ${fmt(fm)}`}</span></span>)}
+          </div>}
           {fKind === "inventory" ? (
             <div className="relative">
               <Search size={18} className="absolute top-1/2 -translate-y-1/2 start-3 text-slate-500" /><ScanLine size={18} className="absolute top-1/2 -translate-y-1/2 end-3 text-slate-500" />
@@ -350,6 +411,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
                 placeholder={t("F1 · Search by code, name (Arabic/English) or barcode…", "F1 · ابحث بالكود أو الاسم (عربي/إنجليزي) أو الباركود…")} />
             </div>
           ) : <div className="flex justify-end"><button type="button" onClick={addLine} className="flex items-center gap-1 text-blue-400 text-xs font-bold" data-testid="pe-add-line"><Plus size={14} /> {t("Add line", "إضافة سطر")}</button></div>}
+          {assignTo != null && (() => { const al = lines.find((x) => x.key === assignTo); return <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300 flex items-center justify-between gap-2" data-testid="pe-assign-bar"><span>{t("Pick the item for:", "اختر الصنف للبند:")} <b>{al?.src?.desc || al?.description}</b></span><button type="button" onClick={() => { setAssignTo(null); setOpen(false); setQ(""); }} className="text-amber-300 underline font-bold">{t("Cancel", "إلغاء")}</button></div>; })()}
           {msg && <div className={`text-[11px] ${msg.ok ? "text-emerald-300" : "text-red-300"}`} data-testid="pe-msg">{msg.text}</div>}
 
           {fKind === "inventory" && open && (
@@ -380,10 +442,10 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
               <tbody>
                 {shownLines.length === 0 && <tr className="border-t border-slate-800"><td colSpan={8} className="p-6 text-center text-sm text-slate-500" data-testid="pe-empty">{t("No items yet — search above by name / code / barcode and press Enter to add.", "لا أصناف بعد — ابحث بالأعلى بالاسم / الكود / الباركود ثم Enter للإضافة.")}</td></tr>}
                 {shownLines.map((l, i) => { const errs = errMap.get(l.key) ?? []; const bad = showErrs && errs.length > 0; const cd = costDelta(l.unit_cost, l.cur_cost, fInclusive, taxRate); const lt = r2((num(l.qty) ?? 0) * (num(l.unit_cost) ?? 0)); const vat = fInclusive ? r2(lt - lt / (1 + taxRate / 100)) : r2(lt * taxRate / 100); return (
-                  <tr key={l.key} data-testid="pe-line" data-bad={bad ? "1" : undefined} className={`border-t border-slate-800 ${bad ? "bg-red-500/5" : ""}`}>
+                  <tr key={l.key} data-testid="pe-line" data-line-key={l.key} data-bad={bad ? "1" : undefined} onClick={() => { if (readDoc && l.src) setActiveLine(l.key); }} onFocusCapture={() => { if (readDoc && l.src) setActiveLine(l.key); }} className={`border-t border-slate-800 ${bad ? "bg-red-500/5" : ""} ${readDoc && activeLine === l.key ? "bg-yellow-500/10 outline outline-1 outline-yellow-500/40" : ""}`}>
                     <td className="p-2 text-center text-slate-500">{i + 1}</td>
                     <td className="p-2 text-xs text-slate-400" dir="ltr">{l.code || "—"}</td>
-                    <td className="p-2">{fKind === "inventory" ? (l.product_id != null ? <div><div className="font-semibold" data-testid="pe-line-name">{l.description}</div>{l.stock != null && <div className="text-[11px] text-slate-500" data-testid="pe-line-stock">{t("Stock", "المتاح")}: {l.stock}</div>}</div> : <div className="text-xs text-slate-500">{t("— pick an item above —", "— اختر صنفًا من البحث أعلاه —")}</div>)
+                    <td className="p-2">{fKind === "inventory" ? (l.product_id != null ? <div><div className="font-semibold" data-testid="pe-line-name">{l.description}</div>{l.stock != null && <div className="text-[11px] text-slate-500" data-testid="pe-line-stock">{t("Stock", "المتاح")}: {l.stock}</div>}<MatchedNote line={l} onPick={(sg) => assignProduct(l.key, { id: sg.id, product_code: sg.code, product_name: sg.name, price: sg.price, quantity: sg.quantity })} onSearch={() => startAssign(l.key)} onConfirm={() => setLines((ls) => ls.map((x) => (x.key === l.key && x.src ? { ...x, src: { ...x.src, state: "done" } } : x)))} /></div> : l.src ? <UnmatchedCell line={l} onPick={(sg) => assignProduct(l.key, { id: sg.id, product_code: sg.code, product_name: sg.name, price: sg.price, quantity: sg.quantity })} onSearch={() => startAssign(l.key)} onCreate={() => setNewProdFor(l.key)} /> : <div className="text-xs text-slate-500">{t("— pick an item above —", "— اختر صنفًا من البحث أعلاه —")}</div>)
                       : <input ref={(el) => { refs.current[`${l.key}:desc`] = el; }} value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} placeholder={t("Line description (expense / service / asset)", "وصف السطر (مصروف/خدمة/أصل)")} className={INP} data-testid="pe-desc" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); refs.current[`${l.key}:qty`]?.focus(); } }} />}
                       {bad && <div className="text-[11px] text-red-400" data-testid="pe-line-err">{errs.map(errText).join(" · ")}</div>}</td>
                     <td className="p-2"><input ref={(el) => { refs.current[`${l.key}:qty`] = el; }} value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} inputMode="decimal" dir="ltr" aria-label={t("Quantity", "الكمية")} className={`${INP} text-center`} data-testid="pe-qty" onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); refs.current[`${l.key}:cost`]?.focus(); } }} /></td>
@@ -440,6 +502,11 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
           </div>
         </div>
       </>)}
+    </div>
+    {split && readDoc && <aside className="hidden lg:block sticky top-3 h-[calc(100vh-1.5rem)]" data-testid="pe-doc-pane"><ReaderViewer file={readDoc.file} boxes={docBoxes} activeId={activeLine != null ? `l${activeLine}` : null} onPick={pickBox} onClose={() => setShowDoc(false)} /></aside>}
+    {docSheet && readDoc && <div className="lg:hidden fixed inset-0 z-[90] bg-black/70 p-2" role="dialog" data-testid="pe-doc-sheet"><ReaderViewer file={readDoc.file} boxes={docBoxes} activeId={activeLine != null ? `l${activeLine}` : null} onPick={(id) => { pickBox(id); setDocSheet(false); }} onClose={() => setDocSheet(false)} /></div>}
+    {newProdFor != null && shopId != null && (() => { const nl = lines.find((x) => x.key === newProdFor); return <QuickProductDialog orgId={org.id} shopId={shopId} initial={{ name: nl?.src?.desc ?? nl?.description ?? "", cost: num(nl?.unit_cost ?? "") ?? undefined }} onClose={() => setNewProdFor(null)}
+      onCreated={(np) => { const k = newProdFor; setNewProdFor(null); if (np.queued || np.id <= 0) { notify(t("The item was saved offline and will be created when the internet returns — link it after syncing.", "حُفظ الصنف دون إنترنت وسيُنشأ عند عودة الاتصال — اربطه بالبند بعد المزامنة.")); return; } assignProduct(k, { id: np.id, product_code: np.product_code, product_name: np.product_name, price: np.cost, quantity: np.quantity }); notify(t("Item created and linked.", "أُنشئ الصنف وربط بالبند.")); }} />; })()}
     </div>
   );
 }

@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { AUTO_CONF, codeLike, decide, descKey, queryTokens, rankCandidates, scoreMatch, type Cand } from "./itemMatch";
+
+const P = (id: number, name: string, code: string | null = null): Cand => ({ id, product_code: code, product_name: name, price: 1, quantity: 1 });
+
+describe("itemMatch", () => {
+  it("مفتاح الوصف يوحّد الهمزات والأرقام والرموز", () => {
+    expect(descKey("  علب دائرية، ورقية — 350 ML ")).toBe(descKey("علب دائريه ورقيه 350 ml"));
+    expect(descKey("x".repeat(300)).length).toBe(120);
+  });
+  it("كلمات الاستعلام: الأرقام والأطول أولًا وبحد 3", () => {
+    const q = queryTokens("علب دائرية ورقية مع غطاء بلاستيك 350 ملي"); expect(q.length).toBeLessThanOrEqual(3); expect(q[0]).toBe("350");
+    expect(queryTokens("a b")).toEqual([]);
+  });
+  it("أكواد محتملة داخل الوصف", () => { expect(codeLike("Oil filter 8-97376-1 OEM")).toEqual(["8-97376-1"]); expect(codeLike("كليشه")).toEqual([]); });
+  it("الدرجة: تطابق قوي أعلى من الضعيف وكود الصنف حرفيًا يرفعها", () => {
+    const a = P(1, "علب دائرية ورقية مع غطاء بلاستيك 350 ملي"), b = P(2, "كليشه طباعة");
+    expect(scoreMatch("علب دائرية ورقية مع غطاء بلاستيك 350 ملي", a)).toBeGreaterThan(0.9); expect(scoreMatch("علب دائرية ورقية", b)).toBe(0);
+    expect(scoreMatch("فلتر زيت 8-97376-1", P(3, "فلتر", "8-97376-1"))).toBeGreaterThanOrEqual(0.85);
+  });
+  it("الترتيب والقرار التلقائي: ثقة عالية وفارق كافٍ فقط", () => {
+    const r = rankCandidates("Round can lid plastic 350", [P(1, "Round can with lid plastic 350 ml"), P(2, "Round can"), P(3, "Brake pad")]);
+    expect(r[0]!.cand.id).toBe(1); expect(r.find((x) => x.cand.id === 3)).toBeUndefined();
+    expect(decide([{ cand: P(1, "a"), conf: 0.95 }, { cand: P(2, "b"), conf: 0.5 }]).state).toBe("auto");
+    expect(decide([{ cand: P(1, "a"), conf: 0.95 }, { cand: P(2, "b"), conf: 0.9 }]).state).toBe("none");
+    expect(decide([{ cand: P(1, "a"), conf: AUTO_CONF - 0.01 }]).state).toBe("none"); expect(decide([]).pick).toBeNull();
+  });
+});

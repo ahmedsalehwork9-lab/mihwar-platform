@@ -19,13 +19,15 @@ export const TYPE_LABEL: Record<string, { en: string; ar: string }> = {
   sale_out: { en: "Sale", ar: "مبيعات" }, sale_return: { en: "Sales return", ar: "مرتجع مبيعات" }, sales_return: { en: "Sales return", ar: "مرتجع مبيعات" },
   adjust: { en: "Stock adjustment", ar: "تسوية مخزون" }, transfer_in: { en: "Transfer in", ar: "تحويل وارد" }, transfer_out: { en: "Transfer out", ar: "تحويل صادر" }, transfer_return_in: { en: "Transfer shortage returned", ar: "عودة نقص التحويل" }, transfer_cancel_in: { en: "Transfer cancelled (returned)", ar: "إلغاء تحويل (عودة الكمية)" },
   opening: { en: "Opening balance", ar: "رصيد افتتاحي" },
+  issue_out: { en: "Goods issue", ar: "إخراج بضاعة" }, issue_cancel_in: { en: "Goods issue cancelled", ar: "إلغاء إخراج بضاعة" },
+  stock_in: { en: "Stock in", ar: "إدخال بضاعة" }, stock_in_cancel_out: { en: "Stock in cancelled", ar: "إلغاء إدخال بضاعة" },
 };
 export const typeLabel = (type: string, lang: "ar" | "en"): string => { const l = TYPE_LABEL[type]; return l ? l[lang] : type; };
 
 /** نص مرجع الحركة: PO/SO... من ref_type + ref_id (إن وُجد). */
 export function refLabel(m: Pick<Move, "ref_type" | "ref_id">): string {
   if (m.ref_id == null) return "";
-  const p = m.ref_type === "gl_purchase_invoices" ? "PI" : m.ref_type === "gl_purchase_returns" ? "PR" : m.ref_type === "gl_sales_invoices" ? "SI" : m.ref_type === "pos_sale" ? "POS" : m.ref_type === "gl_sales_returns" ? "SR" : m.ref_type === "branch_stock_transfers" ? "TR" : "#";
+  const p = m.ref_type === "gl_purchase_invoices" ? "PI" : m.ref_type === "gl_purchase_returns" ? "PR" : m.ref_type === "gl_sales_invoices" ? "SI" : m.ref_type === "pos_sale" ? "POS" : m.ref_type === "gl_sales_returns" ? "SR" : m.ref_type === "branch_stock_transfers" ? "TR" : m.ref_type === "gl_goods_issues" ? "GI" : m.ref_type === "gl_stock_ins" ? "IN" : "#";
   return `${p}-${m.ref_id}`;
 }
 

@@ -17,3 +17,13 @@ export function soleInventoryAccount<A extends Acc>(accounts: A[]): A | undefine
 export function branchInventoryAccount<A extends Acc>(accounts: A[], branchIds: number[]): A | undefined {
   return pickBranchInventoryAccount(accounts, branchIds) ?? soleInventoryAccount(accounts);
 }
+
+export type InvOwner = { accountId: number; branchId: number };
+
+/** لو الحساب المختار هو مخزون فرع آخر غير الفرع الحالي → رقم الفرع المالك، وإلا null. */
+export function foreignInventoryOwner(owners: InvOwner[], accountId: number | "" | null, branchId: number | null): number | null {
+  if (accountId === "" || accountId == null || branchId == null) return null;
+  const mine = owners.some((o) => o.accountId === accountId && o.branchId === branchId);
+  if (mine) return null;
+  return owners.find((o) => o.accountId === accountId && o.branchId !== branchId)?.branchId ?? null;
+}

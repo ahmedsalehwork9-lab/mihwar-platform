@@ -14,6 +14,15 @@ export type MatchLine = {
 };
 export type MatchStatus = "no_receipts" | "receiving" | "awaiting_invoice" | "matched" | "mismatch";
 export const PRICE_TOL_PCT = 2;
+export const TOL_MAX_PCT = 50;
+/** نسبة سماح فرق السعر من نص مدخل: رقم بين 0 و50، وإلا الافتراضي. */
+export function parseTol(raw: string | number | null | undefined): number {
+  if (raw == null || String(raw).trim() === "") return PRICE_TOL_PCT;
+  const n = typeof raw === "number" ? raw : Number(String(raw ?? "").replace(",", ".").trim());
+  if (!Number.isFinite(n) || n < 0) return PRICE_TOL_PCT;
+  return Math.min(TOL_MAX_PCT, Math.round(n * 100) / 100);
+}
+export const tolKey = (orgId: number): string => `mihwar_po_price_tol:${orgId}`;
 const EPS = 0.0005;
 const r3 = (n: unknown): number => Math.round((Number(n) || 0) * 1000) / 1000;
 const r2 = (n: unknown): number => Math.round((Number(n) || 0) * 100) / 100;

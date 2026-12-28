@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMatch, matchStatus, parseReceiptInput, receivedByLine, remainingByLine, type Grn, type InvItem } from "./matchLogic";
+import { PRICE_TOL_PCT, buildMatch, matchStatus, parseTol, parseReceiptInput, receivedByLine, remainingByLine, type Grn, type InvItem } from "./matchLogic";
 import type { POItem } from "./poLogic";
 
 const po: POItem[] = [{ product_id: 1, code: "A", name: "فلتر زيت", qty: 10, cost: 5 }, { product_id: null, code: "B", name: "فلتر هواء", qty: 4, cost: 9 }];
@@ -55,5 +55,9 @@ describe("parseReceiptInput", () => {
     expect(parseReceiptInput({ 0: "-1" }, [10, 4]).error).toBe("invalid");
     expect(parseReceiptInput({ 0: "abc" }, [10, 4]).error).toBe("invalid");
     expect(parseReceiptInput({ 0: "", 1: " " }, [10, 4]).error).toBe("empty");
+  });
+  it("parseTol clamps and falls back to the default", () => {
+    expect(parseTol("3.5")).toBe(3.5); expect(parseTol("0")).toBe(0); expect(parseTol("999")).toBe(50);
+    expect(parseTol("-1")).toBe(PRICE_TOL_PCT); expect(parseTol("abc")).toBe(PRICE_TOL_PCT); expect(parseTol(null)).toBe(PRICE_TOL_PCT); expect(parseTol("2,5")).toBe(2.5);
   });
 });

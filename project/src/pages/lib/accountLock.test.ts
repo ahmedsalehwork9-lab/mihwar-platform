@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLocked, lockReason, todayIn, trialDaysLeft, validateChange } from "./accountLock";
+import { SUPPORT_WHATSAPP_DIGITS, supportWaLink, isLocked, lockReason, todayIn, trialDaysLeft, validateChange } from "./accountLock";
 
 const NOON = new Date("2026-12-27T09:00:00Z"); // 12:00 الرياض
 describe("accountLock", () => {
@@ -34,5 +34,12 @@ describe("accountLock", () => {
     expect(validateChange("trial", "2027-01-01")).toBeNull();
     expect(validateChange("active", "")).toBeNull();
     expect(validateChange("zzz", "")).toBe("bad_status");
+  });
+  it("support WhatsApp link", () => {
+    expect(SUPPORT_WHATSAPP_DIGITS).toBe("966559301659");
+    const l = supportWaLink("trial_expired", true);
+    expect(l.startsWith("https://wa.me/966559301659?text=")).toBe(true);
+    expect(decodeURIComponent(l.split("text=")[1])).toContain("الفترة التجريبية");
+    expect(decodeURIComponent(supportWaLink("suspended", false).split("text=")[1])).toContain("suspended");
   });
 });

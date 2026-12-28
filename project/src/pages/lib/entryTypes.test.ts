@@ -21,6 +21,7 @@ describe("entryTypes", () => {
   it("اسم النوع: عربي، إنجليزي، وغير معروف بصيغة مقروءة", () => {
     expect(entryTypeLabel("sales_return", "ar")).toBe("مرتجع مبيعات");
     expect(entryTypeLabel("stock_transfer", "en")).toBe("Stock transfer");
+    expect(entryTypeLabel("stock_issue", "en")).toBe("Goods issue"); expect(entryTypeLabel("stock_issue", "ar")).toBe("إخراج بضاعة"); expect(ENTRY_TYPE_FILTER_OPTS).toContain("stock_issue");
     expect(entryTypeLabel(null, "ar")).toBe("عام");
     expect(entryTypeLabel("some_new_kind", "en")).toBe("some new kind");
   });

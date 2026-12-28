@@ -12,7 +12,7 @@ export type EntryType =
   | "correction" | "opening" | "closing";
 
 /** أنواع يولّدها النظام من مستند (تظهر في الفلتر والتقارير ولا تُنشأ يدويًا) */
-export type SystemEntryType = "stock_transfer" | "reversal";
+export type SystemEntryType = "stock_transfer" | "stock_issue" | "reversal";
 
 export const ENTRY_TYPE_LABEL: Record<string, string> = {
   general: "عام",
@@ -42,6 +42,7 @@ export const ENTRY_TYPE_LABEL: Record<string, string> = {
   opening: "رصيد افتتاحي",
   closing: "قيد إقفال",
   stock_transfer: "تحويل مخزني",
+  stock_issue: "إخراج بضاعة",
   reversal: "قيد عكسي",
 };
 
@@ -73,6 +74,7 @@ export const ENTRY_TYPE_LABEL_EN: Record<string, string> = {
   opening: "Opening balance",
   closing: "Closing entry",
   stock_transfer: "Stock transfer",
+  stock_issue: "Goods issue",
   reversal: "Reversal",
 };
 
@@ -84,7 +86,7 @@ export const ENTRY_TYPE_OPTS: EntryType[] = [
 ];
 
 /** أنواع الفلترة: كل الأنواع اليدوية + المولَّدة من النظام */
-export const ENTRY_TYPE_FILTER_OPTS: string[] = [...ENTRY_TYPE_OPTS, "stock_transfer", "reversal"];
+export const ENTRY_TYPE_FILTER_OPTS: string[] = [...ENTRY_TYPE_OPTS, "stock_transfer", "stock_issue", "reversal"];
 
 /** اسم النوع؛ النوع غير المعروف يُعرض بصيغة مقروءة بدل المفتاح الخام */
 export function entryTypeLabel(k: string | null | undefined, lang: "ar" | "en"): string {

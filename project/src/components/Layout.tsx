@@ -74,6 +74,7 @@ export type Page =
   | 'inventory'
   | 'stock-adjustments'
   | 'branch-transfer'
+  | 'goods-issue'
   | 'reorder'
   | 'item-quality'
   | 'item-alternates'
@@ -142,6 +143,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'inventory':       { en: 'Inventory',        ar: 'المخزون'         },
   'stock-adjustments': { en: 'Stock Adjustments', ar: 'الجرد والتسويات' },
   'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
+  'goods-issue': { en: 'Goods Issue Vouchers', ar: 'سندات إخراج البضاعة' },
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
   'item-quality': { en: 'Item Data Quality', ar: 'جودة بيانات الأصناف' },
   'item-alternates': { en: 'Item Alternatives', ar: 'بدائل الأصناف' },
@@ -347,6 +349,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Item Movement',       labelAr: 'حركة الصنف',       page: 'item-movement' },
     { labelEn: 'Stock Count',         labelAr: 'الجرد والتسويات',  page: 'stock-adjustments' },
     { labelEn: 'Branch Transfer',     labelAr: 'تحويل بين الفروع', page: 'branch-transfer' },
+    { labelEn: 'Goods Issue',         labelAr: 'إخراج بضاعة',      page: 'goods-issue' },
     { labelEn: 'Reorder Suggestions', labelAr: 'اقتراحات إعادة الطلب', page: 'reorder' },
     { labelEn: 'Item Data Quality',   labelAr: 'جودة الأصناف',      page: 'item-quality' },
     { labelEn: 'Item Alternatives',   labelAr: 'بدائل الأصناف',     page: 'item-alternates' },
@@ -576,6 +579,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'inventory-analytics': ['inventory', 'item-movement', 'reports-center', 'reports'],
   'item-movement': ['inventory', 'inventory-analytics'],
   'branch-transfer': ['inventory', 'stock-adjustments'],
+  'goods-issue': ['inventory', 'stock-adjustments'],
   'reorder': ['inventory', 'stock-adjustments'],
   'item-quality': ['inventory', 'stock-adjustments'],
   'item-alternates': ['inventory', 'stock-adjustments'],

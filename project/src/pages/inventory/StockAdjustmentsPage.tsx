@@ -10,6 +10,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../context/LanguageContext";
 import * as DB from "../lib/accountingDb";
 import { supabase } from "../lib/supabase";
+import { branchInventoryAccount, fetchBranchInventoryAccountIds } from "../lib/branchInventoryAccount";
 import type { GLAccount, GLWarehouse } from "../lib/accountingDb";
 
 import { curAr, curEn } from "../lib/orgConfig";
@@ -88,7 +89,7 @@ export default function StockAdjustmentsPage() {
     setWarehouses(ws.filter((w) => w.branch_id === branchId));
     setBranchName(shop.data?.shop_name || t("Current branch", "الفرع الحالي"));
     setAccounts(accountRows);
-    const inv = accountRows.find((a) => a.code === "1104" && !a.is_group) ?? accountRows.find((a) => a.type === "asset" && !a.is_group && /inventory|مخزون/i.test(a.name));
+    const inv = branchInventoryAccount(accountRows, await fetchBranchInventoryAccountIds(o.id, branchId)); // حساب مخزون هذا الفرع فقط
     const sur = accountRows.find((a) => !a.is_group && /surplus|فائض/i.test(a.name));
     const sh = accountRows.find((a) => !a.is_group && /shortage|عجز|تالف/i.test(a.name));
     setInventoryAccount(inv?.id ?? ""); setSurplusAccount(sur?.id ?? ""); setShortageAccount(sh?.id ?? "");

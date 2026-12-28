@@ -13,6 +13,7 @@ import CameraScanner from "./CameraScanner";
 import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import * as DB from "../../lib/accountingDb";
+import { branchInventoryAccount, fetchBranchInventoryAccountIds } from "../../lib/branchInventoryAccount";
 import { buildReportHTML, openPrint, type ReportCol } from "../../accounting/shared/printReport";
 import { fetchShopHead, type ShopHead } from "../itemMovement/movementApi";
 import * as API from "./stocktakeApi";
@@ -103,7 +104,10 @@ export default function StocktakePage() {
   const adj = useMemo(() => adjustable(rows), [rows]);
   const plan = useMemo(() => glPlan(adj), [adj]);
 
-  const inventoryAcc = useMemo(() => accounts.find((a) => a.code === "1104" && !a.is_group) ?? accounts.find((a) => a.type === "asset" && !a.is_group && /مخزون|inventory/i.test(a.name)), [accounts]);
+  // حساب مخزون الفرع المجرود (من ربط الحسابات/المستودع) — لا أول حساب مخزون في الدليل.
+  const [branchInvIds, setBranchInvIds] = useState<number[]>([]);
+  useEffect(() => { let a = true; setBranchInvIds([]); if (org && shopId != null) void fetchBranchInventoryAccountIds(org.id, shopId).then((r) => { if (a) setBranchInvIds(r); }); return () => { a = false; }; }, [org, shopId]);
+  const inventoryAcc = useMemo(() => branchInventoryAccount(accounts, branchInvIds), [accounts, branchInvIds]);
   const counterOptions = useMemo(() => accounts.filter((a) => !a.is_group && (a.type === "expense" || a.type === "revenue" || /تسوي|عجز|فائض|تالف/.test(a.name))), [accounts]);
   useEffect(() => { if (postGl && !counterAcc) { const d = accounts.find((a) => !a.is_group && /تسوي(ة|ات) المخزون|تسوية مخزون/.test(a.name)) ?? counterOptions[0]; if (d) setCounterAcc(d.id); } }, [postGl, accounts, counterOptions, counterAcc]);
 

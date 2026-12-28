@@ -87,8 +87,4 @@ export function saveDraft(st: Pick<Storage, "setItem" | "removeItem"> | null, ke
 }
 export function clearDraft(st: Pick<Storage, "removeItem"> | null, key: string): void { try { st?.removeItem(key); } catch { /* */ } }
 
-/** أول حساب مخزون مهيّأ للفرع موجود في دليل الحسابات (غير تجميعي)؛ وإلا undefined فيُستعمل الاختيار الاحتياطي. */
-export function pickBranchInventoryAccount<A extends { id: number; is_group?: boolean | null }>(accounts: A[], branchIds: number[]): A | undefined {
-  for (const id of branchIds) { const a = accounts.find((x) => x.id === id && !x.is_group); if (a) return a; }
-  return undefined;
-}
+export { pickBranchInventoryAccount } from "../../lib/branchInventoryAccountLogic";

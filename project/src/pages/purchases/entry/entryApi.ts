@@ -47,14 +47,4 @@ export async function findSupplierInvoiceNo(orgId: number, no: string): Promise<
   return ((data as (DupInv & { status: string })[]) || []).filter((x) => !["cancelled", "void", "voided", "deleted"].includes((x.status || "").toLowerCase()));
 }
 
-/** حساب مخزون الفرع بأولوية: ربط الحسابات (role=inventory) للفرع، ثم مستودعه الافتراضي. فارغ لو لم يُهيَّأ. */
-export async function fetchBranchInventoryAccountIds(orgId: number, branchId: number): Promise<number[]> {
-  const ids: number[] = [];
-  try {
-    const m = await supabase.from("gl_account_map").select("account_id").eq("organization_id", orgId).eq("branch_id", branchId).eq("role", "inventory");
-    for (const r of ((m.data as { account_id: number | null }[] | null) ?? [])) if (r.account_id != null) ids.push(Number(r.account_id));
-    const w = await supabase.from("warehouses").select("inventory_account_id, is_default").eq("organization_id", orgId).eq("branch_id", branchId).eq("is_active", true).order("is_default", { ascending: false }).order("id");
-    for (const r of ((w.data as { inventory_account_id: number | null }[] | null) ?? [])) if (r.inventory_account_id != null) ids.push(Number(r.inventory_account_id));
-  } catch { /* بلا اتصال: يبقى الاختيار الاحتياطي */ }
-  return ids;
-}
+export { fetchBranchInventoryAccountIds } from "../../lib/branchInventoryAccount";

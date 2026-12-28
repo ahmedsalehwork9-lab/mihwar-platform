@@ -31,6 +31,7 @@ import { confirmAsync } from '../../../components/ConfirmDialog';
 import { notify } from '../../../components/Toaster';
 import { supabase } from "../../lib/supabase";
 import { findOrphanAccounts } from "./orphanAccounts";
+import { accountRenameFor } from "./partyAccountSync";
 import { canRemind, overdueList, reminderLink } from "./reminderLogic";
 import { checkLimit, parseLimit } from "./creditLimitLogic";
 import OverdueRemindDialog from "./OverdueRemindDialog";
@@ -215,7 +216,17 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
         }
       }
     }
+    const oldPartyName = edit.id ? parties.find((p) => p.id === edit.id)?.name : undefined;
     const r = await DB.upsertParty(payload);
+    // تعديل اسم طرف موجود: نزامن اسم حسابه المرتبط (إن كان حسابه الخاص) حتى لا يختلف الاسمان بين الكشف والدليل
+    if (r.ok && edit.id && payload.account_id != null) {
+      const nn = accountRenameFor(oldPartyName, name, accById.get(payload.account_id), parties, edit.id);
+      if (nn) {
+        const ar = await supabase.from("gl_accounts").update({ name: nn }).eq("id", payload.account_id).eq("organization_id", org.id);
+        if (ar.error) notify.warn(t("Party saved, but its ledger account name could not be updated: ", "حُفظ الطرف لكن تعذّر تحديث اسم حسابه: ") + ar.error.message);
+        else onAccountsChanged?.();
+      }
+    }
     if (!r.ok && createdAcc != null) await DB.deleteAccount(createdAcc);   // الحساب أُنشئ للتو وفارغ: نزيله حتى لا يبقى يتيمًا
     if (r.ok && convertParent != null) await makeGroup(org.id, convertParent);
     setBusy(false);

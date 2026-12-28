@@ -7,6 +7,7 @@
 import { supabase } from "../../lib/supabase";
 import * as DB from "../../lib/accountingDb";
 import type { GLLine } from "../../lib/accountingDb";
+import { distinctTags } from "./tagLogic";
 
 export type Caps = { applied: boolean; settings: boolean; audit: boolean; templates: boolean; recurring: boolean };
 export const NO_CAPS: Caps = { applied: false, settings: false, audit: false, templates: false, recurring: false };
@@ -141,4 +142,13 @@ export async function fetchAmountCandidates(orgId: number, accountIds: number[],
   if (error || !data) return [];
   type R = { account_id: number; party_id: number | null; credit: number; entry: { id: number; entry_no: number; entry_year: number; date: string; status: string | null; reversed_by: number | null; reversed_of: number | null } | null };
   return (data as unknown as R[]).filter((r) => r.entry).map((r) => ({ ...(r.entry as NonNullable<R["entry"]>), account_id: r.account_id, party_id: r.party_id, credit: Number(r.credit) || 0 }));
+}
+
+/** قيم المشروع/مركز التكلفة المستعملة سابقًا في قيود المجموعة (للاقتراح وتوحيد التهجئة). */
+export async function fetchTagValues(orgId: number): Promise<{ projects: string[]; costCenters: string[] }> {
+  try {
+    const { data } = await supabase.from("gl_journal_entries").select("project, cost_center").eq("organization_id", orgId).or("project.not.is.null,cost_center.not.is.null").order("id", { ascending: false }).limit(3000);
+    const rows = (data as { project: string | null; cost_center: string | null }[] | null) ?? [];
+    return { projects: distinctTags(rows.map((r) => r.project)), costCenters: distinctTags(rows.map((r) => r.cost_center)) };
+  } catch { return { projects: [], costCenters: [] }; }
 }

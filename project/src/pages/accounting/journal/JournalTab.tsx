@@ -28,6 +28,7 @@ import { approvalNeeded, attachmentNeeded } from "../approvals/approvalsLogic";
 import { type JEntry, type EntryFilters, type StatusFilter, entryBranchView, filterEntries, stateOf, sumCents, paginate, isReversal } from "./reviewLogic";
 import { evalAmount, fmtCents, isAmountExpr, normalizeDigits, toCents } from "./money";
 import * as API from "./journalApi";
+import { similarTag } from "./tagLogic";
 import { JournalDrawer, ReasonDialog, printEntryDoc, stateBadge } from "./JournalDrawer";
 import { PBTN, PBTN_BLUE, PIN, PLBL, PCARD, type PrintInfo } from "./JournalPanels";
 import TaxesManager from "./TaxesManager";
@@ -125,6 +126,8 @@ export default function JournalTab(P: Props) {
   const note = (m: string) => { setToast(m); window.setTimeout(() => setToast(""), 4000); };
 
   useEffect(() => { if (!showForm || editingId != null) return; let a = true; (async () => { const n = await DB.nextEntryNo(org.id, yearOf(date)); if (a) setNextNo(n); })(); return () => { a = false; }; }, [showForm, editingId, date, org.id, saveTick]);
+  const [tagVals, setTagVals] = useState<{ projects: string[]; costCenters: string[] }>({ projects: [], costCenters: [] });
+  useEffect(() => { if (!showForm) return; let a = true; void API.fetchTagValues(org.id).then((r) => { if (a) setTagVals(r); }); return () => { a = false; }; }, [showForm, org.id]);
   useEffect(() => { if (caps.templates) void API.listTemplates(org.id).then(setTpls); }, [caps.templates, org.id, P.reloadKey]);
 
   const isPostable = useCallback((id: number) => postable.some((a) => a.id === id), [postable]);
@@ -507,8 +510,10 @@ export default function JournalTab(P: Props) {
               <div><label className={LABEL}>{T("Currency", "العملة")}</label><select value={currency} onChange={(e) => { setCurrency(e.target.value); if (e.target.value === curEn()) setFx("1"); }} className={INPUT} data-testid="je-cur"><option value={curEn()}>{curEn()} — {T("company currency", "عملة الشركة")}</option>{Array.from(new Set(["USD", "EUR", "SAR", "AED", "EGP", defCur])).filter((c) => c !== curEn()).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
               {currency !== curEn() && <div><label className={LABEL}>{T(`Exchange rate to ${curEn()}`, `سعر الصرف إلى ${curAr()}`)}</label><input inputMode="decimal" value={fx} onChange={(e) => setFx(normalizeDigits(e.target.value))} className={INPUT + " [direction:ltr] text-center"} data-testid="je-fx" /></div>}
               <div><label className={LABEL}>{T("External reference", "المرجع الخارجي")}</label><input value={extRef} onChange={(e) => setExtRef(e.target.value)} placeholder={T("Invoice / document no.", "رقم فاتورة أو مستند")} className={INPUT} data-testid="je-ref" />{dups.length > 0 && <div className="mt-1 text-[11px] text-amber-300" role="alert" data-testid="je-dup">{lines.some((l) => l.party_id != null) || lines.some((l) => { const a = l.account_id === "" ? undefined : accById.get(Number(l.account_id)); return !!a && roleOf(a) === "supplier"; }) ? T("Warning: this reference is already used for the same supplier in", "تنبيه: هذا المرجع مسجَّل سابقًا لنفس المورد في") : T("Warning: this reference is already used in", "تنبيه: هذا المرجع مسجَّل سابقًا في")} {dups.map((d) => `${jvLabel(d.entry_year, d.entry_no)} (${d.date})`).join("، ")}</div>}{amtDups.length > 0 && <div className="mt-1 text-[11px] text-amber-300" role="alert" data-testid="je-amt-dup">{T("Same supplier and same amount within 15 days already in", "نفس المورد ونفس المبلغ خلال 15 يومًا مسجَّلان في")} {amtDups.map((d) => `${jvLabel(d.entry_year, d.entry_no)} (${d.date})`).join(" · ")}</div>}</div>
-              <div><label className={LABEL}>{T("Project", "المشروع")}</label><input value={project} onChange={(e) => setProject(e.target.value)} className={INPUT} /></div>
-              <div><label className={LABEL}>{T("Cost center", "مركز التكلفة")}</label><input value={costCenter} onChange={(e) => setCostCenter(e.target.value)} className={INPUT} /></div></>}
+              <div><label className={LABEL}>{T("Project", "المشروع")}</label><input value={project} onChange={(e) => setProject(e.target.value)} list="je-projects" className={INPUT} data-testid="je-project" /><datalist id="je-projects">{tagVals.projects.map((v) => <option key={v} value={v} />)}</datalist>
+                {similarTag(project, tagVals.projects) && <button type="button" onClick={() => setProject(similarTag(project, tagVals.projects) ?? project)} className="mt-1 text-[11px] text-amber-300 underline" data-testid="je-project-sim">{T("Use the existing spelling: ", "استخدم الكتابة الموجودة: ")}{similarTag(project, tagVals.projects)}</button>}</div>
+              <div><label className={LABEL}>{T("Cost center", "مركز التكلفة")}</label><input value={costCenter} onChange={(e) => setCostCenter(e.target.value)} list="je-costcenters" className={INPUT} data-testid="je-cc" /><datalist id="je-costcenters">{tagVals.costCenters.map((v) => <option key={v} value={v} />)}</datalist>
+                {similarTag(costCenter, tagVals.costCenters) && <button type="button" onClick={() => setCostCenter(similarTag(costCenter, tagVals.costCenters) ?? costCenter)} className="mt-1 text-[11px] text-amber-300 underline" data-testid="je-cc-sim">{T("Use the existing spelling: ", "استخدم الكتابة الموجودة: ")}{similarTag(costCenter, tagVals.costCenters)}</button>}</div></>}
           </div>
 
           {scan && <DocScanQueue files={scan.files} onDone={(out) => { const a = scan.apply; setScan(null); if (out.length) a(out); }} />}

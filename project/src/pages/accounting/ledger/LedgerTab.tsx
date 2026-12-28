@@ -4,6 +4,7 @@
 // بحث وتصفية داخل الحركات، رقم القيد JV ونوعه، رصيد جارٍ بمدين/دائن، تصدير Excel وطباعة.
 // ثنائي اللغة (RTL/LTR) وتنقّل بلوحة المفاتيح. يقرأ فقط ولا يكتب في قاعدة البيانات.
 // =============================================================
+import { forBranch } from "../shared/printHeaderLogic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import * as XLSX from "xlsx";
@@ -228,7 +229,7 @@ export default function LedgerTab({ org, accounts, branches, shop, parties, prin
     });
     const tot = sumRows(rowsForOutput);
     // الترويسة: اسم المؤسسة عند «كل الفروع»، واسم الفرع عند تحديد فرع
-    const hdrShop = { ...((shop as object) || {}), shop_name: fBranch ? (branchName(Number(fBranch)) || org.name) : org.name };
+    const hdrShop = { ...forBranch((shop as object) || {}, fBranch || null), shop_name: fBranch ? (branchName(Number(fBranch)) || org.name) : org.name };
     printStatement(hdrShop, { heading: "كشف حساب", account: `${res.acc.code} ${res.acc.name}${isGroup ? " (مُجمّع)" : ""}`, from: res.from, to: res.to, showAccountCol: isGroup, opening: stmt.opening, rows: prows, totalDebit: tot.debit, totalCredit: tot.credit, finalBalance: stmt.closing, extraCols: xcols.map(colLabel) });
   };
 

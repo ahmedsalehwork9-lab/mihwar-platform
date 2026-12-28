@@ -8,6 +8,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { useLang } from "../../../context/LanguageContext";
 import { useBackClose } from "../../../components/navGuards";
 import { notify } from "../../../components/Toaster";
+import ActivityButton from "../../activity/ActivityButton";
 import DatePicker from "../../../components/ui/DatePicker";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { resolveOrgBranches } from "../../inventory/quality/orgScope";
@@ -16,7 +17,7 @@ import { invoiceLabelLong } from "../../branchSettings/docNumbers";
 import { fetchPrintOrg } from "../salesInvoiceApi";
 import { printHTML } from "../salesInvoicePrint";
 import { buildDeliveryNoteHTML } from "../../print/deliveryNote";
-import { cancelNote, fetchInvoicesByIds, fetchNotes, type InvoiceLite } from "./deliveryApi";
+import { cancelNote, fetchInvoicesByIds, fetchNotes, fetchShelves, type InvoiceLite } from "./deliveryApi";
 import CreateNoteDialog from "./CreateNoteDialog";
 import { DELIVERY_OPEN_KEY, DELIVERY_PREFILL_KEY, EMPTY_NOTE_FILTER, filterNotes, noteLabel, soleActiveNote, type DeliveryNote, type NoteFilter, type NoteView } from "./deliveryLogic";
 
@@ -126,11 +127,11 @@ export default function DeliveryNotesPage({ onNavigate }: { onNavigate?: (p: str
   const filterInvLabel = flt.invoiceId != null ? (views.find((v) => v.invoice_id === flt.invoiceId)?.invoiceLabel ?? `#${flt.invoiceId}`) : null;
 
   const print = async (n: NoteView): Promise<void> => {
-    const org = await fetchPrintOrg(orgId, n.branch_id); const i = invs.get(n.invoice_id);
+    const [org, shelves] = await Promise.all([fetchPrintOrg(orgId, n.branch_id), fetchShelves(n.items.map((x) => Number(x.product_id)))]); const i = invs.get(n.invoice_id);
     printHTML(buildDeliveryNoteHTML({
       number: noteLabel(n), date: n.note_date, invoiceNo: n.invoiceLabel, invoiceDate: i?.date ?? null, customer: n.customer, branchLabel: branches.get(n.branch_id) ?? null,
       receiver: n.receiver_name, receiverPhone: n.receiver_phone, driver: n.driver_name, vehicle: n.vehicle_no, notes: n.notes, cancelled: n.status === "cancelled", branchId: n.branch_id,
-      items: n.items.map((x) => ({ code: x.code, description: x.description, unit: x.unit, qty: Number(x.qty) || 0, invoiced: x.invoiced_qty ?? null, before: x.delivered_before ?? null })),
+      items: n.items.map((x) => ({ code: x.code, description: x.description, unit: x.unit, qty: Number(x.qty) || 0, invoiced: x.invoiced_qty ?? null, before: x.delivered_before ?? null, shelf: shelves.get(Number(x.product_id)) ?? null })),
     }, org, ui));
   };
   useEffect(() => { if (printAfter == null) return; const v = views.find((x) => x.id === printAfter); if (v) { setPrintAfter(null); void print(v); } }, [printAfter, views]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -178,6 +179,7 @@ export default function DeliveryNotesPage({ onNavigate }: { onNavigate?: (p: str
                 <td className="p-2 whitespace-nowrap text-end" onClick={(e) => e.stopPropagation()}>
                   <button type="button" onClick={() => setViewing(n)} className="rounded-lg p-1.5 text-sky-400 hover:bg-white/5" aria-label={t("Open", "فتح")} title={t("Open", "فتح")} data-testid="dn-open"><Eye size={16} /></button>
                   {canPrint && <button type="button" onClick={() => void print(n)} className="rounded-lg p-1.5 text-blue-400 hover:bg-white/5" aria-label={t("Print", "طباعة")} title={t("Print", "طباعة")}><Printer size={16} /></button>}
+                  {orgId > 0 && <ActivityButton compact orgId={orgId} docType="delivery_note" docId={n.id} title={noteLabel(n)} className="rounded-lg p-1.5 text-slate-300 hover:bg-white/5" />}
                   {canCancel(n) && <button type="button" onClick={() => setCancelling(n)} className="rounded-lg p-1.5 text-red-400 hover:bg-white/5" aria-label={t("Cancel note", "إلغاء المذكرة")} title={t("Cancel note", "إلغاء المذكرة")} data-testid="dn-cancel"><Ban size={16} /></button>}
                 </td></tr>))}
           </tbody>

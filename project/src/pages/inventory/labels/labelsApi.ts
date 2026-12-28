@@ -1,6 +1,6 @@
 // labelsApi.ts — قراءة أصناف الفرع للملصقات + توليد/مزامنة الباركود (تحديث products.barcode فقط، للأصناف التي بلا باركود).
 import { supabase } from "../../lib/supabase";
-import type { Assignment, CodeRow, LabelItem } from "./labelsLogic";
+import type { Assignment, ClearGroup, CodeRow, LabelItem } from "./labelsLogic";
 
 const esc = (q: string): string => q.replace(/[,()%*\\"]/g, " ").replace(/\s+/g, " ").trim();
 
@@ -41,6 +41,18 @@ export async function applyAssignments(list: Assignment[]): Promise<{ done: numb
     for (let i = 0; i < a.ids.length; i += 200) {
       const { data, error } = await supabase.from("products").update({ barcode: a.barcode }).in("id", a.ids.slice(i, i + 200)).or("barcode.is.null,barcode.eq.").select("id");
       if (error) failed += Math.min(200, a.ids.length - i); else done += (data ?? []).length;
+    }
+  }
+  return { done, failed };
+}
+
+/** يفرّغ الباركود المولَّد فقط: التحديث مشروط بأن يساوي الباركود الحالي القيمة المتوقعة، فلا يمسّ باركودًا عُدِّل بعد التوليد. */
+export async function clearBarcodes(groups: ClearGroup[]): Promise<{ done: number; failed: number }> {
+  let done = 0, failed = 0;
+  for (const g of groups) {
+    for (let i = 0; i < g.ids.length; i += 200) {
+      const { data, error } = await supabase.from("products").update({ barcode: null }).in("id", g.ids.slice(i, i + 200)).eq("barcode", g.barcode).select("id");
+      if (error) failed += Math.min(200, g.ids.length - i); else done += (data ?? []).length;
     }
   }
   return { done, failed };

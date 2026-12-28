@@ -4,6 +4,7 @@
 // ثنائي اللغة (RTL/LTR) وتنقّل بلوحة المفاتيح. الأرصدة من القيود المرحّلة فقط.
 // يحافظ على: إضافة/تعديل/حذف الأطراف، الأطراف الفرعية، مدة السداد، كشف الطرف والطباعة.
 // =============================================================
+import { forBranch } from "../shared/printHeaderLogic";
 import { reportScope } from "../../lib/reportScope";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchSelect from "../../../components/ui/SearchSelect";
@@ -29,6 +30,7 @@ import DatePicker from '../../../components/ui/DatePicker';
 
 import { confirmAsync } from '../../../components/ConfirmDialog';
 import { notify } from '../../../components/Toaster';
+import ShareButton from '../../share/ShareButton';
 import { supabase } from "../../lib/supabase";
 import { findOrphanAccounts } from "./orphanAccounts";
 import { accountRenameFor } from "./partyAccountSync";
@@ -156,7 +158,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
     setBatchBusy(true);
     try {
       const cols: ReportCol[] = [{ label: "التاريخ", align: "center", ltr: true }, { label: "القيد", align: "center", ltr: true }, { label: "البيان" }, { label: "مدين", align: "end" }, { label: "دائن", align: "end" }, { label: "الرصيد", align: "end" }];
-      const hdrShop = { ...((shop as object) || {}), shop_name: fBranch ? (branches?.find((b) => String(b.id) === fBranch)?.name || org.name) : org.name } as { shop_name?: string; tax_number?: string | null; logo_url?: string | null; address?: string | null };
+      const hdrShop = { ...forBranch((shop as object) || {}, fBranch || null), shop_name: fBranch ? (branches?.find((b) => String(b.id) === fBranch)?.name || org.name) : org.name } as { shop_name?: string; tax_number?: string | null; logo_url?: string | null; address?: string | null };
       const docs: Parameters<typeof buildReportBatchHTML>[0] = []; const failed: string[] = [];
       for (let i = 0; i < use.length; i += 4) {
         const chunk = use.slice(i, i + 4);
@@ -507,7 +509,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
         const st = partyStatement(stmt.lines, stmt.party.type);
         const ag = DB.partyAging(agingLines(stmt.lines), stmt.party.type, stmt.party.credit_days, asOf, true);
         const acc = stmt.party.account_id ? accById.get(stmt.party.account_id) : undefined;
-        const hdrShop = { ...((shop as object) || {}), shop_name: fBranch ? (branches?.find((b) => String(b.id) === fBranch)?.name || org.name) : org.name };
+        const hdrShop = { ...forBranch((shop as object) || {}, fBranch || null), shop_name: fBranch ? (branches?.find((b) => String(b.id) === fBranch)?.name || org.name) : org.name };
         const showSub = statementHasSubParties(st.rows, stmt.party.id);
         const doPrint = () => printStatement(hdrShop, {
           heading: "كشف حساب", account: stmt.party.name, to: asOf, showAccountCol: false, opening: null,
@@ -526,6 +528,7 @@ export default function PartiesTab({ org, accounts, onAccountsChanged, postable,
                   {ag.total > 0.004 && <button type="button" onClick={() => void followUpTask(stmt.party, ag.total, od, ag.d90p)} className={`${BTN_SOFT} ${wl ? "" : "ms-auto"}`} data-testid="stmt-followup"><ListChecks size={13} /> {t("Follow-up task", "مهمة متابعة")}</button>}
                 </>); })()}
                 <button type="button" onClick={doPrint} disabled={st.rows.length === 0} className={`${BTN_SOFT} ${stmt.party.type === "customer" ? "" : "ms-auto"}`} data-testid="stmt-print"><Printer size={13} /> {t("Print", "طباعة")}</button>
+                {st.rows.length > 0 && <ShareButton testId="stmt-share" className={BTN_SOFT} info={{ kind: "statement", docNo: "", party: stmt.party.name, orgName: org.name, balance: ag.total, currency: lang === "en" ? "SAR" : "ر.س", asOf }} phone={stmt.party.phone} email={null} run={doPrint} />}
                 <button type="button" onClick={() => closeStmt()} aria-label={t("Close", "إغلاق")} data-testid="stmt-close" className="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center"><X size={15} /></button>
               </div>
               <div className="px-4 py-3 border-b border-slate-800 grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">

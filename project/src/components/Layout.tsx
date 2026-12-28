@@ -76,6 +76,7 @@ export type Page =
   | 'branch-transfer'
   | 'goods-issue'
   | 'shelf-labels'
+  | 'abc-analysis'
   | 'goods-receipts'
   | 'pre-close'
   | 'reorder'
@@ -106,6 +107,7 @@ export type Page =
   | 'end-customers'
   | 'quotation'
   | 'quotation-followup'
+  | 'price-lists'
   | 'delivery-notes'
   | 'purchases'
   | 'purchase-invoices'
@@ -149,6 +151,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
   'goods-issue': { en: 'Goods Issue Vouchers', ar: 'سندات إخراج البضاعة' },
   'shelf-labels': { en: 'Shelf Labels', ar: 'ملصقات الرف والباركود' },
+  'abc-analysis': { en: 'ABC Analysis', ar: 'تحليل ABC للأصناف' },
   'goods-receipts': { en: 'Goods Receipts', ar: 'سندات استلام البضاعة' },
   'pre-close': { en: 'Pre-close Check', ar: 'مراجعة ما قبل الإقفال' },
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
@@ -179,6 +182,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'end-customers': { en: 'Service-center customers', ar: 'عملاء مراكز الصيانة' },
   'quotation':       { en: 'Quotation',        ar: 'عرض سعر'         },
   'quotation-followup': { en: 'Quotation Follow-up', ar: 'متابعة عروض الأسعار' },
+  'price-lists': { en: 'Price Lists', ar: 'قوائم الأسعار' },
   'delivery-notes':  { en: 'Delivery Notes',   ar: 'مذكرات التسليم'  },
   purchases: { en: 'Purchases', ar: 'المشتريات' },
   'purchase-invoices': { en: 'Purchase Invoices', ar: 'فواتير المشتريات' },
@@ -331,6 +335,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'POS',                  labelAr: 'نقاط البيع',     page: 'pos' },
     { labelEn: 'Quotation',            labelAr: 'عرض سعر',        page: 'quotation' },
     { labelEn: 'Quotation Follow-up',  labelAr: 'متابعة عروض الأسعار', page: 'quotation-followup' },
+    { labelEn: 'Price Lists',          labelAr: 'قوائم الأسعار',    page: 'price-lists' },
     { labelEn: 'Delivery Notes',       labelAr: 'مذكرات التسليم', page: 'delivery-notes' },
     { labelEn: 'Sales Returns',        labelAr: 'مرتجعات المبيعات', section: 'sales-returns', perm: 'sales-returns' },
     { labelEn: 'Debit Notes', labelAr: 'إشعارات المدين', page: 'debit-note' },
@@ -365,6 +370,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Item Data Quality',   labelAr: 'جودة الأصناف',      page: 'item-quality' },
     { labelEn: 'Item Alternatives',   labelAr: 'بدائل الأصناف',     page: 'item-alternates' },
     { labelEn: 'Inventory Reports',   labelAr: 'تقارير المخزون',   page: 'inventory-analytics' },
+    { labelEn: 'ABC Analysis',        labelAr: 'تحليل ABC',        page: 'abc-analysis' },
   ] },
   { type: 'item', id: 'search',    icon: <Search size={17} />,          labelEn: 'Store',     labelAr: 'المتجر' },
   { type: 'item', id: 'orders',    icon: <ShoppingCart size={17} />,    labelEn: 'Orders',    labelAr: 'الطلبات' },
@@ -593,8 +599,10 @@ const PERM_ALIASES: Record<string, string[]> = {
   'branch-transfer': ['inventory', 'stock-adjustments'],
   'goods-issue': ['inventory', 'stock-adjustments'],
   'shelf-labels': ['inventory', 'stock-adjustments'],
+  'abc-analysis': ['inventory', 'inventory-analytics', 'reports'],
   'goods-receipts': ['purchase-orders', 'purchases'],
   'quotation-followup': ['quotation', 'sales-invoice', 'accounting'],
+  'price-lists': ['quotation', 'sales-invoice', 'accounting'],
   'pre-close': ['reports', 'reports-center', 'accounting'],
   'reorder': ['inventory', 'stock-adjustments'],
   'item-quality': ['inventory', 'stock-adjustments'],

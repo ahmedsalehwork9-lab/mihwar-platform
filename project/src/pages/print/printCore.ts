@@ -71,8 +71,18 @@ export function totalsTableHTML(rows: TotalRow[], ar: boolean): string {
   return `<table class="totals no-split" style="margin-${ar ? "right" : "left"}:0">${rows.map((r) => `<tr${r.grand ? ' class="grand"' : ""}><td>${esc(r.label)}</td><td class="num" style="text-align:end">${r.value}</td></tr>`).join("")}</table>`;
 }
 
+// التقاط HTML بدل الطباعة (للإرسال بواتساب/إيميل): بُنى الطباعة القائمة تبقى كما هي ويُعاد استعمالها.
+let captureSink: ((html: string) => void) | null = null;
+/** يشغّل دالة طباعة ويعيد الـHTML الذي كانت ستطبعه دون فتح نافذة الطباعة. null إن لم تطبع شيئًا. */
+export async function captureHtml(run: () => unknown): Promise<string | null> {
+  let got: string | null = null; const prev = captureSink; captureSink = (h) => { got = h; };
+  try { await run(); } finally { captureSink = prev; }
+  return got;
+}
+
 /** طباعة عبر iframe مخفي بعد جاهزية الخطوط. */
 export function printHTML(html: string): void {
+  if (captureSink) { captureSink(html); return; }
   const iframe = document.createElement("iframe");
   iframe.setAttribute("style", "position:fixed;right:0;bottom:0;width:0;height:0;border:0;");
   document.body.appendChild(iframe);
@@ -93,6 +103,7 @@ export function printHTML(html: string): void {
 
 /** يفتح نافذة جديدة ويطبع بعد جاهزية الخطوط. false = حُجبت النوافذ المنبثقة. */
 export function printInWindow(html: string): boolean {
+  if (captureSink) { captureSink(html); return true; }
   const w = window.open("", "_blank"); if (!w) return false;
   w.document.write(html); w.document.close();
   let done = false;

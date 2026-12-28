@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLabelsHTML, ean13Check, expand, isInternalEan, labelText, makeInternalEan, maxInternalSeq, planBarcodes, SIZES, type LabelItem, type Opts } from "./labelsLogic";
+import { buildLabelsHTML, ean13Check, planClear, expand, isInternalEan, labelText, makeInternalEan, maxInternalSeq, planBarcodes, SIZES, type LabelItem, type Opts } from "./labelsLogic";
 
 const it1 = (o: Partial<LabelItem>): LabelItem => ({ id: 1, shop_id: 73, code: "8-97", name: "فلتر زيت", brand: "ايسوزو", barcode: "", price: 25, qty: 3, shelf: "A1", ...o });
 const O: Opts = { size: "50x30", showName: true, showCode: true, showPrice: true, showShelf: true, priceSuffix: "", currency: "ر.س", dir: "rtl" };
@@ -37,5 +37,14 @@ describe("ملصقات الرف", () => {
     const l = expand([it1({ name: "<b>x</b>" })], new Map([[1, 2]]), true).labels;
     const h = buildLabelsHTML(l, O); expect(h).toContain("&lt;b&gt;x&lt;/b&gt;"); expect(h).toContain("25.00"); expect(h.match(/class="l"/g)).toHaveLength(2); expect(h).toContain("@page{size:50mm 30mm;margin:0}");
     const s = buildLabelsHTML(l, { ...O, size: "a4-3x8", showPrice: false }); expect(s).toContain("grid-template-columns:repeat(3,63.5mm)"); expect(s).not.toContain('class="p"'); expect(SIZES["a4-3x8"].sheet?.rows).toBe(8);
+  });
+  it("خطة الحذف: الباركود الداخلي فقط، وبنفس القيمة في كل الفروع", () => {
+    const g = makeInternalEan(7);
+    const p = planClear([it1({ id: 1, code: "A", barcode: g }), it1({ id: 2, code: "B", barcode: "6281000000012" }), it1({ id: 3, code: "C", barcode: "" })], [
+      { id: 1, shop_id: 72, product_code: "A", barcode: g }, { id: 9, shop_id: 73, product_code: "A", barcode: g }, { id: 10, shop_id: 73, product_code: "A", barcode: "999" },
+      { id: 2, shop_id: 72, product_code: "B", barcode: "6281000000012" },
+    ]);
+    expect(p.groups).toEqual([{ barcode: g, ids: [1, 9] }]); expect(p.skippedManual).toBe(1);
+    expect(planClear([it1({ barcode: "2000000000000" })], []).skippedManual).toBe(1);
   });
 });

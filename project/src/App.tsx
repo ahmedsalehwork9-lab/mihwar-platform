@@ -47,6 +47,7 @@ const ReportBuilderPage = lazy(() => import('./pages/reports/ReportBuilderPage')
 const CompanySettingsPage = lazy(() => import('./pages/CompanySettingsPage'));
 const AddCustomerWizard = lazy(() => import('./pages/AddCustomerWizard'));
 const AccountingPage = lazy(() => import('./pages/accounting/AccountingPage'));
+const PriceListsPage = lazy(() => import('./pages/sales/priceLists/PriceListsPage'));
 const QuotationFollowupPage = lazy(() => import('./pages/accounting/quotation/followup/QuotationFollowupPage'));
 const QuotationPage = lazy(() => import('./pages/accounting/QuotationPage'));
 const EndCustomersPage = lazy(() => import('./pages/sales/endCustomers/EndCustomersPage'));
@@ -79,6 +80,7 @@ const BranchTransferPage = lazy(() => import('./pages/inventory/branchTransfer/B
 const GoodsIssuePage = lazy(() => import('./pages/inventory/goodsIssue/GoodsIssuePage'));
 const PreCloseReportPage = lazy(() => import('./pages/reports/preClose/PreCloseReportPage'));
 const LabelsPage = lazy(() => import('./pages/inventory/labels/LabelsPage'));
+const AbcPage = lazy(() => import('./pages/inventory/abc/AbcPage'));
 const GoodsReceiptsPage = lazy(() => import('./pages/purchases/receipts/GoodsReceiptsPage'));
 const StockAdjustmentsPage = lazy(() => import('./pages/inventory/stocktake/StocktakePage'));
 const InventoryAnalyticsPage = lazy(() => import('./pages/inventory/analytics/InventoryAnalyticsPage'));
@@ -194,6 +196,7 @@ function AppContent() {
           {page === 'goods-issue' && <GoodsIssuePage />}
           {page === 'goods-receipts' && <GoodsReceiptsPage />}
           {page === 'shelf-labels' && <LabelsPage />}
+          {page === 'abc-analysis' && <AbcPage />}
           {page === 'pre-close' && <PreCloseReportPage />}
           {page === 'installments' && <InstallmentsPage />}
           {page === 'sales-targets' && <SalesTargetsPage />}
@@ -236,6 +239,7 @@ function AppContent() {
           {page === 'sales-invoice' && (blockedEntry ? gate : <SalesInvoicePage onNavigate={(p) => setPage(p as Page)} onSection={setAccSection} />)}
           {page === 'quotation' && <QuotationPage />}
           {page === 'quotation-followup' && <QuotationFollowupPage />}
+          {page === 'price-lists' && <PriceListsPage />}
           {page === 'delivery-notes' && <DeliveryNotesPage onNavigate={(p) => setPage(p as Page)} />}
           {page === 'purchase-invoices' && <PurchaseInvoicesPage />}
           {page === 'landed-cost' && <LandedCostPage />}

@@ -12,6 +12,7 @@ import { useAuth } from "../context/AuthContext";
 import { canManageLocalization } from "./branchSettings/companyAccess";
 import { OrgConfig, COUNTRY_PRESETS, saveOrgConfig, fetchOrgConfig } from "./lib/orgConfig";
 import { supabase } from "./lib/supabase";
+import { FEATURE_KEYS, FEATURE_TXT, fetchOrgFeatures, setOrgFeature, type FeatureKey, type Features } from "./lib/orgFeatures";
 
 const CARD = "bg-slate-900 border border-slate-800 rounded-2xl";
 
@@ -42,6 +43,16 @@ export default function CompanySettingsPage() {
     return () => { live = false; };
   }, [orgId]);
   const set = (p: Partial<OrgConfig>) => setForm((f) => ({ ...f, ...p }));
+
+  // الميزات الاختيارية (نشاط قطع الغيار…): تُحفظ فورًا عبر دالة مخصصة لا عبر زر «حفظ» الإعدادات
+  const [feat, setFeat] = useState<Features>({}); const [featBusy, setFeatBusy] = useState<FeatureKey | null>(null);
+  useEffect(() => { if (!orgId) return; let live = true; void fetchOrgFeatures(orgId).then((f) => { if (live) setFeat(f); }); return () => { live = false; }; }, [orgId]);
+  const toggleFeat = async (k: FeatureKey, on: boolean) => {
+    if (!orgId) return; setFeatBusy(k); setMsg(null);
+    const r = await setOrgFeature(orgId, k, on); setFeatBusy(null);
+    if (!r.ok) { setMsg({ t: "err", x: r.error === "MISSING" ? t("Run the company features SQL first.", "نفّذ SQL ميزات الشركة أولًا.") : r.error === "NOT_ALLOWED" ? t("Not allowed.", "غير مسموح.") : t("Save failed: ", "فشل الحفظ: ") + r.error }); return; }
+    setFeat((f) => ({ ...f, [k]: on })); setMsg({ t: "ok", x: on ? t("Feature enabled for this establishment.", "فُعّلت الميزة لهذه المنشأة.") : t("Feature turned off for this establishment (data is kept).", "أُوقفت الميزة لهذه المنشأة (البيانات محفوظة).") }); reload();
+  };
 
   const applyCountry = (c: string) => {
     const p = COUNTRY_PRESETS[c];
@@ -108,6 +119,15 @@ export default function CompanySettingsPage() {
           <span>{t("Internal pilot establishment", "منشأة تجريبية داخلية")}</span>
           <span className="text-[11px] text-slate-500">— {t("excluded from commercial customer/subscription KPIs", "تُستبعَد من مؤشرات العملاء والاشتراكات التجارية")}</span>
         </label>
+
+        <div className="space-y-2" data-testid="ps-features">
+          <div className="text-[11px] text-slate-500 font-bold">{t("Business activity features", "ميزات النشاط")}</div>
+          {FEATURE_KEYS.map((k) => (
+            <label key={k} className="flex items-start gap-2 text-sm text-slate-300 bg-slate-950/40 rounded-xl p-3 cursor-pointer">
+              <input type="checkbox" checked={feat[k] === true} disabled={featBusy === k || !orgId} onChange={(e) => void toggleFeat(k, e.target.checked)} className="accent-blue-500 w-4 h-4 mt-0.5" data-testid={`ps-feature-${k}`} />
+              <span><span className="font-bold">{t(FEATURE_TXT[k].en, FEATURE_TXT[k].ar)}</span><span className="block text-[11px] text-slate-500 mt-0.5">{t(FEATURE_TXT[k].hintEn, FEATURE_TXT[k].hintAr)}</span></span>
+            </label>))}
+        </div>
 
         <div className="flex items-center gap-2 text-[11px] text-slate-500 bg-slate-950/40 rounded-xl p-2.5"><Info size={14} className="shrink-0 text-blue-400" /> {t("Currency is display-only — no stored accounting value is changed.", "العملة طبقة عرض فقط — لا تُغيَّر أي قيمة محاسبية مخزّنة.")}</div>
 

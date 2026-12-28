@@ -47,6 +47,7 @@ const ReportBuilderPage = lazy(() => import('./pages/reports/ReportBuilderPage')
 const CompanySettingsPage = lazy(() => import('./pages/CompanySettingsPage'));
 const AddCustomerWizard = lazy(() => import('./pages/AddCustomerWizard'));
 const AccountingPage = lazy(() => import('./pages/accounting/AccountingPage'));
+const QuotationFollowupPage = lazy(() => import('./pages/accounting/quotation/followup/QuotationFollowupPage'));
 const QuotationPage = lazy(() => import('./pages/accounting/QuotationPage'));
 const EndCustomersPage = lazy(() => import('./pages/sales/endCustomers/EndCustomersPage'));
 const SalesInvoicePage = lazy(() => import('./pages/sales/SalesInvoicePage'));
@@ -232,6 +233,7 @@ function AppContent() {
           {page === 'pos' && (blockedEntry ? gate : <POSPage />)}
           {page === 'sales-invoice' && (blockedEntry ? gate : <SalesInvoicePage onNavigate={(p) => setPage(p as Page)} onSection={setAccSection} />)}
           {page === 'quotation' && <QuotationPage />}
+          {page === 'quotation-followup' && <QuotationFollowupPage />}
           {page === 'delivery-notes' && <DeliveryNotesPage onNavigate={(p) => setPage(p as Page)} />}
           {page === 'purchase-invoices' && <PurchaseInvoicesPage />}
           {page === 'landed-cost' && <LandedCostPage />}

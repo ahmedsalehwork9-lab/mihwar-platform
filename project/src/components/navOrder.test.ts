@@ -35,7 +35,7 @@ describe("ترتيب القائمة الجانبية", () => {
     const k = operationsChildKeys("sales");
     expect(k.slice(0, 2)).toEqual(["sales-invoice", "pos"]);
     expect(k.slice(-2)).toEqual(["sales-items", "pos-ledger"]);
-    expect(k).toHaveLength(15);
+    expect(k).toHaveLength(16);
   });
   it("المشتريات: أوامر الشراء قبل الفواتير", () => {
     const k = operationsChildKeys("purchases");

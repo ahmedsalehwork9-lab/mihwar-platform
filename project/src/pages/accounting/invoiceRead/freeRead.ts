@@ -8,10 +8,13 @@ const TESS = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"
 export const FREE_MAX_BYTES = 12 * 1024 * 1024;
 export type FreeError = "TYPE" | "TOO_BIG" | "LOAD" | "OCR";
 
-type TessApi = { recognize: (img: unknown, lang: string, opts?: { logger?: (m: { status: string; progress: number }) => void }) => Promise<{ data: { text: string } }> };
-type PdfPage = { getTextContent: () => Promise<{ items: { str?: string; hasEOL?: boolean; transform?: number[] }[] }>; getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: { canvasContext: CanvasRenderingContext2D; viewport: unknown }) => { promise: Promise<void> } };
-type PdfDoc = { numPages: number; getPage: (n: number) => Promise<PdfPage> };
-type PdfApi = { getDocument: (o: { data: ArrayBuffer }) => { promise: Promise<PdfDoc> }; GlobalWorkerOptions: { workerSrc: string } };
+type TessWord = { text: string; bbox: { x0: number; y0: number; x1: number; y1: number } };
+type TessApi = { recognize: (img: unknown, lang: string, opts?: { logger?: (m: { status: string; progress: number }) => void }) => Promise<{ data: { text: string; words?: TessWord[] } }> };
+export type PdfViewport = { width: number; height: number; convertToViewportPoint?: (x: number, y: number) => [number, number] };
+export type PdfItem = { str?: string; hasEOL?: boolean; transform?: number[]; width?: number; height?: number };
+export type PdfPage = { getTextContent: () => Promise<{ items: PdfItem[] }>; getViewport: (o: { scale: number; rotation?: number }) => PdfViewport; render: (o: { canvasContext: CanvasRenderingContext2D; viewport: unknown }) => { promise: Promise<void> } };
+export type PdfDoc = { numPages: number; getPage: (n: number) => Promise<PdfPage> };
+export type PdfApi = { getDocument: (o: { data: ArrayBuffer }) => { promise: Promise<PdfDoc> }; GlobalWorkerOptions: { workerSrc: string } };
 
 const loadScript = (src: string): Promise<void> => new Promise((res, rej) => {
   if (document.querySelector(`script[src="${src}"]`)) { res(); return; }
@@ -20,6 +23,12 @@ const loadScript = (src: string): Promise<void> => new Promise((res, rej) => {
 const getTess = async (): Promise<TessApi> => { await loadScript(TESS); const t = (window as unknown as { Tesseract?: TessApi }).Tesseract; if (!t) throw new Error("LOAD"); return t; };
 const ocr = async (img: unknown, onStatus: (s: string) => void): Promise<string> => {
   const T = await getTess(); const r = await T.recognize(img, "ara+eng", { logger: (m) => onStatus(`${m.status} ${Math.round((m.progress || 0) * 100)}%`) }); return r.data.text;
+};
+
+export const loadPdfjs = async (): Promise<PdfApi> => { const pdfjs = (await import(/* @vite-ignore */ PDFJS)) as PdfApi; pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return pdfjs; };
+/** OCR مع مربعات الكلمات (بوحدات بكسل الصورة)؛ words فارغة إن لم تُرجعها المكتبة. */
+export const ocrWords = async (img: unknown, onStatus: (s: string) => void): Promise<{ text: string; words: TessWord[] }> => {
+  const T = await getTess(); const r = await T.recognize(img, "ara+eng", { logger: (m) => onStatus(`${m.status} ${Math.round((m.progress || 0) * 100)}%`) }); return { text: r.data.text, words: r.data.words ?? [] };
 };
 
 /** نص الفاتورة: PDF رقمي مباشرة، وإلا OCR لأول صفحة. */

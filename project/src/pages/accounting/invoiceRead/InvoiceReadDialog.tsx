@@ -13,6 +13,8 @@ import { MAX_BYTES, getKey, readInvoiceFile, setKey, type CallError } from "./in
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { suggestParty } from "./partySuggest";
 import { extractAllPages, extractText, type FreeError } from "./freeRead";
+import { extractPositioned } from "./positioned";
+import { locateNumber, locateText, parseItems, type Box, type Cell, type ReadItem } from "./tableParse";
 import { parseInvoiceText } from "./freeParse";
 import { buildTransferLines, looksLikeTransfer, parseTransferText } from "./transferParse";
 import { isBankAccount } from "../ledger/journalSuggest";
@@ -22,7 +24,14 @@ export type ReadApply = { date: string; description: string; extRef: string; lin
 type Props = { postable: GLAccount[]; parties: GLParty[]; resolvePartyAccount: (p: GLParty, all: GLParty[]) => number | null; onClose: () => void; onApply: (r: ReadApply) => void;
   /** وضع صفحة فواتير الشراء: يُرجع البيانات المقروءة فقط (بلا أسطر قيد) مع المورد المطابق من حسابات الموردين */
   purchase?: { suppliers: { id: number; name: string }[]; onApply: (r: PurchaseReadApply) => void } };
-export type PurchaseReadApply = { inv: ReadInvoice; supplierId: number | null; file: File };
+/** بنود الجدول ومواضع الحقول في المستند (لوضع الشاشة المقسومة)؛ فارغة عند القراءة بـClaude. */
+export type ReadDocInfo = { items: ReadItem[]; fieldBoxes: { invoiceNo: Box | null; subtotal: Box | null; vat: Box | null; total: Box | null }; scanned: boolean };
+export type PurchaseReadApply = { inv: ReadInvoice; supplierId: number | null; file: File; doc: ReadDocInfo };
+const NO_DOC: ReadDocInfo = { items: [], fieldBoxes: { invoiceNo: null, subtotal: null, vat: null, total: null }, scanned: false };
+function docInfoOf(cells: Cell[], inv: ReadInvoice, scanned: boolean): ReadDocInfo {
+  const tb = parseItems(cells); const below = tb.lastRowBottom ? { belowPage: tb.lastRowBottom.page, belowY: tb.lastRowBottom.y0 } : undefined;
+  return { items: tb.items, scanned, fieldBoxes: { invoiceNo: inv.invoiceNo ? locateText(cells, inv.invoiceNo) : null, subtotal: locateNumber(cells, inv.subtotal, below), vat: locateNumber(cells, inv.vat, below), total: locateNumber(cells, inv.total, below) } };
+}
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
 
 export default function InvoiceReadDialog({ postable, parties, resolvePartyAccount, onClose, onApply, purchase }: Props): JSX.Element {
@@ -30,7 +39,7 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
   const [engine, setEngine] = useState<"free" | "claude">("free"); const [status, setStatus] = useState("");
   const [key, setKeyState] = useState(getKey()); const [file, setFile] = useState<File | null>(null); const [scanFiles, setScanFiles] = useState<File[] | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<CallError | FreeError | "PARSE" | "EMPTY" | null>(null);
-  const [res, setRes] = useState<{ inv: ReadInvoice; warnings: string[] } | null>(null);
+  const [res, setRes] = useState<{ inv: ReadInvoice; warnings: string[] } | null>(null); const [docInfo, setDocInfo] = useState<ReadDocInfo>(NO_DOC);
   useEffect(() => { const h = (e: KeyboardEvent): void => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
 
   const ERR: Record<string, { en: string; ar: string }> = {
@@ -49,9 +58,10 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
   const supplierNames = useMemo(() => purchase ? purchase.suppliers.map((x) => x.name) : parties.filter((p) => /supplier|مورد/i.test(p.type)).map((p) => p.name), [parties, purchase]);
   const read = async (): Promise<void> => {
     if (!file) { notify(t("Choose a file first", "اختر ملفًا أولًا")); return; }
-    setBusy(true); setErr(null); setRes(null); setStatus("");
+    setBusy(true); setErr(null); setRes(null); setStatus(""); setDocInfo(NO_DOC);
     if (engine === "free") {
-      const x = await extractText(file, setStatus); setBusy(false);
+      const pz = purchase ? await extractPositioned(file, setStatus) : null;
+      const x = pz ?? await extractText(file, setStatus); setBusy(false);
       if (x.error) { setErr(x.error); return; }
       if (!purchase) {
         let tr = parseTransferText(x.text);
@@ -64,7 +74,9 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
       }
       const p = parseInvoiceText(x.text, supplierNames); if (!p.ok) { setErr(p.error); return; }
       const sg = suggestParty(x.text, candidates); setPartyId(sg.party?.id ?? "");
-      setRes({ inv: { ...p.inv, supplier: sg.party?.name || p.inv.supplier || sg.rawName }, warnings: p.warnings }); return;
+      const inv2 = { ...p.inv, supplier: sg.party?.name || p.inv.supplier || sg.rawName };
+      if (pz && !pz.error) setDocInfo(docInfoOf(pz.cells, inv2, pz.scanned));
+      setRes({ inv: inv2, warnings: p.warnings }); return;
     }
     setKey(key);
     const r = await readInvoiceFile(file, key);
@@ -84,7 +96,7 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
     if (!res || !file) return;
     if (purchase) {
       const chosen = partyId === "" ? null : purchase.suppliers.find((x) => x.id === partyId) ?? null; const m1 = chosen ?? matchByName(res.inv.supplier, purchase.suppliers);
-      purchase.onApply({ inv: { ...res.inv, supplier: chosen?.name ?? res.inv.supplier }, supplierId: m1?.id ?? null, file });
+      purchase.onApply({ inv: { ...res.inv, supplier: chosen?.name ?? res.inv.supplier }, supplierId: m1?.id ?? null, file, doc: docInfo });
       notify(t("Invoice filled — review the supplier, items and amounts, then save.", "تمت تعبئة الفاتورة — راجع المورد والأصناف والمبالغ ثم احفظ."));
       onClose(); return;
     }
@@ -141,6 +153,7 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
             {!res.inv.transfer && <><div className="flex justify-between"><span className="text-slate-400">{t("Subtotal", "قبل الضريبة")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.subtotal)}</b></div>
             <div className="flex justify-between"><span className="text-slate-400">{t("VAT", "الضريبة")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.vat)}</b></div>
             <div className="flex justify-between border-t border-slate-700 pt-1"><span className="text-slate-300">{t("Total", "الإجمالي")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.total)}</b></div></>}
+            {purchase && !res.inv.transfer && <div className="flex justify-between text-xs" data-testid="ir-items"><span className="text-slate-400">{t("Items read from the table", "بنود مقروءة من الجدول")}</span><b className={docInfo.items.length ? "text-emerald-300" : "text-amber-300"}>{docInfo.items.length ? docInfo.items.length : t("none — add items manually", "لا شيء — أضف الأصناف يدويًا")}</b></div>}
             {res.warnings.map((w) => <div key={w} className="text-xs text-amber-300">⚠ {WARN[w][ar ? "ar" : "en"]}</div>)}
           </div>
         )}

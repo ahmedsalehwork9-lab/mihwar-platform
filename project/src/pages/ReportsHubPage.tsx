@@ -1,27 +1,31 @@
 // =============================================================
 // src/pages/ReportsHubPage.tsx
-// مركز التقارير (Reporting Center) — ثنائي اللغة (ar/en) عبر LanguageContext.
-// تصنيفات · مفضلة · المستخدَمة مؤخرًا · بحث · فترة/فروع · تصدير مباشر.
-// كل بطاقة تفتح وجهة حقيقية (صفحة/قسم) أو تصدّر PDF/Excel، أو تُعلَّم «قريبًا».
+// مركز التقارير (Reporting Center) بنمط لوحة بيانات: شريط جانبي للتصنيفات + فلاتر الفترة/الفرع +
+// مؤشرات ورسوم (من القيود المرحّلة والفواتير) + قائمة تقارير جدولية. ثنائي اللغة (ar/en) وRTL.
+// كل تقرير يفتح وجهة حقيقية (صفحة/قسم) أو يصدّر PDF/Excel، أو يُعلَّم «قريبًا».
 // =============================================================
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Search, RefreshCw, Star, Clock, FolderOpen, FileText, Scale, BookOpen,
+  Search, RefreshCw, Star, Clock, Scale, BookOpen,
   TrendingUp, ShoppingCart, Package, Users, Activity, BarChart3, Wallet,
-  FileBarChart, ArrowLeft, ArrowRight, Download, LayoutDashboard, Settings2, DollarSign, Receipt,
+  ArrowLeft, ArrowRight, Download, LayoutDashboard, DollarSign, Receipt, Settings2, FileText, FileBarChart,
 } from "lucide-react";
 import { Page } from "../components/Layout";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import { EXPORTERS, exportConsolidated, ExportMode, BranchRef } from "./lib/cafeExports";
 import { BrandMark } from "./reports/brand";
-import { CARD, Kpi, Warn, money } from "./reports/reportingKit";
+import { BarsH, CARD, Kpi, Warn, money } from "./reports/reportingKit";
 import * as DB from "./lib/accountingDb";
 import { fetchEntriesPaged } from "./accounting/journal/journalApi";
-import { fetchPurchasesPaged, fetchSalesPaged } from "./reports/reportsApi";
-import { isLiveInvoice, periodIncome } from "./reports/reportsLogic";
+import { fetchProductsPaged, fetchPurchasesPaged, fetchSalesPaged } from "./reports/reportsApi";
+import { isLiveInvoice } from "./reports/reportsLogic";
 import { changePct } from "./accounting/statements/statementsLogic";
+import { computeDash, type DashData } from "./accounting/dash/dashLogic";
+import type { JEntry } from "./accounting/journal/reviewLogic";
+import { hubRange, listFor, lowStockCount, salesByBranch, sideCounts, type HubRangeKey } from "./reports/hubLogic";
+import SearchSelect from "../components/ui/SearchSelect";
 import DatePicker from '../components/ui/DatePicker';
 
 type Props = { setPage: (p: Page) => void; setAccSection?: (s: string) => void };
@@ -91,14 +95,15 @@ const REPORTS: Rpt[] = [
   { id: "daily-ops", en: "Daily Operations", ar: "العمليات اليومية", dEn: "Today's activity across modules", dAr: "نشاط اليوم عبر الوحدات", cat: "operational", icon: Activity, page: "reports", permKey: "reports" },
 ];
 
-function monthBounds(ym: string): { from: string; to: string } {
-  const [y, m] = ym.split("-").map(Number);
-  const last = new Date(y, m, 0).getDate();
-  return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, "0")}` };
-}
-const norm = (x: string): string => x.toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه");
 const loadLS = (k: string): string[] => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch { return []; } };
 const saveLS = (k: string, v: string[]) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* noop */ } };
+const todayStr = (): string => new Date().toISOString().slice(0, 10);
+const RANGES: { k: HubRangeKey; en: string; ar: string }[] = [
+  { k: "month", en: "This month", ar: "هذا الشهر" }, { k: "last_month", en: "Last month", ar: "الشهر الماضي" },
+  { k: "quarter", en: "Quarter", ar: "الربع" }, { k: "year", en: "Year", ar: "السنة" }, { k: "custom", en: "Custom", ar: "نطاق مخصص" },
+];
+const MONTHS_AR = ["ينا", "فبر", "مار", "أبر", "ماي", "يون", "يول", "أغس", "سبت", "أكت", "نوف", "ديس"];
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export default function ReportsHubPage({ setPage, setAccSection }: Props) {
   const { t, lang, isRTL } = useLang();
@@ -110,29 +115,27 @@ export default function ReportsHubPage({ setPage, setAccSection }: Props) {
 
   const allBranches: BranchRef[] = Array.isArray(branches) ? branches : [];
   const multiBranch = allBranches.length > 1;
+  const branchName = (id: number) => allBranches.find((x) => Number(x.id) === id)?.name || `#${id}`;
 
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [custom, setCustom] = useState(false);
-  const b = useMemo(() => monthBounds(month), [month]);
-  const [from, setFrom] = useState(b.from);
-  const [to, setTo] = useState(b.to);
-  const onMonth = (ym: string) => { setMonth(ym); const nb = monthBounds(ym); setFrom(nb.from); setTo(nb.to); };
-  const rangeFrom = custom ? from : b.from;
-  const rangeTo = custom ? to : b.to;
+  // ── الفترة والفرع ──
+  const [rkey, setRkey] = useState<HubRangeKey>("month");
+  const [cFrom, setCFrom] = useState(""); const [cTo, setCTo] = useState("");
+  const range = useMemo(() => hubRange(rkey, todayStr(), cFrom && cTo ? { from: cFrom, to: cTo } : undefined), [rkey, cFrom, cTo]);
+  const rangeFrom = range.from, rangeTo = range.to;
+  const [branchSel, setBranchSel] = useState<number | "">("");
+  const branchId = multiBranch && branchSel !== "" ? Number(branchSel) : null;
+  const chosen: BranchRef[] = useMemo(() => (branchId != null ? allBranches.filter((x) => Number(x.id) === branchId) : allBranches), [branchId, allBranches]);
 
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  useEffect(() => { setSelected(new Set(allBranches.map((x) => x.id))); /* eslint-disable-next-line */ }, [branches]);
-  const chosen: BranchRef[] = useMemo(() => (multiBranch ? allBranches.filter((x) => selected.has(x.id)) : allBranches), [multiBranch, allBranches, selected]);
-
+  // ── الشريط الجانبي والبحث والمفضلة ──
+  const [side, setSide] = useState<string>("dashboard");
   const [q, setQ] = useState("");
-  const [cat, setCat] = useState<Cat | "all">("all");
   const [fav, setFav] = useState<string[]>(() => loadLS("mihwar_rpt_fav"));
   const [recent, setRecent] = useState<string[]>(() => loadLS("mihwar_rpt_recent"));
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState<{ t: "ok" | "err"; x: string } | null>(null);
-
   const toggleFav = (id: string) => setFav((p) => { const n = p.includes(id) ? p.filter((x) => x !== id) : [...p, id]; saveLS("mihwar_rpt_fav", n); return n; });
   const addRecent = (id: string) => setRecent((p) => { const n = [id, ...p.filter((x) => x !== id)].slice(0, 6); saveLS("mihwar_rpt_recent", n); return n; });
+  const byId = (id: string) => REPORTS.find((r) => r.id === id);
 
   const open = (r: Rpt) => {
     if (r.soon) { setMsg({ t: "err", x: t("This report is under development — coming soon.", "هذا التقرير قيد التطوير — قريبًا بإذن الله.") }); return; }
@@ -140,6 +143,7 @@ export default function ReportsHubPage({ setPage, setAccSection }: Props) {
     if (r.section) { setAccSection?.(r.section); setPage("accounting"); }
     else if (r.page) { try { sessionStorage.setItem("mihwar_open_tab", r.page); } catch { /* noop */ } setPage(r.page); }
   };
+  const openId = (id: string) => { const r = byId(id); if (r) open(r); };
 
   const runExport = async (r: Rpt, mode: ExportMode) => {
     const fn = r.exportId ? EXPORTERS[r.exportId] : undefined;
@@ -157,141 +161,195 @@ export default function ReportsHubPage({ setPage, setAccSection }: Props) {
     finally { setBusy(""); }
   };
 
-  // ── مؤشرات الفترة (من القيود المُرحّلة + الفواتير) ──
-  const [head, setHead] = useState<{ revenue: number; net: number; prevRevenue: number | null; prevNet: number | null; sales: number; purchases: number; truncated: boolean; error: string | null } | null>(null);
-  const headBranch = multiBranch && chosen.length === 1 ? chosen[0].id : null;
+  // ── بيانات اللوحة: تُحمَّل مرة (قيود/حسابات/أطراف/خزائن/أصول) وتُحسب بحسب الفترة والفرع ──
+  type Base = { orgId: number; accounts: Awaited<ReturnType<typeof DB.fetchAccounts>>; parties: Awaited<ReturnType<typeof DB.fetchParties>>; treasuries: Awaited<ReturnType<typeof DB.fetchTreasuries>>; assets: Awaited<ReturnType<typeof DB.fetchAssets>>; entries: JEntry[]; truncated: boolean; error: string | null };
+  const [base, setBase] = useState<Base | null>(null);
+  const [tick, setTick] = useState(0);
+  const [baseLoading, setBaseLoading] = useState(true);
   useEffect(() => {
-    let alive = true; setHead(null);
+    let alive = true; setBaseLoading(true);
     (async () => {
-      const org = await DB.getOrgForBranch(ownedShopId ?? null); if (!org || !alive) return;
-      const [es, acc, sl, pu] = await Promise.all([fetchEntriesPaged(org.id, "2000-01-01", rangeTo, headBranch), DB.fetchAccounts(org.id), fetchSalesPaged(org.id, rangeFrom, rangeTo, headBranch), fetchPurchasesPaged(org.id, rangeFrom, rangeTo, headBranch)]);
-      if (!alive) return; const inc = periodIncome(es.rows, acc, rangeFrom, rangeTo, headBranch, true);
-      const sum = (rows: { status?: string | null; total?: number | null }[]) => rows.filter((x) => isLiveInvoice(x.status)).reduce((a, x) => a + (Number(x.total) || 0), 0);
-      setHead({ revenue: inc.revenue.total, net: inc.net, prevRevenue: inc.revenue.prevTotal, prevNet: inc.prevNet, sales: sum(sl.rows), purchases: sum(pu.rows), truncated: es.truncated || sl.truncated || pu.truncated, error: es.error || sl.error || pu.error });
+      try {
+        const org = await DB.getOrgForBranch(ownedShopId ?? null); if (!org || !alive) { if (alive) setBaseLoading(false); return; }
+        const [es, accounts, parties, treasuries, assets] = await Promise.all([fetchEntriesPaged(org.id, "2000-01-01", "2099-12-31", null), DB.fetchAccounts(org.id), DB.fetchParties(org.id), DB.fetchTreasuries(org.id), DB.fetchAssets(org.id, null)]);
+        if (!alive) return;
+        setBase({ orgId: org.id, accounts, parties, treasuries, assets, entries: es.rows as unknown as JEntry[], truncated: es.truncated, error: es.error });
+      } catch (e) { if (alive) setBase(null); setMsg({ t: "err", x: String((e as Error)?.message || e) }); }
+      if (alive) setBaseLoading(false);
     })();
     return () => { alive = false; };
-  }, [ownedShopId, rangeFrom, rangeTo, headBranch]);
+  }, [ownedShopId, tick]);
 
-  const visible = useMemo(() => REPORTS.filter((r) => {
-    if (!allowed(r.permKey)) return false;
-    if (cat !== "all" && r.cat !== cat) return false;
-    if (q.trim()) { const s = norm(q.trim()); if (!norm(`${r.en} ${r.ar} ${r.dEn} ${r.dAr}`).includes(s)) return false; }
-    return true;
-  }), [q, cat, permissions]);
+  const d: DashData | null = useMemo(() => base ? computeDash({ entries: base.entries, accounts: base.accounts, parties: base.parties, treasuries: base.treasuries, assets: base.assets as never, from: rangeFrom, to: rangeTo, branchId, truncated: base.truncated, today: todayStr(), accName: (a) => (lang === "ar" ? a.name : a.name_en || a.name) }) : null, [base, rangeFrom, rangeTo, branchId, lang]);
 
-  const byId = (id: string) => REPORTS.find((r) => r.id === id);
-  const favReports = fav.map(byId).filter((r): r is Rpt => !!r && allowed(r.permKey));
-  const recentReports = recent.map(byId).filter((r): r is Rpt => !!r && allowed(r.permKey));
+  type Inv = { sales: number; purchases: number; byBranch: { label: string; value: number }[]; lowStock: number; truncated: boolean; error: string | null };
+  const [inv, setInv] = useState<Inv | null>(null);
+  const shopIds = useMemo(() => (branchId != null ? [branchId] : allBranches.length ? allBranches.map((x) => Number(x.id)) : ownedShopId ? [Number(ownedShopId)] : []), [branchId, allBranches, ownedShopId]);
+  useEffect(() => {
+    if (!base) return; let alive = true; setInv(null);
+    (async () => {
+      const [sl, pu, pr] = await Promise.all([fetchSalesPaged(base.orgId, rangeFrom, rangeTo, branchId), fetchPurchasesPaged(base.orgId, rangeFrom, rangeTo, branchId), fetchProductsPaged(shopIds)]);
+      if (!alive) return;
+      const sum = (rows: { status?: string | null; total?: number | null }[]) => rows.filter((x) => isLiveInvoice(x.status)).reduce((a, x) => a + (Number(x.total) || 0), 0);
+      setInv({ sales: sum(sl.rows), purchases: sum(pu.rows), byBranch: salesByBranch(sl.rows, isLiveInvoice, branchName), lowStock: lowStockCount(pr.rows), truncated: sl.truncated || pu.truncated || pr.truncated, error: sl.error || pu.error || pr.error });
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, rangeFrom, rangeTo, branchId, shopIds]);
 
-  const Card = ({ r }: { r: Rpt }) => {
-    const Icon = r.icon; const isFav = fav.includes(r.id);
-    const hasExport = !!(r.exportId && EXPORTERS[r.exportId]);
+  const refresh = useCallback(() => { setTick((x) => x + 1); setMsg(null); }, []);
+
+  // ── قوائم التقارير ──
+  const ok = (r: Rpt) => allowed(r.permKey);
+  const list = useMemo(() => listFor(REPORTS, side, q, fav, ok), [side, q, fav, permissions]);
+  const counts = useMemo(() => sideCounts(REPORTS, fav, ok), [fav, permissions]);
+  const favReports = fav.map(byId).filter((r): r is Rpt => !!r && ok(r));
+  const recentReports = recent.map(byId).filter((r): r is Rpt => !!r && ok(r));
+  const showList = side !== "dashboard" || q.trim() !== "";
+  const catOf = (k: string) => CATS.find((c) => c.k === k);
+
+  const Row = ({ r }: { r: Rpt }) => {
+    const Icon = r.icon; const isFav = fav.includes(r.id); const hasExport = !!(r.exportId && EXPORTERS[r.exportId]);
     return (
-      <div className={`${CARD} p-4 flex flex-col gap-2 group ${r.soon ? "opacity-70" : "hover:border-blue-500/40"} transition-all`}>
-        <div className="flex items-start gap-2.5">
-          <span className="w-10 h-10 rounded-xl bg-slate-800/60 border border-slate-700 flex items-center justify-center text-blue-400 shrink-0"><Icon size={18} /></span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <h3 className="text-sm font-bold text-white truncate">{rT(r)}</h3>
-              {r.soon && <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 font-bold shrink-0">{t("Soon", "قريبًا")}</span>}
-            </div>
-            <p className="text-[11px] text-slate-500 leading-relaxed mt-0.5 line-clamp-2">{rD(r)}</p>
-          </div>
-          <button onClick={() => toggleFav(r.id)} title={t("Favorite", "مفضّلة")} className={`shrink-0 ${isFav ? "text-amber-400" : "text-slate-600 hover:text-slate-400"}`}><Star size={16} fill={isFav ? "currentColor" : "none"} /></button>
+      <div className="flex flex-wrap items-center gap-3 px-3 py-2.5 border-b border-slate-800 last:border-0 hover:bg-slate-800/40" data-testid={`hub-row-${r.id}`}>
+        <span className="w-9 h-9 rounded-xl bg-slate-800/60 border border-slate-700 flex items-center justify-center text-blue-400 shrink-0"><Icon size={16} /></span>
+        <div className="min-w-0 flex-1 basis-56">
+          <div className="flex items-center gap-1.5"><h3 className="text-sm font-bold text-white truncate">{rT(r)}</h3>{r.soon && <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 font-bold shrink-0">{t("Soon", "قريبًا")}</span>}</div>
+          <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">{rD(r)}</p>
         </div>
-        <div className="flex items-center gap-2 mt-auto pt-1">
-          <button onClick={() => open(r)} disabled={r.soon} className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600/90 text-white text-xs font-bold hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed">
-            {t("Open report", "فتح التقرير")} <Arrow size={13} />
-          </button>
-          {hasExport && (
-            <>
-              <button onClick={() => runExport(r, "pdf")} disabled={!!busy} title="PDF" className="px-2.5 py-2 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-[11px] font-bold disabled:opacity-40">{busy === `${r.id}-pdf` ? "…" : "PDF"}</button>
-              <button onClick={() => runExport(r, "excel")} disabled={!!busy} title="Excel" className="px-2 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-bold disabled:opacity-40"><Download size={13} /></button>
-            </>
-          )}
+        <div className="flex items-center gap-2 shrink-0">
+          <button onClick={() => open(r)} disabled={r.soon} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/90 text-white text-xs font-bold hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed">{t("Open", "فتح")} <Arrow size={13} /></button>
+          {hasExport && (<>
+            <button onClick={() => runExport(r, "pdf")} disabled={!!busy} title="PDF" className="px-2.5 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-300 text-[11px] font-bold disabled:opacity-40">{busy === `${r.id}-pdf` ? "…" : "PDF"}</button>
+            <button onClick={() => runExport(r, "excel")} disabled={!!busy} title="Excel" className="px-2 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 disabled:opacity-40"><Download size={13} /></button>
+          </>)}
+          <button onClick={() => toggleFav(r.id)} title={t("Favorite", "مفضّلة")} aria-pressed={isFav} className={isFav ? "text-amber-400" : "text-slate-500 hover:text-slate-300"}><Star size={16} fill={isFav ? "currentColor" : "none"} /></button>
         </div>
       </div>
     );
   };
 
+  const sideItem = (k: string, label: string, Icon: any, color: string, n?: number) => (
+    <button key={k} type="button" onClick={() => { setSide(k); setQ(""); setMsg(null); }} data-testid={`hub-side-${k}`} aria-current={side === k && !q ? "page" : undefined}
+      className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-start whitespace-nowrap ${side === k && !q ? "bg-blue-600 text-white" : "text-slate-300 hover:bg-slate-800"}`}>
+      <Icon size={15} className={side === k && !q ? "text-white" : color} /><span className="flex-1 truncate">{label}</span>
+      {n != null && <span className={`text-[10px] tabular-nums ${side === k && !q ? "text-blue-100" : "text-slate-500"}`}>{n}</span>}
+    </button>
+  );
+
+  const loading = baseLoading || !d;
+  const incomeMonths = d?.monthly ?? [];
+  const maxM = Math.max(1, ...incomeMonths.map((m) => Math.max(m.revenue, m.expense)));
+  const err = base?.error || inv?.error || null;
+
   return (
     <div className="p-4 lg:p-6 min-h-screen" dir={isRTL ? "rtl" : "ltr"} data-rpt data-testid="hub-page">
-      <header className="flex flex-wrap items-center justify-between gap-4 mb-5">
+      <header className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-3 min-w-0">
-          <BrandMark size={40} />
-          <div className="min-w-0">
-            <h1 className="text-2xl font-black text-white leading-tight">{t("Reporting Center", "مركز التقارير")}</h1>
-            <p className="text-slate-500 text-xs mt-0.5">{t("View and export all your reports from one place.", "اعرض وصدّر كل تقارير المؤسسة من مكان واحد.")}</p>
-          </div>
+          <BrandMark size={36} />
+          <div className="min-w-0"><h1 className="text-xl font-black text-white leading-tight">{t("Reporting Center", "مركز التقارير")}</h1>
+            <p className="text-slate-400 text-xs mt-0.5">{t("Dashboard and all reports in one place.", "لوحة بيانات وكل التقارير في مكان واحد.")}</p></div>
         </div>
         <div className="flex items-center gap-2">
           <div className="relative">
             <Search size={15} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-500" />
-            <input data-testid="hub-search" aria-label={t("Search reports", "ابحث عن تقرير")} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search reports…", "ابحث عن تقرير…")} className="bg-slate-900 border border-slate-800 rounded-xl text-white text-sm pe-9 ps-3 py-2 w-56 outline-none focus:border-blue-500" />
+            <input data-testid="hub-search" aria-label={t("Search reports", "ابحث عن تقرير")} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search reports…", "ابحث عن تقرير…")} className="bg-slate-900 border border-slate-700 rounded-xl text-white ps-3 pe-9 py-2 text-sm w-56 outline-none focus:border-blue-500" />
           </div>
-          <button onClick={() => { setQ(""); setCat("all"); setMsg(null); }} title={t("Reset filters", "إعادة ضبط الفلاتر")} aria-label={t("Reset filters", "إعادة ضبط الفلاتر")} data-testid="hub-reset" className="p-2.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-400 hover:text-white"><RefreshCw size={16} /></button>
+          <button onClick={refresh} title={t("Refresh", "تحديث")} aria-label={t("Refresh", "تحديث")} data-testid="hub-reset" className="p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white"><RefreshCw size={15} className={baseLoading ? "animate-spin" : ""} /></button>
         </div>
       </header>
 
-      <div className={`${CARD} p-3 mb-4 flex flex-wrap items-end gap-3`}>
-        <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("Month", "الشهر")}</label>
-          <input type="month" value={month} onChange={(e) => onMonth(e.target.value)} disabled={custom} className="bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm disabled:opacity-40" /></div>
-        <label className="flex items-center gap-2 text-xs text-slate-400 font-bold cursor-pointer pb-2.5"><input type="checkbox" checked={custom} onChange={(e) => setCustom(e.target.checked)} className="accent-blue-500 w-4 h-4" /> {t("Custom range", "نطاق مخصّص")}</label>
-        <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("From", "من")}</label><DatePicker value={from} onChange={(e) => setFrom(e.target.value)} disabled={!custom} className="bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm disabled:opacity-40" /></div>
-        <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-500 font-bold">{t("To", "إلى")}</label><DatePicker value={to} onChange={(e) => setTo(e.target.value)} disabled={!custom} className="bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-sm disabled:opacity-40" /></div>
-        <div className="ms-auto text-[11px] text-slate-500 pb-2.5">{t("Period", "الفترة")}: <b className="text-slate-300 [direction:ltr] inline-block">{rangeFrom} → {rangeTo}</b>{multiBranch && <span className="ms-3">· {chosen.length}/{allBranches.length} {t("branch", "فرع")}</span>}</div>
-      </div>
+      <div className="flex flex-col md:flex-row gap-4 items-start">
+        {/* الشريط الجانبي (يمين في العربية) */}
+        <nav aria-label={t("Report categories", "تصنيفات التقارير")} className={`${CARD} p-2 md:w-56 w-full shrink-0 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible md:sticky md:top-4`} data-testid="hub-side">
+          {sideItem("dashboard", t("Dashboard", "لوحة عامة"), LayoutDashboard, "text-blue-400")}
+          {sideItem("favorites", t("Favorites", "المفضّلة"), Star, "text-amber-400", counts.favorites ?? 0)}
+          <div className="hidden md:block h-px bg-slate-800 my-1" />
+          {CATS.map((c) => sideItem(c.k, lang === "ar" ? c.ar : c.en, c.icon, c.color, counts[c.k] ?? 0))}
+        </nav>
 
-      <div data-testid="hub-head" className="mb-4">
-        {head?.error && <div className="mb-2"><Warn>{t("Some figures could not be loaded: ", "تعذّر تحميل بعض الأرقام: ")}{head.error}</Warn></div>}
-        {head?.truncated && <div className="mb-2" data-testid="hub-truncated"><Warn>{t("Data volume exceeds the loading limit — headline figures may be incomplete.", "حجم البيانات يتجاوز حدّ التحميل — قد تكون الأرقام ناقصة.")}</Warn></div>}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <Kpi id="hk-revenue" label={t("Revenue (ledger)", "الإيراد (الدفتر)")} value={head ? money(head.revenue) : "…"} tone="emerald" icon={DollarSign} deltaPct={head ? changePct(head.revenue, head.prevRevenue) ?? undefined : undefined} onClick={() => { setPage("monthly-financial"); }} />
-          <Kpi id="hk-net" label={t("Net profit (ledger)", "صافي الربح (الدفتر)")} value={head ? money(head.net) : "…"} tone={head && head.net < 0 ? "red" : "blue"} icon={TrendingUp} deltaPct={head ? changePct(head.net, head.prevNet) ?? undefined : undefined} onClick={() => { setPage("monthly-financial"); }} />
-          <Kpi id="hk-sales" label={t("Sales invoices", "فواتير المبيعات")} value={head ? money(head.sales) : "…"} tone="sky" icon={Receipt} onClick={() => { setPage("business-analytics"); }} />
-          <Kpi id="hk-purch" label={t("Purchase invoices", "فواتير المشتريات")} value={head ? money(head.purchases) : "…"} tone="amber" icon={ShoppingCart} onClick={() => { setPage("purchase-invoices"); }} />
-        </div>
-      </div>
+        <main className="flex-1 min-w-0 w-full space-y-4">
+          {/* شريط الفلاتر */}
+          <div className={`${CARD} p-3 flex flex-wrap items-end gap-3`} data-testid="hub-filters">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("Period", "الفترة")}>
+              {RANGES.map((r) => (
+                <button key={r.k} type="button" aria-pressed={rkey === r.k} onClick={() => setRkey(r.k)} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${rkey === r.k ? "bg-blue-600 text-white border-blue-500" : "bg-slate-950 text-slate-300 border-slate-700 hover:text-white"}`}>{lang === "ar" ? r.ar : r.en}</button>
+              ))}
+            </div>
+            {rkey === "custom" && (<>
+              <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400 font-bold">{t("From", "من")}</label><DatePicker value={cFrom} onChange={(e) => setCFrom(e.target.value)} /></div>
+              <div className="flex flex-col gap-1"><label className="text-[10px] text-slate-400 font-bold">{t("To", "إلى")}</label><DatePicker value={cTo} onChange={(e) => setCTo(e.target.value)} /></div>
+            </>)}
+            {multiBranch && (
+              <div className="min-w-[170px]"><SearchSelect<number> value={branchSel} onChange={(v) => setBranchSel(v === "" ? "" : Number(v))} emptyLabel={t("All branches", "كل الفروع")} className="bg-slate-950 border border-slate-700 rounded-xl text-white px-3 py-2 text-xs flex items-center justify-between gap-2 text-start" testId="hub-branch" options={allBranches.map((x) => ({ value: Number(x.id), label: x.name }))} /></div>
+            )}
+            <div className="ms-auto text-[11px] text-slate-400">{t("Period", "الفترة")}: <b className="text-slate-200 [direction:ltr] inline-block">{rangeFrom} → {rangeTo}</b></div>
+          </div>
 
-      {msg && <div className={`mb-4 rounded-xl px-4 py-2.5 text-sm font-bold border ${msg.t === "ok" ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-300" : "bg-amber-500/10 border-amber-500/20 text-amber-300"}`}>{msg.t === "ok" ? "✓ " : "⚠️ "}{msg.x}</div>}
+          {err && <Warn>{t("Some figures could not be loaded: ", "تعذّر تحميل بعض الأرقام: ")}{err}</Warn>}
+          {(base?.truncated || inv?.truncated) && <div data-testid="hub-truncated"><Warn>{t("Data volume exceeds the loading limit — figures may be incomplete.", "حجم البيانات يتجاوز حدّ التحميل — قد تكون الأرقام ناقصة.")}</Warn></div>}
+          {msg && <div className={`rounded-xl px-4 py-2.5 text-sm font-bold border ${msg.t === "ok" ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-300" : "bg-amber-500/10 border-amber-500/20 text-amber-300"}`}>{msg.t === "ok" ? "✓ " : "⚠️ "}{msg.x}</div>}
 
-      {(favReports.length > 0 || recentReports.length > 0) && !q && cat === "all" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
-          {favReports.length > 0 && (
-            <div><div className="flex items-center gap-2 text-xs font-bold text-slate-400 mb-2"><Star size={14} className="text-amber-400" /> {t("Favorites", "المفضّلة")}</div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">{favReports.slice(0, 4).map((r) => <Card key={r.id} r={r} />)}</div></div>
-          )}
-          {recentReports.length > 0 && (
-            <div><div className="flex items-center gap-2 text-xs font-bold text-slate-400 mb-2"><Clock size={14} className="text-blue-400" /> {t("Recently used", "المستخدَمة مؤخرًا")}</div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">{recentReports.slice(0, 4).map((r) => <Card key={r.id} r={r} />)}</div></div>
-          )}
-        </div>
-      )}
+          {showList ? (
+            <section className={`${CARD} overflow-hidden`} aria-label={t("Reports", "التقارير")}>
+              <div className="px-4 py-3 border-b border-slate-800 flex items-center gap-2">
+                <h2 className="text-sm font-black text-white">{q.trim() ? t("Search results", "نتائج البحث") : side === "favorites" ? t("Favorites", "المفضّلة") : (lang === "ar" ? catOf(side)?.ar : catOf(side)?.en)}</h2>
+                <span className="text-[11px] text-slate-500">({list.length})</span>
+              </div>
+              {list.length === 0 ? <div className="p-10 text-center text-slate-400 text-sm">{side === "favorites" && !q.trim() ? t("No favorites yet — tap the star on any report.", "لا توجد مفضّلة بعد — اضغط النجمة على أي تقرير.") : t("No matching reports.", "لا توجد تقارير مطابقة.")}</div> : list.map((r) => <Row key={r.id} r={r} />)}
+            </section>
+          ) : (<>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5" data-testid="hub-head">
+              <Kpi id="hk-revenue" label={t("Revenue (ledger)", "الإيراد (الدفتر)")} value={loading ? "…" : money(d!.income.revenue.total)} tone="emerald" icon={DollarSign} deltaPct={d ? changePct(d.income.revenue.total, d.income.revenue.prevTotal) ?? undefined : undefined} onClick={() => openId("pnl")} />
+              <Kpi id="hk-net" label={t("Net profit (ledger)", "صافي الربح (الدفتر)")} value={loading ? "…" : money(d!.income.net)} tone={d && d.income.net < 0 ? "red" : "blue"} icon={TrendingUp} deltaPct={d ? changePct(d.income.net, d.income.prevNet) ?? undefined : undefined} onClick={() => openId("pnl")} />
+              <Kpi id="hk-sales" label={t("Sales invoices", "فواتير المبيعات")} value={inv ? money(inv.sales) : "…"} tone="sky" icon={Receipt} onClick={() => setPage("business-analytics")} />
+              <Kpi id="hk-purch" label={t("Purchase invoices", "فواتير المشتريات")} value={inv ? money(inv.purchases) : "…"} tone="amber" icon={ShoppingCart} onClick={() => setPage("purchase-invoices")} />
+              <Kpi id="hk-ar" label={t("Customer receivables", "ذمم العملاء")} value={loading ? "…" : money(d!.receivables.total)} hint={d ? `${d.receivables.holders} ${t("customers", "عميل")}` : undefined} tone="indigo" icon={Users} onClick={() => openId("ar")} />
+              <Kpi id="hk-ap" label={t("Supplier payables", "ذمم الموردين")} value={loading ? "…" : money(d!.payables.total)} hint={d ? `${d.payables.holders} ${t("suppliers", "مورد")}` : undefined} tone="red" icon={Users} onClick={() => openId("ap")} />
+              <Kpi id="hk-cash" label={t("Liquidity (cash & banks)", "السيولة (نقد وبنوك)")} value={loading ? "…" : money(d!.liquidity.total)} tone={d && d.liquidity.total < 0 ? "red" : "emerald"} icon={Wallet} onClick={() => openId("acc-dashboard")} />
+              <Kpi id="hk-low" label={t("Low-stock items", "أصناف منخفضة المخزون")} value={inv ? String(inv.lowStock) : "…"} tone={inv && inv.lowStock > 0 ? "amber" : "slate"} icon={Package} onClick={() => openId("low-stock")} />
+            </div>
 
-      <div className="flex flex-wrap gap-2 mb-4">
-        <button onClick={() => setCat("all")} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border ${cat === "all" ? "bg-blue-600 text-white border-blue-500" : "bg-slate-900 text-slate-400 border-slate-800 hover:text-white"}`}><FolderOpen size={13} /> {t("All", "الكل")}</button>
-        {CATS.map((c) => { const CI = c.icon; return (
-          <button key={c.k} onClick={() => setCat(c.k)} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border ${cat === c.k ? "bg-blue-600 text-white border-blue-500" : "bg-slate-900 text-slate-400 border-slate-800 hover:text-white"}`}><CI size={13} className={cat === c.k ? "" : c.color} /> {lang === "ar" ? c.ar : c.en}</button>
-        ); })}
-      </div>
-
-      {visible.length === 0 ? (
-        <div className={`${CARD} p-10 text-center text-slate-500 text-sm`}>{t("No matching reports.", "لا توجد تقارير مطابقة.")}</div>
-      ) : (
-        <div className="space-y-6">
-          {CATS.filter((c) => cat === "all" || cat === c.k).map((c) => {
-            const list = visible.filter((r) => r.cat === c.k);
-            if (!list.length) return null;
-            const CI = c.icon;
-            return (
-              <section key={c.k}>
-                <div className="flex items-center gap-2 mb-2.5"><CI size={16} className={c.color} /><h2 className="text-sm font-black text-white">{lang === "ar" ? c.ar : c.en}</h2><span className="text-[11px] text-slate-600">({list.length})</span></div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">{list.map((r) => <Card key={r.id} r={r} />)}</div>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+              <section className={`${CARD} p-4`} aria-label={t("Revenue vs expenses", "الإيراد مقابل المصروفات")}>
+                <div className="flex items-center justify-between mb-3"><h2 className="text-sm font-black text-white">{t("Revenue vs expenses (by month)", "الإيراد مقابل المصروفات (شهريًا)")}</h2>
+                  <span className="flex items-center gap-3 text-[10px] text-slate-400"><span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-blue-500 inline-block" />{t("Revenue", "الإيراد")}</span><span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-slate-500 inline-block" />{t("Expenses", "المصروفات")}</span></span></div>
+                <div className="flex items-end gap-1.5 h-36" dir="ltr" data-testid="hub-monthly">
+                  {incomeMonths.map((m) => (
+                    <div key={m.month} className="flex-1 flex flex-col items-center gap-1 min-w-0" title={`${(lang === "ar" ? MONTHS_AR : MONTHS_EN)[m.month - 1]}: ${money(m.revenue)} / ${money(m.expense)}`}>
+                      <div className="flex items-end gap-0.5 h-28 w-full justify-center">
+                        <i className="w-2 rounded-t bg-blue-500 block" style={{ height: `${Math.round((m.revenue / maxM) * 100)}%` }} />
+                        <i className="w-2 rounded-t bg-slate-500 block" style={{ height: `${Math.round((m.expense / maxM) * 100)}%` }} />
+                      </div>
+                      <span className="text-[9px] text-slate-400">{(lang === "ar" ? MONTHS_AR : MONTHS_EN)[m.month - 1]}</span>
+                    </div>
+                  ))}
+                  {!incomeMonths.length && <div className="m-auto text-xs text-slate-500">{loading ? t("Loading…", "جارٍ التحميل…") : t("No data", "لا بيانات")}</div>}
+                </div>
               </section>
-            );
-          })}
-        </div>
-      )}
+              <section className={`${CARD} p-4`} aria-label={t("Sales by branch", "المبيعات حسب الفرع")}>
+                <h2 className="text-sm font-black text-white mb-3">{t("Sales by branch", "المبيعات حسب الفرع")}</h2>
+                {inv ? (inv.byBranch.length ? <BarsH data={inv.byBranch} /> : <p className="text-xs text-slate-500">{t("No sales in this period.", "لا مبيعات في هذه الفترة.")}</p>) : <p className="text-xs text-slate-500">{t("Loading…", "جارٍ التحميل…")}</p>}
+              </section>
+              <section className={`${CARD} p-4`} aria-label={t("Top expenses", "أعلى المصروفات")}>
+                <h2 className="text-sm font-black text-white mb-3">{t("Top expenses", "أعلى المصروفات")}</h2>
+                {d ? (d.expenseTop.length ? <BarsH data={d.expenseTop.slice(0, 5)} color="#f59e0b" /> : <p className="text-xs text-slate-500">{t("No expenses in this period.", "لا مصروفات في هذه الفترة.")}</p>) : <p className="text-xs text-slate-500">{t("Loading…", "جارٍ التحميل…")}</p>}
+              </section>
+              <section className={`${CARD} p-4`} aria-label={t("Highest customer balances", "أعلى أرصدة العملاء")}>
+                <h2 className="text-sm font-black text-white mb-3">{t("Highest customer balances", "أعلى أرصدة العملاء")}</h2>
+                {d ? (d.receivables.top.length ? <BarsH data={d.receivables.top.slice(0, 5).map((p) => ({ label: p.name, value: p.balance }))} color="#6366f1" /> : <p className="text-xs text-slate-500">{t("No receivables.", "لا ذمم مدينة.")}</p>) : <p className="text-xs text-slate-500">{t("Loading…", "جارٍ التحميل…")}</p>}
+              </section>
+            </div>
+
+            {(favReports.length > 0 || recentReports.length > 0) && (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                {favReports.length > 0 && <section className={`${CARD} overflow-hidden`}><div className="px-4 py-2.5 border-b border-slate-800 flex items-center gap-2 text-xs font-black text-white"><Star size={14} className="text-amber-400" />{t("Favorites", "المفضّلة")}</div>{favReports.slice(0, 4).map((r) => <Row key={r.id} r={r} />)}</section>}
+                {recentReports.length > 0 && <section className={`${CARD} overflow-hidden`}><div className="px-4 py-2.5 border-b border-slate-800 flex items-center gap-2 text-xs font-black text-white"><Clock size={14} className="text-blue-400" />{t("Recently used", "المستخدَمة مؤخرًا")}</div>{recentReports.slice(0, 4).map((r) => <Row key={r.id} r={r} />)}</section>}
+              </div>
+            )}
+          </>)}
+        </main>
+      </div>
     </div>
   );
 }

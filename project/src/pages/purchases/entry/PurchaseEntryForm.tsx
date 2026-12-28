@@ -21,7 +21,7 @@ import {
   addDays, addProduct, bumpKey, clearDraft, costDelta, draftKey, duplicates, emptyLine, endOfMonth, isBlank, lineErrors, loadDraft, num, r2, saveDraft, validateLines, ymd,
   type DupInv, type EntryDraft, type FLine, type LineErr, type PickedProduct,
 } from "./entryLogic";
-import { branchInventoryAccount } from "../../lib/branchInventoryAccount";
+import { branchInventoryAccount, fetchInventoryOwners, foreignInventoryOwner } from "../../lib/branchInventoryAccount";
 import DatePicker from '../../../components/ui/DatePicker';
 import SearchSelect from '../../../components/ui/SearchSelect';
 import AddPartyButton from "../../../components/ui/AddPartyButton";
@@ -75,6 +75,8 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   // حساب مخزون الفرع المحدد (من ربط الحسابات/المستودع) — لا نختار أول حساب مخزون في الدليل فيظهر مخزون فرع آخر.
   const [branchInvIds, setBranchInvIds] = useState<number[]>([]);
   useEffect(() => { let a = true; setBranchInvIds([]); if (shopId != null) void API.fetchBranchInventoryAccountIds(org.id, shopId).then((r) => { if (a) setBranchInvIds(r); }); return () => { a = false; }; }, [org.id, shopId]);
+  const [invOwners, setInvOwners] = useState<{ accountId: number; branchId: number }[]>([]);
+  useEffect(() => { let a = true; void fetchInventoryOwners(org.id).then((r) => { if (a) setInvOwners(r); }); return () => { a = false; }; }, [org.id]);
   const inventoryAcc = useMemo(() => branchInventoryAccount(accounts, branchInvIds), [accounts, branchInvIds]);
   const purchaseExpAcc = useMemo(() => byCode("5101") ?? accounts.find((a) => a.type === "expense" && !a.is_group), [accounts, byCode]);
   const inputVatAcc = useMemo(() => byCode("1106") ?? accounts.find((a) => !a.is_group && /مدخلات/.test(a.name)), [accounts, byCode]);
@@ -404,6 +406,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
             <label className={LBL}>{fKind === "inventory" ? t("Inventory account (debit)", "حساب المخزون (مدين)") : fKind === "asset" ? t("Asset account (debit)", "حساب الأصل (مدين)") : t("Expense account (debit)", "حساب المصروف (مدين)")}</label>
             <SearchSelect<number> value={fDebitAcc} onChange={(v) => setFDebitAcc(v === "" ? "" : Number(v))} className={`${INP} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— choose —", "— اختر —")} testId="pe-debit" options={debitOptions.map((a) => ({ value: a.id, label: a.name, hint: a.code }))} />
             {code && <div className="mt-1 text-[11px] text-slate-500">{code.code} · {code.name}</div>}
+            {fKind === "inventory" && foreignInventoryOwner(invOwners, fDebitAcc, shopId) != null && <div className="mt-1 text-[11px] font-bold text-amber-300" role="alert" data-testid="pe-foreign-inv">{t("This inventory account belongs to another branch. Use this branch's account.", "حساب المخزون هذا يخص فرعًا آخر. استخدم حساب مخزون هذا الفرع.")}</div>}
             <label className={LBL + " mt-3"}>{t("Input VAT account", "ضريبة المدخلات")}</label>
             <SearchSelect<number> value={fTaxAcc} onChange={(v) => setFTaxAcc(v === "" ? "" : Number(v))} className={`${INP} flex items-center justify-between gap-2 text-start`} emptyLabel={t("— no VAT —", "— بدون ضريبة —")} testId="pe-taxacc" options={accounts.filter((a) => !a.is_group && /ضريبة|مدخلات|vat|tax/i.test(a.name)).map((a) => ({ value: a.id, label: a.name, hint: a.code }))} />
             <div className="grid grid-cols-2 gap-3 mt-3"><div><label className={LBL}>{t("VAT rate %", "نسبة الضريبة %")}</label><input value={fRate} onChange={(e) => setFRate(e.target.value)} inputMode="decimal" dir="ltr" className={INP} data-testid="pe-rate" /></div>

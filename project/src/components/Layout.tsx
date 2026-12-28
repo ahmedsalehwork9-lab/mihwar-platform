@@ -75,6 +75,7 @@ export type Page =
   | 'stock-adjustments'
   | 'branch-transfer'
   | 'goods-issue'
+  | 'shelf-labels'
   | 'goods-receipts'
   | 'pre-close'
   | 'reorder'
@@ -147,6 +148,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'stock-adjustments': { en: 'Stock Adjustments', ar: 'الجرد والتسويات' },
   'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
   'goods-issue': { en: 'Goods Issue Vouchers', ar: 'سندات إخراج البضاعة' },
+  'shelf-labels': { en: 'Shelf Labels', ar: 'ملصقات الرف والباركود' },
   'goods-receipts': { en: 'Goods Receipts', ar: 'سندات استلام البضاعة' },
   'pre-close': { en: 'Pre-close Check', ar: 'مراجعة ما قبل الإقفال' },
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
@@ -358,6 +360,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Stock Count',         labelAr: 'الجرد والتسويات',  page: 'stock-adjustments' },
     { labelEn: 'Branch Transfer',     labelAr: 'تحويل بين الفروع', page: 'branch-transfer' },
     { labelEn: 'Goods Issue',         labelAr: 'إخراج بضاعة',      page: 'goods-issue' },
+    { labelEn: 'Shelf Labels',        labelAr: 'ملصقات الرف',      page: 'shelf-labels' },
     { labelEn: 'Reorder Suggestions', labelAr: 'اقتراحات إعادة الطلب', page: 'reorder' },
     { labelEn: 'Item Data Quality',   labelAr: 'جودة الأصناف',      page: 'item-quality' },
     { labelEn: 'Item Alternatives',   labelAr: 'بدائل الأصناف',     page: 'item-alternates' },
@@ -589,6 +592,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'item-movement': ['inventory', 'inventory-analytics'],
   'branch-transfer': ['inventory', 'stock-adjustments'],
   'goods-issue': ['inventory', 'stock-adjustments'],
+  'shelf-labels': ['inventory', 'stock-adjustments'],
   'goods-receipts': ['purchase-orders', 'purchases'],
   'quotation-followup': ['quotation', 'sales-invoice', 'accounting'],
   'pre-close': ['reports', 'reports-center', 'accounting'],

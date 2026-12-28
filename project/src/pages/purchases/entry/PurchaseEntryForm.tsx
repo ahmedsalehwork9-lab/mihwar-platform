@@ -20,6 +20,7 @@ import { postPurchaseRpc, queuePurchaseInvoice, type PurchaseRpcPayload } from "
 import {
   addDays, addProduct, bumpKey, clearDraft, costDelta, draftKey, duplicates, emptyLine, endOfMonth, isBlank, lineErrors, loadDraft, num, r2, saveDraft, validateLines, ymd,
   type DupInv, type EntryDraft, type FLine, type LineErr, type PickedProduct,
+  pickBranchInventoryAccount,
 } from "./entryLogic";
 import DatePicker from '../../../components/ui/DatePicker';
 import SearchSelect from '../../../components/ui/SearchSelect';
@@ -71,7 +72,10 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
 
   // ── الحسابات ──
   const byCode = useCallback((c: string) => accounts.find((a) => a.code === c && !a.is_group), [accounts]);
-  const inventoryAcc = useMemo(() => byCode("1104") ?? accounts.find((a) => a.type === "asset" && !a.is_group && /مخزون/.test(a.name)), [accounts, byCode]);
+  // حساب مخزون الفرع المحدد (من ربط الحسابات/المستودع) — لا نختار أول حساب مخزون في الدليل فيظهر مخزون فرع آخر.
+  const [branchInvIds, setBranchInvIds] = useState<number[]>([]);
+  useEffect(() => { let a = true; setBranchInvIds([]); if (shopId != null) void API.fetchBranchInventoryAccountIds(org.id, shopId).then((r) => { if (a) setBranchInvIds(r); }); return () => { a = false; }; }, [org.id, shopId]);
+  const inventoryAcc = useMemo(() => pickBranchInventoryAccount(accounts, branchInvIds) ?? byCode("1104") ?? accounts.find((a) => a.type === "asset" && !a.is_group && /مخزون/.test(a.name)), [accounts, byCode]);
   const purchaseExpAcc = useMemo(() => byCode("5101") ?? accounts.find((a) => a.type === "expense" && !a.is_group), [accounts, byCode]);
   const inputVatAcc = useMemo(() => byCode("1106") ?? accounts.find((a) => !a.is_group && /مدخلات/.test(a.name)), [accounts, byCode]);
   const defaultSupplierAcc = useMemo(() => byCode("2101") ?? accounts.find((a) => a.type === "liability" && /مورد/.test(a.name)), [accounts, byCode]);

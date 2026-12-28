@@ -35,7 +35,7 @@ describe("navTabs", () => {
   it("العائلات الجديدة", () => {
     expect(isHiddenTab("party-import")).toBe(true); expect(isHiddenTab("accounting:parties")).toBe(false);
     expect(isHiddenTab("accounting:prepaid")).toBe(true); expect(isHiddenTab("fixed-expenses")).toBe(true);
-    expect(isHiddenTab("landed-cost")).toBe(true); expect(isHiddenTab("reorder")).toBe(true); expect(isHiddenTab("branch-transfer")).toBe(false);
+    expect(isHiddenTab("landed-cost")).toBe(true); expect(isHiddenTab("reorder")).toBe(true); expect(isHiddenTab("branch-transfer")).toBe(true); expect(isHiddenTab("goods-issue")).toBe(true);
     expect(hubActive("accounting:assets", "fixed-expenses")).toBe(true);
   });
   it("مجموعات الحسابات الجديدة: كل صفحة في عائلة واحدة والمحور ظاهر وغيره مخفي", () => {
@@ -78,5 +78,10 @@ describe("طيّ مجموعات القائمة", () => {
     const a = toggleFold(base, "sales", "pos");
     expect(isFolded(a, "accounting", "accounting:journal")).toBe(true);
     expect(base).toEqual({ accounting: "accounting:journal" });
+  });
+  it("شريط المخزون: التحويل والإخراج بجانب حركة الصنف بالترتيب المعتمد", () => {
+    const f = TAB_FAMILIES.find((x) => x.key === "inventory")!;
+    expect(f.tabs.map((t) => t.page)).toEqual(["inventory", "item-movement", "branch-transfer", "goods-issue", "stock-adjustments", "reorder", "item-quality", "item-alternates", "inventory-analytics"]);
+    expect(familyOf("goods-issue")?.hub).toBe("inventory");
   });
 });

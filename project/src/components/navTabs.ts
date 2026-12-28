@@ -47,6 +47,8 @@ export const TAB_FAMILIES: TabFamily[] = [
   { key: "inventory", hub: "inventory", tabs: [
     { page: "inventory", labelEn: "Items", labelAr: "الأصناف" },
     { page: "item-movement", labelEn: "Item Movement", labelAr: "حركة الصنف" },
+    { page: "branch-transfer", labelEn: "Branch Transfer", labelAr: "تحويل بين الفروع" },
+    { page: "goods-issue", labelEn: "Goods Issue", labelAr: "إخراج بضاعة" },
     { page: "stock-adjustments", labelEn: "Stock Count", labelAr: "الجرد والتسويات" },
     { page: "reorder", labelEn: "Reorder", labelAr: "إعادة الطلب" },
     { page: "item-quality", labelEn: "Data Quality", labelAr: "جودة الأصناف" },

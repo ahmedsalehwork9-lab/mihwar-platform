@@ -1,5 +1,5 @@
 // أيقونات تبويبات الصفحات المدمجة (navTabs). مفتاح غير موجود = أيقونة افتراضية.
-import { BarChart3, Banknote, BookOpen, FolderTree, HandCoins, History, Lock, Scale, Stamp, Boxes, Briefcase, CalendarDays, ClipboardCheck, FileBarChart, FileText, Gauge, Gift, Landmark, LayoutDashboard, Link2, LineChart, Package, Percent, Receipt, RefreshCw, Repeat, Ship, ShieldCheck, Target, Undo2, Upload, UserCheck, Users, Wallet, Workflow } from 'lucide-react';
+import { ArrowLeftRight, PackageMinus, BarChart3, Banknote, BookOpen, FolderTree, HandCoins, History, Lock, Scale, Stamp, Boxes, Briefcase, CalendarDays, ClipboardCheck, FileBarChart, FileText, Gauge, Gift, Landmark, LayoutDashboard, Link2, LineChart, Package, Percent, Receipt, RefreshCw, Repeat, Ship, ShieldCheck, Target, Undo2, Upload, UserCheck, Users, Wallet, Workflow } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 type Ico = LucideIcon;
@@ -11,7 +11,7 @@ const MAP: Record<string, Ico> = {
   'supplier-payments': HandCoins,
   'bank-reconciliation': Landmark, 'sales-reconciliation': RefreshCw,
   'purchase-invoices': Receipt, 'purchase-returns': Undo2, 'landed-cost': Ship,
-  inventory: Package, 'item-movement': Workflow, 'stock-adjustments': ClipboardCheck, reorder: Repeat, 'item-quality': ShieldCheck, 'item-alternates': Link2, 'inventory-analytics': BarChart3,
+  inventory: Package, 'item-movement': Workflow, 'branch-transfer': ArrowLeftRight, 'goods-issue': PackageMinus, 'stock-adjustments': ClipboardCheck, reorder: Repeat, 'item-quality': ShieldCheck, 'item-alternates': Link2, 'inventory-analytics': BarChart3,
   'accounting:parties': Users, 'party-import': Upload,
   'accounting:assets': Boxes, 'accounting:prepaid': Wallet, 'fixed-expenses': FileText,
   'sales-reps': UserCheck, 'sales-targets': Target, 'discount-rules': Percent, loyalty: Gift,

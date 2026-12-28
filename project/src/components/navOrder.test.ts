@@ -53,7 +53,7 @@ describe("ترتيب القائمة الجانبية", () => {
       expect(new Set(k).size, g).toBe(k.length);
     }
     expect(operationsChildKeys("inventory")).toHaveLength(9);
-    expect(operationsChildKeys("reports")).toHaveLength(9);
+    expect(operationsChildKeys("reports")).toHaveLength(10);
   });
   it("محاور العائلات تبقى ضمن مجموعاتها", () => {
     const all = ["sales", "purchases", "inventory", "accounting", "reports"].flatMap((g) => operationsChildKeys(g));

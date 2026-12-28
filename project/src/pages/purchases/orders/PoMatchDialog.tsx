@@ -10,7 +10,7 @@ import DatePicker from "../../../components/ui/DatePicker";
 import { smartMatch } from "../../lib/smartSearch";
 import { exportXlsx, printTable, type TableSpec } from "../../accounting/journal/exportKit";
 import { GRN_UNSUPPORTED, cancelReceipt, createReceipt, fetchInvoiceItems, fetchReceipts } from "./grnApi";
-import { FLAG_TXT, STATUS_TXT, buildMatch, grnNumber, matchStatus, parseReceiptInput, remainingByLine, type Grn, type InvItem } from "./matchLogic";
+import { FLAG_TXT, STATUS_TXT, buildMatch, grnNumber, matchStatus, parseReceiptInput, parseTol, remainingByLine, tolKey, type Grn, type InvItem } from "./matchLogic";
 import { poNumber, type PurchaseOrder } from "./poLogic";
 
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-sm text-slate-100";
@@ -26,6 +26,9 @@ export default function PoMatchDialog({ po, orgId, orgName, canReceive, canCance
   const [grns, setGrns] = useState<Grn[]>([]); const [inv, setInv] = useState<InvItem[] | null>(null); const [invErr, setInvErr] = useState(false);
   const [loading, setLoading] = useState(true); const [unsupported, setUnsupported] = useState(false);
   const [raw, setRaw] = useState<Record<number, string>>({}); const [date, setDate] = useState(today()); const [notes, setNotes] = useState(""); const [busy, setBusy] = useState(false);
+  const [tolTxt, setTolTxt] = useState<string>(() => { try { return String(parseTol(window.localStorage.getItem(tolKey(orgId)))); } catch { return String(parseTol(null)); } });
+  const tol = parseTol(tolTxt);
+  const changeTol = (v: string): void => { setTolTxt(v); try { window.localStorage.setItem(tolKey(orgId), String(parseTol(v))); } catch { /* ممتلئ */ } };
   const [q, setQ] = useState(""); const [cancelId, setCancelId] = useState<number | null>(null); const [reason, setReason] = useState("");
 
   const load = useCallback(async () => {
@@ -37,7 +40,7 @@ export default function PoMatchDialog({ po, orgId, orgName, canReceive, canCance
   }, [orgId, po.id, po.purchase_invoice_id]);
   useEffect(() => { void load(); }, [load]);
 
-  const rows = useMemo(() => buildMatch(po.items, grns, inv), [po.items, grns, inv]);
+  const rows = useMemo(() => buildMatch(po.items, grns, inv, tol), [po.items, grns, inv, tol]);
   const status = useMemo(() => matchStatus(rows, inv != null), [rows, inv]);
   const remaining = useMemo(() => remainingByLine(po.items, grns), [po.items, grns]);
   const shown = useMemo(() => rows.filter((r) => !q.trim() || smartMatch(q.trim().toLowerCase(), r.code, r.name)), [rows, q]);
@@ -81,6 +84,9 @@ export default function PoMatchDialog({ po, orgId, orgName, canReceive, canCance
         {unsupported && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-100" data-testid="match-unsupported">{t("Goods receipts are not enabled on the server yet. Ask the platform owner to apply the update.", "استلام البضاعة غير مفعّل على الخادم بعد. اطلب من صاحب المنصة تطبيق التحديث.")}</div>}
         {!hasInv && !loading && <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-2.5 text-xs text-slate-300" data-testid="match-no-invoice">{invErr ? t("Could not read the linked invoice.", "تعذّرت قراءة الفاتورة المرتبطة.") : t("No purchase invoice is linked to this order yet. Matching against the invoice starts once the invoice is created from the order.", "لا توجد فاتورة مشتريات مرتبطة بهذا الأمر بعد. تبدأ المطابقة مع الفاتورة عند إنشائها من الأمر.")}</div>}
         <div className="relative max-w-sm"><Search size={14} className="absolute top-3 start-3 text-slate-500" /><input className={`${INPUT} ps-9`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search item or code…", "ابحث بالصنف أو الكود…")} data-testid="match-q" /></div>
+        <label className="flex items-center gap-2 text-xs text-slate-300">{t("Price variance tolerance %", "سماح فرق السعر %")}
+          <input type="number" min={0} max={50} step={0.5} value={tolTxt} onChange={(e) => changeTol(e.target.value)} className={`${INPUT} !w-20`} dir="ltr" data-testid="match-tol" />
+          <span className="text-[11px] text-slate-500">{t("Saved on this device for this company.", "يُحفظ على هذا الجهاز لهذه الشركة.")}</span></label>
         {loading ? <p className="text-sm text-slate-400">{t("Loading…", "جارٍ التحميل…")}</p> : (
           <div className="overflow-x-auto rounded-xl border border-slate-800"><table className="w-full border-collapse" style={{ minWidth: 860 }} data-testid="match-table">
             <thead><tr><th className={`${th} text-start`}>{t("Item", "الصنف")}</th><th className={`${th} text-end`}>{t("Ordered", "المطلوب")}</th><th className={`${th} text-end`}>{t("Received", "المستلَم")}</th><th className={`${th} text-end`}>{t("Left", "المتبقي")}</th>

@@ -76,6 +76,7 @@ export type Page =
   | 'branch-transfer'
   | 'goods-issue'
   | 'goods-receipts'
+  | 'pre-close'
   | 'reorder'
   | 'item-quality'
   | 'item-alternates'
@@ -146,6 +147,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
   'goods-issue': { en: 'Goods Issue Vouchers', ar: 'سندات إخراج البضاعة' },
   'goods-receipts': { en: 'Goods Receipts', ar: 'سندات استلام البضاعة' },
+  'pre-close': { en: 'Pre-close Check', ar: 'مراجعة ما قبل الإقفال' },
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
   'item-quality': { en: 'Item Data Quality', ar: 'جودة بيانات الأصناف' },
   'item-alternates': { en: 'Item Alternatives', ar: 'بدائل الأصناف' },
@@ -385,6 +387,7 @@ const OPERATIONS: OpEntry[] = [
   { type: 'item', id: 'zatca', icon: <QrCode size={17} />, labelEn: 'E-invoicing (ZATCA)', labelAr: 'الفوترة الإلكترونية (الزكاة)' },
   { type: 'group', key: 'reports', icon: <FileBarChart size={17} />, labelEn: 'Reports', labelAr: 'التقارير', homePage: 'reports-center', children: [
     { labelEn: 'Reports Center',   labelAr: 'مركز التقارير',  page: 'reports-center' },
+    { labelEn: 'Pre-close Check', labelAr: 'مراجعة ما قبل الإقفال', page: 'pre-close' },
     { labelEn: 'Business Analytics', labelAr: 'تحليلات الأعمال', page: 'business-analytics' },
     { labelEn: 'Sales Profitability', labelAr: 'ربحية المبيعات', page: 'profitability' },
     { labelEn: 'Cash Flow Forecast', labelAr: 'توقع التدفق النقدي', page: 'cash-forecast' },
@@ -584,6 +587,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'branch-transfer': ['inventory', 'stock-adjustments'],
   'goods-issue': ['inventory', 'stock-adjustments'],
   'goods-receipts': ['purchase-orders', 'purchases'],
+  'pre-close': ['reports', 'reports-center', 'accounting'],
   'reorder': ['inventory', 'stock-adjustments'],
   'item-quality': ['inventory', 'stock-adjustments'],
   'item-alternates': ['inventory', 'stock-adjustments'],

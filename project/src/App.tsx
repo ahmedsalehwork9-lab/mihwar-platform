@@ -76,6 +76,7 @@ const ItemQualityPage = lazy(() => import('./pages/inventory/quality/ItemQuality
 const ItemAlternatesPage = lazy(() => import('./pages/inventory/alternates/ItemAlternatesPage'));
 const BranchTransferPage = lazy(() => import('./pages/inventory/branchTransfer/BranchTransferPage'));
 const GoodsIssuePage = lazy(() => import('./pages/inventory/goodsIssue/GoodsIssuePage'));
+const PreCloseReportPage = lazy(() => import('./pages/reports/preClose/PreCloseReportPage'));
 const GoodsReceiptsPage = lazy(() => import('./pages/purchases/receipts/GoodsReceiptsPage'));
 const StockAdjustmentsPage = lazy(() => import('./pages/inventory/stocktake/StocktakePage'));
 const InventoryAnalyticsPage = lazy(() => import('./pages/inventory/analytics/InventoryAnalyticsPage'));
@@ -190,6 +191,7 @@ function AppContent() {
           {page === 'branch-transfer' && <BranchTransferPage />}
           {page === 'goods-issue' && <GoodsIssuePage />}
           {page === 'goods-receipts' && <GoodsReceiptsPage />}
+          {page === 'pre-close' && <PreCloseReportPage />}
           {page === 'installments' && <InstallmentsPage />}
           {page === 'sales-targets' && <SalesTargetsPage />}
           {page === 'sales-reps' && <SalesRepsPage />}

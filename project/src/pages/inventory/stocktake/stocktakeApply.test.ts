@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-const state = { updRows: [{ id: 1 }] as { id: number }[], delOk: true, moves: [] as number[], deleted: [] as number[] };
+const state = { rpc: (async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function public.gl_stocktake_apply" } })) as () => Promise<{ data: unknown; error: { code?: string; message?: string } | null }>, updRows: [{ id: 1 }] as { id: number }[], delOk: true, moves: [] as number[], deleted: [] as number[] };
 vi.mock("../../lib/supabase", () => ({
-  supabase: { from: (tbl: string) => {
+  supabase: { rpc: async () => state.rpc(), from: (tbl: string) => {
     if (tbl === "products") return {
       select: () => ({ eq: () => ({ single: async () => ({ data: { quantity: 0, price: 0 }, error: null }) }) }),
       update: () => ({ eq: () => ({ select: async () => ({ data: state.updRows, error: null }) }) }),

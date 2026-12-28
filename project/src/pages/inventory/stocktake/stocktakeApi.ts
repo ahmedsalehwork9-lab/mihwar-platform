@@ -41,8 +41,34 @@ export async function fetchCurrentQty(ids: number[]): Promise<Map<number, number
 export type ApplyArgs = { orgId: number; branchId: number | null; no: string; reason: string; date: string; userId: string | null; rows: DiffRow[]; gl: { inventoryAccountId: number; counterAccountId: number } | null };
 export type ApplyResult = { applied: { id: number; name: string; delta: number; value: number }[]; skipped: number; failed: { id: number; name: string; error: string }[]; entryId: number | null; glError: string | null };
 
-/** لكل صنف: يقرأ الرصيد الحالي، يسجّل حركة adjust بالفرق إلى الكمية المعدودة، ثم يحدّث الرصيد (ويحذف الحركة إن فشل التحديث). */
+const rpcMissing = (e: { code?: string; message?: string }): boolean => e.code === "PGRST202" || e.code === "42883" || /could not find the function|schema cache|does not exist/i.test(e.message || "");
+
+/** يعتمد الجرد: الدالة الذرية على الخادم إن كانت مفعّلة (تعديل الأرصدة والحركات والقيد في معاملة واحدة)، وإلا الطريقة السابقة. */
 export async function applyStocktake(a: ApplyArgs): Promise<ApplyResult> {
+  if (a.branchId == null) return applyStocktakeLegacy(a);
+  const todo = a.rows.filter((r) => r.actual != null);
+  const unset = a.rows.length - todo.length;
+  const { data, error } = await supabase.rpc("gl_stocktake_apply", { p_org: a.orgId, p: {
+    branch_id: a.branchId, date: a.date, no: a.no, reason: a.reason, post_gl: !!a.gl, inventory_account_id: a.gl?.inventoryAccountId ?? null, counter_account_id: a.gl?.counterAccountId ?? null,
+    rows: todo.map((r) => ({ product_id: r.item.id, actual: r.actual })),
+  } });
+  if (error) {
+    if (rpcMissing(error)) return applyStocktakeLegacy(a);
+    // الدالة ذرية: عند الخطأ لم يتغيّر شيء (لا مخزون ولا قيد)
+    return { applied: [], skipped: unset, failed: todo.map((r) => ({ id: r.item.id, name: r.item.name, error: error.message || "ERR_RPC" })), entryId: null, glError: null };
+  }
+  const d = (data ?? {}) as { applied?: { id: number; name: string; delta: number; value: number }[]; failed?: { id: number | null; error: string }[]; skipped?: number; entry_id?: number | null };
+  const names = new Map(todo.map((r) => [r.item.id, r.item.name]));
+  return {
+    applied: (d.applied ?? []).map((x) => ({ id: Number(x.id), name: String(x.name ?? names.get(Number(x.id)) ?? ""), delta: Number(x.delta) || 0, value: Number(x.value) || 0 })),
+    skipped: unset + (Number(d.skipped) || 0),
+    failed: (d.failed ?? []).map((x) => ({ id: Number(x.id), name: names.get(Number(x.id)) ?? `#${x.id}`, error: String(x.error || "ERR_RPC") })),
+    entryId: d.entry_id == null ? null : Number(d.entry_id), glError: null,
+  };
+}
+
+/** الطريقة السابقة (احتياطية حتى تُفعَّل الدالة الذرية): لكل صنف يقرأ الرصيد الحالي، يسجّل حركة adjust بالفرق إلى الكمية المعدودة، ثم يحدّث الرصيد (ويحذف الحركة إن فشل التحديث). */
+async function applyStocktakeLegacy(a: ApplyArgs): Promise<ApplyResult> {
   const res: ApplyResult = { applied: [], skipped: 0, failed: [], entryId: null, glError: null };
   for (const r of a.rows) {
     if (r.actual == null) { res.skipped++; continue; }
@@ -91,4 +117,6 @@ export const STOCKTAKE_ERR: Record<string, { en: string; ar: string }> = {
   ERR_QTY: { en: "Stock balance was NOT updated — you may not have permission to edit this branch's items. Nothing was recorded.", ar: "لم يُحدَّث رصيد الصنف — قد لا تملك صلاحية تعديل أصناف هذا الفرع. لم يُسجَّل شيء." },
   ERR_QTY_STALE_MOVE: { en: "Stock balance was NOT updated and the movement could not be reversed — contact support (movement left in the log)", ar: "لم يُحدَّث رصيد الصنف وتعذّر إلغاء الحركة — راجع الدعم (تبقى حركة في السجل)" },
   ERR_ENTRY: { en: "Could not create the journal entry", ar: "تعذّر إنشاء القيد" },
+  ERR_QTY_INVALID: { en: "Invalid counted quantity", ar: "كمية معدودة غير صالحة" },
+  ERR_NOT_IN_BRANCH: { en: "The item does not belong to this branch", ar: "الصنف ليس من أصناف هذا الفرع" },
 };

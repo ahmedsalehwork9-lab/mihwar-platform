@@ -2,7 +2,7 @@
 // InvoiceReadDialog.tsx — قراءة فاتورة مورد (صورة/PDF) وتعبئة القيد اليومي للمراجعة.
 // بمفتاح Claude الخاص بالمستخدم (التكلفة على حسابه). لا ترحيل تلقائي؛ يراجع المستخدم القيد ثم يحفظ.
 // =============================================================
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FileText, X } from "lucide-react";
 import { notify } from "../../../components/Toaster";
 import DocScanQueue from "../../../components/docScan/DocScanQueue";
@@ -14,6 +14,7 @@ import SearchSelect from "../../../components/ui/SearchSelect";
 import { suggestParty } from "./partySuggest";
 import { extractAllPages, extractText, type FreeError } from "./freeRead";
 import { extractPositioned } from "./positioned";
+import { findSeller, type Seller } from "./sellerParse";
 import { locateNumber, locateText, parseItems, type Box, type Cell, type ReadItem } from "./tableParse";
 import { parseInvoiceText } from "./freeParse";
 import { buildTransferLines, looksLikeTransfer, parseTransferText } from "./transferParse";
@@ -23,14 +24,14 @@ import { buildLines, matchByName, parseReadResult, type DraftLine, type ReadInvo
 export type ReadApply = { date: string; description: string; extRef: string; lines: DraftLine[]; file: File; /** نوع القيد المقترح (افتراضيًا مشتريات) */ etype?: "purchases" | "payment" | "receipt" };
 type Props = { postable: GLAccount[]; parties: GLParty[]; resolvePartyAccount: (p: GLParty, all: GLParty[]) => number | null; onClose: () => void; onApply: (r: ReadApply) => void;
   /** وضع صفحة فواتير الشراء: يُرجع البيانات المقروءة فقط (بلا أسطر قيد) مع المورد المطابق من حسابات الموردين */
-  purchase?: { suppliers: { id: number; name: string }[]; onApply: (r: PurchaseReadApply) => void } };
+  purchase?: { suppliers: { id: number; name: string; taxNumber?: string | null }[]; /** الرقم الضريبي لمنشأتنا (المشتري) كي لا يُؤخذ كرقم المورد */ ownVat?: string | null; onApply: (r: PurchaseReadApply) => void } };
 /** بنود الجدول ومواضع الحقول في المستند (لوضع الشاشة المقسومة)؛ فارغة عند القراءة بـClaude. */
-export type ReadDocInfo = { items: ReadItem[]; fieldBoxes: { invoiceNo: Box | null; subtotal: Box | null; vat: Box | null; total: Box | null }; scanned: boolean };
+export type ReadDocInfo = { seller: Seller | null; items: ReadItem[]; fieldBoxes: { invoiceNo: Box | null; subtotal: Box | null; vat: Box | null; total: Box | null }; scanned: boolean };
 export type PurchaseReadApply = { inv: ReadInvoice; supplierId: number | null; file: File; doc: ReadDocInfo };
-const NO_DOC: ReadDocInfo = { items: [], fieldBoxes: { invoiceNo: null, subtotal: null, vat: null, total: null }, scanned: false };
-function docInfoOf(cells: Cell[], inv: ReadInvoice, scanned: boolean): ReadDocInfo {
+const NO_DOC: ReadDocInfo = { seller: null, items: [], fieldBoxes: { invoiceNo: null, subtotal: null, vat: null, total: null }, scanned: false };
+function docInfoOf(cells: Cell[], inv: ReadInvoice, scanned: boolean, text: string, ownVat: string | null): ReadDocInfo {
   const tb = parseItems(cells); const below = tb.lastRowBottom ? { belowPage: tb.lastRowBottom.page, belowY: tb.lastRowBottom.y0 } : undefined;
-  return { items: tb.items, scanned, fieldBoxes: { invoiceNo: inv.invoiceNo ? locateText(cells, inv.invoiceNo) : null, subtotal: locateNumber(cells, inv.subtotal, below), vat: locateNumber(cells, inv.vat, below), total: locateNumber(cells, inv.total, below) } };
+  return { seller: findSeller(cells, text, ownVat), items: tb.items, scanned, fieldBoxes: { invoiceNo: inv.invoiceNo ? locateText(cells, inv.invoiceNo) : null, subtotal: locateNumber(cells, inv.subtotal, below), vat: locateNumber(cells, inv.vat, below), total: locateNumber(cells, inv.total, below) } };
 }
 const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
 
@@ -56,8 +57,10 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
   const [partyId, setPartyId] = useState<number | "">("");
   const [dir, setDir] = useState<"out" | "in" | "">("");
   const supplierNames = useMemo(() => purchase ? purchase.suppliers.map((x) => x.name) : parties.filter((p) => /supplier|مورد/i.test(p.type)).map((p) => p.name), [parties, purchase]);
+  const autoApply = useRef(false);
   const read = async (): Promise<void> => {
     if (!file) { notify(t("Choose a file first", "اختر ملفًا أولًا")); return; }
+    autoApply.current = Boolean(purchase) && engine === "free";
     setBusy(true); setErr(null); setRes(null); setStatus(""); setDocInfo(NO_DOC);
     if (engine === "free") {
       const pz = purchase ? await extractPositioned(file, setStatus) : null;
@@ -75,7 +78,14 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
       const p = parseInvoiceText(x.text, supplierNames); if (!p.ok) { setErr(p.error); return; }
       const sg = suggestParty(x.text, candidates); setPartyId(sg.party?.id ?? "");
       const inv2 = { ...p.inv, supplier: sg.party?.name || p.inv.supplier || sg.rawName };
-      if (pz && !pz.error) setDocInfo(docInfoOf(pz.cells, inv2, pz.scanned));
+      if (pz && !pz.error) {
+        const di = docInfoOf(pz.cells, inv2, pz.scanned, pz.text, purchase?.ownVat ?? null); setDocInfo(di);
+        // المورد: بالرقم الضريبي أولًا ثم بالاسم المقروء من عمود البائع
+        const dg = (v: string | null | undefined): string => (v ?? "").replace(/\D/g, "");
+        const byVat = di.seller ? purchase?.suppliers.find((x) => dg(x.taxNumber) === di.seller!.vat) : undefined;
+        const byName = !byVat && di.seller?.name ? matchByName(di.seller.name, purchase?.suppliers ?? []) : null;
+        const hit = byVat ?? byName; if (hit) { setPartyId(hit.id); inv2.supplier = hit.name; } else if (!sg.party && di.seller?.name) inv2.supplier = di.seller.name;
+      }
       setRes({ inv: inv2, warnings: p.warnings }); return;
     }
     setKey(key);
@@ -91,6 +101,9 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
     const only = (role: string, pref?: RegExp): number | "" => { const c = live.filter((a) => roleOf(a) === role); const pf = pref ? c.filter((a) => pref.test(`${a.name} ${a.name_en ?? ""}`)) : []; return pf.length === 1 ? pf[0].id : c.length === 1 ? c[0].id : ""; };
     return { expense: only("inventory"), vat: only("vat", /مدخلات|input/i) };
   }, [postable]);
+
+  // صفحة الشراء (القراءة المجانية): بعد نجاح القراءة تُفتح الشاشة المقسومة مباشرة والمراجعة في النموذج بجانب المستند
+  useEffect(() => { if (autoApply.current && res && !res.inv.transfer && file) { autoApply.current = false; apply(); } }); // eslint-disable-line react-hooks/exhaustive-deps
 
   const apply = (): void => {
     if (!res || !file) return;
@@ -153,6 +166,7 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
             {!res.inv.transfer && <><div className="flex justify-between"><span className="text-slate-400">{t("Subtotal", "قبل الضريبة")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.subtotal)}</b></div>
             <div className="flex justify-between"><span className="text-slate-400">{t("VAT", "الضريبة")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.vat)}</b></div>
             <div className="flex justify-between border-t border-slate-700 pt-1"><span className="text-slate-300">{t("Total", "الإجمالي")}</span><b className="tabular-nums" dir="ltr">{m(res.inv.total)}</b></div></>}
+            {purchase && !res.inv.transfer && docInfo.seller && <div className="flex justify-between text-xs gap-2" data-testid="ir-seller"><span className="text-slate-400">{t("Seller in the document", "البائع في المستند")}</span><b dir="auto" className="truncate">{docInfo.seller.name || "—"} · <span dir="ltr">{docInfo.seller.vat}</span></b></div>}
             {purchase && !res.inv.transfer && <div className="flex justify-between text-xs" data-testid="ir-items"><span className="text-slate-400">{t("Items read from the table", "بنود مقروءة من الجدول")}</span><b className={docInfo.items.length ? "text-emerald-300" : "text-amber-300"}>{docInfo.items.length ? docInfo.items.length : t("none — add items manually", "لا شيء — أضف الأصناف يدويًا")}</b></div>}
             {res.warnings.map((w) => <div key={w} className="text-xs text-amber-300">⚠ {WARN[w][ar ? "ar" : "en"]}</div>)}
           </div>

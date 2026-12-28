@@ -21,8 +21,9 @@ describe("itemMatch", () => {
   it("الترتيب والقرار التلقائي: ثقة عالية وفارق كافٍ فقط", () => {
     const r = rankCandidates("Round can lid plastic 350", [P(1, "Round can with lid plastic 350 ml"), P(2, "Round can"), P(3, "Brake pad")]);
     expect(r[0]!.cand.id).toBe(1); expect(r.find((x) => x.cand.id === 3)).toBeUndefined();
-    expect(decide([{ cand: P(1, "a"), conf: 0.95 }, { cand: P(2, "b"), conf: 0.5 }]).state).toBe("auto");
-    expect(decide([{ cand: P(1, "a"), conf: 0.95 }, { cand: P(2, "b"), conf: 0.9 }]).state).toBe("none");
-    expect(decide([{ cand: P(1, "a"), conf: AUTO_CONF - 0.01 }]).state).toBe("none"); expect(decide([]).pick).toBeNull();
+    expect(decide([{ cand: P(1, "a"), conf: 0.95, common: 3, codeHit: false }, { cand: P(2, "b"), conf: 0.5, common: 1, codeHit: false }]).state).toBe("auto");
+    expect(decide([{ cand: P(1, "a"), conf: 0.95, common: 3, codeHit: false }, { cand: P(2, "b"), conf: 0.9, common: 3, codeHit: false }]).state).toBe("none");
+    expect(decide([{ cand: P(1, "a"), conf: 0.95, common: 1, codeHit: false }]).state).toBe("none");
+    expect(decide([{ cand: P(1, "a"), conf: AUTO_CONF - 0.01, common: 3, codeHit: true }]).state).toBe("none"); expect(decide([]).pick).toBeNull();
   });
 });

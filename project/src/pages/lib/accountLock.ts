@@ -45,3 +45,15 @@ export function validateChange(status: string, trialEnds: string): string | null
   if (status === "trial" && !/^\d{4}-\d{2}-\d{2}$/.test(trialEnds)) return "trial_needs_date";
   return null;
 }
+
+/** رقم دعم المنصة على واتساب (يظهر في شاشة إيقاف الحساب). */
+export const SUPPORT_WHATSAPP_DISPLAY = "+966 55 930 1659";
+export const SUPPORT_WHATSAPP_DIGITS = "966559301659";
+
+/** رابط واتساب للدعم برسالة جاهزة بحسب سبب الإيقاف. */
+export function supportWaLink(reason: LockReason, ar: boolean): string {
+  const msg = ar
+    ? (reason === "trial_expired" ? "السلام عليكم، انتهت الفترة التجريبية لحسابي في محور وأرغب في التجديد/التفعيل." : "السلام عليكم، حسابي في محور موقوف وأرغب في إعادة التفعيل.")
+    : (reason === "trial_expired" ? "Hello, my MIHWAR trial period has ended and I would like to renew/activate my account." : "Hello, my MIHWAR account is suspended and I would like it reactivated.");
+  return `https://wa.me/${SUPPORT_WHATSAPP_DIGITS}?text=${encodeURIComponent(msg)}`;
+}

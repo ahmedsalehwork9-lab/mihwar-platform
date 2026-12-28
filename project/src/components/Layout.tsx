@@ -104,6 +104,7 @@ export type Page =
   | 'sales-reconciliation'
   | 'end-customers'
   | 'quotation'
+  | 'quotation-followup'
   | 'delivery-notes'
   | 'purchases'
   | 'purchase-invoices'
@@ -175,6 +176,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'sales-reconciliation': { en: 'Sales Reconciliation', ar: 'تسوية المبيعات' },
   'end-customers': { en: 'Service-center customers', ar: 'عملاء مراكز الصيانة' },
   'quotation':       { en: 'Quotation',        ar: 'عرض سعر'         },
+  'quotation-followup': { en: 'Quotation Follow-up', ar: 'متابعة عروض الأسعار' },
   'delivery-notes':  { en: 'Delivery Notes',   ar: 'مذكرات التسليم'  },
   purchases: { en: 'Purchases', ar: 'المشتريات' },
   'purchase-invoices': { en: 'Purchase Invoices', ar: 'فواتير المشتريات' },
@@ -326,6 +328,7 @@ const OPERATIONS: OpEntry[] = [
     { labelEn: 'Sales',                labelAr: 'المبيعات',       page: 'sales-invoice', navEn: 'Sales Invoices', navAr: 'فواتير المبيعات' },
     { labelEn: 'POS',                  labelAr: 'نقاط البيع',     page: 'pos' },
     { labelEn: 'Quotation',            labelAr: 'عرض سعر',        page: 'quotation' },
+    { labelEn: 'Quotation Follow-up',  labelAr: 'متابعة عروض الأسعار', page: 'quotation-followup' },
     { labelEn: 'Delivery Notes',       labelAr: 'مذكرات التسليم', page: 'delivery-notes' },
     { labelEn: 'Sales Returns',        labelAr: 'مرتجعات المبيعات', section: 'sales-returns', perm: 'sales-returns' },
     { labelEn: 'Debit Notes', labelAr: 'إشعارات المدين', page: 'debit-note' },
@@ -587,6 +590,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'branch-transfer': ['inventory', 'stock-adjustments'],
   'goods-issue': ['inventory', 'stock-adjustments'],
   'goods-receipts': ['purchase-orders', 'purchases'],
+  'quotation-followup': ['quotation', 'sales-invoice', 'accounting'],
   'pre-close': ['reports', 'reports-center', 'accounting'],
   'reorder': ['inventory', 'stock-adjustments'],
   'item-quality': ['inventory', 'stock-adjustments'],

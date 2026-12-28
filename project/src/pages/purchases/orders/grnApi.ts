@@ -10,7 +10,7 @@ type Res<T> = { ok: true; data: T } | { ok: false; error: string };
 const missing = (e: { code?: string; message?: string }): boolean => e.code === "42P01" || e.code === "PGRST205" || e.code === "PGRST202" || /does not exist|schema cache|could not find the function/i.test(e.message || "");
 const fail = <T,>(e: { code?: string; message?: string }): Res<T> => ({ ok: false, error: missing(e) ? GRN_UNSUPPORTED : e.message || "request failed" });
 
-const toGrn = (r: Record<string, unknown>): Grn & { po_id: number } => ({
+export const toGrn = (r: Record<string, unknown>): Grn & { po_id: number } => ({
   id: Number(r.id), po_id: Number(r.po_id), grn_no: Number(r.grn_no), grn_year: Number(r.grn_year), date: String(r.date ?? ""), status: r.status === "cancelled" ? "cancelled" : "posted",
   items: Array.isArray(r.items) ? (r.items as Record<string, unknown>[]).map((x) => ({ line: Number(x.line), qty: Number(x.qty) || 0 })).filter((x) => Number.isInteger(x.line) && x.line >= 0) : [],
   notes: r.notes == null ? null : String(r.notes), cancel_reason: r.cancel_reason == null ? null : String(r.cancel_reason),

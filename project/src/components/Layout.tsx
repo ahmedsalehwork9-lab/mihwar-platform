@@ -75,6 +75,7 @@ export type Page =
   | 'stock-adjustments'
   | 'branch-transfer'
   | 'goods-issue'
+  | 'goods-receipts'
   | 'reorder'
   | 'item-quality'
   | 'item-alternates'
@@ -144,6 +145,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'stock-adjustments': { en: 'Stock Adjustments', ar: 'الجرد والتسويات' },
   'branch-transfer': { en: 'Branch Stock Transfer', ar: 'التحويل المخزني بين الفروع' },
   'goods-issue': { en: 'Goods Issue Vouchers', ar: 'سندات إخراج البضاعة' },
+  'goods-receipts': { en: 'Goods Receipts', ar: 'سندات استلام البضاعة' },
   'reorder': { en: 'Reorder Suggestions', ar: 'اقتراحات إعادة الطلب' },
   'item-quality': { en: 'Item Data Quality', ar: 'جودة بيانات الأصناف' },
   'item-alternates': { en: 'Item Alternatives', ar: 'بدائل الأصناف' },
@@ -337,6 +339,7 @@ const OPERATIONS: OpEntry[] = [
   ] },
   { type: 'group', key: 'purchases', icon: <ShoppingBag size={17} />, labelEn: 'Purchases', labelAr: 'المشتريات', homePage: 'purchase-invoices', children: [
     { labelEn: 'Purchase Orders',         labelAr: 'أوامر الشراء',    page: 'purchase-orders' },
+    { labelEn: 'Goods Receipts',          labelAr: 'استلام البضاعة',  page: 'goods-receipts' },
     { labelEn: 'Purchase Invoices',       labelAr: 'فواتير المشتريات', page: 'purchase-invoices' },
     { labelEn: 'Purchase Returns',        labelAr: 'مرتجعات المشتريات', page: 'purchase-returns' },
     { labelEn: 'Landed Cost',             labelAr: 'تكلفة الاستيراد',  page: 'landed-cost' },
@@ -580,6 +583,7 @@ const PERM_ALIASES: Record<string, string[]> = {
   'item-movement': ['inventory', 'inventory-analytics'],
   'branch-transfer': ['inventory', 'stock-adjustments'],
   'goods-issue': ['inventory', 'stock-adjustments'],
+  'goods-receipts': ['purchase-orders', 'purchases'],
   'reorder': ['inventory', 'stock-adjustments'],
   'item-quality': ['inventory', 'stock-adjustments'],
   'item-alternates': ['inventory', 'stock-adjustments'],

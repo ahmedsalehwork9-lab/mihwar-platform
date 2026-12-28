@@ -10,7 +10,7 @@ type Res<T> = { ok: true; data: T } | { ok: false; error: string };
 const missing = (e: { code?: string; message?: string }): boolean => e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(e.message || "");
 const fail = <T,>(e: { code?: string; message?: string }): Res<T> => ({ ok: false, error: missing(e) ? PO_UNSUPPORTED : e.message || "request failed" });
 
-const toPO = (r: Record<string, unknown>): PurchaseOrder => ({
+export const toPO = (r: Record<string, unknown>): PurchaseOrder => ({
   id: Number(r.id), organization_id: Number(r.organization_id), branch_id: r.branch_id == null ? null : Number(r.branch_id), po_no: Number(r.po_no), po_year: Number(r.po_year),
   date: String(r.date ?? ""), expected_date: r.expected_date ? String(r.expected_date) : null, party_id: r.party_id == null ? null : Number(r.party_id),
   supplier_name: r.supplier_name == null ? null : String(r.supplier_name), items: parseItems(r.items), subtotal: Number(r.subtotal) || 0, discount_amount: Number(r.discount_amount) || 0,

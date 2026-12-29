@@ -2,6 +2,7 @@
 // لا يوقّع ولا يحمل أي مفتاح. الأخطاء لا تُفشل البيع أبدًا: تُرجَع كحالة ليقرر المستدعي ما يُطبع.
 import { supabase } from "./supabase";
 import { PENDING_TEXT, pickQr, type DocLite } from "./zatcaQrLogic";
+import { isSentStatus, noteSentDoc } from "./zatcaNotice";
 
 export type ZatcaQrState =
   | { state: "off" }                                   // الفرع غير مفعّل (أو بيئة تجريبية): يُطبع QR المرحلة الأولى كما هو
@@ -45,6 +46,7 @@ export async function ensureZatcaQr(branchId: number | null | undefined, invoice
     if (!r?.qr) throw new Error(r?.error ?? "empty response");
     // ضريبية (B2B) لم تُعتمد بعد: لا يُطبع رمزها (الرمز المعاد هو رمز البائع، وليس رمز الهيئة)
     if (printable && r.standard && r.status !== "cleared") return { state: "failed", error: PENDING_TEXT[r.status === "rejected" ? "rejected" : "not_cleared"].ar };
+    if (printable && isSentStatus(r.status)) noteSentDoc(table, invoiceId);   // إشعار «تم إرسال الفاتورة للهيئة» مرة واحدة لكل مستند
     return printable ? { state: "ok", qr: r.qr, status: r.status ?? "signed" } : { state: "off" };
   } catch (e) {
     const unit = await activeUnit(Number(branchId)).catch(() => null);

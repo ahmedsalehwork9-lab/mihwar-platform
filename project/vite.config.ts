@@ -1,10 +1,19 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// معرّف الإصدار: وقت البناء + بداية commit فيرسل (إن وُجد). يُحقن في الكود ويُكتب في dist/version.json لمقارنته بالإصدار الشغّال.
+const BUILD_ID = `${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}${process.env.VERCEL_GIT_COMMIT_SHA ? '-' + process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7) : ''}`;
+const versionFile = (): Plugin => ({
+  name: 'mihwar-version-file',
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID }) }); },
+});
+
 export default defineConfig({
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   plugins: [
     react(),
+    versionFile(),
     VitePWA({
       // 'prompt' وليس 'autoUpdate': ده نظام ERP فيه فواتير وسندات بتتكتب على الشاشة.
       // autoUpdate بيعمل reload تلقائي وممكن يضيّع شغل مش محفوظ؛ prompt بيسيب المستخدم يقرر.

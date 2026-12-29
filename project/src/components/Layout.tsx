@@ -51,6 +51,7 @@ import OfflineBadge from './OfflineBadge';
 import { countNew } from './landing/subscriptionApi';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LanguageContext';
+import { buildLabel } from '../pwa/versionCheck';
 import { ThemeToggle } from './ThemeToggle';
 import { InspirationSettingsHost, openInspirationSettings } from './InspirationSettings';
 import BranchSwitcher from './BranchSwitcher';
@@ -994,6 +995,7 @@ export default function Layout({ page, setPage, accSection, setAccSection, child
             <LogOut size={15} />
             <span>{t('Logout', 'تسجيل الخروج')}</span>
           </button>
+          <p className="text-center text-[10px] text-slate-600" dir="ltr" data-testid="build-stamp" title={t('Build version', 'إصدار البناء')}>{buildLabel(__BUILD_ID__)}</p>
         </div>
 
       </div>

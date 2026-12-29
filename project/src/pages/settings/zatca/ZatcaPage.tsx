@@ -9,6 +9,7 @@ import { useLang } from "../../../context/LanguageContext";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { supabase } from "../../lib/supabase";
 import { zatcaPendingCount, zatcaSweep, type SweepCount } from "../../lib/zatcaClient";
+import { noteSentCount, sweepSentCount } from "../../lib/zatcaNotice";
 import ZatcaReadiness from "./ZatcaReadiness";
 import { GAP_LABEL, addressGaps, branchState, docSummary, friendlyError, otpValid, sweepSummary, type DocView, type Env, type ShopAddr, type UnitView } from "./zatcaLogic";
 
@@ -56,7 +57,7 @@ export default function ZatcaPage(): JSX.Element {
   const sweep = async (): Promise<void> => {
     if (liveUnitId == null || sweeping) return;
     setSweeping(true); setSweepMsg(null);
-    try { setSweepMsg(sweepSummary(await zatcaSweep(liveUnitId), ar)); await load(); await loadPending(); }
+    try { const r = await zatcaSweep(liveUnitId); noteSentCount(sweepSentCount(r)); setSweepMsg(sweepSummary(r, ar)); await load(); await loadPending(); }
     catch (e) { setSweepMsg({ kind: "err", text: friendlyError(e instanceof Error ? e.message : String(e), ar) }); }
     setSweeping(false);
   };

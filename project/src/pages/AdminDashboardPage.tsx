@@ -3,7 +3,7 @@
 // أرقام دقيقة بلا سقف 1000 صف (عدّ بالخادم + ترحيل صفحات)، أخطاء ظاهرة، وأزرار تنقّل فعلية.
 // =============================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Store, Package, ShoppingCart, Plus, Users, Shield, Building2, Layers, Warehouse, GitBranch, ArrowRightLeft, RefreshCw, AlertTriangle, Inbox, UserX, KeyRound, TrendingUp, ChevronRight, Eye, MonitorSmartphone, Trash2 } from "lucide-react";
+import { Store, Package, ShoppingCart, Plus, Users, Shield, Building2, Layers, Warehouse, GitBranch, ArrowRightLeft, RefreshCw, AlertTriangle, Inbox, UserX, KeyRound, TrendingUp, ChevronRight, Eye, MonitorSmartphone, Trash2, Sparkles } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import { useLang } from "../context/LanguageContext";
 import { loadUsers } from "./admin/permApi";
@@ -144,6 +144,7 @@ export default function AdminDashboardPage({ onNavigate }: Props) {
             {qa("perm", t("Permissions", "الصلاحيات"), t("Pages, actions, branches", "صفحات وإجراءات وفروع"), Shield, "text-rose-400", () => go("permissions"))}
             {qa("dev", t("Device tracking", "تتبع الأجهزة"), t("Owner-only device control", "مراقبة الأجهزة (للمالك)"), MonitorSmartphone, "text-cyan-400", () => go("owner-devices"))}
             {qa("reset", t("Reset trial data", "تصفير بيانات التجربة"), t("By organization or branch", "بالمنشأة أو بالفرع"), Trash2, "text-red-400", () => go("trial-reset"))}
+            {qa("aiq", t("AI invoice reading", "قراءة الفواتير بالذكاء الاصطناعي"), t("Balance per organization", "الرصيد لكل منشأة"), Sparkles, "text-amber-400", () => go("ai-read-quota"))}
           </div></section>
 
           <section>

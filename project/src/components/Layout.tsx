@@ -140,6 +140,7 @@ export type Page =
   | 'branch-requests'
   | 'owner-devices'
   | 'trial-reset'
+  | 'ai-read-quota'
   | 'account-status';
 
 // ══════════════════════════════════════════════════════════════════════
@@ -217,6 +218,7 @@ const pageTitles: Record<Page, { en: string; ar: string }> = {
   'branch-requests': { en: 'Branch Requests', ar: 'طلبات الفروع' },
   'owner-devices': { en: 'Device Tracking', ar: 'تتبع الأجهزة' },
   'trial-reset': { en: 'Reset Trial Data', ar: 'تصفير بيانات التجربة' },
+  'ai-read-quota': { en: 'AI Invoice Reading', ar: 'قراءة الفواتير بالذكاء الاصطناعي' },
   'account-status': { en: 'Accounts & Trial', ar: 'حالة الحسابات والتجربة' },
 };
 
@@ -299,6 +301,7 @@ const navSections: NavSection[] = [
       { id: 'system-settings',   icon: <Settings size={17} />,     label: 'Platform Settings',  labelAr: 'إعدادات المنصة',  adminOnly: true },
       { id: 'owner-devices',     icon: <MonitorSmartphone size={17} />, label: 'Device Tracking', labelAr: 'تتبع الأجهزة', adminOnly: true },
       { id: 'trial-reset',       icon: <Trash2 size={17} />,       label: 'Reset Trial Data', labelAr: 'تصفير بيانات التجربة', adminOnly: true },
+      { id: 'ai-read-quota',     icon: <Sparkles size={17} />,     label: 'AI Invoice Reading', labelAr: 'قراءة الفواتير بالذكاء الاصطناعي', adminOnly: true },
       { id: 'account-status',    icon: <Shield size={17} />,       label: 'Accounts & Trial', labelAr: 'حالة الحسابات والتجربة', adminOnly: true },
     ],
   },

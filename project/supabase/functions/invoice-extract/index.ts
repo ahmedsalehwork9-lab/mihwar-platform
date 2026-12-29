@@ -35,6 +35,13 @@ Deno.serve(async (req) => {
   const { data: org } = await asUser.from("organizations").select("id").eq("id", body.organizationId!).maybeSingle();
   if (!org) return json({ error: "forbidden" }, 403);
 
+  // رصيد المنشأة: حجز قراءة ذرّيًا قبل الاستدعاء (service_role من بيئة الخادم فقط). فشل التحقق = منع (لا قراءة بلا عدّ).
+  const svc = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const { data: rs, error: re } = await svc.rpc("ai_read_reserve", { p_org: body.organizationId });
+  if (re || !rs) return json({ error: "quota_check_failed" }, 500);
+  const q = rs as { ok: boolean; quota: number; used: number };
+  if (!q.ok) return json({ error: "quota_exceeded", quota: q.quota, used: q.used }, 402);
+
   const isPdf = body.mimeType === "application/pdf";
   const block = isPdf ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: body.fileBase64 } } : { type: "image", source: { type: "base64", media_type: body.mimeType, data: body.fileBase64 } };
   let r: Response;
@@ -42,11 +49,11 @@ Deno.serve(async (req) => {
     r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": aiKey, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: Deno.env.get("INVOICE_AI_MODEL") || "claude-haiku-5-5", max_tokens: 2000, messages: [{ role: "user", content: [block, { type: "text", text: PROMPT }] }] }),
+      body: JSON.stringify({ model: Deno.env.get("INVOICE_AI_MODEL") || "claude-haiku-5-5", max_tokens: 8192, messages: [{ role: "user", content: [block, { type: "text", text: PROMPT }] }] }),
     });
-  } catch { return json({ error: "network" }, 502); }
-  if (r.status === 429) return json({ error: "rate" }, 429);
-  if (!r.ok) return json({ error: "api", status: r.status }, 502);
+  } catch { await svc.rpc("ai_read_refund", { p_org: body.organizationId }); return json({ error: "network" }, 502); } // لم يصل الطلب للخدمة: يُسترجع الحجز
+  if (r.status === 429) return json({ error: "rate", quota: q.quota, used: q.used }, 429);
+  if (!r.ok) return json({ error: "api", status: r.status, quota: q.quota, used: q.used }, 502);
   const j = (await r.json()) as { content?: { type: string; text?: string }[] };
-  return json({ text: (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n") });
+  return json({ text: (j.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n"), quota: q.quota, used: q.used });
 });

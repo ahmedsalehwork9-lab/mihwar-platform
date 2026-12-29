@@ -99,6 +99,7 @@ const SubscriptionRequestsPage = lazy(() => import('./pages/admin/SubscriptionRe
 const BranchRequestsPage = lazy(() => import('./pages/branchRequests/BranchRequestsPage'));
 const OwnerDevicesPage = lazy(() => import('./pages/admin/OwnerDevicesPage'));
 const TrialResetPage = lazy(() => import('./pages/admin/TrialResetPage'));
+const AiReadQuotaPage = lazy(() => import('./pages/admin/AiReadQuotaPage'));
 const AccountStatusPage = lazy(() => import('./pages/admin/AccountStatusPage'));
 
 // ── Shared loading fallback ─────────────────────────────────────────────────
@@ -287,6 +288,9 @@ function AppContent() {
 
           {page === 'trial-reset' &&
             (isAdmin ? <TrialResetPage /> : <AccessDenied />)}
+
+          {page === 'ai-read-quota' &&
+            (isAdmin ? <AiReadQuotaPage /> : <AccessDenied />)}
 
           {page === 'account-status' &&
             (isAdmin ? <AccountStatusPage /> : <AccessDenied />)}

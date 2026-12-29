@@ -9,7 +9,7 @@ import DocScanQueue from "../../../components/docScan/DocScanQueue";
 import { useLang } from "../../../context/LanguageContext";
 import type { GLAccount, GLParty } from "../../lib/accountingDb";
 import { roleOf } from "../ledger/journalSuggest";
-import { MAX_BYTES, giveConsent, hasConsent, readInvoiceFile, type CallError } from "./invoiceReadApi";
+import { MAX_BYTES, giveConsent, hasConsent, readInvoiceFile, usageLeft, usageLevel, type CallError, type Usage } from "./invoiceReadApi";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { suggestParty } from "./partySuggest";
 import { extractAllPages, extractText, type FreeError } from "./freeRead";
@@ -38,11 +38,12 @@ export default function InvoiceReadDialog({ orgId, postable, parties, resolvePar
   const { t, lang } = useLang(); const ar = lang !== "en";
   const [engine, setEngine] = useState<"free" | "claude">(purchase ? "claude" : "free"); const [status, setStatus] = useState("");
   const [consent, setConsent] = useState(orgId != null && hasConsent(orgId)); const [file, setFile] = useState<File | null>(null); const [scanFiles, setScanFiles] = useState<File[] | null>(null);
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState<CallError | FreeError | "PARSE" | "EMPTY" | null>(null);
+  const [usage, setUsage] = useState<Usage | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<CallError | FreeError | "PARSE" | "EMPTY" | null>(null);
   const [res, setRes] = useState<{ inv: ReadInvoice; warnings: string[] } | null>(null); const [docInfo, setDocInfo] = useState<ReadDocInfo>(NO_DOC);
   useEffect(() => { const h = (e: KeyboardEvent): void => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
 
   const ERR: Record<string, { en: string; ar: string }> = {
+    QUOTA: { en: "This organization has used up its invoice-reading balance. Contact the platform admin — manual entry still works.", ar: "انتهى رصيد قراءة الفواتير لهذه المنشأة. تواصل مع الإدارة — الإدخال اليدوي ما زال متاحًا." },
     NO_SERVER_KEY: { en: "AI reading is not enabled on the server yet. Ask the platform admin.", ar: "قراءة الذكاء الاصطناعي غير مفعّلة على الخادم بعد. راجع مدير المنصة." }, TOO_BIG: { en: `File is larger than ${MAX_BYTES / 1048576} MB.`, ar: `الملف أكبر من ${MAX_BYTES / 1048576} ميجابايت.` },
     TYPE: { en: "Use a PDF or an image (PNG/JPG/WebP).", ar: "استخدم ملف PDF أو صورة (PNG/JPG/WebP)." }, AUTH: { en: "Not allowed for this organization or the session expired.", ar: "غير مسموح لهذه المنشأة أو انتهت الجلسة." },
     RATE: { en: "Too many requests. Try again shortly.", ar: "طلبات كثيرة. جرّب بعد قليل." }, NETWORK: { en: "Could not reach the service.", ar: "تعذّر الوصول للخدمة." },
@@ -90,6 +91,7 @@ export default function InvoiceReadDialog({ orgId, postable, parties, resolvePar
     }
     if (orgId == null || !consent) { setErr("NO_SERVER_KEY"); setBusy(false); return; }
     const r = await readInvoiceFile(file, orgId);
+    if (r.usage) setUsage(r.usage);
     if (r.error) { setErr(r.error); setBusy(false); return; }
     const p = parseReadResult(r.text); setBusy(false);
     if (!p.ok) { setErr(p.error); return; }
@@ -160,6 +162,7 @@ export default function InvoiceReadDialog({ orgId, postable, parties, resolvePar
               : <div className="text-[11px] text-amber-100 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 space-y-2" data-testid="ir-consent"><p>{t("Using AI reading sends invoice images/PDFs, which may hold financial data, to an external provider (Anthropic, USA). This approval is recorded once for this organization on this browser.", "القراءة بالذكاء الاصطناعي ترسل صور وملفات الفواتير، وقد تحوي بيانات مالية، إلى مزوّد خارجي (Anthropic، الولايات المتحدة). تُسجَّل هذه الموافقة مرة واحدة لهذه المنشأة على هذا المتصفح.")}</p><div className="flex flex-wrap gap-2"><button type="button" onClick={() => { giveConsent(orgId); setConsent(true); }} className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold" data-testid="ir-consent-ok">{t("I approve for this organization", "أوافق لهذه المنشأة")}</button></div></div>}
         <div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Invoice file (PDF or image)", "ملف الفاتورة (PDF أو صورة)")}</label><input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0] ?? null; setRes(null); setErr(null); if (f && f.type.startsWith("image/")) setScanFiles([f]); else setFile(f); e.target.value = ""; }} className="block w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-slate-100" data-testid="ir-file" />{file && <p className="mt-1 text-[11px] text-slate-400 truncate" dir="ltr" data-testid="ir-file-name">{file.name}</p>}</div>
         {err && <div className="text-xs text-red-300" role="alert">{ERR[err][ar ? "ar" : "en"]}</div>}
+        {usage && usageLevel(usage) === "warn" && <div className="text-xs text-amber-300" data-testid="ir-quota-warn">⚠ {t(`Only ${usageLeft(usage)} AI invoice reads left (of ${usage.quota}).`, `متبقٍّ ${usageLeft(usage)} قراءة فقط من ${usage.quota} قراءة بالذكاء الاصطناعي.`)}</div>}
         {res && (
           <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 text-sm space-y-1" data-testid="ir-result">
             <div className="space-y-1"><span className="block text-slate-400 text-[11px]">{purchase ? t("Supplier", "المورد") : t("Party (customer / supplier)", "الطرف (عميل / مورد)")}</span>

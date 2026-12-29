@@ -35,7 +35,7 @@ import QuickProductDialog from "../../../components/QuickProductDialog";
 import ReaderViewer, { type DocBox } from "./ReaderViewer";
 import { MatchedNote, UnmatchedCell } from "./ReadLineCells";
 import { awaitingConfirm, buildLinks, linesFromItems, needsMatch, reconcile, stripSrc, withProduct, type PickedLike, type SuggestedProduct } from "./readLines";
-import { codeLike, decide, descKey, queryTokens, rankCandidates } from "../../accounting/invoiceRead/itemMatch";
+import { codeLike, coreQuery, decide, decideByCode, descKey, queryTokens, rankCandidates } from "../../accounting/invoiceRead/itemMatch";
 import { fetchLinks, saveLinks } from "../../accounting/invoiceRead/linkApi";
 
 import { confirmChoice } from '../../../components/ConfirmDialog';
@@ -197,11 +197,20 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
     const links = supplierId != null ? await fetchLinks(org.id, supplierId) : new Map<string, string>();
     const upd = (key: number, fn: (l: FLine) => FLine): void => setLines((cur) => cur.map((l) => (l.key === key && l.product_id == null ? fn(l) : l)));
     for (const l of ls.slice(0, 80)) {
-      const desc = l.src?.desc ?? l.description; if (!desc.trim()) continue;
+      const desc = l.src?.desc ?? l.description; if (!desc.trim() && !l.src?.code) continue;
       try {
         const code = links.get(descKey(desc)); const linked = code ? await API.findByCode(shopId, code) : null;
         if (linked) { upd(l.key, (x) => withProduct(x, linked, "linked")); continue; }
         const cands: PickedProduct[] = [];
+        // الكود المطبوع في السطر أولًا: مطابقة تامة ثم بجوهر الكود (تجاهل لاحقة المنشأ مثل CH/0)
+        const pc = l.src?.code?.trim();
+        if (pc) {
+          const ex = await API.findByCode(shopId, pc); if (ex) cands.push(ex);
+          cands.push(...await API.searchProducts(shopId, coreQuery(pc), 15));
+          const bc = decideByCode(pc, cands);
+          if (bc.pick) { upd(l.key, (x) => withProduct({ ...x, src: x.src ? { ...x.src, sugg: [] } : x.src }, bc.pick as PickedProduct, "auto", bc.level === "exact" ? 1 : 0.9)); continue; }
+          if (bc.matches.length) { const sg: SuggestedProduct[] = bc.matches.slice(0, 3).map((m) => ({ id: m.id, code: m.product_code, name: m.product_name, price: m.price, quantity: m.quantity, conf: 0.8 })); upd(l.key, (x) => ({ ...x, src: x.src ? { ...x.src, sugg: sg } : x.src })); continue; }
+        }
         for (const c of codeLike(desc)) { const f = await API.findByCode(shopId, c); if (f) cands.push(f); }
         for (const r of await Promise.all(queryTokens(desc).map((tk) => API.searchProducts(shopId, tk, 15)))) cands.push(...r);
         const ranked = rankCandidates(desc, cands, 3); const d = decide(ranked);

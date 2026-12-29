@@ -56,3 +56,11 @@ describe("قراءة الذكاء الاصطناعي: البنود والرقم 
     expect(it.vat).toBe(15); expect(it.total).toBe(115); expect(it.box).toBeNull();
   });
 });
+
+describe("كود الصنف في بنود الذكاء الاصطناعي", () => {
+  it("يقرأ code ويمرره إلى ReadItem", () => {
+    const items = parseAiItems([{ code: " 8-98095588-CH ", description: "ماء ديزل", qty: 2, unit_price: 235, taxable: 470 }, { description: "بلا كود", qty: 1, unit_price: 5, taxable: 5 }]);
+    expect(items[0]?.code).toBe("8-98095588-CH"); expect(items[1]?.code).toBeUndefined();
+    expect(aiToReadItems(items, 15)[0]?.code).toBe("8-98095588-CH");
+  });
+});

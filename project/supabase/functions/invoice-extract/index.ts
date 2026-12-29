@@ -9,8 +9,8 @@ const MAX_BASE64 = Math.ceil(10 * 1024 * 1024 * 4 / 3); // 10 ميجابايت �
 const MIMES = new Set(["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"]);
 
 const PROMPT = `اقرأ فاتورة المشتريات المرفقة (أول 5 صفحات فقط) وأعد كائن JSON واحدًا فقط بلا أي شرح بالشكل:
-{"supplier":"","vat_number":"","invoice_no":"","date":"YYYY-MM-DD","currency":"","items":[{"description":"","qty":0,"unit_price":0,"discount":0,"taxable":0}],"subtotal":0,"vat":0,"total":0,"paid":"cash|credit|unknown","confidence":0}
-supplier = اسم البائع (لا المشتري)، vat_number = الرقم الضريبي للبائع. subtotal = الإجمالي قبل الضريبة، vat = قيمة الضريبة، total = الإجمالي النهائي، taxable = صافي البند الخاضع للضريبة. confidence من 0 إلى 1.
+{"supplier":"","vat_number":"","invoice_no":"","date":"YYYY-MM-DD","currency":"","items":[{"code":"","description":"","qty":0,"unit_price":0,"discount":0,"taxable":0}],"subtotal":0,"vat":0,"total":0,"paid":"cash|credit|unknown","confidence":0}
+supplier = اسم البائع (لا المشتري)، vat_number = الرقم الضريبي للبائع. subtotal = الإجمالي قبل الضريبة، vat = قيمة الضريبة، total = الإجمالي النهائي، taxable = صافي البند الخاضع للضريبة. code = رقم/كود الصنف المطبوع في سطر البند كما هو بلا تعديل (مثل 8-98095588-CH)، وإن لم يوجد فاتركه فارغًا. confidence من 0 إلى 1.
 استخدم أرقامًا إنجليزية بلا فواصل آلاف. لا تخمّن قيمة غير ظاهرة: اترك الحقل فارغًا أو 0. إن كان المستند إيصال تحويل بنكي فأعد items فارغة.`;
 
 Deno.serve(async (req) => {

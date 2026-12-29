@@ -20,6 +20,32 @@ export function queryTokens(desc: string): string[] {
 /** أكواد محتملة داخل الوصف (فيها أرقام وطولها ≥ 4) بحالتها الأصلية. */
 export const codeLike = (desc: string): string[] => [...new Set((desc.match(/[A-Za-z0-9][A-Za-z0-9\-_/.]{3,}/g) ?? []).filter((x) => /\d/.test(x)))].slice(0, 3);
 
+/** كود صنف مُطبَّع: حروف كبيرة وأرقام فقط (يتجاهل الشرطات والمسافات). */
+export const codeNorm = (c: string): string => c.normalize("NFKC").toUpperCase().replace(/[^\p{L}\p{N}]+/gu, "");
+/** جوهر الكود: بلا الشرطة الأخيرة إن كان فيه شرطتان فأكثر (8-98095588-CH → 898095588)، فاختلاف لاحقة المنشأ (CH/0) لا يمنع التطابق. */
+export function codeCore(c: string): string {
+  const parts = c.normalize("NFKC").toUpperCase().split(/[\s\-_/.]+/).filter(Boolean);
+  return (parts.length >= 3 ? parts.slice(0, -1) : parts).join("").replace(/[^\p{L}\p{N}]/gu, "");
+}
+/** نص بحث للخادم لجوهر الكود (بشرطاته الأصلية دون الجزء الأخير). */
+export function coreQuery(c: string): string {
+  const parts = c.normalize("NFKC").trim().split(/\s+/).join("").split("-").filter(Boolean);
+  return (parts.length >= 3 ? parts.slice(0, -1) : parts).join("-");
+}
+export type CodeLevel = "exact" | "core" | "none";
+export function codeLevel(code: string, cand: { product_code: string | null }): CodeLevel {
+  if (!code.trim() || !cand.product_code) return "none";
+  if (codeNorm(code) === codeNorm(cand.product_code)) return "exact";
+  const a = codeCore(code); return a.length >= 6 && a === codeCore(cand.product_code) ? "core" : "none";
+}
+/** مطابقة بالكود المطبوع في السطر: صنف واحد مطابق (تام أو بالجوهر) → اختيار تلقائي؛ أكثر من واحد → اقتراحات فقط. */
+export function decideByCode<T extends { id: number; product_code: string | null }>(code: string, cands: T[]): { pick: T | null; matches: T[]; level: CodeLevel } {
+  const seen = new Set<number>(); const rows: { c: T; lv: CodeLevel }[] = [];
+  for (const c of cands) { if (seen.has(c.id)) continue; seen.add(c.id); const lv = codeLevel(code, c); if (lv !== "none") rows.push({ c, lv }); }
+  const exact = rows.filter((r) => r.lv === "exact"); const use = exact.length ? exact : rows;
+  return { pick: use.length === 1 ? use[0]!.c : null, matches: use.map((r) => r.c), level: use[0]?.lv ?? "none" };
+}
+
 const same = (a: string, b: string): boolean => a === b || (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)));
 
 /** درجة 0..1: تداخل الكلمات (Dice مع قبول البادئة) + مكافأة ورود كود الصنف حرفيًا في الوصف. */

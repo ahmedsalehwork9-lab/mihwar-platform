@@ -10,7 +10,7 @@ import { asciiDigits } from "./freeParse";
 export type Cell = { t: string; x0: number; y0: number; x1: number; y1: number; page: number };
 export type Box = { page: number; x0: number; y0: number; x1: number; y1: number };
 export type ReadItem = {
-  description: string; qty: number; unitPrice: number; discount: number; taxable: number;
+  description: string; /** كود الصنف المطبوع في السطر (قراءة الذكاء الاصطناعي) */ code?: string; qty: number; unitPrice: number; discount: number; taxable: number;
   vatRatePct: number | null; vat: number | null; total: number | null;
   /** all: الكمية×السعر والضريبة والإجمالي متسقة؛ partial: الكمية×السعر فقط */
   check: "all" | "partial"; box: Box | null;

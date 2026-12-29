@@ -1,6 +1,6 @@
 // =============================================================
 // InvoiceReadDialog.tsx — قراءة فاتورة مورد (صورة/PDF) وتعبئة القيد اليومي للمراجعة.
-// بمفتاح Claude الخاص بالمستخدم (التكلفة على حسابه). لا ترحيل تلقائي؛ يراجع المستخدم القيد ثم يحفظ.
+// المحرك الثاني: قراءة بالذكاء الاصطناعي عبر دالة الخادم invoice-extract (مفتاح الخادم، وموافقة لكل منشأة). لا ترحيل تلقائي؛ يراجع المستخدم القيد ثم يحفظ.
 // =============================================================
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileText, X } from "lucide-react";
@@ -9,7 +9,7 @@ import DocScanQueue from "../../../components/docScan/DocScanQueue";
 import { useLang } from "../../../context/LanguageContext";
 import type { GLAccount, GLParty } from "../../lib/accountingDb";
 import { roleOf } from "../ledger/journalSuggest";
-import { MAX_BYTES, getKey, readInvoiceFile, setKey, type CallError } from "./invoiceReadApi";
+import { MAX_BYTES, giveConsent, hasConsent, readInvoiceFile, type CallError } from "./invoiceReadApi";
 import SearchSelect from "../../../components/ui/SearchSelect";
 import { suggestParty } from "./partySuggest";
 import { extractAllPages, extractText, type FreeError } from "./freeRead";
@@ -19,10 +19,10 @@ import { locateNumber, locateText, parseItems, type Box, type Cell, type ReadIte
 import { parseInvoiceText } from "./freeParse";
 import { buildTransferLines, looksLikeTransfer, parseTransferText } from "./transferParse";
 import { isBankAccount } from "../ledger/journalSuggest";
-import { buildLines, matchByName, parseReadResult, type DraftLine, type ReadInvoice } from "./invoiceReadLogic";
+import { aiToReadItems, buildLines, digitsOnly, matchByName, parseReadResult, type DraftLine, type ReadInvoice } from "./invoiceReadLogic";
 
 export type ReadApply = { date: string; description: string; extRef: string; lines: DraftLine[]; file: File; /** نوع القيد المقترح (افتراضيًا مشتريات) */ etype?: "purchases" | "payment" | "receipt" };
-type Props = { postable: GLAccount[]; parties: GLParty[]; resolvePartyAccount: (p: GLParty, all: GLParty[]) => number | null; onClose: () => void; onApply: (r: ReadApply) => void;
+type Props = { /** المنشأة الحالية: شرط للقراءة بالذكاء الاصطناعي (التحقق والموافقة لكل منشأة) */ orgId?: number; postable: GLAccount[]; parties: GLParty[]; resolvePartyAccount: (p: GLParty, all: GLParty[]) => number | null; onClose: () => void; onApply: (r: ReadApply) => void;
   /** وضع صفحة فواتير الشراء: يُرجع البيانات المقروءة فقط (بلا أسطر قيد) مع المورد المطابق من حسابات الموردين */
   purchase?: { suppliers: { id: number; name: string; taxNumber?: string | null }[]; /** الرقم الضريبي لمنشأتنا (المشتري) كي لا يُؤخذ كرقم المورد */ ownVat?: string | null; onApply: (r: PurchaseReadApply) => void } };
 /** بنود الجدول ومواضع الحقول في المستند (لوضع الشاشة المقسومة)؛ فارغة عند القراءة بـClaude. */
@@ -33,24 +33,23 @@ function docInfoOf(cells: Cell[], inv: ReadInvoice, scanned: boolean, text: stri
   const tb = parseItems(cells); const below = tb.lastRowBottom ? { belowPage: tb.lastRowBottom.page, belowY: tb.lastRowBottom.y0 } : undefined;
   return { seller: findSeller(cells, text, ownVat), items: tb.items, scanned, fieldBoxes: { invoiceNo: inv.invoiceNo ? locateText(cells, inv.invoiceNo) : null, subtotal: locateNumber(cells, inv.subtotal, below), vat: locateNumber(cells, inv.vat, below), total: locateNumber(cells, inv.total, below) } };
 }
-const INPUT = "w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-slate-100";
 
-export default function InvoiceReadDialog({ postable, parties, resolvePartyAccount, onClose, onApply, purchase }: Props): JSX.Element {
+export default function InvoiceReadDialog({ orgId, postable, parties, resolvePartyAccount, onClose, onApply, purchase }: Props): JSX.Element {
   const { t, lang } = useLang(); const ar = lang !== "en";
   const [engine, setEngine] = useState<"free" | "claude">("free"); const [status, setStatus] = useState("");
-  const [key, setKeyState] = useState(getKey()); const [file, setFile] = useState<File | null>(null); const [scanFiles, setScanFiles] = useState<File[] | null>(null);
+  const [consent, setConsent] = useState(orgId != null && hasConsent(orgId)); const [file, setFile] = useState<File | null>(null); const [scanFiles, setScanFiles] = useState<File[] | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<CallError | FreeError | "PARSE" | "EMPTY" | null>(null);
   const [res, setRes] = useState<{ inv: ReadInvoice; warnings: string[] } | null>(null); const [docInfo, setDocInfo] = useState<ReadDocInfo>(NO_DOC);
   useEffect(() => { const h = (e: KeyboardEvent): void => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onClose]);
 
   const ERR: Record<string, { en: string; ar: string }> = {
-    NO_KEY: { en: "Enter your Claude API key first.", ar: "أدخل مفتاح Claude الخاص بك أولًا." }, TOO_BIG: { en: `File is larger than ${MAX_BYTES / 1048576} MB.`, ar: `الملف أكبر من ${MAX_BYTES / 1048576} ميجابايت.` },
-    TYPE: { en: "Use a PDF or an image (PNG/JPG/WebP).", ar: "استخدم ملف PDF أو صورة (PNG/JPG/WebP)." }, AUTH: { en: "The API key was rejected. Check it.", ar: "رُفض المفتاح. تحقق منه." },
-    RATE: { en: "Rate limit reached on your account. Try again shortly.", ar: "بلغ حسابك حد الطلبات. جرّب بعد قليل." }, NETWORK: { en: "Could not reach the service.", ar: "تعذّر الوصول للخدمة." },
+    NO_SERVER_KEY: { en: "AI reading is not enabled on the server yet. Ask the platform admin.", ar: "قراءة الذكاء الاصطناعي غير مفعّلة على الخادم بعد. راجع مدير المنصة." }, TOO_BIG: { en: `File is larger than ${MAX_BYTES / 1048576} MB.`, ar: `الملف أكبر من ${MAX_BYTES / 1048576} ميجابايت.` },
+    TYPE: { en: "Use a PDF or an image (PNG/JPG/WebP).", ar: "استخدم ملف PDF أو صورة (PNG/JPG/WebP)." }, AUTH: { en: "Not allowed for this organization or the session expired.", ar: "غير مسموح لهذه المنشأة أو انتهت الجلسة." },
+    RATE: { en: "Too many requests. Try again shortly.", ar: "طلبات كثيرة. جرّب بعد قليل." }, NETWORK: { en: "Could not reach the service.", ar: "تعذّر الوصول للخدمة." },
     API: { en: "The service returned an error.", ar: "أعادت الخدمة خطأ." }, PARSE: { en: "Could not understand the result. Try a clearer file.", ar: "تعذّر فهم النتيجة. جرّب ملفًا أوضح." }, EMPTY: { en: "No amounts were found in the file.", ar: "لم تُوجد مبالغ في الملف." },
     LOAD: { en: "Could not load the free reader (internet needed the first time).", ar: "تعذّر تحميل القارئ المجاني (يحتاج إنترنت أول مرة)." }, OCR: { en: "Could not read this file. Try a clearer/straighter image.", ar: "تعذّرت قراءة الملف. جرّب صورة أوضح ومستقيمة." },
   };
-  const WARN: Record<string, { en: string; ar: string }> = { TRANSFER: { en: "Bank transfer receipt detected — check the direction, the party and the bank account.", ar: "تم التعرّف على إيصال تحويل بنكي — راجع الاتجاه والطرف وحساب البنك." }, NO_DIRECTION: { en: "Transfer direction was not clear — choose it below.", ar: "اتجاه التحويل غير واضح — اخترْه أدناه." }, TOTAL_MISMATCH: { en: "Subtotal + VAT does not equal the total — check the amounts.", ar: "المجموع قبل الضريبة + الضريبة لا يساوي الإجمالي — راجع المبالغ." }, NO_VAT: { en: "No VAT line was found — the total is used as the subtotal.", ar: "لم يُعثر على سطر ضريبة — يُستخدم الإجمالي كمبلغ قبل الضريبة." }, NO_DATE: { en: "No date was found; today's date is kept.", ar: "لم يُعثر على تاريخ؛ يبقى تاريخ اليوم." } };
+  const WARN: Record<string, { en: string; ar: string }> = { ITEMS_MISMATCH: { en: "The item lines do not add up to the subtotal — review the lines.", ar: "مجموع البنود لا يطابق الإجمالي قبل الضريبة — راجع البنود." }, TRANSFER: { en: "Bank transfer receipt detected — check the direction, the party and the bank account.", ar: "تم التعرّف على إيصال تحويل بنكي — راجع الاتجاه والطرف وحساب البنك." }, NO_DIRECTION: { en: "Transfer direction was not clear — choose it below.", ar: "اتجاه التحويل غير واضح — اخترْه أدناه." }, TOTAL_MISMATCH: { en: "Subtotal + VAT does not equal the total — check the amounts.", ar: "المجموع قبل الضريبة + الضريبة لا يساوي الإجمالي — راجع المبالغ." }, NO_VAT: { en: "No VAT line was found — the total is used as the subtotal.", ar: "لم يُعثر على سطر ضريبة — يُستخدم الإجمالي كمبلغ قبل الضريبة." }, NO_DATE: { en: "No date was found; today's date is kept.", ar: "لم يُعثر على تاريخ؛ يبقى تاريخ اليوم." } };
 
   // الطرف المقترح (قابل للتغيير): في وضع المشتريات الموردون فقط، وفي القيد كل الأطراف (عملاء وموردون) كي يُعرف مرسل إيصال التحويل
   const candidates = useMemo(() => purchase ? purchase.suppliers.map((x) => ({ id: x.id, name: x.name })) : parties.map((p) => ({ id: p.id, name: p.name })), [parties, purchase]);
@@ -60,7 +59,7 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
   const autoApply = useRef(false);
   const read = async (): Promise<void> => {
     if (!file) { notify(t("Choose a file first", "اختر ملفًا أولًا")); return; }
-    autoApply.current = Boolean(purchase) && engine === "free";
+    autoApply.current = Boolean(purchase);
     setBusy(true); setErr(null); setRes(null); setStatus(""); setDocInfo(NO_DOC);
     if (engine === "free") {
       const pz = purchase ? await extractPositioned(file, setStatus) : null;
@@ -88,12 +87,17 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
       }
       setRes({ inv: inv2, warnings: p.warnings }); return;
     }
-    setKey(key);
-    const r = await readInvoiceFile(file, key);
+    if (orgId == null || !consent) { setErr("NO_SERVER_KEY"); setBusy(false); return; }
+    const r = await readInvoiceFile(file, orgId);
     if (r.error) { setErr(r.error); setBusy(false); return; }
     const p = parseReadResult(r.text); setBusy(false);
     if (!p.ok) { setErr(p.error); return; }
-    setPartyId(matchByName(p.inv.supplier, candidates)?.id ?? ""); setRes({ inv: p.inv, warnings: p.warnings });
+    // المورد: بالرقم الضريبي أولًا ثم بالاسم
+    const vatHit = p.inv.vatNumber ? purchase?.suppliers.find((x) => digitsOnly(x.taxNumber) === p.inv.vatNumber && p.inv.vatNumber !== digitsOnly(purchase.ownVat)) : undefined;
+    const hit = vatHit ?? matchByName(p.inv.supplier, candidates);
+    setPartyId(hit?.id ?? "");
+    if (purchase) setDocInfo({ ...NO_DOC, items: aiToReadItems(p.inv.items ?? [], p.inv.vatRatePct), seller: p.inv.vatNumber && p.inv.vatNumber !== digitsOnly(purchase.ownVat) ? { name: p.inv.supplier, vat: p.inv.vatNumber } : null });
+    setRes({ inv: p.inv, warnings: p.warnings });
   };
 
   const guess = useMemo(() => {
@@ -142,12 +146,15 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
         <div className="flex items-center justify-between"><h3 className="font-bold flex items-center gap-2"><FileText size={16} />{t("Read an invoice / bank transfer receipt", "قراءة فاتورة مورد / إيصال تحويل بنكي")}</h3><button type="button" onClick={onClose} aria-label={t("Close", "إغلاق")} className="text-slate-400 hover:text-white"><X size={16} /></button></div>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("Reading engine", "محرك القراءة")}>
           <button type="button" role="radio" aria-checked={engine === "free"} onClick={() => { setEngine("free"); setRes(null); setErr(null); }} data-testid="ir-eng-free" className={`rounded-xl border p-2 text-start text-xs ${engine === "free" ? "border-blue-400 bg-blue-500/15 text-blue-100" : "border-slate-700 bg-slate-950 text-slate-300"}`}><b className="block">{t("Free (on your device)", "مجاني (على جهازك)")}</b>{t("PDF text or OCR. No key, no cost. Less accurate.", "نص PDF أو OCR. بلا مفتاح ولا تكلفة. دقة أقل.")}</button>
-          <button type="button" role="radio" aria-checked={engine === "claude"} onClick={() => { setEngine("claude"); setRes(null); setErr(null); }} data-testid="ir-eng-claude" className={`rounded-xl border p-2 text-start text-xs ${engine === "claude" ? "border-blue-400 bg-blue-500/15 text-blue-100" : "border-slate-700 bg-slate-950 text-slate-300"}`}><b className="block">{t("Claude (your key)", "Claude (بمفتاحك)")}</b>{t("More accurate. Cost is on your own account.", "أدق. والتكلفة على حسابك أنت.")}</button>
+          <button type="button" role="radio" aria-checked={engine === "claude"} onClick={() => { setEngine("claude"); setRes(null); setErr(null); }} data-testid="ir-eng-claude" className={`rounded-xl border p-2 text-start text-xs ${engine === "claude" ? "border-blue-400 bg-blue-500/15 text-blue-100" : "border-slate-700 bg-slate-950 text-slate-300"}`}><b className="block">{t("AI reading", "قراءة بالذكاء الاصطناعي")}</b>{t("More accurate, reads the item lines too. The file leaves the platform.", "أدق وتقرأ البنود أيضًا. يغادر الملف المنصة.")}</button>
         </div>
         {engine === "free"
           ? <p className="text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded-lg p-2">{t("The file is read inside your browser (the reader loads once from the internet) and is not sent to any AI service. Always review the result.", "يُقرأ الملف داخل متصفحك (يُحمَّل القارئ مرة من الإنترنت) ولا يُرسل لأي خدمة ذكاء اصطناعي. راجع النتيجة دائمًا.")}</p>
-          : <><p className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2">{t("The file is sent to Claude (Anthropic) with YOUR API key; the cost is on your account. The key is stored only on this device. Always review the result before saving.", "يُرسل الملف إلى Claude (Anthropic) بمفتاحك أنت؛ والتكلفة على حسابك. يُحفظ المفتاح على هذا الجهاز فقط. راجع النتيجة دائمًا قبل الحفظ.")}</p>
-            <div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Your Claude API key", "مفتاح Claude الخاص بك")}</label><input type="password" autoComplete="off" dir="ltr" className={INPUT} value={key} onChange={(e) => setKeyState(e.target.value)} placeholder="sk-ant-…" data-testid="ir-key" /></div></>}
+          : orgId == null
+            ? <p className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2" data-testid="ir-ai-noorg">{t("AI reading needs an organization context.", "القراءة بالذكاء الاصطناعي تحتاج سياق منشأة.")}</p>
+            : consent
+              ? <p className="text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded-lg p-2">{t("The file is sent securely through the platform to an external AI provider (Anthropic, USA) only to read it; it is not stored there by the platform. Always review the result before saving.", "يُرسل الملف عبر المنصة إلى مزوّد ذكاء اصطناعي خارجي (Anthropic، الولايات المتحدة) للقراءة فقط، ولا تحفظه المنصة. راجع النتيجة دائمًا قبل الحفظ.")}</p>
+              : <div className="text-[11px] text-amber-100 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 space-y-2" data-testid="ir-consent"><p>{t("Using AI reading sends invoice images/PDFs, which may hold financial data, to an external provider (Anthropic, USA). This approval is recorded once for this organization on this browser.", "القراءة بالذكاء الاصطناعي ترسل صور وملفات الفواتير، وقد تحوي بيانات مالية، إلى مزوّد خارجي (Anthropic، الولايات المتحدة). تُسجَّل هذه الموافقة مرة واحدة لهذه المنشأة على هذا المتصفح.")}</p><button type="button" onClick={() => { giveConsent(orgId); setConsent(true); }} className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold" data-testid="ir-consent-ok">{t("I approve for this organization", "أوافق لهذه المنشأة")}</button></div>}
         <div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Invoice file (PDF or image)", "ملف الفاتورة (PDF أو صورة)")}</label><input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0] ?? null; setRes(null); setErr(null); if (f && f.type.startsWith("image/")) setScanFiles([f]); else setFile(f); e.target.value = ""; }} className="block w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-slate-100" data-testid="ir-file" />{file && <p className="mt-1 text-[11px] text-slate-400 truncate" dir="ltr" data-testid="ir-file-name">{file.name}</p>}</div>
         {err && <div className="text-xs text-red-300" role="alert">{ERR[err][ar ? "ar" : "en"]}</div>}
         {res && (
@@ -173,7 +180,7 @@ export default function InvoiceReadDialog({ postable, parties, resolvePartyAccou
         )}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm font-bold">{t("Cancel", "إلغاء")}</button>
-          <button type="button" disabled={busy || !file} onClick={() => void read()} className="px-4 py-2 rounded-lg bg-slate-700 text-white text-sm font-bold disabled:opacity-40" data-testid="ir-read">{busy ? `${t("Reading…", "جارٍ القراءة…")} ${status}`.trim() : t("Read", "قراءة")}</button>
+          <button type="button" disabled={busy || !file || (engine === "claude" && !(consent && orgId != null))} onClick={() => void read()} className="px-4 py-2 rounded-lg bg-slate-700 text-white text-sm font-bold disabled:opacity-40" data-testid="ir-read">{busy ? `${t("Reading…", "جارٍ القراءة…")} ${status}`.trim() : t("Read", "قراءة")}</button>
           <button type="button" disabled={!res} onClick={apply} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold disabled:opacity-40" data-testid="ir-apply">{purchase ? t("Fill the invoice", "تعبئة الفاتورة") : t("Fill the entry", "تعبئة القيد")}</button>
         </div>
       </div>

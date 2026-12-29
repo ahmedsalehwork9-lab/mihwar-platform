@@ -36,7 +36,7 @@ function docInfoOf(cells: Cell[], inv: ReadInvoice, scanned: boolean, text: stri
 
 export default function InvoiceReadDialog({ orgId, postable, parties, resolvePartyAccount, onClose, onApply, purchase }: Props): JSX.Element {
   const { t, lang } = useLang(); const ar = lang !== "en";
-  const [engine, setEngine] = useState<"free" | "claude">("free"); const [status, setStatus] = useState("");
+  const [engine, setEngine] = useState<"free" | "claude">(purchase ? "claude" : "free"); const [status, setStatus] = useState("");
   const [consent, setConsent] = useState(orgId != null && hasConsent(orgId)); const [file, setFile] = useState<File | null>(null); const [scanFiles, setScanFiles] = useState<File[] | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<CallError | FreeError | "PARSE" | "EMPTY" | null>(null);
   const [res, setRes] = useState<{ inv: ReadInvoice; warnings: string[] } | null>(null); const [docInfo, setDocInfo] = useState<ReadDocInfo>(NO_DOC);
@@ -58,10 +58,11 @@ export default function InvoiceReadDialog({ orgId, postable, parties, resolvePar
   const supplierNames = useMemo(() => purchase ? purchase.suppliers.map((x) => x.name) : parties.filter((p) => /supplier|مورد/i.test(p.type)).map((p) => p.name), [parties, purchase]);
   const autoApply = useRef(false);
   const read = async (): Promise<void> => {
+    const eng = engine;
     if (!file) { notify(t("Choose a file first", "اختر ملفًا أولًا")); return; }
     autoApply.current = Boolean(purchase);
     setBusy(true); setErr(null); setRes(null); setStatus(""); setDocInfo(NO_DOC);
-    if (engine === "free") {
+    if (eng === "free") {
       const pz = purchase ? await extractPositioned(file, setStatus) : null;
       const x = pz ?? await extractText(file, setStatus); setBusy(false);
       if (x.error) { setErr(x.error); return; }
@@ -144,17 +145,19 @@ export default function InvoiceReadDialog({ orgId, postable, parties, resolvePar
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" dir={ar ? "rtl" : "ltr"}>
       <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto" data-testid="ir-dialog">
         <div className="flex items-center justify-between"><h3 className="font-bold flex items-center gap-2"><FileText size={16} />{t("Read an invoice / bank transfer receipt", "قراءة فاتورة مورد / إيصال تحويل بنكي")}</h3><button type="button" onClick={onClose} aria-label={t("Close", "إغلاق")} className="text-slate-400 hover:text-white"><X size={16} /></button></div>
+        {!purchase && (
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("Reading engine", "محرك القراءة")}>
           <button type="button" role="radio" aria-checked={engine === "free"} onClick={() => { setEngine("free"); setRes(null); setErr(null); }} data-testid="ir-eng-free" className={`rounded-xl border p-2 text-start text-xs ${engine === "free" ? "border-blue-400 bg-blue-500/15 text-blue-100" : "border-slate-700 bg-slate-950 text-slate-300"}`}><b className="block">{t("Free (on your device)", "مجاني (على جهازك)")}</b>{t("PDF text or OCR. No key, no cost. Less accurate.", "نص PDF أو OCR. بلا مفتاح ولا تكلفة. دقة أقل.")}</button>
           <button type="button" role="radio" aria-checked={engine === "claude"} onClick={() => { setEngine("claude"); setRes(null); setErr(null); }} data-testid="ir-eng-claude" className={`rounded-xl border p-2 text-start text-xs ${engine === "claude" ? "border-blue-400 bg-blue-500/15 text-blue-100" : "border-slate-700 bg-slate-950 text-slate-300"}`}><b className="block">{t("AI reading", "قراءة بالذكاء الاصطناعي")}</b>{t("More accurate, reads the item lines too. The file leaves the platform.", "أدق وتقرأ البنود أيضًا. يغادر الملف المنصة.")}</button>
         </div>
+        )}
         {engine === "free"
           ? <p className="text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded-lg p-2">{t("The file is read inside your browser (the reader loads once from the internet) and is not sent to any AI service. Always review the result.", "يُقرأ الملف داخل متصفحك (يُحمَّل القارئ مرة من الإنترنت) ولا يُرسل لأي خدمة ذكاء اصطناعي. راجع النتيجة دائمًا.")}</p>
           : orgId == null
             ? <p className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2" data-testid="ir-ai-noorg">{t("AI reading needs an organization context.", "القراءة بالذكاء الاصطناعي تحتاج سياق منشأة.")}</p>
             : consent
               ? <p className="text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded-lg p-2">{t("The file is sent securely through the platform to an external AI provider (Anthropic, USA) only to read it; it is not stored there by the platform. Always review the result before saving.", "يُرسل الملف عبر المنصة إلى مزوّد ذكاء اصطناعي خارجي (Anthropic، الولايات المتحدة) للقراءة فقط، ولا تحفظه المنصة. راجع النتيجة دائمًا قبل الحفظ.")}</p>
-              : <div className="text-[11px] text-amber-100 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 space-y-2" data-testid="ir-consent"><p>{t("Using AI reading sends invoice images/PDFs, which may hold financial data, to an external provider (Anthropic, USA). This approval is recorded once for this organization on this browser.", "القراءة بالذكاء الاصطناعي ترسل صور وملفات الفواتير، وقد تحوي بيانات مالية، إلى مزوّد خارجي (Anthropic، الولايات المتحدة). تُسجَّل هذه الموافقة مرة واحدة لهذه المنشأة على هذا المتصفح.")}</p><button type="button" onClick={() => { giveConsent(orgId); setConsent(true); }} className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold" data-testid="ir-consent-ok">{t("I approve for this organization", "أوافق لهذه المنشأة")}</button></div>}
+              : <div className="text-[11px] text-amber-100 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 space-y-2" data-testid="ir-consent"><p>{t("Using AI reading sends invoice images/PDFs, which may hold financial data, to an external provider (Anthropic, USA). This approval is recorded once for this organization on this browser.", "القراءة بالذكاء الاصطناعي ترسل صور وملفات الفواتير، وقد تحوي بيانات مالية، إلى مزوّد خارجي (Anthropic، الولايات المتحدة). تُسجَّل هذه الموافقة مرة واحدة لهذه المنشأة على هذا المتصفح.")}</p><div className="flex flex-wrap gap-2"><button type="button" onClick={() => { giveConsent(orgId); setConsent(true); }} className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold" data-testid="ir-consent-ok">{t("I approve for this organization", "أوافق لهذه المنشأة")}</button></div></div>}
         <div><label className="block text-[11px] font-bold text-slate-400 mb-1">{t("Invoice file (PDF or image)", "ملف الفاتورة (PDF أو صورة)")}</label><input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0] ?? null; setRes(null); setErr(null); if (f && f.type.startsWith("image/")) setScanFiles([f]); else setFile(f); e.target.value = ""; }} className="block w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-slate-100" data-testid="ir-file" />{file && <p className="mt-1 text-[11px] text-slate-400 truncate" dir="ltr" data-testid="ir-file-name">{file.name}</p>}</div>
         {err && <div className="text-xs text-red-300" role="alert">{ERR[err][ar ? "ar" : "en"]}</div>}
         {res && (

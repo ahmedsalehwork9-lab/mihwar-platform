@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_CONF, codeLike, decide, descKey, queryTokens, rankCandidates, scoreMatch, type Cand } from "./itemMatch";
+import { AUTO_CONF, assignSeed, codeLike, nameQueries, rankForAssign, decide, descKey, queryTokens, rankCandidates, scoreMatch, type Cand } from "./itemMatch";
 
 const P = (id: number, name: string, code: string | null = null): Cand => ({ id, product_code: code, product_name: name, price: 1, quantity: 1 });
 
@@ -47,5 +47,27 @@ describe("مطابقة بكود الصنف المطبوع", () => {
     expect(r.pick?.id).toBe(5539);
     const amb = decideByCode("8-98095588-XX", [P(5539, "C-898095588-0"), P(5940, "IR-898095588-0")]); expect(amb.pick).toBeNull(); expect(amb.matches).toHaveLength(2);
     expect(decideByCode("8-98095588-CH", [P(9, "zzz")]).matches).toEqual([]);
+  });
+});
+
+describe("ترتيب مقترحات اختيار الصنف للبند", () => {
+  const P = (id: number, code: string | null, name: string) => ({ id, product_code: code, product_name: name, price: 1, quantity: 1 });
+  const desc = "ماكينة رجاج دينا 2020-2009 كهرباء يسار";
+  it("البذرة: جوهر الكود المطبوع، وبلا كود أول كلمة مفيدة غير السنة", () => {
+    expect(assignSeed(desc, "TC-898029237-0")).toBe("898029237");
+    expect(assignSeed(desc)).not.toMatch(/^(19|20)\d{2}$/);
+    expect(nameQueries("دينا 2009 2016 فلتر")).not.toContain("2009");
+  });
+  it("الكود الأقرب أولًا ثم الاسم الأقرب", () => {
+    const c = [P(1, "IS-898040043-0", "علبة كلتش فوق 2009 / 2016 دينا"), P(2, "TC-898029237-0", "ماكينة رجاج دينا 2009-2020 كهرباء يسار"), P(3, "C-898029237-0", "ماكينة رجاج دينا كهرباء"), P(4, "X-898029111-0", "ماكينة رجاج دينا"), P(5, null, "ماكينة رجاج دينا 2009-2020 كهرباء يمين")];
+    const r = rankForAssign(desc, "TC-898029237-0", c);
+    expect(r[0]).toMatchObject({ tag: "exact" }); expect(r[0]!.cand.id).toBe(2);
+    expect(r[1]!.cand.id).toBe(3); expect(r[1]!.tag).toBe("code");
+    expect(r[2]!.tag).toBe("near"); expect(r[2]!.cand.id).toBe(4);
+    expect(r.slice(3).every((x) => x.tag === "name")).toBe(true); expect(r[3]!.cand.id).toBe(5);
+  });
+  it("بلا كود: الاسم الأقرب فقط", () => {
+    const r = rankForAssign("ماكينة رجاج دينا كهرباء يسار", undefined, [P(1, "A-1", "علبة كلتش"), P(2, "B-2", "ماكينة رجاج دينا كهرباء يسار")]);
+    expect(r[0]!.cand.id).toBe(2); expect(r.every((x) => x.tag === "name")).toBe(true);
   });
 });

@@ -35,7 +35,7 @@ import QuickProductDialog from "../../../components/QuickProductDialog";
 import ReaderViewer, { type DocBox } from "./ReaderViewer";
 import { MatchedNote, UnmatchedCell } from "./ReadLineCells";
 import { awaitingConfirm, buildLinks, linesFromItems, needsMatch, reconcile, stripSrc, withProduct, type PickedLike, type SuggestedProduct } from "./readLines";
-import { codeLike, coreQuery, decide, decideByCode, descKey, queryTokens, rankCandidates } from "../../accounting/invoiceRead/itemMatch";
+import { assignSeed, codeLike, coreQuery, decide, decideByCode, descKey, nameQueries, queryTokens, rankCandidates, rankForAssign, type AssignTag } from "../../accounting/invoiceRead/itemMatch";
 import { fetchLinks, saveLinks } from "../../accounting/invoiceRead/linkApi";
 
 import { confirmChoice } from '../../../components/ConfirmDialog';
@@ -74,6 +74,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   const [readDoc, setReadDoc] = useState<{ file: File; info: PurchaseReadApply["doc"]; read: { subtotal: number; vat: number; total: number } } | null>(null);
   const [supTax, setSupTax] = useState<Map<number, string>>(new Map());
   const [showDoc, setShowDoc] = useState(true); const [docSheet, setDocSheet] = useState(false); const [activeLine, setActiveLine] = useState<number | null>(null);
+  const [hitTags, setHitTags] = useState<Record<number, AssignTag>>({}); const assignCtx = useRef<{ desc: string; code?: string; seed: string } | null>(null);
   const [assignTo, setAssignTo] = useState<number | null>(null); const [newProdFor, setNewProdFor] = useState<number | null>(null);
   const [dups, setDups] = useState<DupInv[]>([]); const [dupOk, setDupOk] = useState(false);
   const [restore, setRestore] = useState<EntryDraft | null>(null); const [draftAt, setDraftAt] = useState<string | null>(null);
@@ -129,13 +130,24 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   // ── بحث الأصناف ──
   useEffect(() => {
     if (!open || shopId == null || fKind !== "inventory") return; const my = ++seq.current; setSearching(true);
-    const h = window.setTimeout(async () => { const r = await API.searchProducts(shopId, q, 15); if (my === seq.current) { setHits(r); setHitsQ(q); setHi(0); setSearching(false); } }, 180);
+    const h = window.setTimeout(async () => {
+      const ctx = assignTo != null ? assignCtx.current : null;
+      if (ctx && q === ctx.seed) {   // اختيار صنف لبند مقروء: الكود الأقرب أولًا ثم الاسم الأقرب
+        const cands: (PickedProduct & { barcode: string | null })[] = [];
+        if (ctx.code) { const ex = await API.findByCode(shopId, ctx.code); if (ex) cands.push(ex); }
+        for (const r of await Promise.all([q, ...nameQueries(ctx.desc)].filter((x, i, a) => x && a.indexOf(x) === i).map((tk) => API.searchProducts(shopId, tk, 15)))) cands.push(...r);
+        const rk = rankForAssign(ctx.desc, ctx.code, cands, 15);
+        if (my === seq.current) { setHits(rk.map((x) => x.cand)); setHitTags(Object.fromEntries(rk.map((x) => [x.cand.id, x.tag]))); setHitsQ(q); setHi(0); setSearching(false); }
+        return;
+      }
+      const r = await API.searchProducts(shopId, q, 15); if (my === seq.current) { setHits(r); setHitTags({}); setHitsQ(q); setHi(0); setSearching(false); }
+    }, 180);
     return () => window.clearTimeout(h);
-  }, [q, open, shopId, fKind]);
+  }, [q, open, shopId, fKind, assignTo]);
   const focusCell = (key: number, col: "qty" | "cost") => window.setTimeout(() => refs.current[`${key}:${col}`]?.focus(), 30);
   const assignProduct = (key: number, pr: PickedLike, state: "done" | "linked" = "done"): void => setLines((ls) => ls.map((l) => (l.key === key ? withProduct(l, pr, state) : l)));
   const startAssign = (key: number): void => {
-    const l = lines.find((x) => x.key === key); setAssignTo(key); setActiveLine(key); setQ(queryTokens(l?.src?.desc ?? l?.description ?? "")[0] ?? ""); setOpen(true); window.setTimeout(() => searchRef.current?.focus(), 30);
+    const l = lines.find((x) => x.key === key); const desc = l?.src?.desc ?? l?.description ?? ""; const seed = assignSeed(desc, l?.src?.code); assignCtx.current = { desc, code: l?.src?.code, seed }; setAssignTo(key); setActiveLine(key); setQ(seed); setOpen(true); window.setTimeout(() => searchRef.current?.focus(), 30);
   };
   const choose = (pr: PickedProduct, qty = 1) => {
     if (assignTo != null) { assignProduct(assignTo, pr); setAssignTo(null); setOpen(false); setQ(""); setMsg({ ok: true, text: t(`Linked to ${pr.product_name}`, `رُبط بالصنف: ${pr.product_name}`) }); return; }
@@ -212,7 +224,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
           if (bc.matches.length) { const sg: SuggestedProduct[] = bc.matches.slice(0, 3).map((m) => ({ id: m.id, code: m.product_code, name: m.product_name, price: m.price, quantity: m.quantity, conf: 0.8 })); upd(l.key, (x) => ({ ...x, src: x.src ? { ...x.src, sugg: sg } : x.src })); continue; }
         }
         for (const c of codeLike(desc)) { const f = await API.findByCode(shopId, c); if (f) cands.push(f); }
-        for (const r of await Promise.all(queryTokens(desc).map((tk) => API.searchProducts(shopId, tk, 15)))) cands.push(...r);
+        for (const r of await Promise.all((nameQueries(desc).length ? nameQueries(desc) : queryTokens(desc)).map((tk) => API.searchProducts(shopId, tk, 15)))) cands.push(...r);
         const ranked = rankCandidates(desc, cands, 3); const d = decide(ranked);
         const sugg: SuggestedProduct[] = ranked.map((x) => ({ id: x.cand.id, code: x.cand.product_code, name: x.cand.product_name, price: x.cand.price, quantity: x.cand.quantity, conf: x.conf }));
         if (d.pick) upd(l.key, (x) => withProduct({ ...x, src: x.src ? { ...x.src, sugg } : x.src }, d.pick as PickedProduct, "auto", ranked[0]?.conf ?? null));
@@ -444,7 +456,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
                 {!searching && hits.length === 0 && <div className="px-4 py-6 text-center text-sm text-slate-500" data-testid="pe-nohits">{t("No matching items", "لا أصناف مطابقة")}</div>}
                 {hits.map((h, i) => <button type="button" key={h.id} onMouseEnter={() => setHi(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(h)} data-testid="pe-hit" data-hi={hi === i ? "1" : undefined} aria-selected={hi === i}
                   className={`w-full text-start px-4 py-1.5 text-sm border-t border-slate-800 first:border-t-0 grid grid-cols-[11rem_1fr] gap-4 items-center ${hi === i ? "bg-blue-600/25" : "hover:bg-slate-800"}`}>
-                  <span className="text-xs text-slate-400 truncate" dir="ltr">{h.product_code ?? "—"}</span><span className="font-semibold truncate">{h.product_name}</span></button>)}
+                  <span className="text-xs text-slate-400 truncate" dir="ltr">{h.product_code ?? "—"}</span><span className="font-semibold truncate">{hitTags[h.id] && hitTags[h.id] !== "name" && <span className={`me-2 rounded px-1.5 py-0.5 text-[10px] font-bold ${hitTags[h.id] === "near" ? "bg-sky-500/20 text-sky-300" : "bg-emerald-500/20 text-emerald-300"}`} data-testid="pe-hit-tag">{hitTags[h.id] === "exact" ? t("Same code", "نفس الكود") : hitTags[h.id] === "code" ? t("Code match", "كود مطابق") : t("Close code", "كود قريب")}</span>}{h.product_name}</span></button>)}
               </div>
               {cur && <div className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2 text-sm bg-slate-800/70 border-t border-slate-700" data-testid="pe-detail">
                 <span className="text-slate-400 truncate max-w-[40%]">{cur.product_name}</span>

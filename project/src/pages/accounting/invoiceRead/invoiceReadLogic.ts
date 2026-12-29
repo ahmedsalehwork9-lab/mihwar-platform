@@ -6,7 +6,7 @@ import { normalizeText } from "../../lib/smartSearch";
 import type { ReadItem } from "./tableParse";
 
 /** بند مقروء بالذكاء الاصطناعي (قبل تحويله إلى ReadItem) */
-export type AiItem = { description: string; qty: number; unitPrice: number; discount: number; taxable: number };
+export type AiItem = { description: string; code?: string; qty: number; unitPrice: number; discount: number; taxable: number };
 export type ReadInvoice = { /** الرقم الضريبي للبائع إن قُرئ */ vatNumber?: string; /** بنود الجدول (قراءة الذكاء الاصطناعي) */ items?: AiItem[]; supplier: string; invoiceNo: string; date: string; description: string; subtotal: number; vat: number; total: number; vatRatePct: number | null; paid: "cash" | "credit" | "unknown"; /** إيصال تحويل بنكي (لا فاتورة): subtotal=total=المبلغ، بلا ضريبة */ transfer?: { direction: "out" | "in" | "unknown"; ref: string; bankAccountNo: string } };
 export type ReadResult = { ok: true; inv: ReadInvoice; warnings: string[] } | { ok: false; error: "PARSE" | "EMPTY" };
 
@@ -31,7 +31,8 @@ export function parseAiItems(raw: unknown): AiItem[] {
     const description = String(x.description ?? "").trim(); const qty = n2(x.qty), unitPrice = n2(x.unit_price), discount = n2(x.discount); let taxable = n2(x.taxable);
     if (!taxable && qty > 0 && unitPrice > 0) taxable = r2(qty * unitPrice - discount);
     if (!description && !(qty > 0) && !(taxable > 0)) continue;
-    out.push({ description, qty: qty > 0 ? qty : 1, unitPrice, discount, taxable });
+    const code = String(x.code ?? "").trim();
+    out.push({ description, ...(code ? { code } : {}), qty: qty > 0 ? qty : 1, unitPrice, discount, taxable });
   }
   return out;
 }
@@ -40,7 +41,7 @@ export const itemsMatchSubtotal = (items: AiItem[], subtotal: number): boolean =
 
 /** بنود الذكاء الاصطناعي → ReadItem (المسار نفسه الذي يغذّي readLines/linesFromItems). check="partial": لم يتحقق منها حسابيًا من الجدول. */
 export function aiToReadItems(items: AiItem[], ratePct: number | null): ReadItem[] {
-  return items.map((i) => { const vat = ratePct ? r2(i.taxable * ratePct / 100) : 0; return { description: i.description, qty: i.qty, unitPrice: i.unitPrice, discount: i.discount, taxable: i.taxable, vatRatePct: ratePct, vat, total: r2(i.taxable + vat), check: "partial", box: null }; });
+  return items.map((i) => { const vat = ratePct ? r2(i.taxable * ratePct / 100) : 0; return { description: i.description, ...(i.code ? { code: i.code } : {}), qty: i.qty, unitPrice: i.unitPrice, discount: i.discount, taxable: i.taxable, vatRatePct: ratePct, vat, total: r2(i.taxable + vat), check: "partial", box: null }; });
 }
 
 export function parseReadResult(text: string): ReadResult {

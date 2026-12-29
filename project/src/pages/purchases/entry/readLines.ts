@@ -8,7 +8,7 @@ import { emptyLine, r2, type FLine } from "./entryLogic";
 export type SuggestedProduct = { id: number; code: string | null; name: string; price: number; quantity: number; conf: number };
 /** linked: ربط محفوظ للمورد · auto: اقتراح تلقائي عالي الثقة (يحتاج تأكيدًا) · none: بلا مطابقة · done: أكّده/اختاره المستخدم */
 export type LineState = "linked" | "auto" | "none" | "done";
-export type LineSrc = { desc: string; box: Box | null; state: LineState; sugg: SuggestedProduct[]; ok: boolean; conf: number | null };
+export type LineSrc = { desc: string; /** كود الصنف المطبوع في سطر المستند */ code?: string; box: Box | null; state: LineState; sugg: SuggestedProduct[]; ok: boolean; conf: number | null };
 
 const r4 = (n: number): number => Math.round(n * 10000) / 10000;
 /** تكلفة الوحدة قبل الضريبة: بعد الخصم إن وُجد (الخاضع ÷ الكمية). */
@@ -16,7 +16,7 @@ export const unitCostOf = (it: ReadItem): number => (it.discount > 0 && it.qty >
 
 export function linesFromItems(items: ReadItem[]): FLine[] {
   return items.map((it) => ({ ...emptyLine(), description: it.description || "—", qty: String(it.qty), unit_cost: String(unitCostOf(it)),
-    src: { desc: it.description, box: it.box, state: "none" as LineState, sugg: [], ok: it.check === "all", conf: null } }));
+    src: { desc: it.description, ...(it.code ? { code: it.code } : {}), box: it.box, state: "none" as LineState, sugg: [], ok: it.check === "all", conf: null } }));
 }
 
 export type PickedLike = { id: number; product_code: string | null; product_name: string; price: number; quantity: number };

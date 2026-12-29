@@ -69,7 +69,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   const [shop, setShop] = useState<PrintOrg | null>(null); const [showKeys, setShowKeys] = useState(false);
   // بحث الأصناف
   const [q, setQ] = useState(""); const [hits, setHits] = useState<Hit[]>([]); const [hitsQ, setHitsQ] = useState<string | null>(null); const [hi, setHi] = useState(0); const [open, setOpen] = useState(false); const [searching, setSearching] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [showRead, setShowRead] = useState(false); const [readNote, setReadNote] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [showRead, setShowRead] = useState(false); const [chooser, setChooser] = useState(true); const [readNote, setReadNote] = useState<string | null>(null);
   // مستند المورد المقروء (الشاشة المقسومة) وربط بنوده بالأصناف
   const [readDoc, setReadDoc] = useState<{ file: File; info: PurchaseReadApply["doc"]; read: { subtotal: number; vat: number; total: number } } | null>(null);
   const [supTax, setSupTax] = useState<Map<number, string>>(new Map());
@@ -114,7 +114,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   useEffect(() => { let a = true; void fetchPrintOrg(org.id, shopId).then((s) => { if (a) setShop(s); }).catch(() => undefined); return () => { a = false; }; }, [org.id, shopId]);
 
   // ── المسودة ──
-  useEffect(() => { const d = loadDraft(store(), dKey); if (d) setRestore(d); }, [dKey]);
+  useEffect(() => { const d = loadDraft(store(), dKey); if (d) { setRestore(d); setChooser(false); } }, [dKey]);
   const snap = useCallback((): EntryDraft => ({ v: 1, savedAt: new Date().toISOString(), date: fDate, kind: fKind, pay: fPay, supplierAcc: fSupplierAcc, supplierName: fSupplierName, supplierInvNo: fSupplierInvNo, rate: fRate, inclusive: fInclusive, paid: fPaid, due: fDue, notes: fNotes, lines: stripSrc(lines) }), [fDate, fKind, fPay, fSupplierAcc, fSupplierName, fSupplierInvNo, fRate, fInclusive, fPaid, fDue, fNotes, lines]);
   useEffect(() => {
     if (saved || restore) return; const h = window.setTimeout(() => { const d = snap(); if (saveDraft(store(), dKey, d)) setDraftAt(d.savedAt); else setDraftAt(null); }, 600);
@@ -387,6 +387,14 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
           <button type="button" onClick={() => applyDraft(restore)} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold" data-testid="pe-restore-yes">{t("Restore", "استعادة")}</button><button type="button" onClick={discardDraft} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300" data-testid="pe-restore-no">{t("Discard", "تجاهل")}</button></div>}
         <div className="flex flex-wrap justify-end gap-2">{readDoc && <><button type="button" onClick={() => setShowDoc((v) => !v)} className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 hover:text-white" data-testid="pe-doc-toggle">{showDoc ? <EyeOff size={14} /> : <Eye size={14} />}{showDoc ? t("Hide document", "إخفاء المستند") : t("Show document", "عرض المستند")}</button><button type="button" onClick={() => setDocSheet(true)} className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200" data-testid="pe-doc-open"><Eye size={14} />{t("View document", "عرض المستند")}</button></>}<button type="button" onClick={() => setShowRead(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-blue-300 hover:text-white" data-testid="pe-read-invoice"><FileText size={14} />{t("Read a supplier invoice (PDF/image)", "قراءة فاتورة مورد (PDF/صورة)")}</button></div>
         {readNote && <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 px-4 py-2.5 text-xs text-sky-200" data-testid="pe-read-note">{readNote}</div>}
+        {chooser && !saved && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" data-testid="pe-chooser">
+            <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 space-y-3 text-slate-100 shadow-2xl">
+              <h3 className="font-bold text-center">{t("How do you want to create the invoice?", "كيف تريد إنشاء الفاتورة؟")}</h3>
+              <button type="button" onClick={() => { setChooser(false); setShowRead(true); }} className="w-full rounded-xl border border-blue-500/50 bg-blue-500/10 p-3 text-start hover:bg-blue-500/20" data-testid="pe-choose-upload"><b className="flex items-center gap-2 text-blue-200"><FileText size={16} />{t("Upload the supplier invoice", "رفع فاتورة المورد")}</b><span className="block text-[11px] text-slate-300 mt-1">{t("Read automatically with AI: supplier, VAT number, items and totals.", "قراءة تلقائية بالذكاء الاصطناعي: المورد والرقم الضريبي والأصناف والإجماليات.")}</span></button>
+              <button type="button" onClick={() => setChooser(false)} className="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-start hover:bg-slate-700" data-testid="pe-choose-manual"><b className="text-slate-100">{t("Manual entry", "إدخال يدوي")}</b><span className="block text-[11px] text-slate-400 mt-1">{t("Type the items yourself.", "اكتب الأصناف بنفسك.")}</span></button>
+            </div>
+          </div>)}
         {showRead && <InvoiceReadDialog orgId={org.id} postable={[]} parties={[]} resolvePartyAccount={() => null} onClose={() => setShowRead(false)} onApply={() => undefined} purchase={{ suppliers: supplierAccounts.map((a) => ({ id: a.id, name: a.name, taxNumber: supTax.get(a.id) ?? null })), ownVat: shop?.tax_number ?? null, onApply: applyRead }} />}
         {err && <div className="rounded-xl border border-red-500/40 bg-red-500/10 text-red-200 text-sm p-3" data-testid="pe-err">{err}</div>}
 

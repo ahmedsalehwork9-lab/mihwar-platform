@@ -28,24 +28,24 @@ describe("itemMatch", () => {
   });
 });
 
-import { codeCore, codeLevel, codeNorm, coreQuery, decideByCode } from "./itemMatch";
+import { codeDigits, codeLevel, codeNorm, coreQuery, decideByCode } from "./itemMatch";
 describe("مطابقة بكود الصنف المطبوع", () => {
   const P = (id: number, code: string | null) => ({ id, product_code: code });
-  it("يطبّع الكود ويستخرج جوهره", () => {
-    expect(codeNorm("8-98095588-CH")).toBe("898095588CH");
-    expect(codeCore("8-98095588-CH")).toBe("898095588"); expect(codeCore("8-98095588-0")).toBe("898095588");
-    expect(coreQuery("8-98095588-CH")).toBe("8-98095588"); expect(coreQuery("ABC123")).toBe("ABC123");
+  it("يطبّع الكود ويستخرج الأرقام ونص البحث", () => {
+    expect(codeNorm("8-98095588-CH")).toBe("898095588CH"); expect(codeDigits("8-98095588-CH")).toBe("898095588");
+    expect(coreQuery("8-98095588-CH")).toBe("98095588"); expect(coreQuery("C-898095588-0")).toBe("898095588"); expect(coreQuery("AB1")).toBe("AB1");
   });
-  it("تام ثم بالجوهر (اختلاف لاحقة المنشأ لا يمنع)", () => {
-    expect(codeLevel("8-98095588-CH", P(1, "8-98095588-CH"))).toBe("exact");
-    expect(codeLevel("8-98095588-CH", P(2, "8-98095588-0"))).toBe("core");
-    expect(codeLevel("8-98095588-CH", P(3, "8-98095999-0"))).toBe("none");
+  it("كود الفاتورة 8-98095588-CH يطابق كود المخزون C-898095588-0 (بادئة النوع ولاحقة الرقم)", () => {
+    expect(codeLevel("8-98095588-CH", P(1, "C-898095588-0"))).toBe("core");
+    expect(codeLevel("8-98095588-CH", P(2, "IR-898095588"))).toBe("core");
+    expect(codeLevel("8-98095588-CH", P(3, "J-897606943-0"))).toBe("none");
     expect(codeLevel("8-98095588-CH", P(4, null))).toBe("none");
+    expect(codeLevel("8-98095588-CH", P(5, "8-98095588-CH"))).toBe("exact");
   });
-  it("صنف واحد مطابق → اختيار؛ أكثر من واحد → اقتراحات؛ التام أولى", () => {
-    expect(decideByCode("8-98095588-CH", [P(2, "8-98095588-0"), P(3, "x")]).pick?.id).toBe(2);
-    const two = decideByCode("8-98095588-CH", [P(2, "8-98095588-0"), P(5, "8-98095588-1")]); expect(two.pick).toBeNull(); expect(two.matches).toHaveLength(2);
-    expect(decideByCode("8-98095588-CH", [P(2, "8-98095588-0"), P(1, "8-98095588-CH")]).pick?.id).toBe(1);
+  it("عند تعدد الأصناف بنفس الأرقام يُفضَّل من تطابقت بادئته مع CH", () => {
+    const r = decideByCode("8-98095588-CH", [P(5539, "C-898095588-0"), P(5940, "IR-898095588-0"), P(1, "x")]);
+    expect(r.pick?.id).toBe(5539);
+    const amb = decideByCode("8-98095588-XX", [P(5539, "C-898095588-0"), P(5940, "IR-898095588-0")]); expect(amb.pick).toBeNull(); expect(amb.matches).toHaveLength(2);
     expect(decideByCode("8-98095588-CH", [P(9, "zzz")]).matches).toEqual([]);
   });
 });

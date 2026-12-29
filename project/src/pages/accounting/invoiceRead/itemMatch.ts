@@ -22,27 +22,31 @@ export const codeLike = (desc: string): string[] => [...new Set((desc.match(/[A-
 
 /** كود صنف مُطبَّع: حروف كبيرة وأرقام فقط (يتجاهل الشرطات والمسافات). */
 export const codeNorm = (c: string): string => c.normalize("NFKC").toUpperCase().replace(/[^\p{L}\p{N}]+/gu, "");
-/** جوهر الكود: بلا الشرطة الأخيرة إن كان فيه شرطتان فأكثر (8-98095588-CH → 898095588)، فاختلاف لاحقة المنشأ (CH/0) لا يمنع التطابق. */
-export function codeCore(c: string): string {
-  const parts = c.normalize("NFKC").toUpperCase().split(/[\s\-_/.]+/).filter(Boolean);
-  return (parts.length >= 3 ? parts.slice(0, -1) : parts).join("").replace(/[^\p{L}\p{N}]/gu, "");
-}
-/** نص بحث للخادم لجوهر الكود (بشرطاته الأصلية دون الجزء الأخير). */
+/** أرقام الكود فقط مجمّعة (8-98095588-CH → 898095588 ، C-898095588-0 → 8980955880). */
+export const codeDigits = (c: string): string => c.normalize("NFKC").replace(/\D/g, "");
+/** حروف الكود (بادئة/لاحقة النوع): C-898095588-0 → C ، 8-98095588-CH → CH. */
+export const codeAlpha = (c: string): string => c.normalize("NFKC").toUpperCase().replace(/[^\p{L}]/gu, "");
+/** نص بحث للخادم: أطول مقطع رقمي (≥6) فيصيب الكود مهما اختلفت الشرطات والبادئة (98095588 داخل C-898095588-0). */
 export function coreQuery(c: string): string {
-  const parts = c.normalize("NFKC").trim().split(/\s+/).join("").split("-").filter(Boolean);
-  return (parts.length >= 3 ? parts.slice(0, -1) : parts).join("-");
+  const segs = c.normalize("NFKC").split(/[^\p{L}\p{N}]+/u).filter((x) => /^\d{6,}$/.test(x));
+  return segs.sort((x, y) => y.length - x.length)[0] ?? c.trim();
 }
 export type CodeLevel = "exact" | "core" | "none";
+/** exact: الكود مطابق؛ core: الأرقام متطابقة أو أحدها بادئة الآخر (≥8 أرقام) — يتجاهل بادئة النوع ولاحقة الرقم. */
 export function codeLevel(code: string, cand: { product_code: string | null }): CodeLevel {
   if (!code.trim() || !cand.product_code) return "none";
   if (codeNorm(code) === codeNorm(cand.product_code)) return "exact";
-  const a = codeCore(code); return a.length >= 6 && a === codeCore(cand.product_code) ? "core" : "none";
+  const a = codeDigits(code), b = codeDigits(cand.product_code); const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+  return s.length >= 8 && l.startsWith(s) ? "core" : "none";
 }
+const tagFit = (a: string, b: string): boolean => a.length > 0 && b.length > 0 && (a.startsWith(b) || b.startsWith(a));
 /** مطابقة بالكود المطبوع في السطر: صنف واحد مطابق (تام أو بالجوهر) → اختيار تلقائي؛ أكثر من واحد → اقتراحات فقط. */
 export function decideByCode<T extends { id: number; product_code: string | null }>(code: string, cands: T[]): { pick: T | null; matches: T[]; level: CodeLevel } {
   const seen = new Set<number>(); const rows: { c: T; lv: CodeLevel }[] = [];
   for (const c of cands) { if (seen.has(c.id)) continue; seen.add(c.id); const lv = codeLevel(code, c); if (lv !== "none") rows.push({ c, lv }); }
-  const exact = rows.filter((r) => r.lv === "exact"); const use = exact.length ? exact : rows;
+  const exact = rows.filter((r) => r.lv === "exact"); let use = exact.length ? exact : rows;
+  // أكثر من صنف بنفس الأرقام (مثل C/IR/J): نُقدّم من تطابقت بادئته مع حروف الكود المطبوع (CH ↔ C)
+  if (use.length > 1) { const tag = codeAlpha(code); const fit = use.filter((r) => tagFit(tag, codeAlpha(r.c.product_code ?? ""))); if (fit.length) use = fit; }
   return { pick: use.length === 1 ? use[0]!.c : null, matches: use.map((r) => r.c), level: use[0]?.lv ?? "none" };
 }
 

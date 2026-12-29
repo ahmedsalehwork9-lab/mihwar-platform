@@ -5,6 +5,7 @@ import { notify } from "../../components/Toaster";
 import { isArNow } from "../../context/LanguageContext";
 import { supabase } from "./supabase";
 import { zatcaPendingCount, zatcaSweep } from "./zatcaClient";
+import { noteSentCount, sweepSentCount } from "./zatcaNotice";
 import { MAX_ROUNDS, NO_PROGRESS_BACKOFF_MS, START_DELAY_MS, TICK_MS, madeProgress, needsAttention, needsSweep, shouldRun, unitsToSweep } from "./autoSweepLogic";
 
 let busy = false;
@@ -20,7 +21,7 @@ async function runOnce(branchIds: number[]): Promise<void> {
       try {
         if (!needsSweep(await zatcaPendingCount(u.id))) continue;
         for (let round = 0; round < MAX_ROUNDS; round++) {
-          const r = await zatcaSweep(u.id);
+          const r = await zatcaSweep(u.id); noteSentCount(sweepSentCount(r));
           if (needsAttention(r) && !warned) {
             warned = true;
             notify.warn(isArNow() ? "هناك مستند لدى هيئة الزكاة يحتاج مراجعة. افتح صفحة الفوترة الإلكترونية." : "A ZATCA document needs review. Open the e-invoicing page.");

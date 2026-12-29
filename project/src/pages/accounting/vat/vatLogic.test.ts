@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReturn, classifyEntries, EMPTY_MANUAL, presetRange, type VEntry, type VLine } from "./vatLogic";
+import { buildReturn, classifyEntries, EMPTY_MANUAL, isAdvanceAccount, presetRange, type VEntry, type VLine } from "./vatLogic";
 import type { GLAccount } from "../../lib/accountingDb";
 
 const A = (id: number, code: string, type: string, is_group = false): GLAccount => ({ id, organization_id: 1, code, name: code, parent_id: null, type, is_group, is_active: true } as unknown as GLAccount);
@@ -118,5 +118,50 @@ describe("wrong VAT account detection", () => {
     expect(rows.every((x) => !x.flags.includes("wrong_acct"))).toBe(true);
     const bad = cls([E(10, { entry_type: "general" })], [L(10, 31, 100, 0), L(10, 8, 15, 0), L(10, 2, 0, 115)]);
     expect(buildReturn(bad, EMPTY_MANUAL, 0).wrongAcctRefs).toEqual(["JV-2026-0010"]);
+  });
+});
+
+describe("خصم/تحصيل على سلف الموظفين — خارج نطاق الضريبة", () => {
+  const N = (id: number, name: string, type: string, parent_id: number | null = null, is_group = false): GLAccount => ({ id, organization_id: 1, code: String(id), name, parent_id, type, is_group, is_active: true } as unknown as GLAccount);
+  const accs = [N(1, "الصندوق", "asset"), N(20, "ضريبة المخرجات", "liability"), N(8, "ضريبة المدخلات", "asset"), N(70, "ايرادات اخري", "revenue"), N(71, "مبيعات", "revenue"),
+    N(80, "سلف - محمد الجندي", "asset"), N(81, "عُهد وسلف", "asset", null, true), N(82, "عهدة محمود", "asset", 81), N(83, "السلف", "asset", null, true), N(84, "أحمد", "asset", 83)];
+  const vt = { out: new Set([20]), inp: new Set([8]) };
+  const E2 = (id: number, o: Partial<VEntry> = {}): VEntry => ({ id, entry_no: id, entry_year: 2026, date: "2026-12-29", entry_type: "general", branch_id: null, ...o });
+  const L2 = (entry_id: number, account_id: number, debit: number, credit: number): VLine => ({ entry_id, account_id, debit, credit, branch_id: null });
+  const c2 = (es: VEntry[], ls: VLine[]) => classifyEntries(es, ls, accs, vt);
+
+  it("خصم جزاء: مدين سلفة موظف / دائن إيرادات أخرى → خارج النطاق وليس «مبيعات بلا ضريبة»", () => {
+    const [r] = c2([E2(509)], [L2(509, 80, 50, 0), L2(509, 70, 0, 50)]);
+    expect(r.outOfScope).toBe(50); expect(r.noVatSales).toBe(0); expect(r.flags).toContain("out_of_scope"); expect(r.flags).not.toContain("no_vat_sale");
+  });
+  it("الإقرار: لا يضاف إلى غير المصنَّف، ويُعدّ ويُجمَع منفصلًا", () => {
+    const rows = c2([E2(509), E2(510)], [L2(509, 80, 50, 0), L2(509, 70, 0, 50), L2(510, 80, 50, 0), L2(510, 70, 0, 50)]);
+    const r = buildReturn(rows, EMPTY_MANUAL, 0);
+    expect(r.noVatSales).toBe(0); expect(r.unallocated).toBe(0); expect(r.outOfScope).toBe(100); expect(r.outOfScopeCount).toBe(2);
+  });
+  it("عكس الخصم (مدين إيراد / دائن سلفة) خارج النطاق أيضًا، ويُلغى مع أصله", () => {
+    const es = [E2(1, { reversed_by: 2 }), E2(2, { reversed_of: 1 })];
+    const rows = c2(es, [L2(1, 80, 50, 0), L2(1, 70, 0, 50), L2(2, 70, 50, 0), L2(2, 80, 0, 50)]);
+    expect(rows.map((x) => x.outOfScope)).toEqual([50, -50]);
+    expect(splitCorrected(rows, es).pairs).toBe(1);
+  });
+  it("إيراد مقابل النقدية يبقى «مبيعات بلا ضريبة»", () => {
+    const [r] = c2([E2(3)], [L2(3, 1, 50, 0), L2(3, 70, 0, 50)]); expect(r.noVatSales).toBe(50); expect(r.outOfScope).toBeUndefined();
+  });
+  it("سلفة + نقدية في المدين معًا ليس خصمًا صرفًا → يبقى بلا ضريبة", () => {
+    const [r] = c2([E2(4)], [L2(4, 80, 30, 0), L2(4, 1, 20, 0), L2(4, 70, 0, 50)]); expect(r.noVatSales).toBe(50); expect(r.outOfScope).toBeUndefined();
+  });
+  it("العهدة ليست سلفة (حتى لو اسم أبيها «عُهد وسلف»)", () => {
+    expect(isAdvanceAccount(accs[6], new Map(accs.map((a) => [a.id, a])))).toBe(false);
+    const [r] = c2([E2(5)], [L2(5, 82, 50, 0), L2(5, 70, 0, 50)]); expect(r.noVatSales).toBe(50);
+  });
+  it("حساب فرعي تحت أب اسمه «السلف» يُعدّ سلفة", () => {
+    const [r] = c2([E2(6)], [L2(6, 84, 50, 0), L2(6, 70, 0, 50)]); expect(r.outOfScope).toBe(50);
+  });
+  it("القيد غير اليدوي (مبيعات) على سلفة يبقى مبيعات بلا ضريبة", () => {
+    const [r] = c2([E2(7, { entry_type: "sales" })], [L2(7, 80, 50, 0), L2(7, 71, 0, 50)]); expect(r.noVatSales).toBe(50); expect(r.outOfScope).toBeUndefined();
+  });
+  it("قيد بضريبة مخرجات لا يُستبعد", () => {
+    const [r] = c2([E2(8)], [L2(8, 80, 57.5, 0), L2(8, 71, 0, 50), L2(8, 20, 0, 7.5)]); expect(r.outOfScope).toBeUndefined(); expect(r.salesBase).toBe(50);
   });
 });

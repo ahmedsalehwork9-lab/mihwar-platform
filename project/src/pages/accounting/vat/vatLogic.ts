@@ -11,7 +11,7 @@ export type VEntry = { id: number; entry_no: number; entry_year: number | null; 
 export type VLine = { entry_id: number; account_id: number; debit: number; credit: number; branch_id: number | null };
 export type VatAccounts = { out: Set<number>; inp: Set<number> };
 
-export type Flag = "rate" | "vat_no_base" | "no_vat_sale" | "wrong_acct";
+export type Flag = "rate" | "vat_no_base" | "no_vat_sale" | "wrong_acct" | "out_of_scope";
 export type EntryVat = {
   id: number; ref: string; date: string; type: string; branch_id: number | null;
   salesBase: number; salesAdj: number; outVat: number;
@@ -19,6 +19,7 @@ export type EntryVat = {
   noVatSales: number;           // إيراد في قيد بلا ضريبة مخرجات (يحتاج تصنيف)
   vatOnly: boolean;             // ضريبة بلا أساس (تسوية سداد/تصحيح) — خارج الإقرار
   vatOnlyAmount: number;        // صافي أثرها: مخرجات (ائتمان−مدين) − مدخلات (مدين−ائتمان)
+  outOfScope?: number;          // صافي إيراد في قيد خصم/تحصيل على سلف موظفين (جزاءات): ليس توريدًا خاضعًا فلا يدخل الإقرار
   flags: Flag[];
 };
 
@@ -34,6 +35,17 @@ export function isPurchaseBase(a: GLAccount): boolean {
   return a.type === "asset" && !/^(1101|1102|1103|1106)/.test(a.code);
 }
 
+const stripAr = (s: string): string => String(s || "").replace(/[\u064B-\u0652\u0640]/g, "");
+/** حساب سلفة موظف: أصل فرعي اسمه (أو اسم أبيه المباشر) فيه «سلف/سلفة/advance» وليس عهدة. */
+export function isAdvanceAccount(a: GLAccount | undefined, by: Map<number, GLAccount>): boolean {
+  if (!a || a.is_group || a.type !== "asset") return false;
+  const re = /سلف|advance/i, cust = /عهد|custody/i; const own = stripAr(a.name);
+  if (cust.test(own)) return false;
+  if (re.test(own)) return true;
+  const p = a.parent_id != null ? by.get(a.parent_id) : undefined; const pn = p ? stripAr(p.name) : "";
+  return !!p && re.test(pn) && !cust.test(pn);
+}
+
 export function classifyEntries(entries: VEntry[], lines: VLine[], accounts: GLAccount[], vat: VatAccounts): EntryVat[] {
   const by = new Map(accounts.map((a) => [a.id, a]));
   const lineBy = new Map<number, VLine[]>();
@@ -42,14 +54,14 @@ export function classifyEntries(entries: VEntry[], lines: VLine[], accounts: GLA
   for (const e of entries) {
     if (e.entry_type === "opening") continue;
     const ls = lineBy.get(e.id) || [];
-    let rc = 0, rd = 0, oc = 0, od = 0, ic = 0, id = 0, pc = 0, pd = 0; let hasOut = false, hasIn = false;
+    let rc = 0, rd = 0, oc = 0, od = 0, ic = 0, id = 0, pc = 0, pd = 0; let hasOut = false, hasIn = false; let hasNonRev = false, nonRevAllAdvance = true;
     for (const l of ls) {
       const a = by.get(l.account_id); const d = num(l.debit), c = num(l.credit);
       if (vat.out.has(l.account_id)) { oc += c; od += d; hasOut = true; continue; }
       if (vat.inp.has(l.account_id)) { ic += c; id += d; hasIn = true; continue; }
-      if (!a) continue;
+      if (!a) { if (d > 0 || c > 0) { hasNonRev = true; nonRevAllAdvance = false; } continue; }
       if (a.type === "revenue" && !a.is_group) { rc += c; rd += d; }
-      else if (isPurchaseBase(a)) { pd += d; pc += c; }
+      else { if (d > 0 || c > 0) { hasNonRev = true; if (!isAdvanceAccount(a, by)) nonRevAllAdvance = false; } if (isPurchaseBase(a)) { pd += d; pc += c; } }
     }
     const outVat = oc - od, inVat = id - ic;
     const hasRev = Math.abs(rc - rd) > 0.004 || rc > 0 || rd > 0;
@@ -57,7 +69,10 @@ export function classifyEntries(entries: VEntry[], lines: VLine[], accounts: GLA
     const salesBaseExists = hasOut && hasRev; const purchBaseExists = hasIn && (pd > 0 || pc > 0);
     if (salesBaseExists) { row.salesBase = r2(rc); row.salesAdj = r2(-rd); row.outVat = r2(outVat); }
     if (purchBaseExists) { row.purchBase = r2(pd); row.purchAdj = r2(-pc); row.inVat = r2(inVat); }
-    if (!hasOut && hasRev) { row.noVatSales = r2(rc - rd); row.flags.push("no_vat_sale"); }
+    // خصم جزاء/تحصيل على سلفة موظف (قيد يدوي: إيراد مقابل حساب سلف فقط، بلا ضريبة): خارج نطاق الضريبة لا «مبيعات بلا ضريبة»
+    const staffAdj = e.entry_type === "general" && !hasOut && !hasIn && hasRev && hasNonRev && nonRevAllAdvance;
+    if (staffAdj) { row.outOfScope = r2(rc - rd); row.flags.push("out_of_scope"); }
+    else if (!hasOut && hasRev) { row.noVatSales = r2(rc - rd); row.flags.push("no_vat_sale"); }
     // ضريبة بلا أساس في هذا الجانب: تسوية سداد/قيد ضريبة يدوي → خارج الإقرار
     const outOrphan = hasOut && !salesBaseExists && Math.abs(outVat) > 0.004; const inOrphan = hasIn && !purchBaseExists && Math.abs(inVat) > 0.004;
     // ضريبة رُحِّلت على حساب الجانب المقابل: مرتجع مبيعات على ضريبة المدخلات، أو مشتريات/مرتجع مشتريات على ضريبة المخرجات (بلا إيراد في القيد)
@@ -66,7 +81,7 @@ export function classifyEntries(entries: VEntry[], lines: VLine[], accounts: GLA
     if (outOrphan || inOrphan) { row.vatOnly = true; row.vatOnlyAmount = r2((outOrphan ? outVat : 0) - (inOrphan ? inVat : 0)); row.flags.push("vat_no_base"); }
     if (salesBaseExists) { const b = row.salesBase + row.salesAdj; if (Math.abs(b) > 0.004 && Math.abs(row.outVat / b - RATE) > RATE_TOL) row.flags.push("rate"); else if (Math.abs(b) <= 0.004 && Math.abs(row.outVat) > 0.004 && !row.flags.includes("rate")) row.flags.push("rate"); }
     if (purchBaseExists) { const b = row.purchBase + row.purchAdj; if (Math.abs(b) > 0.004 && Math.abs(row.inVat / b - RATE) > RATE_TOL && !row.flags.includes("rate")) row.flags.push("rate"); }
-    if (row.salesBase || row.salesAdj || row.outVat || row.purchBase || row.purchAdj || row.inVat || row.noVatSales || row.vatOnly) out.push(row);
+    if (row.salesBase || row.salesAdj || row.outVat || row.purchBase || row.purchAdj || row.inVat || row.noVatSales || row.vatOnly || row.outOfScope) out.push(row);
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.ref.localeCompare(b.ref));
 }
@@ -85,6 +100,7 @@ export type VatReturn = {
   totalOutput: number; totalInput: number; corrections: number; netThisPeriod: number; priorBalance: number; netDue: number;
   noVatSales: number; allocatedNoVat: number; unallocated: number;
   excludedVat: number; excludedCount: number;
+  outOfScope: number; outOfScopeCount: number;
   flagged: number; wrongAcctRefs: string[];
 };
 const row = (amount = 0, adj = 0, vat = 0): Row3 => ({ amount: r2(amount), adj: r2(adj), vat: r2(vat) });
@@ -92,10 +108,11 @@ const sumRows = (...rs: Row3[]): Row3 => row(rs.reduce((s, x) => s + x.amount, 0
 
 /** priorBalance: صافي ضريبة (مخرجات − مدخلات) في الأستاذ قبل الفترة؛ موجب = مستحق غير مسدّد، سالب = رصيد دائن مُرحَّل. */
 export function buildReturn(rows: EntryVat[], m: Manual, priorBalance: number): VatReturn {
-  let sBase = 0, sAdj = 0, sVat = 0, pBase = 0, pAdj = 0, pVat = 0, noVat = 0, exVat = 0, exN = 0, flagged = 0; const wrong: string[] = [];
+  let sBase = 0, sAdj = 0, sVat = 0, pBase = 0, pAdj = 0, pVat = 0, noVat = 0, exVat = 0, exN = 0, flagged = 0, oos = 0, oosN = 0; const wrong: string[] = [];
   for (const r of rows) {
     sBase += r.salesBase; sAdj += r.salesAdj; sVat += r.outVat; pBase += r.purchBase; pAdj += r.purchAdj; pVat += r.inVat; noVat += r.noVatSales;
     if (r.vatOnly) { exVat += r.vatOnlyAmount; exN++; }
+    if (r.flags.includes("out_of_scope")) { oos += r.outOfScope ?? 0; oosN++; }
     if (r.flags.includes("rate")) flagged++;
     if (r.flags.includes("wrong_acct")) wrong.push(r.ref);
   }
@@ -110,7 +127,7 @@ export function buildReturn(rows: EntryVat[], m: Manual, priorBalance: number): 
   const netThisPeriod = r2(totalOutput - totalInput + m.corrections);
   const allocated = r2(m.b2Amount + m.b3Amount + m.b4Amount + m.b5Amount);
   return { b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, totalOutput, totalInput, corrections: r2(m.corrections), netThisPeriod, priorBalance: r2(priorBalance), netDue: r2(netThisPeriod + priorBalance),
-    noVatSales: r2(noVat), allocatedNoVat: allocated, unallocated: r2(noVat - allocated), excludedVat: r2(exVat), excludedCount: exN, flagged, wrongAcctRefs: wrong };
+    noVatSales: r2(noVat), allocatedNoVat: allocated, unallocated: r2(noVat - allocated), excludedVat: r2(exVat), excludedCount: exN, outOfScope: r2(oos), outOfScopeCount: oosN, flagged, wrongAcctRefs: wrong };
 }
 
 /**
@@ -119,7 +136,7 @@ export function buildReturn(rows: EntryVat[], m: Manual, priorBalance: number): 
  */
 export function splitCorrected(rows: EntryVat[], entries: VEntry[]): { kept: EntryVat[]; excluded: EntryVat[]; pairs: number } {
   const byId = new Map(entries.map((e) => [e.id, e])); const rowBy = new Map(rows.map((r) => [r.id, r]));
-  const parts = (r?: EntryVat): number[] => (r ? [r.salesBase + r.salesAdj, r.outVat, r.purchBase + r.purchAdj, r.inVat, r.noVatSales, r.vatOnlyAmount] : [0, 0, 0, 0, 0, 0]);
+  const parts = (r?: EntryVat): number[] => (r ? [r.salesBase + r.salesAdj, r.outVat, r.purchBase + r.purchAdj, r.inVat, r.noVatSales, r.vatOnlyAmount, r.outOfScope ?? 0] : [0, 0, 0, 0, 0, 0, 0]);
   const drop = new Set<number>(); let pairs = 0;
   for (const e of entries) {
     if (e.reversed_by == null) continue;

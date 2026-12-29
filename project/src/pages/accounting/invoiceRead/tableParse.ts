@@ -50,6 +50,10 @@ const cx = (c: Cell): number => (c.x0 + c.x1) / 2;
 type Rec = { page: number; y: number; nums: Num[]; cells: Cell[] };
 
 const RX_QTY = /(quantity|qty|الكمي|كمي)/i;
+/** مفردات رؤوس الجدول والإجماليات: لا تدخل وصف البند */
+const RX_HEAD = /(description|quantity|qty|unit\s*price|price|discount|taxable|tax\s*(rate|amount)|incl|vat|total|amount|الوصف|المنتج|الكمي|سعر|الخصم|خصوم|الضريب|نسبة|الاجمال|الإجمال|المجموع|شامل|الخاضع|المبلغ)/i;
+/** خلية رموز فقط (SR / % / فواصل) بلا كلمة: تُهمل في الوصف */
+const isSymbolOnly = (t: string): boolean => asciiDigits(t).split(/\s+/).filter(Boolean).every((k) => k === "%" || CUR.test(k) || /^[\W_]+$/.test(k));
 const RX_PRICE = /(unit\s*price|price|سعر)/i;
 
 type Triple = { q: Num; p: Num; c: Num; disc: number; rate: number | null; tax: number | null; total: number | null; score: number };
@@ -124,15 +128,21 @@ export function parseItems(cells: Cell[]): TableResult {
   const strong = rows.filter((x) => x.tr.score >= 2); const use = strong.length ? strong : rows;
 
   // وصف كل بند: الخلايا النصية بين منتصف الفاصل السابق واللاحق (على الصفحة نفسها)
-  const textCells = live.filter((c) => numbersOfCell(c) == null && !RX_QTY.test(c.t) && !RX_PRICE.test(c.t));
+  const firstRec = use[0]!.rec;
+  // أسفل رأس الجدول: أدنى خلية ذات مفردات رأس فوق أول بند (على صفحته وضمن ربع الصفحة)
+  const headBottom = Math.max(0, ...live.filter((c) => c.page === firstRec.page && mid(c) < firstRec.y && firstRec.y - mid(c) < 0.25 && numbersOfCell(c) == null && RX_HEAD.test(c.t)).map((c) => c.y1));
+  const textCells = live.filter((c) => numbersOfCell(c) == null && !isSymbolOnly(c.t) && !RX_QTY.test(c.t) && !RX_PRICE.test(c.t));
   const items: ReadItem[] = [];
   const gaps: number[] = []; for (let i = 1; i < use.length; i++) if (use[i]!.rec.page === use[i - 1]!.rec.page) gaps.push(use[i]!.rec.y - use[i - 1]!.rec.y);
   const gap = median(gaps) || h * 4;
   use.forEach((x, i) => {
     const prev = use[i - 1], next = use[i + 1];
-    const top = prev && prev.rec.page === x.rec.page ? (prev.rec.y + x.rec.y) / 2 : x.rec.y - gap * 0.6;
-    const bot = next && next.rec.page === x.rec.page ? (next.rec.y + x.rec.y) / 2 : x.rec.y + gap * 0.6;
-    const own = textCells.filter((c) => c.page === x.rec.page && mid(c) >= top && mid(c) < bot);
+    let top = prev && prev.rec.page === x.rec.page ? (prev.rec.y + x.rec.y) / 2 : x.rec.y - gap * 0.6;
+    if (!prev && x.rec.page === firstRec.page) top = Math.max(top, headBottom);
+    let bot = next && next.rec.page === x.rec.page ? (next.rec.y + x.rec.y) / 2 : x.rec.y + gap * 0.6;
+    // آخر بند: يتوقف عند أول خلية إجماليات/رأس تحته
+    if (!next) { const stop = live.filter((c) => c.page === x.rec.page && mid(c) > x.rec.y + h && RX_HEAD.test(c.t) && numbersOfCell(c) == null).map(mid); if (stop.length) bot = Math.min(bot, Math.min(...stop)); }
+    const own = textCells.filter((c) => c.page === x.rec.page && mid(c) >= top && mid(c) < bot && !(RX_HEAD.test(c.t) && c.t.trim().split(/\s+/).length <= 3 && mid(c) < x.rec.y - h * 3));
     // أسطر الوصف: تجميع حسب y ثم ترتيب أفقي (يمينًا لليسار إن كان النص عربيًا)
     const lines: Cell[][] = []; for (const c of own.sort((a, b) => mid(a) - mid(b))) { const L = lines[lines.length - 1]; if (L && Math.abs(mid(L[0]!) - mid(c)) <= tol) L.push(c); else lines.push([c]); }
     const description = lines.map((L) => { const ar = L.some((c) => /[\u0600-\u06ff]/.test(c.t)); return L.sort((a, b) => (ar ? cx(b) - cx(a) : cx(a) - cx(b))).map((c) => c.t.trim()).join(" "); }).join(" ").replace(/\s+/g, " ").trim();

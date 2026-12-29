@@ -4,10 +4,10 @@
 import { normalizeText } from "../../lib/smartSearch";
 
 export type Cand = { id: number; product_code: string | null; product_name: string; price: number; quantity: number };
-export type Ranked = { cand: Cand; conf: number };
+export type Ranked = { cand: Cand; conf: number; common: number; codeHit: boolean };
 
 const STOP = new Set(["من", "في", "مع", "على", "the", "and", "for", "with", "of", "ml", "pcs", "قطعه", "عدد"]);
-const clean = (s: string): string => normalizeText(s).replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim();
+const clean = (s: string): string => normalizeText(s.normalize("NFKC")).replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim();
 
 /** مفتاح تذكّر الربط لوصف المورد (مُطبَّع ومقصوص). */
 export const descKey = (desc: string): string => clean(desc).slice(0, 120);
@@ -23,20 +23,21 @@ export const codeLike = (desc: string): string[] => [...new Set((desc.match(/[A-
 const same = (a: string, b: string): boolean => a === b || (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)));
 
 /** درجة 0..1: تداخل الكلمات (Dice مع قبول البادئة) + مكافأة ورود كود الصنف حرفيًا في الوصف. */
-export function scoreMatch(desc: string, c: Cand): number {
+export function scoreDetail(desc: string, c: Cand): { conf: number; common: number; codeHit: boolean } {
   const A = tokensOf(desc), B = tokensOf(`${c.product_name} ${c.product_code ?? ""}`);
-  if (!A.length || !B.length) return 0;
+  if (!A.length || !B.length) return { conf: 0, common: 0, codeHit: false };
   let common = 0; const used = new Set<number>();
   for (const a of A) { const i = B.findIndex((b, k) => !used.has(k) && same(a, b)); if (i >= 0) { used.add(i); common++; } }
   let s = (2 * common) / (A.length + B.length);
   const code = c.product_code ? clean(c.product_code).replace(/ /g, "") : "";
-  if (code.length >= 4 && clean(desc).replace(/ /g, "").includes(code)) s += 0.6;
-  return Math.min(1, Math.round(s * 100) / 100);
+  const codeHit = code.length >= 4 && clean(desc).replace(/ /g, "").includes(code); if (codeHit) s += 0.6;
+  return { conf: Math.min(1, Math.round(s * 100) / 100), common, codeHit };
 }
+export const scoreMatch = (desc: string, c: Cand): number => scoreDetail(desc, c).conf;
 
 export function rankCandidates(desc: string, cands: Cand[], max = 3): Ranked[] {
   const seen = new Set<number>(); const out: Ranked[] = [];
-  for (const c of cands) { if (seen.has(c.id)) continue; seen.add(c.id); const conf = scoreMatch(desc, c); if (conf >= 0.2) out.push({ cand: c, conf }); }
+  for (const c of cands) { if (seen.has(c.id)) continue; seen.add(c.id); const d = scoreDetail(desc, c); if (d.conf >= 0.2) out.push({ cand: c, conf: d.conf, common: d.common, codeHit: d.codeHit }); }
   return out.sort((a, b) => b.conf - a.conf).slice(0, max);
 }
 
@@ -45,6 +46,6 @@ export type MatchDecision = { state: "auto" | "none"; pick: Cand | null };
 /** يختار تلقائيًا فقط عند ثقة عالية وفارق واضح عن الثاني. */
 export function decide(ranked: Ranked[]): MatchDecision {
   const a = ranked[0], b = ranked[1];
-  if (a && a.conf >= AUTO_CONF && (!b || a.conf - b.conf >= 0.15)) return { state: "auto", pick: a.cand };
+  if (a && a.conf >= AUTO_CONF && (a.codeHit || a.common >= 2) && (!b || a.conf - b.conf >= 0.15)) return { state: "auto", pick: a.cand };
   return { state: "none", pick: null };
 }

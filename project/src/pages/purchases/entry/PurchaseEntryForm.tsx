@@ -72,6 +72,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [showRead, setShowRead] = useState(false); const [readNote, setReadNote] = useState<string | null>(null);
   // مستند المورد المقروء (الشاشة المقسومة) وربط بنوده بالأصناف
   const [readDoc, setReadDoc] = useState<{ file: File; info: PurchaseReadApply["doc"]; read: { subtotal: number; vat: number; total: number } } | null>(null);
+  const [supTax, setSupTax] = useState<Map<number, string>>(new Map());
   const [showDoc, setShowDoc] = useState(true); const [docSheet, setDocSheet] = useState(false); const [activeLine, setActiveLine] = useState<number | null>(null);
   const [assignTo, setAssignTo] = useState<number | null>(null); const [newProdFor, setNewProdFor] = useState<number | null>(null);
   const [dups, setDups] = useState<DupInv[]>([]); const [dupOk, setDupOk] = useState(false);
@@ -215,6 +216,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
     if (r.supplierId != null) { setFSupplierAcc(r.supplierId); setFSupplierName(""); } else { setFSupplierAcc(""); setFSupplierName(inv.supplier); }
     const rate = inv.vatRatePct ?? (inv.subtotal > 0 ? Math.round((inv.vat / inv.subtotal) * 100) : 0); setFRate(String(rate)); setFInclusive(false);
     if (inv.paid === "cash") setFPay("cash"); else if (inv.paid === "credit") setFPay("credit");
+    const sl = r.doc.seller; if (r.supplierId == null && sl) { setNsName(sl.name || inv.supplier || ""); setNsTax(sl.vat); setNsPhone(""); setShowAddSup(true); setFSupplierName(sl.name || inv.supplier || ""); }
     setReadDoc({ file: r.file, info: r.doc, read: { subtotal: inv.subtotal, vat: inv.vat, total: inv.total } }); setShowDoc(true); setActiveLine(null); setAssignTo(null);
     if (r.doc.items.length) {
       const ls = linesFromItems(r.doc.items); setReadNote(null); setErr(null); setShowErrs(false);
@@ -324,6 +326,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
     if (r === "yes") { clearDraft(store(), dKey); setDraftAt(null); p.onClose(); }
     else if (r === "draft") { saveDraft(store(), dKey, snap()); p.onClose(); }
   };
+  useEffect(() => { let a = true; void DB.fetchParties(org.id, "supplier").then((ps) => { if (a) setSupTax(new Map(ps.filter((x) => x.account_id != null && x.tax_number).map((x) => [x.account_id as number, x.tax_number as string]))); }).catch(() => undefined); return () => { a = false; }; }, [org.id, saved]);
   const real = lines.filter((l) => !isBlank(l)); const cur = hits[hi];
   const split = readDoc != null && showDoc;
   const nNeed = fKind === "inventory" ? needsMatch(lines) : 0; const nAuto = awaitingConfirm(lines);
@@ -375,7 +378,7 @@ export default function PurchaseEntryForm(p: PurchaseEntryProps) {
           <button type="button" onClick={() => applyDraft(restore)} className="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold" data-testid="pe-restore-yes">{t("Restore", "استعادة")}</button><button type="button" onClick={discardDraft} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300" data-testid="pe-restore-no">{t("Discard", "تجاهل")}</button></div>}
         <div className="flex flex-wrap justify-end gap-2">{readDoc && <><button type="button" onClick={() => setShowDoc((v) => !v)} className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 hover:text-white" data-testid="pe-doc-toggle">{showDoc ? <EyeOff size={14} /> : <Eye size={14} />}{showDoc ? t("Hide document", "إخفاء المستند") : t("Show document", "عرض المستند")}</button><button type="button" onClick={() => setDocSheet(true)} className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200" data-testid="pe-doc-open"><Eye size={14} />{t("View document", "عرض المستند")}</button></>}<button type="button" onClick={() => setShowRead(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-bold text-blue-300 hover:text-white" data-testid="pe-read-invoice"><FileText size={14} />{t("Read a supplier invoice (PDF/image)", "قراءة فاتورة مورد (PDF/صورة)")}</button></div>
         {readNote && <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 px-4 py-2.5 text-xs text-sky-200" data-testid="pe-read-note">{readNote}</div>}
-        {showRead && <InvoiceReadDialog postable={[]} parties={[]} resolvePartyAccount={() => null} onClose={() => setShowRead(false)} onApply={() => undefined} purchase={{ suppliers: supplierAccounts.map((a) => ({ id: a.id, name: a.name })), onApply: applyRead }} />}
+        {showRead && <InvoiceReadDialog postable={[]} parties={[]} resolvePartyAccount={() => null} onClose={() => setShowRead(false)} onApply={() => undefined} purchase={{ suppliers: supplierAccounts.map((a) => ({ id: a.id, name: a.name, taxNumber: supTax.get(a.id) ?? null })), ownVat: shop?.tax_number ?? null, onApply: applyRead }} />}
         {err && <div className="rounded-xl border border-red-500/40 bg-red-500/10 text-red-200 text-sm p-3" data-testid="pe-err">{err}</div>}
 
         <div className={`${CARD} p-4 grid gap-3 md:grid-cols-3 xl:grid-cols-6`}>

@@ -141,7 +141,7 @@ export default function InvoiceReadDialog({ orgId, postable, parties, resolvePar
 
   return (
     <>
-    {scanFiles && <DocScanQueue files={scanFiles} onDone={(out) => { setScanFiles(null); if (out[0]) setFile(out[0]); }} />}
+    {scanFiles && <DocScanQueue files={scanFiles} enhance={false} onDone={(out) => { setScanFiles(null); if (out[0]) setFile(out[0]); }} />}
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" dir={ar ? "rtl" : "ltr"}>
       <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto" data-testid="ir-dialog">
         <div className="flex items-center justify-between"><h3 className="font-bold flex items-center gap-2"><FileText size={16} />{t("Read an invoice / bank transfer receipt", "قراءة فاتورة مورد / إيصال تحويل بنكي")}</h3><button type="button" onClick={onClose} aria-label={t("Close", "إغلاق")} className="text-slate-400 hover:text-white"><X size={16} /></button></div>

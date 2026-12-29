@@ -7,15 +7,16 @@ import { cropToFile, detectOnCanvas, loadScanCanvas, renderPreview, rotateCanvas
 import { SCAN_FILTERS, type ScanFilter } from "./scanFilter";
 import { fullQuad, type Pt, type Quad } from "./scanGeometry";
 
-type Props = { files: File[]; onDone: (out: File[]) => void };
+// enhance=false: بلا معاينة ولا فلاتر تحسين؛ يُقصّ الأصل بألوانه (مناسب لقراءة الذكاء الاصطناعي)
+type Props = { files: File[]; onDone: (out: File[]) => void; enhance?: boolean };
 const HANDLE_R = 13, GRAB = 34;
 
-export default function DocScanQueue({ files, onDone }: Props): JSX.Element | null {
+export default function DocScanQueue({ files, onDone, enhance = true }: Props): JSX.Element | null {
   const { t, lang } = useLang(); const ar = lang !== "en";
   const [idx, setIdx] = useState(0); const outRef = useRef<File[]>([]); const doneRef = useRef(false);
   const [base, setBase] = useState<HTMLCanvasElement | null>(null); const [turns, setTurns] = useState(0);
   const [corners, setCorners] = useState<Quad | null>(null); const [det, setDet] = useState<{ found: boolean; confidence: number } | null>(null);
-  const [filter, setFilter] = useState<ScanFilter>("enhanced"); const prev = useRef<HTMLCanvasElement>(null);
+  const [filter, setFilter] = useState<ScanFilter>(enhance ? "enhanced" : "original"); const prev = useRef<HTMLCanvasElement>(null);
   const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(false);
   const view = useRef<HTMLCanvasElement>(null); const drag = useRef<number | null>(null); const scale = useRef(1);
 
@@ -56,10 +57,10 @@ export default function DocScanQueue({ files, onDone }: Props): JSX.Element | nu
 
   // معاينة النتيجة النهائية (مؤجلة إطارًا واحدًا أثناء السحب)
   useEffect(() => {
-    const pv = prev.current; if (!pv || !base || !corners) return;
+    const pv = prev.current; if (!enhance || !pv || !base || !corners) return;
     const id = requestAnimationFrame(() => { try { renderPreview(base, corners, filter, pv); } catch { /* المعاينة اختيارية */ } });
     return () => cancelAnimationFrame(id);
-  }, [base, corners, filter]);
+  }, [base, corners, filter, enhance]);
 
   const pos = (e: React.PointerEvent<HTMLCanvasElement>): Pt => { const r = e.currentTarget.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * e.currentTarget.width, y: ((e.clientY - r.top) / r.height) * e.currentTarget.height }; };
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>): void => {
@@ -101,7 +102,7 @@ export default function DocScanQueue({ files, onDone }: Props): JSX.Element | nu
           {loading || !base ? <span className="text-xs text-slate-400">{t("Loading the image…", "جارٍ تحميل الصورة…")}</span>
             : <canvas ref={view} data-testid="scan-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} style={{ touchAction: "none", maxWidth: "100%", cursor: "grab" }} aria-label={t("Receipt preview with draggable corners", "معاينة الإيصال مع زوايا قابلة للسحب")} />}
         </div>
-        {base && corners && <div className="rounded-xl bg-slate-950 p-2 space-y-2">
+        {enhance && base && corners && <div className="rounded-xl bg-slate-950 p-2 space-y-2">
           <p className="text-[11px] font-bold text-slate-400">{t("Result preview", "معاينة النتيجة")}</p>
           <div className="flex justify-center"><canvas ref={prev} data-testid="scan-preview" style={{ maxWidth: "100%", maxHeight: 220 }} className="rounded bg-white" /></div>
           <div className="flex flex-wrap justify-center gap-1.5" role="radiogroup" aria-label={t("Scan filter", "فلتر المسح")}>

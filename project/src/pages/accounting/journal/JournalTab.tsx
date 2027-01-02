@@ -20,6 +20,7 @@ import InvoiceReadDialog from "../invoiceRead/InvoiceReadDialog";
 import JournalImportDialog from "./JournalImportDialog";
 import { planBulk, runBulk, type BulkAction } from "./bulkActionsLogic";
 import { shouldRemindReceipt, type RcAccount } from "../ledger/receiptReminder";
+import { vatAccountProblems } from "../ledger/vatAccountCheck";
 import { amountDupMatches, dateWindow, supplierCharges, type AmtCand } from "../ledger/amountDup";
 import { dupMatches, lineNoteFor, roleOf, suggestBranch, suggestEntryType, type DupCand } from "../ledger/journalSuggest";
 import { fillMissingBranch, linesMissingBranch } from "../ledger/branchGate";
@@ -133,6 +134,16 @@ export default function JournalTab(P: Props) {
   const isPostable = useCallback((id: number) => postable.some((a) => a.id === id), [postable]);
   const tot = useMemo(() => jTotals(lines as JLine[]), [lines]); const sumD = tot.debit, sumC = tot.credit, balanced = tot.balanced;
   const issues = useMemo(() => jValidate(lines as JLine[], isPostable), [lines, isPostable]);
+  // تنبيه حساب الضريبة الخاطئ: مشتريات تُدين «مخرجات» أو مبيعات تُدائن «مدخلات»
+  const allAccs = useMemo(() => [...accById.values()], [accById]);
+  const vatProbs = useMemo(() => (showForm ? vatAccountProblems(eType, lines as JLine[], allAccs) : []), [showForm, eType, lines, allAccs]);
+  const vatProbMsg = (pr: (typeof vatProbs)[number]): string => {
+    const nm = (id: number | null): string => { const a = id == null ? undefined : accById.get(id); return a ? `${a.code} ${ar ? a.name : (a.name_en || a.name)}` : ""; };
+    const sug = nm(pr.suggestId);
+    return pr.code === "output_debit_in_purchase"
+      ? T(`Line ${pr.line}: "${nm(pr.accountId)}" is the OUTPUT VAT account, but this is a purchase entry — purchase VAT belongs on the INPUT VAT account${sug ? ` ("${sug}")` : ""}.`, `السطر ${pr.line}: «${nm(pr.accountId)}» حساب ضريبة مخرجات، بينما هذا قيد مشتريات — ضريبة المشتريات تُسجَّل على حساب ضريبة المدخلات${sug ? ` («${sug}»)` : ""}.`)
+      : T(`Line ${pr.line}: "${nm(pr.accountId)}" is the INPUT VAT account, but this is a sales entry — sales VAT belongs on the OUTPUT VAT account${sug ? ` ("${sug}")` : ""}.`, `السطر ${pr.line}: «${nm(pr.accountId)}» حساب ضريبة مدخلات، بينما هذا قيد مبيعات — ضريبة المبيعات تُسجَّل على حساب ضريبة المخرجات${sug ? ` («${sug}»)` : ""}.`);
+  };
   const lineIssue = (i: number) => issues.find((x) => x.line === i + 1 && x.code !== "unbalanced" && x.code !== "need_lines");
   const ISSUE: Record<string, string> = { need_lines: T("Add at least two lines with an account and an amount", "أضف سطرين على الأقل بحساب ومبلغ"), no_account: T("Choose the account", "اختر الحساب"), both_sides: T("A line cannot have both debit and credit", "السطر فيه مدين ودائن معًا"), no_amount: T("Enter an amount", "أدخل مبلغًا"), unbalanced: T("The entry is not balanced", "القيد غير متوازن"), bad_amount: T("Amount allows up to 2 decimals", "المبلغ بحد أقصى منزلتين عشريتين"), parent_account: T("Parent accounts cannot be posted to", "لا يمكن الترحيل على حساب أب") };
   const blocking = issues.filter((x) => x.code !== "no_amount"); const firstBlock = blocking.find((x) => x.line != null) || blocking[0];
@@ -363,6 +374,7 @@ export default function JournalTab(P: Props) {
     if (dups.length > 0 && !await confirmAsync(T(`This reference ("${extRef.trim()}") is already used in ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join(", ")}. Save anyway?`, `المرجع «${extRef.trim()}» مسجَّل سابقًا في ${dups.map((d) => jvLabel(d.entry_year, d.entry_no)).join("، ")}. هل تحفظ رغم ذلك؟`))) return;
     if (amtDups.length > 0 && !await confirmAsync(T(`The same supplier already has an entry with the same amount within 15 days: ${amtDups.map((d) => jvLabel(d.entry_year, d.entry_no)).join(", ")}. Could this be a duplicate? Save anyway?`, `لنفس المورد قيد بنفس المبلغ خلال 15 يومًا: ${amtDups.map((d) => jvLabel(d.entry_year, d.entry_no)).join("، ")}. قد تكون فاتورة مكررة. هل تحفظ على أي حال؟`))) return;
     if (status === "posted" && (!balanced || blocking.length || !desc.trim())) { setFormErr(blockMsg || ISSUE.unbalanced); return; }
+    if (status === "posted" && vatProbs.length > 0 && !await confirmAsync({ tone: "warn", title: T("Wrong VAT account?", "حساب الضريبة غير مناسب؟"), message: vatProbs.map(vatProbMsg).join("\n") + "\n\n" + T("Post anyway?", "هل تريد الترحيل رغم ذلك؟") })) return;
     // بوابة الفرع: ترحيل قيد بأسطر بلا فرع يُدخلها في «غير موزّع» ويُفسد تقرير الفروع
     let saveLines = lines;
     if (status === "posted" && eType !== "opening") {
@@ -588,6 +600,16 @@ export default function JournalTab(P: Props) {
                 <label className="flex items-center gap-2 text-xs text-slate-300 pb-2"><input type="checkbox" checked={tplKeep} onChange={(e) => setTplKeep(e.target.checked)} className="accent-purple-500" /> {T("Keep amounts", "تثبيت المبالغ")}</label>
                 <button type="button" className={PBTN_BLUE} onClick={saveAsTemplate} data-testid="je-tpl-save"><Save size={13} /> {T("Save", "حفظ")}</button><button type="button" className={PBTN} onClick={() => setTplName(null)}>{T("Cancel", "إلغاء")}</button></div>
               {tplMsg && <div className="text-xs text-red-400">{tplMsg}</div>}</div>)}
+
+          {vatProbs.length > 0 && (
+            <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-1.5" role="alert" data-testid="je-vat-acct-warn">
+              <div className="text-xs font-black text-amber-300">⚠ {T("Check the VAT account", "تنبيه: حساب الضريبة")}</div>
+              {vatProbs.map((pr) => (
+                <div key={`${pr.code}-${pr.line}`} className="flex flex-wrap items-center gap-2 text-xs text-amber-100">
+                  <span className="flex-1 min-w-[16rem]">{vatProbMsg(pr)}</span>
+                  {pr.suggestId != null && <button type="button" onClick={() => setLines((p) => p.map((l, i) => (i === pr.line - 1 ? { ...l, account_id: pr.suggestId as number } : l)))} className="rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-400" data-testid={`je-vat-fix-${pr.line}`}>{T("Use the correct account", "استبدل بالحساب الصحيح")}</button>}
+                </div>))}
+            </div>)}
 
           {/* شريط الإجماليات والحفظ */}
           <div className="sticky bottom-0 -mx-4 -mb-4 mt-4 px-4 py-3 rounded-b-2xl border-t border-slate-800 bg-slate-900/95 backdrop-blur z-10" data-testid="je-bar">
